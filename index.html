@@ -106,6 +106,7 @@
   <label for="vG">Gus's voice</label><select id="vG"></select>
   <label for="volM">Music volume</label><input type="range" id="volM" min="0" max="1" step="0.05">
   <label for="volS">Sound effects volume</label><input type="range" id="volS" min="0" max="1" step="0.05">
+  <label for="volJ">Background jazz volume</label><input type="range" id="volJ" min="0" max="1" step="0.05">
   <label for="volL">Laugh track (slide to the left for off)</label><input type="range" id="volL" min="0" max="1" step="0.05">
   <button class="btn" id="lTest" type="button">Test a laugh</button>
   <div style="font-size:11px;opacity:.7;margin-top:4px">Studio laughter by Kinoton (Freesound), CC0 public domain.</div>
@@ -1609,7 +1610,7 @@ const ROCK = [
   { title: 'Crumbs of Thunder', band: 'Lightning Biscuit', bpm: 126, root: 43, seed: 11 }
 ];
 const MUSIC = { playing: null, timer: null, until: 0 };
-function stopMusic() { clearTimeout(MUSIC.timer); MUSIC.playing = null; }
+function stopMusic() { clearTimeout(MUSIC.timer); MUSIC.playing = null; if (typeof JAZZ !== 'undefined') JAZZ.stop(); }
 function playClassical(i) {
   stopMusic(); const piece = typeof i === 'number' ? CLASSICAL[i % CLASSICAL.length] : pickR(CLASSICAL);
   MUSIC.playing = { kind: 'classical', piece }; let n = 0, loops = 0;
@@ -1639,6 +1640,104 @@ function playRock(i) {
     MUSIC.timer = setTimeout(step, beat * 1000);
   };
   step(); return al;
+}
+// ---- Wendell's jazz records: generative jazz, built like the "Rainy Typewriter Jazz" station in Pip and Moss ----
+// Never the same twice. Played through its own soft bus into the music volume, so it sits low under voices and laughs.
+const JAZZ_RECORDS = [
+  { title: 'Rainy Typewriter', band: 'The Teaspoon Trio', fav: true, minutes: 9,
+    bpm: 76, beats: 4, key: 51, scale: 'maj', swing: .22, prog: [[2, 'm9'], [7, 'd7'], [0, 'M9'], [9, 'm7'], [2, 'm9'], [7, 'd7'], [0, 'M9'], [0, 'M9']], lead: 'rhodes', pad: 0, comp: 'rhodes', bass: 'lofi', drums: 'lofi' },
+  { title: 'Cardigan Swing', band: 'The Quiet Corner Quartet', minutes: 5,
+    bpm: 120, beats: 4, key: 58, scale: 'maj', swing: .33, prog: [[0, 'M7'], [9, 'm7'], [2, 'm7'], [7, 'd7'], [4, 'm7'], [9, 'd7'], [2, 'm7'], [7, 'd7']], lead: 'vib', pad: .25, bass: 'walk', drums: 'brush' },
+  { title: 'Moonlit Window', band: 'Ottawa Valley Nocturne', minutes: 5,
+    bpm: 58, beats: 4, key: 50, scale: 'dor', swing: 0, prog: [[0, 'm9'], [0, 'm9'], [10, 'M7'], [10, 'M7'], [8, 'M7'], [8, 'M7'], [10, 'M'], [7, 'm7']], lead: 'bell', pad: 1, bass: 'drone', drums: null }
+];
+const JAZZ = (() => {
+  const QUAL = { M: [0, 4, 7], m: [0, 3, 7], M7: [0, 4, 7, 11], m7: [0, 3, 7, 10], d7: [0, 4, 7, 10], m9: [0, 3, 7, 10, 14], M9: [0, 4, 7, 11, 14] };
+  const SCALE = { maj: [0, 2, 4, 5, 7, 9, 11], dor: [0, 2, 3, 5, 7, 9, 10] };
+  const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
+  const J = { on: false, S: null, out: null, bus: null, timer: null, t: 0, step: 0, seed: 1, deg: null, ends: 0, nbuf: null };
+  const rng = n => { let s = (n * 2654435761) >>> 0 || 1; return () => ((s = (s ^ (s << 13)) >>> 0, s = (s ^ (s >>> 17)) >>> 0, s = (s ^ (s << 5)) >>> 0) / 4294967296); };
+  function bus() {
+    if (J.out || !AC) return;
+    J.out = AC.createGain(); J.out.gain.value = 0;
+    const hp = AC.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 110;
+    const pk = AC.createBiquadFilter(); pk.type = 'peaking'; pk.frequency.value = 1400; pk.gain.value = 3; pk.Q.value = .7;
+    const lp = AC.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 4200;   // a little duller: it's coming off a record across the room
+    J.bus = AC.createGain(); J.bus.connect(hp); hp.connect(pk); pk.connect(lp); lp.connect(J.out); J.out.connect(musicGain);
+  }
+  const env = (g, t, atk, peak, dec) => { g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(peak, t + atk); g.gain.setTargetAtTime(.0001, t + atk, dec); };
+  function osc(type, f, t, d, peak, atk = .01, dec = .3, dest = J.bus) { const o = AC.createOscillator(), g = AC.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); env(g, t, atk, peak, dec); o.connect(g); g.connect(dest); o.start(t); o.stop(t + d + dec * 5); }
+  function nsrc() { if (!J.nbuf) { J.nbuf = AC.createBuffer(1, AC.sampleRate * 2, AC.sampleRate); const d = J.nbuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; } const s = AC.createBufferSource(); s.buffer = J.nbuf; return s; }
+  function hit(t, type, f, dec, peak, q = 1) { const s = nsrc(), fl = AC.createBiquadFilter(), g = AC.createGain(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; env(g, t, .002, peak, dec); s.connect(fl); fl.connect(g); g.connect(J.bus); s.start(t, Math.random() * 1.5); s.stop(t + dec * 6); }
+  const I = {
+    vib(t, m, d, v) { const g = AC.createGain(), tr = AC.createOscillator(), tg = AC.createGain(); tr.frequency.value = 5.5; tg.gain.value = .35; tr.connect(tg); tg.connect(g.gain);
+      env(g, t, .005, .16 * v, .55); for (const [r, p] of [[1, 1], [4, .18], [10, .05]]) { const o = AC.createOscillator(); o.frequency.value = mtof(m) * r; const og = AC.createGain(); og.gain.value = p; o.connect(og); og.connect(g); o.start(t); o.stop(t + d + 3); }
+      g.connect(J.bus); tr.start(t); tr.stop(t + d + 3); },
+    bell(t, m, d, v) { osc('sine', mtof(m), t, d, .09 * v, .004, 1.4); osc('sine', mtof(m) * 2.76, t, d, .025 * v, .002, .5); },
+    rhodes(t, m, d, v) { osc('sine', mtof(m), t, d, .1 * v, .006, .9); osc('triangle', mtof(m) * 2, t, d, .02 * v, .002, .25); },
+    pad(t, ms, d, v) { const fl = AC.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = 900; fl.connect(J.bus);
+      for (const m of ms) for (const dt of [-8, 8]) { const o = AC.createOscillator(), g = AC.createGain(); o.type = 'sawtooth'; o.frequency.value = mtof(m); o.detune.value = dt;
+        g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(.012 * v, t + d * .3); g.gain.setTargetAtTime(.0001, t + d * .85, .4); o.connect(g); g.connect(fl); o.start(t); o.stop(t + d + 2); } },
+    bass(t, m, d, v, soft) { osc('sine', mtof(m), t, d, (soft ? .12 : .17) * v, .008, soft ? d * .8 : .28); osc('triangle', mtof(m), t, d, .05 * v, .008, .15); }
+  };
+  const D = {
+    kick(t, v) { const o = AC.createOscillator(), g = AC.createGain(); o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(42, t + .12); env(g, t, .002, .3 * v, .12); o.connect(g); g.connect(J.bus); o.start(t); o.stop(t + .6); },
+    snare(t, v) { hit(t, 'bandpass', 1800, .09, .12 * v, .8); },
+    brush(t, v) { hit(t, 'bandpass', 3000, .16, .06 * v, .5); },
+    hat(t, v) { hit(t, 'highpass', 7000, .03, .05 * v); },
+    ride(t, v) { hit(t, 'highpass', 5500, .18, .035 * v); }
+  };
+  const chord = (S, bar) => { const [r, q] = S.prog[bar % S.prog.length]; return QUAL[q].map(x => S.key + r + x); };
+  const sn = (S, deg) => { const sc = SCALE[S.scale], o = Math.floor(deg / 7), k = ((deg % 7) + 7) % 7; return S.key + 12 + sc[k] + 12 * o; };
+  const near = (S, deg, cn) => { for (let d = 0; d < 4; d++) for (const s of [deg + d, deg - d]) { const m = sn(S, s); if (cn.some(c => (m - c) % 12 === 0)) return s; } return deg; };
+  function step(t) {
+    const S = J.S, spb = 60 / S.bpm, per = S.beats * 4, i = J.step, bar = Math.floor(i / per), pos = i % per;
+    const loop = Math.floor(bar / S.prog.length), R = rng(J.seed * 1000 + loop * 17 + (bar % 2)), Rn = rng(J.seed * 77 + i);
+    const cn = chord(S, bar), T = t + ((pos % 2 === 1) ? S.swing * spb / 2 : 0), six = spb / 4;
+    if (pos === 0) { if (S.pad) I.pad(T, cn.slice(0, 4), spb * S.beats, S.pad); if (S.comp === 'rhodes') cn.forEach(m => I.rhodes(T, m, spb, .45)); }
+    if (S.comp === 'rhodes' && pos === 6) cn.slice(1).forEach(m => I.rhodes(T, m, spb, .3));
+    const root = cn[0] - 12;
+    if (S.bass === 'drone' && pos === 0 && bar % 2 === 0) I.bass(T, root, spb * S.beats * 2, .7, true);
+    if (S.bass === 'walk' && pos % 4 === 0) { const k = pos / 4, nxt = chord(S, bar + 1)[0] - 12, w = [root, root + QUAL[S.prog[bar % S.prog.length][1]][1], root + 7, nxt + (Rn() < .5 ? 1 : -1)]; I.bass(T, w[k], spb, .8); }
+    if (S.bass === 'lofi' && (pos === 0 || pos === 10)) I.bass(T, pos ? root + 7 : root, spb * 1.5, .8, true);
+    if (S.drums === 'brush') { if (pos === 4 || pos === 12) D.brush(T, 1); if (pos % 2 === 0) D.ride(T, pos % 4 ? .6 : 1); }
+    if (S.drums === 'lofi') { if (pos === 0 || pos === 7 || pos === 10) D.kick(T, .8); if (pos === 4 || pos === 12) D.snare(T, .8); if (pos % 2 === 0) D.hat(T, pos % 4 ? .5 : .9); }
+    const lead = I[S.lead], dens = { vib: .45, bell: .3, rhodes: .28 }[S.lead], grid = S.lead === 'bell' ? 4 : 2;
+    if (pos % grid === 0) {
+      const Rm = rng(J.seed * 31 + (bar % 4) * 7 + pos + (bar >= 4 && Rn() < .25 ? loop * 5 : 0));
+      if (Rm() < dens || pos === 0) {
+        J.deg = J.deg == null ? 2 : Math.max(-2, Math.min(9, J.deg + Math.round((Rm() - .5) * 4)));
+        if (pos % 4 === 0) J.deg = near(S, J.deg, cn);
+        lead(T, sn(S, J.deg), six * grid * (1 + Math.floor(Rm() * 2)), .8 + Rm() * .3);
+      }
+    }
+    if (Math.random() < .05) hit(T, 'highpass', 2500 + Math.random() * 3000, .006, .02 + Math.random() * .03);   // vinyl crackle
+    J.step++;
+  }
+  function tick() {
+    if (!J.on || !AC) return;
+    if (performance.now() > J.ends) { stop(); MUSIC.playing = null; diag('The jazz record finished'); return; }
+    const six = 60 / J.S.bpm / 4;
+    if (J.t < AC.currentTime - .1) J.t = AC.currentTime + .05;
+    while (J.t < AC.currentTime + .8) { step(J.t); J.t += six; }
+  }
+  function start(S) {
+    if (!AC) return; bus(); stop(true);
+    J.S = S; J.on = true; J.step = 0; J.deg = null; J.seed = (Math.random() * 1e6) | 0; J.t = AC.currentTime + .15; J.ends = performance.now() + S.minutes * 60e3;
+    J.out.gain.cancelScheduledValues(AC.currentTime); J.out.gain.setTargetAtTime(+store.get('volJ', .5), AC.currentTime, .8);
+    J.timer = setInterval(tick, 100);
+  }
+  function stop(quick) {
+    J.on = false; clearInterval(J.timer); J.timer = null;
+    if (J.out && AC) { J.out.gain.cancelScheduledValues(AC.currentTime); J.out.gain.setTargetAtTime(0, AC.currentTime, quick ? .05 : .3); }
+  }
+  function level(v) { if (J.out && AC && J.on) J.out.gain.setTargetAtTime(v, AC.currentTime, .3); }
+  return { start, stop, level, get on() { return J.on; } };
+})();
+function playJazz(i) {
+  stopMusic();
+  const rec = typeof i === 'number' ? JAZZ_RECORDS[i % JAZZ_RECORDS.length] : (Math.random() < .7 ? JAZZ_RECORDS[0] : pickR(JAZZ_RECORDS));
+  MUSIC.playing = { kind: 'jazz', piece: rec }; JAZZ.start(rec); return rec;
 }
 // ---- voices ----
 let VOICES = [];
@@ -1737,12 +1836,12 @@ const FLOW = { lines: 0, aiLines: 0, fallback: 0, blocked: 0, maxGap: 0, gaps6: 
 const vname = () => (store.get('viewer', '') || '').trim() || 'friend';
 
 const SHEET = {
-  Wendell: `WENDELL: a tall, lanky plum-purple felt puppet with a white puff of hair, round wire glasses and a mustard cardigan with elbow patches. Tidy, precise and easily flustered; secretly the softest heart in the flat. Loves his classical records (kept alphabetical), his postcard albums from faraway places, reading, plain dry toast cut into four perfect squares, his dignified goldfish Mr. Fennimore (fed at exactly 8:00), routines and labels. His favourite TV show is "The Quiet Hour with Professor Plinth", a very slow show about one interesting rock. Speaks in complete, slightly formal sentences, sighs before bad news, and says just "Gus." when exasperated. Never mean, never shouts in anger. He cannot see the tiny family in the window planter and thinks Gus imagines them.`,
+  Wendell: `WENDELL: a tall, lanky plum-purple felt puppet with a white puff of hair, round wire glasses and a mustard cardigan with elbow patches. Tidy, precise and easily flustered; secretly the softest heart in the flat. Loves his classical records (kept alphabetical) and his jazz records; his favourite record of all is "Rainy Typewriter" by The Teaspoon Trio, a soft, rainy-day jazz album he often puts on quietly in the background while he reads or tidies (@play_jazz), his postcard albums from faraway places, reading, plain dry toast cut into four perfect squares, his dignified goldfish Mr. Fennimore (fed at exactly 8:00), routines and labels. His favourite TV show is "The Quiet Hour with Professor Plinth", a very slow show about one interesting rock. Speaks in complete, slightly formal sentences, sighs before bad news, and says just "Gus." when exasperated. Never mean, never shouts in anger. He cannot see the tiny family in the window planter and thinks Gus imagines them.`,
   Gus: `GUS: a short, round sky-blue fleece puppet with a mop of rust-coloured yarn hair, a crooked green knit beanie, freckles and a red-and-cream striped scarf. Cheerful, bouncy and impulsive; always halfway through a scheme; hums constantly; loves terrible puns and jam on everything. Loves his rock and roll albums by made-up bands (The Gravel Kings, Danny Dynamo & the Sparkplugs, Lightning Biscuit), Sprocket (his battered wind-up tin robot), and the loud cartoon "Captain Kaboom's Rocket Garage". Talks in quick bursts and trails off when a new idea arrives. Notices when Wendell is sad before Wendell does. Never mean on purpose.`,
   family: `THE THIMBLEWHISTLES: a thumb-sized seed-folk family living under the flowers in the planter outside the living-room window, in a pebble house with a bottle-cap roof. FENNEL the dad (worrier and tinkerer, always fixing the house), CLOVER the mum (practical and brave, decides when it is safe), SPRIG the older child (curious and daring, keeps trying to climb to the windowsill), HAZEL the younger child (shy and giggly, Gus's favourite), NUB the baby (mostly squeaks). High, squeaky voices; they call him "Big Gus" and the flat "the Great Indoors". Only Gus sees and talks with them; they freeze or hide whenever Wendell looks.`
 };
 const GESTURES = ['wave', 'shrug', 'point', 'facepalm', 'clap', 'arms_crossed', 'hand_on_hip', 'nod', 'head_shake', 'thinking', 'jump', 'hug', 'double_take', 'turn_to_camera', 'air_guitar', 'conduct', 'cheer'];
-const ACTIONS = ['go_<place>', 'sit', 'open_fridge', 'close_fridge', 'take_<item>', 'eat', 'give', 'put_back', 'make_toast', 'tv_plinth', 'tv_kaboom', 'tv_news', 'tv_off', 'play_classical', 'play_rock', 'stop_music', 'feed_fish', 'wind_sprocket', 'read', 'bath_fill', 'bath_bubbles', 'bath_drain', 'brush_teeth', 'straighten_portrait', 'visit_planter', 'hum', 'nap'];
+const ACTIONS = ['go_<place>', 'sit', 'open_fridge', 'close_fridge', 'take_<item>', 'eat', 'give', 'put_back', 'make_toast', 'tv_plinth', 'tv_kaboom', 'tv_news', 'tv_off', 'play_classical', 'play_jazz', 'play_rock', 'stop_music', 'feed_fish', 'wind_sprocket', 'read', 'bath_fill', 'bath_bubbles', 'bath_drain', 'brush_teeth', 'straighten_portrait', 'visit_planter', 'hum', 'nap'];
 const PLACE_LIST = ['sofa', 'window', 'kitchen', 'fridge', 'toaster', 'stove', 'sink', 'stools', 'tv', 'bookcase', 'records', 'bedroom', 'bed', 'nightstand', 'dresser', 'bathroom', 'tub', 'closet', 'portrait', 'door'];
 const ITEM_LIST = ['toast', 'jam', 'milk', 'carrot', 'cheese', 'apple', 'leftovers', 'cookie', 'book', 'sprocket', 'fish_flakes', 'toothbrush'];
 const ELEMENTS = { fridge: 'fridge', toaster: 'toaster', tv: 'TV', records: 'record player', tub: 'bathtub', alarm: 'alarm clock', planter: 'window planter', fish: "Mr. Fennimore's bowl" };
@@ -1874,7 +1973,7 @@ function localChat(who, messages, max = 160, temp = .85) {
 }
 // small prompts for small minds
 const MINI = {
-  Wendell: 'Wendell: tall, tidy, polite, easily flustered. Loves order, classical records, reading, plain toast, his goldfish Mr. Fennimore.',
+  Wendell: 'Wendell: tall, tidy, polite, easily flustered. Loves order, classical and jazz records (favourite: "Rainy Typewriter"), reading, plain toast, his goldfish Mr. Fennimore.',
   Gus: 'Gus: short, bouncy, cheerful, impulsive. Loves jam, rock music, jokes, his tin robot Sprocket.',
   family: 'The Thimblewhistles: a tiny family in the window flower box (Fennel the dad, Clover the mum, Sprig and Hazel the kids, Nub the baby). Squeaky, sweet. Only Gus sees them.'
 };
@@ -2016,7 +2115,7 @@ function desc(p) {
 }
 function stateLine() {
   const tv = TVS.show === 'off' ? 'off' : { plinth: 'showing The Quiet Hour with Professor Plinth', kaboom: "showing Captain Kaboom's Rocket Garage", news: 'showing the Ottawa weather' }[TVS.show];
-  const music = MUSIC.playing ? (MUSIC.playing.kind === 'classical' ? `${MUSIC.playing.piece.composer}'s "${MUSIC.playing.piece.title}" is playing` : `"${MUSIC.playing.piece.title}" by ${MUSIC.playing.piece.band} is playing`) : 'no music playing';
+  const music = MUSIC.playing ? (MUSIC.playing.kind === 'classical' ? `${MUSIC.playing.piece.composer}'s "${MUSIC.playing.piece.title}" is playing` : MUSIC.playing.kind === 'jazz' ? `Wendell's jazz record "${MUSIC.playing.piece.title}" by ${MUSIC.playing.piece.band} is playing softly` : `"${MUSIC.playing.piece.title}" by ${MUSIC.playing.piece.band} is playing`) : 'no music playing';
   return `NOW: ${timeWords()}. Weather: ${weatherWords()}.\nWHERE: Wendell is ${desc(WEN)}. Gus is ${desc(GUS)}.\nTHE FLAT: TV ${tv}; ${music}; fridge ${REF.fridgeOpen > .5 ? 'open' : 'closed'}; bathtub ${REF.tubLevel > .1 ? 'full of water' : 'empty'}; the living-room portrait is ${Math.abs(REF.portraitTilt) > .03 ? 'crooked' : 'straight'}.`;
 }
 const RULES = `HOUSE RULES: gentle, kind, funny; nobody is ever mean; nothing scary or unsafe; simple words a 5-year-old knows; short lines (3 to 14 words); show the lesson through what happens, never say "today we learned"; stay in character; never mention being puppets, AI, a show or a script; no brand names, no real songs, no real celebrities.`;
@@ -2263,10 +2362,10 @@ async function doAction(p, act) {
       setTimeout(() => { REF.toastSlices.visible = false; const tm = ITEMS.toast.obj.children.find(m => m.material === M.Toast); if (tm) { tm.visible = true; tm.scale.setScalar(1); } bites.toast = 0; }, 6500);
       await sleep(800); return;
     }
-    case 'tv': { const show = ['plinth', 'kaboom', 'news', 'off'].includes(arg) ? arg : 'plinth'; p.play('point'); SFX.click(); TVS.show = show; TVS.t0 = clock.elapsedTime; used('tv'); if (show === 'kaboom') setTimeout(SFX.boom, 1500); await sleep(400); return; }
+    case 'tv': { const show = ['plinth', 'kaboom', 'news', 'off'].includes(arg) ? arg : 'plinth'; p.play('point'); SFX.click(); if (show !== 'off' && MUSIC.playing && MUSIC.playing.kind === 'jazz') stopMusic(); TVS.show = show; TVS.t0 = clock.elapsedTime; used('tv'); if (show === 'kaboom') setTimeout(SFX.boom, 1500); await sleep(400); return; }
     case 'play': {
       await goTo(p, 'records'); p.faceToward(.27, .52); p.play('reach'); await sleep(600); used('records');
-      if (arg === 'rock') { const a = playRock(); diag(`Playing "${a.title}" by ${a.band}`); } else { const c = playClassical(); diag(`Playing ${c.composer}: ${c.title}`); }
+      if (arg === 'rock') { const a = playRock(); diag(`Playing "${a.title}" by ${a.band}`); } else if (arg === 'jazz') { const j = playJazz(); SHOW.lastJazz = Date.now(); diag(`Wendell put on "${j.title}" by ${j.band}`); } else { const c = playClassical(); diag(`Playing ${c.composer}: ${c.title}`); }
       return;
     }
     case 'stop': stopMusic(); p.play('point'); return;
@@ -2303,7 +2402,7 @@ async function doAction(p, act) {
       else { MEM.gags.nearMiss++; saveMem(); }
       await sleep(500); return;
     }
-    case 'hum': SFX.hum(); p.play('nod'); return;
+    case 'hum': p.play('nod'); return;
   }
 }
 function withTimeout(promise, ms) { return Promise.race([promise, sleep(ms)]); }
@@ -2313,7 +2412,7 @@ function withTimeout(promise, ms) { return Promise.race([promise, sleep(ms)]); }
 // ============================================================================
 const BIZ = {
   Wendell: [p => { p.play('thinking'); }, p => { SFX.sigh(); p.emotion = 'prim'; p.play('nod'); }, p => { p.play('hand_on_hip'); }, p => { p.look = V(4.4, 2.0, 1.8); p.play('thinking'); }],
-  Gus: [p => { SFX.hum(); p.play('nod'); }, p => { SFX.drum(); p.play('clap'); }, p => { p.play('air_guitar', 2); }, p => { p.look = V(0, 3.5, 1.9); p.play('wave'); }]
+  Gus: [p => { p.play('thinking'); }, p => { SFX.drum(); p.play('clap'); }, p => { p.play('air_guitar', 2); }, p => { p.look = V(0, 3.5, 1.9); p.play('wave'); }]
 };
 let lastBiz = '';
 function business() {
@@ -2387,11 +2486,26 @@ async function performLine(L) {
 // ============================================================================
 SHOW.history = [];
 let nextPlan = null;
+// Wendell often puts his favourite jazz record on, softly, in the background
+const JAZZ_LINES = ["A little Teaspoon Trio, I think.", "Some quiet jazz. Just right for a sensible afternoon.", "Rainy Typewriter. My very favourite record.", "Ah. A bit of jazz makes everything tidier.", "Just something soft in the background.", "Every room needs a little jazz, Gus."];
+async function maybeJazz() {
+  const hf = ottawaNow().hf;
+  if (SHOW.mode !== 'day' || MUSIC.playing || TVS.show !== 'off' || hf < 8 || hf >= 20.5) return;
+  if (Date.now() - (SHOW.lastJazz || 0) < 6 * 60e3 || Math.random() > .55) return;
+  SHOW.lastJazz = Date.now();
+  const said = MEM.said.Wendell || [], fresh = JAZZ_LINES.filter(s => timesSaid(s, said) < 1);
+  const say = Math.random() < .6 ? pickR(fresh.length ? fresh : JAZZ_LINES) : null;
+  try {
+    if (say) await performLine({ who: 'Wendell', say, a: 'play_jazz', e: 'happy' });
+    else await withTimeout(doAction(WEN, 'play_jazz'), 20000);
+  } catch (e) { diag('Jazz: ' + e.message); }
+}
 async function runStoryline(st) {
   SHOW.story = st; st.usedElement = false; st.usedProp = false;
   MEM.log.push({ t: Date.now(), title: st.title, premise: st.premise, lesson: st.lesson, element: st.element, prop: st.prop, script: st.script || null, score: 0, src: st.src });
   if (MEM.log.length > 200) MEM.log.splice(0, MEM.log.length - 200); saveMem();
   diag(`Storyline: "${st.title}" (${st.src}; ${st.lesson})`);
+  await maybeJazz();
   let next = writeBeat(st, 0, SHOW.history.slice());
   for (let b = 0; b < st.beats.length; b++) {
     if (SHOW.mode !== 'day') break;
@@ -2604,6 +2718,7 @@ function wireUI() {
   $('#viewer').value = store.get('viewer', ''); $('#viewer').onchange = e => store.set('viewer', e.target.value.trim());
   $('#vW').onchange = e => store.set('voice_Wendell', e.target.value); $('#vG').onchange = e => store.set('voice_Gus', e.target.value);
   $('#volM').value = store.get('volM', .35); $('#volM').oninput = e => { store.set('volM', +e.target.value); if (musicGain) musicGain.gain.value = +e.target.value; };
+  $('#volJ').value = store.get('volJ', .5); $('#volJ').oninput = e => { store.set('volJ', +e.target.value); JAZZ.level(+e.target.value); };
   $('#volL').value = store.get('volL', .5); $('#volL').oninput = e => { store.set('volL', +e.target.value); };
   $('#lTest').onclick = () => { initAudio(); LAUGH.lastT = 0; if (LAUGH.mode === 'none') { LAUGH.load().then(() => LAUGH.play(false)); } else LAUGH.play(false); };
   $('#volS').value = store.get('volS', .6); $('#volS').oninput = e => { store.set('volS', +e.target.value); if (sfxGain) sfxGain.gain.value = +e.target.value; };
