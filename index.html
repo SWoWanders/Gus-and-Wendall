@@ -49,6 +49,7 @@
 <div id="cap"></div>
 <div id="toast"></div>
 
+<button id="voiceFix" class="hidden" type="button" style="position:fixed;left:50%;top:14%;transform:translateX(-50%);z-index:30;padding:14px 20px;border-radius:999px;border:2px solid #fff;background:#D9A23A;color:#2a1a10;font:700 17px system-ui,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.4)">🔊 Tap to turn the voices back on</button>
 <div id="start">
   <h1>Wendell &amp; Gus</h1>
   <p>Live from a little garden-level flat in Ottawa.</p>
@@ -1869,28 +1870,52 @@ function voiceFor(who) {
 }
 const syllables = w => Math.max(1, (w.toLowerCase().replace(/[^a-z]/g, '').replace(/e$/, '').match(/[aeiouy]+/g) || []).length);
 // speak a line; drives the speaking puppet's jaw syllable by syllable
+// the speech engine can break on phones (after switching apps, or when Chrome blocks speech that
+// wasn't started by a tap). If it fails, keep the natural pace silently and ask for one tap to fix it.
+const SPEECH = { fails: 0, warned: false };
+function primeSpeech() {
+  if (!('speechSynthesis' in window)) return;
+  try { speechSynthesis.cancel(); speechSynthesis.resume(); const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch {}
+  SPEECH.fails = 0; SPEECH.warned = false; const b = document.getElementById('voiceFix'); if (b) b.classList.add('hidden');
+}
+function speechTrouble(why) {
+  SPEECH.fails++;
+  if (SPEECH.fails >= 2 && !SPEECH.warned) {
+    SPEECH.warned = true; diag('Voices stopped (' + why + '). Waiting for a tap to turn them back on.');
+    const b = document.getElementById('voiceFix'); if (b) b.classList.remove('hidden');
+  }
+}
 function speak(text, who, puppet, famIdx, opts = {}) {
   return new Promise(resolve => {
     const words = text.split(/\s+/).filter(Boolean), syl = words.reduce((a, w) => a + syllables(w), 0);
     const fam = famIdx != null ? FAMILY[famIdx] : null;
     const pitch = (fam ? fam.pitch : SPEC[who] ? SPEC[who].voicePitch : 1) * (opts.pitchMul || 1), rate = (fam ? fam.rate : SPEC[who] ? SPEC[who].voiceRate : 1) * (opts.rateMul || 1);
     const estMs = Math.max(900, syl / (4.2 * rate) * 1000 + 250);
-    let done = false, started = performance.now();
+    let done = false, t0 = performance.now(), tries = 0;
     const finish = () => { if (done) return; done = true; if (puppet) { puppet.speaking = false; puppet.jawOpen = 0; } TALK.active = null; if (musicGain && MUSIC.playing) musicGain.gain.value = store.get('volM', .35); resolve(); };
+    // never let a line rush by: if the engine ends far too soon, the puppet keeps "talking" for the natural length
+    const settle = (why) => { const el = performance.now() - t0; if (el < estMs * .45) { if (why) speechTrouble(why); setTimeout(finish, estMs - el); } else { SPEECH.fails = 0; finish(); } };
     TALK.active = { puppet, fam, syl, rate, t0: performance.now(), est: estMs, emph: 0 };
     if (puppet) puppet.speaking = true;
     if (musicGain && MUSIC.playing && !opts.keepMusic) musicGain.gain.value = store.get('volM', .35) * .35;
-    if ('speechSynthesis' in window && !SHOW.muted) {
-      try {
-        const u = new SpeechSynthesisUtterance(text);
-        const v = voiceFor(fam ? 'family' : who); if (v) u.voice = v;
-        u.pitch = clamp(pitch, 0, 2); u.rate = clamp(rate, .5, 2); u.volume = 1;
-        u.onstart = () => { started = performance.now(); if (TALK.active) TALK.active.t0 = started; };
-        u.onboundary = e => { if (TALK.active && e.name === 'word') { const w = text.slice(e.charIndex).match(/^[\w']+[!?]?/); TALK.active.emph = w && (w[0].length >= 6 || /[!?]$/.test(w[0]) || /^[A-Z]{2,}/.test(w[0])) ? 1 : .5; } };
-        u.onend = finish; u.onerror = finish;
-        speechSynthesis.speak(u);
-        setTimeout(finish, estMs * 2.2 + 4000);         // never hang on a silent engine
-      } catch { setTimeout(finish, estMs); }
+    const say = (useVoice) => {
+      const u = new SpeechSynthesisUtterance(text);
+      const v = useVoice ? voiceFor(fam ? 'family' : who) : null; if (v) u.voice = v;
+      u.pitch = clamp(pitch, 0, 2); u.rate = clamp(rate, .5, 2); u.volume = 1;
+      u.onstart = () => { t0 = performance.now(); if (TALK.active) TALK.active.t0 = t0; };
+      u.onboundary = e => { if (TALK.active && e.name === 'word') { const w = text.slice(e.charIndex).match(/^[\w']+[!?]?/); TALK.active.emph = w && (w[0].length >= 6 || /[!?]$/.test(w[0]) || /^[A-Z]{2,}/.test(w[0])) ? 1 : .5; } };
+      u.onend = () => settle(performance.now() - t0 < 150 ? 'ended instantly' : '');
+      u.onerror = e => {
+        const err = (e && e.error) || 'error';
+        if ((err === 'voice-unavailable' || err === 'synthesis-failed' || err === 'language-unavailable') && tries++ < 1) { try { say(false); return; } catch {} }   // try the default voice once
+        settle(err === 'interrupted' || err === 'canceled' ? '' : err);
+      };
+      if (speechSynthesis.paused) speechSynthesis.resume();
+      speechSynthesis.speak(u);
+    };
+    if ('speechSynthesis' in window && !SHOW.muted && !(SPEECH.warned && SPEECH.fails > 6)) {
+      try { say(true); setTimeout(finish, estMs * 2.2 + 4000); }   // never hang on a silent engine
+      catch { setTimeout(finish, estMs); }
     } else setTimeout(finish, estMs);
   });
 }
@@ -3190,13 +3215,16 @@ function init() {
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
-    if ('speechSynthesis' in window) { try { speechSynthesis.speak(new SpeechSynthesisUtterance(' ')); } catch {} }
+    primeSpeech();
     $('#start').classList.add('hidden'); $('#hud').classList.remove('hidden');
     if (store.get('lOn', 'off') === 'on') startLocal();
     else if (!workerUrl()) setTimeout(() => toast('Tip: in ⚙ Settings, tap "Download and start" for free on-phone minds, so the AI writes new stories.', 8000), 1500);
     if (!SHOW.started) { SHOW.started = true; SHOW.lastLineEnd = performance.now(); showLoop(); }
   };
-  document.addEventListener('visibilitychange', () => { if (document.hidden && 'speechSynthesis' in window) speechSynthesis.cancel(); });
+  document.addEventListener('visibilitychange', () => { if (!('speechSynthesis' in window)) return; if (document.hidden) speechSynthesis.cancel(); else { try { speechSynthesis.resume(); } catch {} } });
+  $('#voiceFix').onclick = () => { initAudio(); if (AC && AC.state === 'suspended') AC.resume(); primeSpeech(); toast('Voices back on'); };
+  // any tap on the page also wakes speech and sound up again (phones can put them to sleep)
+  document.addEventListener('pointerdown', () => { if (SPEECH.warned) primeSpeech(); if (AC && AC.state === 'suspended') AC.resume(); }, { passive: true });
 }
 try { init(); } catch (e) { console.error(e); $('#startMsg').textContent = 'Something went wrong while building the flat: ' + e.message; }
 </script>
