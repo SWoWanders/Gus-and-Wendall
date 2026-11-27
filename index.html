@@ -57,6 +57,7 @@
 </div>
 
 <div id="hud" class="hidden">
+  <button class="hb" id="bAI" title="Is the AI writing?">🧠</button>
   <button class="hb" id="bUp" title="Loved that">👍</button>
   <button class="hb" id="bDown" title="Not for me">👎</button>
   <button class="hb" id="bChat" title="Talk to them">💬</button>
@@ -85,6 +86,14 @@
   <input type="number" id="budget" min="50" max="900" step="10">
   <label for="polish">Each puppet polishes its own lines</label>
   <select id="polish"><option value="on">On (both AIs voice their own character; uses more calls)</option><option value="off">Off (fewer calls)</option></select>
+  <h4>On-phone minds (free, no account)</h4>
+  <div class="note">The same llama.cpp minds Pip and Moss uses, running inside this browser. The first start downloads them once (they are then saved on this device). Smart mode is used first whenever it is set up and answering.</div>
+  <label for="lW">Wendell's mind (also runs the writers' room and the Thimblewhistles)</label><select id="lW"></select>
+  <label for="lG">Gus's mind</label><select id="lG"></select>
+  <label for="lOn">Start them automatically when I tune in</label>
+  <select id="lOn"><option value="on">Yes</option><option value="off">No</option></select>
+  <div class="row"><button class="btn pri" id="lStart">Download and start</button><button class="btn" id="lStop">Stop</button></div>
+  <div class="note" id="lState">Not running.</div>
   <h4>Watching</h4>
   <label for="camMode">Camera</label>
   <select id="camMode"><option value="director">Director (TV style)</option><option value="free">Free (drag to look around)</option></select>
@@ -1726,6 +1735,59 @@ async function ai(who, messages, max = 220, temp = .85, ms = 14000) {
 }
 const MIND = { Wendell: 'moss', Gus: 'pip', family: 'moss', writers: 'moss' };   // Qwen3 30B for Wendell, Llama 3.1 8B for Gus
 
+// ---- on-phone minds: llama.cpp in WebAssembly (wllama), same engine and models as Pip and Moss ----
+const WLLAMA = 'https://cdn.jsdelivr.net/npm/@wllama/wllama@3.8.1/esm/';
+const LOCAL_MODELS = [
+  { id: 'smol360', name: 'SmolLM2 360M', note: 'fastest', repo: 'bartowski/SmolLM2-360M-Instruct-GGUF', file: 'SmolLM2-360M-Instruct-Q4_K_M.gguf', mb: 270 },
+  { id: 'qwen05', name: 'Qwen2.5 0.5B', note: 'balanced', repo: 'Qwen/Qwen2.5-0.5B-Instruct-GGUF', file: 'qwen2.5-0.5b-instruct-q4_k_m.gguf', mb: 400 },
+  { id: 'llama1b', name: 'Llama 3.2 1B', note: 'best lines, slowest', repo: 'bartowski/Llama-3.2-1B-Instruct-GGUF', file: 'Llama-3.2-1B-Instruct-Q4_K_M.gguf', mb: 810 }
+];
+const LOCAL = { mod: null, eng: {}, busy: Promise.resolve(), state: 'off' };
+const WL_LOG = { debug() {}, log() {}, warn: console.warn, error: e => { console.error(e); diag('llama.cpp: ' + e); } };
+const localReady = who => !!LOCAL.eng[who === 'Gus' ? 'Gus' : 'Wendell'];
+const mindReady = who => aiReady() || localReady(who);
+function localStatus(t) { const el = $('#lState'); if (el) el.textContent = t; }
+async function startLocal() {
+  if (LOCAL.state === 'loading') return false;
+  LOCAL.state = 'loading';
+  const pickW = store.get('lW', 'qwen05'), pickG = store.get('lG', 'smol360');
+  try {
+    localStatus('Loading the llama.cpp engine…');
+    if (!LOCAL.mod) LOCAL.mod = await import(WLLAMA + 'index.js');
+    const wasm = { default: WLLAMA + 'wasm/wllama.wasm' }, made = {};
+    for (const [who, id] of [['Wendell', pickW], ['Gus', pickG]]) {
+      if (made[id]) { LOCAL.eng[who] = made[id]; continue; }          // same model chosen twice: share one copy
+      const m = LOCAL_MODELS.find(x => x.id === id) || LOCAL_MODELS[0], t0 = performance.now();
+      const w = new LOCAL.mod.Wllama(wasm, { logger: WL_LOG });
+      await w.loadModelFromHF({ repo: m.repo, file: m.file }, { n_ctx: 1536, n_gpu_layers: 0,
+        progressCallback: ({ loaded, total }) => localStatus(`Loading ${who}'s mind (${m.name}): ${total ? Math.round(loaded / total * 100) : 0}% · ${Math.round(loaded / 1e6)} of ${Math.round((total || 0) / 1e6)} MB · ${Math.round((performance.now() - t0) / 1000)} s`) });
+      LOCAL.eng[who] = made[id] = w;
+    }
+    LOCAL.state = 'on'; localStatus(`Running: Wendell on ${LOCAL_MODELS.find(x => x.id === pickW).name}, Gus on ${LOCAL_MODELS.find(x => x.id === pickG).name}. Each beat takes 20 to 60 seconds to write, so the puppets keep busy (and improvise) while they think.`);
+    diag('On-phone minds are running'); return true;
+  } catch (e) {
+    LOCAL.state = 'off'; LOCAL.eng = {}; diag('On-phone minds failed: ' + (e.message || e));
+    localStatus(`Couldn't start them: ${e.message || e}. Try smaller minds, or check your connection for the first download.`); return false;
+  }
+}
+async function stopLocal() { const seen = new Set(); for (const k in LOCAL.eng) { const w = LOCAL.eng[k]; if (!seen.has(w)) { seen.add(w); try { await w.exit(); } catch {} } } LOCAL.eng = {}; LOCAL.state = 'off'; localStatus('Not running.'); }
+function localChat(who, messages, max = 160, temp = .85) {
+  const w = LOCAL.eng[who === 'Gus' ? 'Gus' : 'Wendell']; if (!w) return Promise.reject(new Error('on-phone mind not running'));
+  const run = LOCAL.busy.then(async () => {
+    const t0 = performance.now();
+    const r = await w.createChatCompletion({ messages, max_tokens: max, temperature: temp, top_p: .9 });
+    diag(`${who}'s on-phone mind wrote in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+    return typeof r === 'string' ? r : (r && r.choices && r.choices[0] && r.choices[0].message && r.choices[0].message.content) || '';
+  });
+  LOCAL.busy = run.catch(() => {}); return run;
+}
+// small prompts for small minds
+const MINI = {
+  Wendell: 'Wendell: tall, tidy, polite, easily flustered. Loves order, classical records, reading, plain toast, his goldfish Mr. Fennimore.',
+  Gus: 'Gus: short, bouncy, cheerful, impulsive. Loves jam, rock music, jokes, his tin robot Sprocket.',
+  family: 'The Thimblewhistles: a tiny family in the window flower box (Fennel the dad, Clover the mum, Sprig and Hazel the kids, Nub the baby). Squeaky, sweet. Only Gus sees them.'
+};
+
 // ============================================================================
 // FALLBACK MATERIAL: a voice bank and a few hand-written storylines
 // ============================================================================
@@ -1875,20 +1937,23 @@ async function planStoryline() {
   return (aiReady() && await aiPlan('')) || scriptPlan() || templatePlan();
 }
 function scriptPlan(id, force) {
-  const used = MEM.log.slice(-12).map(x => x.script);
+  const used = [...MEM.log.filter(x => Date.now() - x.t < 8 * 3600e3).map(x => x.script), SHOW.story && SHOW.story.script].filter(Boolean);
   const pool = SCRIPTS.filter(s => s.id !== 'bedtime' && (id ? s.id === id : !used.includes(s.id)));
-  const sc = pool[0] && id ? pool[0] : pool.length ? pickR(pool) : null;
-  if (!sc || (!force && !id && used.filter(u => u === sc.id).length >= 1)) return null;
+  const sc = id ? pool[0] : pool.length ? pickR(pool) : null;
+  if (!sc) return null;
   const beats = []; for (let i = 0; i < sc.lines.length; i += 4) beats.push({ goal: '', lines: sc.lines.slice(i, i + 4), planter: sc.lines.slice(i, i + 4).some(l => FAMILY.find(f => f.key === l.who) || l.a === 'visit_planter') });
   return { title: sc.title, premise: sc.title, lesson: sc.lesson, element: sc.element, prop: sc.prop, phrase: '', beats, src: 'script', script: sc.id };
 }
 function templatePlan() {
-  const recent = MEM.log.slice(-10).map(x => x.premise), pool = PREMISES.filter(p => !recent.includes(p[0])), [premise, element, prop, lesson] = pickR(pool.length ? pool : PREMISES);
+  const recent = [...MEM.log.filter(x => Date.now() - x.t < 24 * 3600e3).map(x => x.premise), SHOW.story && SHOW.story.premise];
+  let pool = PREMISES.filter(p => !recent.includes(p[0])); if (!pool.length) pool = PREMISES.filter(p => !SHOW.story || p[0] !== SHOW.story.premise);
+  const [premise, element, prop, lesson] = pickR(pool);
   const lead = Math.random() < .5 ? 'Gus' : 'Wendell', other = lead === 'Gus' ? 'Wendell' : 'Gus';
   return { title: premise, premise, lesson, element, prop, phrase: '', src: 'template', beats: [
     { goal: `Set up: ${premise}. ${lead} wants something.`, lead }, { goal: `${lead} tries it their own way, using the ${ELEMENTS[element] || element}.`, lead },
     { goal: 'It goes funnily wrong, and fixing it makes it a little worse.', lead: other }, { goal: `${other} notices the better way (${lesson}).`, lead: other },
-    { goal: 'They fix it together; a sorry and a thank you if needed.', lead }, { goal: 'A small warm joke to finish, maybe a callback.', lead: other }] };
+    { goal: 'They fix it together; a sorry and a thank you if needed.', lead }, { goal: 'A small warm joke to finish, maybe a callback.', lead: other }],
+    roles: ['setup', 'try', 'complication', 'turn', 'resolution', 'button'] };
 }
 function parseJSON(t) { const a = t.indexOf('{'), b = t.lastIndexOf('}'); if (a < 0 || b <= a) return null; try { return JSON.parse(t.slice(a, b + 1)); } catch { return null; } }
 async function aiPlan(hint, forceElement) {
@@ -1920,13 +1985,13 @@ async function aiPlan(hint, forceElement) {
 async function writeBeat(st, bi, prev) {
   const beat = st.beats[bi]; if (!beat) return null;
   if (beat.lines) return beat.lines.map(l => ({ ...l }));
-  if (!aiReady()) return null;
+  if (!aiReady()) return localReady(beat.lead || 'Wendell') ? writeBeatLocal(st, bi, prev) : null;
   const n = st.beats.length, last = bi === n - 1, fam = !!beat.planter;
   const lead = beat.lead || (bi % 2 ? 'Wendell' : 'Gus');
   const avoid = [...(MEM.said.Wendell || []).slice(-6), ...(MEM.said.Gus || []).slice(-6), ...MEM.disliked.slice(-5)].map(x => `"${x}"`).join(' ');
   const liked = MEM.liked.slice(-4).map(x => `"${x}"`).join(' ');
   const sys = `You write one short beat of "Wendell & Gus", a gentle, funny puppet show for children aged 4 to 9.\n${SHEET.Wendell}\n${SHEET.Gus}\n${fam ? SHEET.family + '\nIn this beat Gus is at the window talking with the Thimblewhistles (start with @visit_planter on Gus\'s first line if he is not there yet). Wendell must not see them.' : 'The Thimblewhistles only appear when Gus visits the window.'}\n${RULES}\n${FORMAT(fam)}`;
-  const user = `${stateLine()}\nSTORYLINE: "${st.title}": ${st.premise}\nLesson to show (never say it outright): ${st.lesson}.${st.phrase ? ` Coping phrase they may say once: "${st.phrase}".` : ''}\nThis storyline must use the ${ELEMENTS[st.element] || st.element} and the ${st.prop}${st.usedElement ? ' (the ' + (ELEMENTS[st.element] || st.element) + ' has been used)' : ''}.\nBEAT ${bi + 1} of ${n}: ${beat.goal}${last ? ` This is the last beat: resolve it kindly (a sorry and a thank you if there was a conflict) and end on this small joke: ${st.button || 'a warm little joke'}.` : ''}\nEARLIER TODAY: ${MEM.log.slice(-3).map(x => x.title).join('; ') || 'a quiet start'}\nLAST LINES:\n${prev.slice(-8).join('\n') || '(the beat starts the storyline)'}\nDON'T REPEAT: ${avoid || 'nothing yet'}\n${liked ? 'Lines the viewer loved (for tone, do not copy): ' + liked + '\n' : ''}Write 4 to 7 lines now. ${lead} speaks first.`;
+  const user = `${stateLine()}\nSTORYLINE: "${st.title}": ${st.premise}\nLesson to show (never say it outright): ${st.lesson}.${st.phrase ? ` Coping phrase they may say once: "${st.phrase}".` : ''}\nThis storyline must use the ${ELEMENTS[st.element] || st.element} and the ${st.prop}${st.usedElement ? ' (the ' + (ELEMENTS[st.element] || st.element) + ' has been used)' : ''}.\nBEAT ${bi + 1} of ${n}: ${beat.goal}${last ? ` This is the last beat: resolve it kindly (a sorry and a thank you if there was a conflict) and end on this small joke: ${st.button || 'a warm little joke'}.` : ''}\nEARLIER TODAY: ${MEM.log.slice(-3).map(x => x.title).join('; ') || 'a quiet start'}\nLAST LINES:\n${prev.slice(-8).join('\n') || '(the beat starts the storyline)'}\nDON'T REPEAT: ${avoid || 'nothing yet'}\n${liked ? 'Lines the viewer loved (for tone, do not copy): ' + liked + '\n' : ''}Write 5 to 8 lines now. ${lead} speaks first. Improvise like a comedy duo: at least once, one of them says \"yes, and...\"-style builds on what the other just said, with a quick related riff, before the beat moves forward. Make this storyline feel different from the earlier ones.`;
   const leadMind = MIND[lead];
   let text = await ai(leadMind, [{ role: 'system', content: sys }, { role: 'user', content: user }], 280, .9);
   let lines = parseLines(text);
@@ -1945,12 +2010,84 @@ async function writeBeat(st, bi, prev) {
   FLOW.aiLines += lines.length;
   return lines.slice(0, 8);
 }
-function fallbackBeat(st, bi) {
+// ---- offline improv: storylines built from premise, beat role, lesson and the things in the flat ----
+const LESSON_LINES = {
+  'sharing and taking turns': [["What if we take turns? You first, then me.", "There's enough for both of us if we share.", "Let's split it right down the middle."], ["Sharing made it twice as fun.", "Your turn was the best turn."]],
+  'saying sorry': [["I think I owe you a sorry.", "I'm sorry. I didn't think about how you'd feel."], ["Thank you for saying sorry.", "Sorry fixed more than {E} did."]],
+  'asking first': [["Next time, maybe ask first?", "Can I ask now? Is it too late to ask?", "May I? See? I'm asking!"], ["Asking first is a lot less sticky.", "Ask first. Then jam."]],
+  'patience': [["Maybe we just need to wait a little.", "Good things take time. Like toast.", "Let's count to ten and see what happens."], ["Waiting was hard. But it worked!", "Patience. Who knew?"]],
+  'trying new things': [["What if I just... tried it once?", "You never know until you try."], ["New things can be good things.", "I might even try it again."]],
+  'empathy and noticing feelings': [["You look a bit sad. Want to talk?", "I think you're feeling grumpy. That's okay."], ["Thanks for noticing how I felt.", "Feelings are easier with a friend."]],
+  'weather science': [["Rain comes from clouds full of tiny drops.", "Thunder is the sound lightning makes. Big, but far away.", "Snow is rain that got cold on the way down."], ["The sky is very busy today.", "I like weather better now that I get it."]],
+  'how plants grow': [["Plants need water, sun and a little time.", "Seeds grow roots down before they grow up."], ["Grow, little seed. Take your time.", "Even flowers start small."]],
+  'water and bubbles': [["Bubbles are just air wearing a soap coat.", "Too much soap makes too many bubbles!"], ["Bubbles: fun, in the right amount.", "That was exactly the right number of bubbles."]],
+  'heat and cooking': [["Heat turns bread into toast. Science!", "Hot things need careful hands."], ["Cooking is science you can eat.", "Careful hands make happy snacks."]],
+  'counting and sorting': [["Let's count them. One, two, three...", "Big ones here, small ones there."], ["Everything in order. Lovely.", "Sorting is a puzzle with a happy ending."]],
+  'telling time': [["The little hand says it's almost time.", "When the big hand reaches twelve, we start."], ["Right on time!", "Clocks are bossy, but helpful."]],
+  'new words and rhymes': [["That word means very, very big.", "Toast, most, coast... they rhyme!"], ["New word of the day: splendid.", "Words are snacks for your brain."]],
+  'music: fast and slow, loud and soft': [["Let's try it slow... and now fast!", "Shh. Soft music needs soft ears."], ["Loud and soft can live together.", "A fast-slow masterpiece."]],
+  'places around the world': [["This postcard came from across the ocean.", "Some people are eating breakfast while we sleep!"], ["The world is big, and full of toast.", "One day, we'll visit. Maybe."]],
+  'healthy habits': [["A carrot first, then maybe a cookie.", "Brush your teeth, top and bottom."], ["Healthy and happy. Good combo.", "My teeth feel sparkly."]],
+  'caring for pets': [["Pets need food, clean water and kindness.", "Gently. He's small."], ["Mr. Fennimore looks very cared for.", "Taking care of someone feels good."]],
+  'kindness to small creatures': [["Careful. Small things need gentle hands.", "Let's help them, not scare them."], ["Small friends count too.", "Kindness fits every size."]],
+  'tidying up together': [["If we both tidy, it's half the work.", "You do that side, I'll do this side."], ["Tidy and done. Teamwork!", "Even {P} looks happier now."]],
+  'being flexible': [["Maybe there's more than one right way.", "Plans can bend a little. Like spaghetti."], ["Bending is better than breaking.", "A new plan. I rather like it."]],
+  'considering others': [["Maybe we keep it down. Someone's reading.", "How would you feel if it were you?"], ["Thanks for thinking of me.", "Quiet can be a kind of present."]],
+  'kindness': [["Let's do something nice, just because.", "A surprise is a hug you can unwrap."], ["Kindness was the best part.", "That made my whole day."]],
+  'helping each other': [["Can I help? Two hands are better than one.", "Let's do it together."], ["Teamwork!", "We make a good team."]]
+};
+const IMPROV = {
+  setup: { Gus: ["Wendell! I have a brilliant idea about {E}!", "Okay. Me, {E}, and a big plan.", "Guess what I want to do with {P}?", "I've been thinking. Mostly about {E}."],
+           Wendell: ["I'd like a calm, sensible day with {E}.", "Has anyone seen {P}? It belongs right here.", "Today, everything goes exactly to plan.", "Gus, may I have a word about {E}?"] },
+  reply: { Gus: ["Ooh, a plan! I love plans!", "Sure! What could go wrong?", "Can I help? Please?", "I'm listening. Mostly."],
+           Wendell: ["Oh dear. What sort of idea?", "Is it a sensible idea?", "Please tell me it doesn't involve jam.", "Go on. Slowly."] },
+  try: { Gus: ["Watch this! Ready?", "Here goes nothing! Or something!", "Step one: {E}!", "Stand back. I'm a professional."],
+         Wendell: ["First, we do it properly.", "Step one, carefully.", "Observe. The sensible way.", "Gently does it."] },
+  complication: { Gus: ["Uh oh.", "That's not what I meant to happen.", "Whoa! Why is it doing that?", "Hmm. {P} did something weird."],
+                  Wendell: ["That is not supposed to happen.", "Oh my. Oh my, oh my.", "Gus. What did you do to {E}?", "I'm sure that's fine. Is that fine?"] },
+  escalate: { Gus: ["Don't worry, I'll fix it!", "I can fix it! I just need {P}!", "Okay, plan B. And maybe plan C."],
+              Wendell: ["Please don't fix it.", "Every fix is making it bigger, Gus.", "Let's stop and think for a moment."] },
+  resolution: { Gus: ["I'm sorry, Wendell. I got too excited.", "Thanks for helping me, buddy.", "We did it! Together!"],
+                Wendell: ["Thank you, Gus. Truly.", "I'm sorry I was grumpy about it.", "Shall we do it together this time?"] },
+  button: { Gus: ["Can we do it again tomorrow?", "Best day. Top three, easy.", "Sprocket says that was ten out of ten."],
+            Wendell: ["Next time, we'll make a list.", "That was... almost fun.", "I'll write this in my diary. In pen."] },
+  riff: { Gus: ["Yes! And then we could add jam!", "And {P} could help!", "Ooh, and a song! A small one."],
+          Wendell: ["Yes, and we'd tidy up after.", "And I would label everything.", "And Mr. Fennimore could watch."] }
+};
+const ELEMENT_ACT = { fridge: 'open_fridge', toaster: 'make_toast', tv: 'tv_news', records: 'play_classical', tub: 'bath_bubbles', fish: 'feed_fish', planter: 'visit_planter', alarm: 'go_nightstand' };
+function improvBeat(st, bi) {
   FLOW.fallback++;
-  const a = Math.random() < .5 ? 'Gus' : 'Wendell', b = a === 'Gus' ? 'Wendell' : 'Gus', out = [];
-  for (const who of [a, b]) { const s = freshVoice(who); if (s) out.push({ who, say: s, fallback: true }); }
-  diag(`Beat ${bi + 1} used ${out.length} fallback line(s)`);
-  return out;
+  const role = (st.roles || [])[bi] || ['setup', 'try', 'complication', 'turn', 'resolution', 'button'][Math.min(bi, 5)];
+  const lead = (st.beats[bi] && st.beats[bi].lead) || (bi % 2 ? 'Wendell' : 'Gus'), oth = lead === 'Gus' ? 'Wendell' : 'Gus';
+  const fill = s => s.replace(/\{E\}/g, 'the ' + (ELEMENTS[st.element] || st.element)).replace(/\{P\}/g, ITEMS[st.prop] ? ITEMS[st.prop].label : 'the ' + st.prop);
+  const said = MEM.said, fresh = (who, list) => { const opts = list.map(fill).filter(s => timesSaid(s, said[who] || []) < 1); return opts.length ? pickR(opts) : null; };
+  const L = (who, kind, extra = {}) => { const s = fresh(who, (IMPROV[kind] || {})[who] || []); return s ? { who, say: s, ...extra } : null; };
+  const out = [];
+  if (role === 'setup') out.push(L(lead, 'setup'), L(oth, 'reply'), L(lead, 'riff'), L(oth, 'riff'));
+  else if (role === 'try') out.push(L(lead, 'try', { a: ELEMENT_ACT[st.element] }), L(oth, 'reply'), L(lead, 'riff'), L(oth, 'complication'));
+  else if (role === 'complication') out.push(L(lead, 'complication', { a: ITEMS[st.prop] && !ITEMS[st.prop].gone ? 'take_' + st.prop : null }), L(oth, 'escalate'), L(lead, 'escalate'), L(oth, 'complication'));
+  else if (role === 'turn') { const [turn] = LESSON_LINES[st.lesson] || LESSON_LINES['helping each other']; const t = turn.filter(s => timesSaid(fill(s), said[oth] || []) < 1); const first = fill(pickR(t.length ? t : turn)), rest = turn.map(fill).filter(x => x !== first); out.push({ who: oth, say: first, e: 'thinking' }, L(lead, 'riff'), rest.length ? { who: lead, say: pickR(rest), e: 'happy' } : null); }
+  else if (role === 'resolution') out.push(L(lead, 'resolution', { e: 'sorry' }), L(oth, 'resolution', { e: 'happy' }), L(lead, 'riff'));
+  else { const [, wrap] = LESSON_LINES[st.lesson] || LESSON_LINES['helping each other']; out.push({ who: oth, say: fill(pickR(wrap)), e: 'happy' }, L(lead, 'button', { g: 'cheer' }), L(oth, 'button', { g: 'nod' })); }
+  const lines = out.filter(Boolean);
+  diag(`Beat ${bi + 1} (${role}) improvised offline: ${lines.length} lines`);
+  return lines;
+}
+function fallbackBeat(st, bi) { return improvBeat(st, bi); }
+async function writeBeatLocal(st, bi, prev) {
+  const beat = st.beats[bi], lead = beat.lead || (bi % 2 ? 'Wendell' : 'Gus'), fam = !!beat.planter;
+  const sys = `You write a few lines for a gentle, funny puppet show for little kids. ${MINI.Wendell} ${MINI.Gus}${fam ? ' ' + MINI.family : ''} Lines are short, kind and silly. Never mention AI or a show.\nWrite only lines like:\nW: words Wendell says\nG: words Gus says${fam ? '\nC: words Clover says (also F, S, H, N for the family)' : ''}`;
+  const user = `Story: ${st.premise}. Lesson to show, not say: ${st.lesson}.\nNow: ${beat.goal || 'the story goes on'}\n${prev.length ? 'Last lines:\n' + prev.slice(-4).join('\n') + '\n' : ''}Write 4 short lines. Start with ${lead[0]}:`;
+  const txt = await localChat(lead, [{ role: 'system', content: sys }, { role: 'user', content: user }], 150, .9);
+  const lines = parseLines(txt).filter(l => l.say.split(/\s+/).length <= 20).slice(0, 5);
+  if (lines.length < 2) { diag(`On-phone beat ${bi + 1} came back unusable, so they improvised`); return null; }
+  // small minds don't stage things, so the engine does: use the storyline's thing and prop at the right moments
+  const role = (st.roles || [])[bi];
+  if ((role === 'try' || bi === 1) && ELEMENT_ACT[st.element]) lines[0].a = lines[0].a || ELEMENT_ACT[st.element];
+  if ((role === 'complication' || bi === 2) && ITEMS[st.prop] && !ITEMS[st.prop].gone) lines[0].a = lines[0].a || 'take_' + st.prop;
+  if (fam && lines[0].who === 'Gus') lines[0].a = 'visit_planter';
+  FLOW.aiLines += lines.length;
+  return lines;
 }
 
 // ============================================================================
@@ -2095,13 +2232,13 @@ function business() {
 async function waitWithBusiness(promise, maxMs = 25000) {
   let settled = false, value = null;
   promise.then(v => { settled = true; value = v; }, () => { settled = true; value = null; });
-  const t0 = performance.now(); let filler = false;
+  const t0 = performance.now(); let filler = 0, lastFill = t0;
   while (!settled) {
     await sleep(350);
     const el = performance.now() - t0;
     if (!settled && el > 1500 && Math.floor(el / 3500) !== Math.floor((el - 350) / 3500)) business();
-    if (!settled && !filler && el > 11000 && SHOW.mode === 'day') {          // say something so the room is never silent for long
-      filler = true; const who = Math.random() < .5 ? 'Wendell' : 'Gus', s = freshVoice(who);
+    if (!settled && filler < 4 && performance.now() - lastFill > 13000 && SHOW.mode === 'day') {          // say something so the room is never silent for long
+      filler++; lastFill = performance.now(); const who = Math.random() < .5 ? 'Wendell' : 'Gus', s = freshVoice(who);
       if (s) { FLOW.fallback++; await performLine({ who, say: s, fallback: true }); }
     }
     if (el > maxMs) { diag(`A writer took over ${maxMs / 1000} s, so the show moved on`); return null; }
@@ -2151,11 +2288,13 @@ SHOW.history = [];
 let nextPlan = null;
 async function runStoryline(st) {
   SHOW.story = st; st.usedElement = false; st.usedProp = false;
+  MEM.log.push({ t: Date.now(), title: st.title, premise: st.premise, lesson: st.lesson, element: st.element, prop: st.prop, script: st.script || null, score: 0, src: st.src });
+  if (MEM.log.length > 200) MEM.log.splice(0, MEM.log.length - 200); saveMem();
   diag(`Storyline: "${st.title}" (${st.src}; ${st.lesson})`);
   let next = writeBeat(st, 0, SHOW.history.slice());
   for (let b = 0; b < st.beats.length; b++) {
     if (SHOW.mode !== 'day') break;
-    let lines = await waitWithBusiness(next.catch ? next.catch(() => null) : next, 25000);
+    let lines = await waitWithBusiness(next.catch ? next.catch(() => null) : next, aiReady() ? 25000 : 80000);
     if (!lines || !lines.length) lines = fallbackBeat(st, b);
     const prevForNext = SHOW.history.concat(lines.map(l => `${l.who}: ${l.say}`));
     if (b + 1 < st.beats.length) next = writeBeat(st, b + 1, prevForNext).catch(() => null);
@@ -2177,8 +2316,6 @@ async function runStoryline(st) {
     if (SHOW.planter) await leavePlanter();
   }
   if (REF.fridgeTarget) REF.fridgeTarget = 0;
-  MEM.log.push({ t: Date.now(), title: st.title, premise: st.premise, lesson: st.lesson, element: st.element, prop: st.prop, script: st.script || null, score: 0 });
-  if (MEM.log.length > 200) MEM.log.splice(0, MEM.log.length - 200);
   if (st.planterUsed || st.element === 'planter') MEM.journal.push({ t: Date.now(), note: `Big Gus visited about "${st.title}".` });
   saveMem();
 }
@@ -2188,7 +2325,10 @@ async function handleChat() {
   const m = CHAT.q.shift(), whoList = m.to === 'both' ? ['Gus', 'Wendell'] : [m.to];
   if (/\b(story|idea|what if|could you|can you|let's|maybe)\b/i.test(m.text)) { MEM.suggestions.push(m.text.slice(0, 200)); saveMem(); }
   let lines = null;
-  if (aiReady()) {
+  if (!aiReady() && localReady(whoList[0])) {
+    try { lines = parseLines(await localChat(whoList[0], [{ role: 'system', content: `You voice puppets in a gentle kids' show. ${MINI.Wendell} ${MINI.Gus} Answer the viewer, ${vname()}, warmly and briefly. Write only lines like:\nW: words\nG: words` }, { role: 'user', content: `${vname()} says to ${m.to === 'both' ? 'both of you' : m.to}: "${m.text}"\nWrite 1 to 3 short lines, ${whoList.join(' first, then ')}.` }], 110, .8)); } catch {}
+  }
+  if (!lines && aiReady()) {
     try {
       const lead = whoList[0];
       const t = await ai(MIND[lead], [{ role: 'system', content: `You voice ${whoList.join(' and ')} in a gentle puppet show for kids, answering the viewer, ${vname()}, who just spoke to you from the other side of the TV. They are your friend.\n${SHEET.Wendell}\n${SHEET.Gus}\n${RULES}\n${FORMAT(false)}` },
@@ -2223,6 +2363,10 @@ async function nightLoop() {
       SHOW.lastFamilyAI = Date.now();
       try { lines = parseLines(await ai(MIND.family, [{ role: 'system', content: `You write tiny moonlight moments for the Thimblewhistles in a gentle children's puppet show.\n${SHEET.family}\n${RULES}\nFORMAT: 2 to 4 lines like "C: words" (F: Fennel, C: Clover, S: Sprig, H: Hazel, N: Nub). Nothing else.` },
         { role: 'user', content: `It is night (${timeWords()}), ${weatherWords()}. Wendell and Gus are asleep inside. Family journal: ${MEM.journal.slice(-4).map(j => j.note).join(' ') || 'nothing yet'}. Write a small, cozy, funny moment.` }], 140, .9)); } catch {}
+    }
+    if ((!lines || !lines.length) && !aiReady() && localReady('Wendell') && Date.now() - (SHOW.lastFamilyLocal || 0) > 10 * 60e3) {
+      SHOW.lastFamilyLocal = Date.now();
+      try { lines = parseLines(await localChat('Wendell', [{ role: 'system', content: `${MINI.family} Write a tiny, cozy, funny night moment. Only lines like:\nC: words\n(F Fennel, C Clover, S Sprig, H Hazel, N Nub)` }, { role: 'user', content: 'It is night and the moon is out. Write 3 short lines.' }], 90, .9)); } catch {}
     }
     if (!lines || !lines.length) lines = [pickR(VOICE.family), pickR(VOICE.family)].map(([who, say]) => ({ who, say }));
     for (const raw of lines.slice(0, 4)) { const L = guardLine(raw, null); if (L) { caption(L); rememberLine(L); await speak(L.say, L.who, null, FAMILY.findIndex(f => f.key === L.who)); } }
@@ -2365,6 +2509,22 @@ function wireUI() {
   $('#mFile').onchange = async e => { try { const j = JSON.parse(await e.target.files[0].text()); if (j.mem) { Object.assign(MEM, j.mem); saveMem(); toast('Memory imported'); } } catch { toast("That file didn't look right"); } };
   $('#mReset').onclick = e => { const b = e.target; if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Tap again to forget'; setTimeout(() => { delete b.dataset.sure; b.textContent = 'Forget everything'; }, 3500); return; } for (const k of Object.keys(MEM)) store.set(k, null); location.reload(); };
   setInterval(() => { if (!$('#settings').classList.contains('hidden')) renderFlow(); }, 2000);
+  for (const [id, key, def] of [['#lW', 'lW', 'qwen05'], ['#lG', 'lG', 'smol360']]) {
+    const sel = $(id); sel.innerHTML = LOCAL_MODELS.map(m => `<option value="${m.id}">${m.name} · ≈${m.mb} MB · ${m.note}</option>`).join('');
+    sel.value = store.get(key, def); sel.onchange = e => { store.set(key, e.target.value); localStatus(LOCAL.state === 'on' ? 'Tap Download and start again to switch minds.' : 'Not running.'); };
+  }
+  $('#lOn').value = store.get('lOn', 'off'); $('#lOn').onchange = e => store.set('lOn', e.target.value);
+  $('#lStart').onclick = async () => { await stopLocal(); store.set('lOn', 'on'); $('#lOn').value = 'on'; if (await startLocal()) toast('On-phone minds are running'); };
+  $('#lStop').onclick = () => stopLocal();
+  const aiBtn = $('#bAI');
+  const aiState = () => !aiReady() && LOCAL.state === 'on' ? [`On-phone minds are writing (free, on this device).${workerUrl() ? '' : ' Smart mode is not set up.'}`, .85]
+    : !aiReady() && LOCAL.state === 'loading' ? ['On-phone minds are loading. Progress is in ⚙ Settings.', .6]
+    : !workerUrl() ? ['No AI yet: open ⚙ Settings and tap "Download and start" under On-phone minds, or add a Worker address. Until then they improvise offline.', .35]
+    : store.get('wOn', 'on') !== 'on' ? ['Smart mode is off in ⚙ Settings, so they improvise offline.', .35]
+    : !aiReady() ? [Date.now() < cloudDownUntil ? 'The Worker is not answering right now; they improvise offline until it does. Details in ⚙ → Diagnostics.' : "Today's AI budget is used up; offline improv until tomorrow.", .5]
+    : [`AI writing is on. ${callsToday()} of ${budget()} calls used today.`, 1];
+  setInterval(() => { aiBtn.style.opacity = aiState()[1]; }, 2000);
+  aiBtn.onclick = () => toast(aiState()[0], 6000);
   if ('speechSynthesis' in window) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
 }
 function setCamMode() {
@@ -2437,7 +2597,8 @@ function init() {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
     if ('speechSynthesis' in window) { try { speechSynthesis.speak(new SpeechSynthesisUtterance(' ')); } catch {} }
     $('#start').classList.add('hidden'); $('#hud').classList.remove('hidden');
-    if (!workerUrl()) setTimeout(() => toast('Tip: add your free Worker in ⚙ Settings so the AI writes new stories. Until then: hand-written scenes.', 7000), 1500);
+    if (store.get('lOn', 'off') === 'on') startLocal();
+    else if (!workerUrl()) setTimeout(() => toast('Tip: in ⚙ Settings, tap "Download and start" for free on-phone minds, so the AI writes new stories.', 8000), 1500);
     if (!SHOW.started) { SHOW.started = true; SHOW.lastLineEnd = performance.now(); showLoop(); }
   };
   document.addEventListener('visibilitychange', () => { if (document.hidden && 'speechSynthesis' in window) speechSynthesis.cancel(); });
