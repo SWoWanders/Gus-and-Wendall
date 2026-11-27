@@ -3042,19 +3042,57 @@ const DIRECTOR = {
   },
   night() { this.shot('bedroomWide'); },
   head(p) { return p.headWorld(); },
+  // ---- shot grammar (children's TV + multi-camera sitcom craft) ----
+  // puppets are shot at their own eye level and framed from the waist up; cuts are unhurried;
+  // the camera stays on one side of the line between them; singles leave "look room" toward the listener
+  side: 0, lastCut: 0, lastRoom: '',
+  lineSide(a, b, P) { const ax = a.pos().x, ay = a.pos().y, bx = b.pos().x, by = b.pos().y; return Math.sign((bx - ax) * (P.y - ay) - (by - ay) * (P.x - ax)) || 1; },
+  // from a subject point, back the camera off toward a direction until there is clear room for it
+  place(target, dir, dist, zUp) {
+    dir = dir.clone().setZ(0).normalize();
+    let d = dist, P = null;
+    for (; d >= .85; d -= .1) { const x = target.x + dir.x * d, y = target.y + dir.y * d; if (!OCC.g || (!occAt(x, y) && roomOf(x, y) === roomOf(target.x, target.y))) { P = V(x, y, target.z + zUp); break; } }
+    return P || V(target.x + dir.x * .9, target.y + dir.y * .9, target.z + zUp);
+  },
+  bestDir(center, faceA, faceB, a, b) {
+    const room = roomOf(center.x, center.y), list = ANCH[room] || ANCH.living;
+    let best = null, bd = -9;
+    for (const an of list) {
+      const d = V(an[0] - center.x, an[1] - center.y, 0).normalize(); let sc = d.dot(faceA) + (faceB ? d.dot(faceB) : 0);
+      if (a && b && this.side && this.lineSide(a, b, V(an[0], an[1], 0)) !== this.side) sc -= 1.5;     // don't cross the line
+      if (sc > bd) { bd = sc; best = d; }
+    }
+    return best || faceA.clone();
+  },
   single(p) {
-    const room = roomOf(p.pos().x, p.pos().y), list = ANCH[room] || ANCH.living, h = this.head(p), f = p.forward();
-    let best = list[0], bd = -9;
-    for (const a of list) { const d = V(a[0] - h.x, a[1] - h.y, 0).normalize(); const sc = d.dot(f); if (sc > bd) { bd = sc; best = a; } }
-    const A = V(...best), dist = A.distanceTo(h), k = clamp(1 - 1.15 / dist, .15, .6);
-    return [A.clone().lerp(h, k), h.clone().add(V(0, 0, -.05))];
+    const o = other(p), h = this.head(p), f = p.forward(), sameRoom = roomOf(o.pos().x, o.pos().y) === roomOf(p.pos().x, p.pos().y);
+    let dir = this.bestDir(h, f, null, sameRoom ? p : null, sameRoom ? o : null), cam = null;
+    if (sameRoom) {
+      // a three-quarter "cross" from the listener's side of the line, swung out until the listener isn't blocking
+      const oh = this.head(o), line = oh.clone().sub(h).setZ(0).normalize(), perp = V(-line.y, line.x, 0), sd = this.side || (perp.dot(dir) >= 0 ? 1 : -1);
+      for (const w of [.55, .8, 1.05, 1.35, 1.7]) {
+        const d = line.clone().multiplyScalar(.6).add(perp.clone().multiplyScalar(sd * w)).normalize(), c = this.place(h, d, 1.4, .06);
+        const toS = h.clone().sub(c).normalize(), toO = oh.clone().sub(c), ang = Math.acos(clamp(toS.dot(toO.clone().normalize()), -1, 1));
+        if ((ang > .42 || toO.length() > c.distanceTo(h) + .2) && c.distanceTo(h) > 1.05) { cam = c; break; }
+      }
+    }
+    if (!cam) cam = this.place(h, dir, 1.35, .06);                                    // eye level, waist-up
+    const look = h.clone().add(V(0, 0, -.12));
+    if (sameRoom) { const toO = this.head(o).sub(h).setZ(0); if (toO.length() > .01) look.add(toO.normalize().multiplyScalar(.2)); }   // look room
+    return [cam, look];
   },
   two(a, b) {
-    const ha = this.head(a), hb = this.head(b), mid = ha.clone().add(hb).multiplyScalar(.5), room = roomOf(a.pos().x, a.pos().y), list = ANCH[room] || ANCH.living;
-    let best = list[0], bd = -9;
-    for (const an of list) { const d = V(an[0] - mid.x, an[1] - mid.y, 0).normalize(); const sc = d.dot(a.forward()) + d.dot(b.forward()); if (sc > bd) { bd = sc; best = an; } }
-    const A = V(...best), dist = A.distanceTo(mid), k = clamp(1 - (1.6 + ha.distanceTo(hb)) / dist, 0, .5);
-    return [A.clone().lerp(mid, k), mid.clone().add(V(0, 0, -.1))];
+    const ha = this.head(a), hb = this.head(b), mid = ha.clone().add(hb).multiplyScalar(.5), sep = ha.distanceTo(hb);
+    const dir = this.bestDir(mid, a.forward(), b.forward(), a, b);
+    const cam = this.place(mid, dir, 1.75 + sep * .85, .12);
+    if (!this.side) this.side = this.lineSide(a, b, cam);
+    return [cam, mid.clone().add(V(0, 0, -.16))];
+  },
+  wide(p) {
+    const room = roomOf(p.pos().x, p.pos().y), A = V(...(ANCH[room] || ANCH.living)[0]), o = other(p);
+    const same = roomOf(o.pos().x, o.pos().y) === room, mid = same ? this.head(p).add(this.head(o)).multiplyScalar(.5) : this.head(p);
+    if (same && !this.side) this.side = this.lineSide(p, o, A);
+    return [A, mid.clone().add(V(0, 0, -.2))];
   },
   onLine(L, p, famIdx) {
     if (store.get('cam', 'director') !== 'director') return;
@@ -3064,22 +3102,24 @@ const DIRECTOR = {
       return;
     }
     if (!p) return;
-    const o = other(p), same = roomOf(p.pos().x, p.pos().y) === roomOf(o.pos().x, o.pos().y) && p.pos().distanceTo(o.pos()) < 3;
-    let type = !same ? 'single' : Math.random() < .55 ? 'single' : Math.random() < .7 ? 'two' : 'wide';
-    if (this.lastTypes.slice(-3).every(t => t === type) && this.lastTypes.length >= 3) type = type === 'single' ? 'two' : 'single';
-    if (p.walking || p.move) type = 'wide';
+    const o = other(p), room = roomOf(p.pos().x, p.pos().y), same = roomOf(o.pos().x, o.pos().y) === room && p.pos().distanceTo(o.pos()) < 3, now = performance.now();
+    if (room !== this.lastRoom) { this.side = 0; this.lastRoom = room; }        // a new space: a fresh master and a fresh line
+    // unhurried pacing for young viewers: hold each shot at least ~5 s unless something needs showing
+    const mustCut = p.walking || p.move || this.lastTypes.length === 0 || L.joke;
+    if (!mustCut && now - this.lastCut < 5000) { if (L.joke || /!$/.test(L.say) && Math.random() < .25) { this.reactUntil = now + 2600; this.reactTarget = o; } return; }
+    let type = !same ? 'single' : p.walking || p.move ? 'wide' : L.joke ? 'single' : Math.random() < .45 ? 'two' : Math.random() < .6 ? 'single' : 'wide';
+    if (this.lastTypes.slice(-2).every(t => t === type) && this.lastTypes.length >= 2) type = type === 'two' ? 'single' : 'two';
     this.lastTypes.push(type); if (this.lastTypes.length > 6) this.lastTypes.shift();
-    if (type === 'single') { const [a, b] = this.single(p); this.set(a, b, true); }
-    else if (type === 'two') { const [a, b] = this.two(p, o); this.set(a, b, true); }
-    else { const room = roomOf(p.pos().x, p.pos().y), A = V(...(ANCH[room] || ANCH.living)[0]); const mid = same ? this.head(p).add(this.head(o)).multiplyScalar(.5) : this.head(p); this.set(A, mid, true); }
-    if (L.joke || /!$/.test(L.say) && Math.random() < .25) { this.reactUntil = performance.now() + 2600; this.reactTarget = o; }
+    const [a, b] = type === 'single' ? this.single(p) : type === 'two' ? this.two(p, o) : this.wide(p);
+    this.set(a, b, true); this.lastCut = now;
+    if (L.joke || /!$/.test(L.say) && Math.random() < .25) { this.reactUntil = now + 2600; this.reactTarget = o; }   // cut to the reaction on the laugh
   },
   update(dt) {
     if (store.get('cam', 'director') !== 'director') return;
     // follow walkers with a wide shot of their room
     const walker = [WEN, GUS].find(p => p.move);
     if (walker && !SHOW.planter && !SHOW.inLine) { const room = roomOf(walker.pos().x, walker.pos().y), A = V(...(ANCH[room] || ANCH.living)[0]); this.goalPos.copy(A); this.goalLook.copy(this.head(walker)); }
-    if (this.reactTarget && performance.now() > this.reactUntil - 1200 && performance.now() < this.reactUntil && !SHOW.inLine) { const [a, b] = this.single(this.reactTarget); this.set(a, b, true); this.reactTarget = null; }
+    if (this.reactTarget && performance.now() > this.reactUntil - 1200 && performance.now() < this.reactUntil && !SHOW.inLine) { const [a, b] = this.single(this.reactTarget); this.set(a, b, true); this.lastCut = performance.now(); this.reactTarget = null; }
     const k = 1 - Math.exp(-dt * 2.5);
     this.pos.lerp(this.goalPos, k); this.look.lerp(this.goalLook, k);
     this.drift += dt;
