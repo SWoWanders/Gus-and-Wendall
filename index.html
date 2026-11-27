@@ -99,6 +99,8 @@
   <select id="camMode"><option value="director">Director (TV style)</option><option value="free">Free (drag to look around)</option></select>
   <label for="caps">Captions</label>
   <select id="caps"><option value="on">On</option><option value="off">Off</option></select>
+  <label for="song">Recap song after each story</label>
+  <select id="song"><option value="on">On</option><option value="off">Off</option></select>
   <label for="viewer">Your name (what they call you)</label>
   <input type="text" id="viewer" maxlength="30" placeholder="friend">
   <h4>Sound</h4>
@@ -1825,6 +1827,22 @@ function playJazz(i) {
   const rec = typeof i === 'number' ? JAZZ_RECORDS[i % JAZZ_RECORDS.length] : (Math.random() < .7 ? JAZZ_RECORDS[0] : pickR(JAZZ_RECORDS));
   MUSIC.playing = { kind: 'jazz', piece: rec }; JAZZ.start(rec); return rec;
 }
+// ---- the recap song's backing: a soft, simple ukulele-style strum and bass (generated, original) ----
+const SONGBAND = { on: false, timer: null };
+function songBacking(on) {
+  clearTimeout(SONGBAND.timer); SONGBAND.on = on; if (!on || !AC) return;
+  const prog = [[60, 64, 67], [55, 59, 62, 67], [57, 60, 64], [53, 57, 60, 65]], bpm = 96, beat = 60 / bpm; let n = 0;
+  const step = () => {
+    if (!SONGBAND.on) return;
+    const ch = prog[Math.floor(n / 4) % 4], b = n % 4;
+    if (b === 0 || b === 2) ch.forEach((m, i) => tone(MIDI(m + 12), beat * 1.6, 'triangle', .035, i * .018, musicGain));
+    else ch.forEach((m, i) => tone(MIDI(m + 12), beat * .5, 'triangle', .02, i * .012, musicGain));
+    if (b === 0) tone(MIDI(ch[0] - 12), beat * 1.8, 'sine', .09, 0, musicGain);
+    if (b === 2) tone(MIDI(ch[0] - 5), beat * 1.4, 'sine', .07, 0, musicGain);
+    n++; SONGBAND.timer = setTimeout(step, beat * 1000);
+  };
+  step();
+}
 // ---- voices ----
 let VOICES = [];
 function loadVoices() {
@@ -1846,17 +1864,17 @@ function voiceFor(who) {
 }
 const syllables = w => Math.max(1, (w.toLowerCase().replace(/[^a-z]/g, '').replace(/e$/, '').match(/[aeiouy]+/g) || []).length);
 // speak a line; drives the speaking puppet's jaw syllable by syllable
-function speak(text, who, puppet, famIdx) {
+function speak(text, who, puppet, famIdx, opts = {}) {
   return new Promise(resolve => {
     const words = text.split(/\s+/).filter(Boolean), syl = words.reduce((a, w) => a + syllables(w), 0);
     const fam = famIdx != null ? FAMILY[famIdx] : null;
-    const pitch = fam ? fam.pitch : SPEC[who] ? SPEC[who].voicePitch : 1, rate = fam ? fam.rate : SPEC[who] ? SPEC[who].voiceRate : 1;
+    const pitch = (fam ? fam.pitch : SPEC[who] ? SPEC[who].voicePitch : 1) * (opts.pitchMul || 1), rate = (fam ? fam.rate : SPEC[who] ? SPEC[who].voiceRate : 1) * (opts.rateMul || 1);
     const estMs = Math.max(900, syl / (4.2 * rate) * 1000 + 250);
     let done = false, started = performance.now();
     const finish = () => { if (done) return; done = true; if (puppet) { puppet.speaking = false; puppet.jawOpen = 0; } TALK.active = null; if (musicGain && MUSIC.playing) musicGain.gain.value = store.get('volM', .35); resolve(); };
     TALK.active = { puppet, fam, syl, rate, t0: performance.now(), est: estMs, emph: 0 };
     if (puppet) puppet.speaking = true;
-    if (musicGain && MUSIC.playing) musicGain.gain.value = store.get('volM', .35) * .35;
+    if (musicGain && MUSIC.playing && !opts.keepMusic) musicGain.gain.value = store.get('volM', .35) * .35;
     if ('speechSynthesis' in window && !SHOW.muted) {
       try {
         const u = new SpeechSynthesisUtterance(text);
@@ -2736,6 +2754,98 @@ async function maybeJazz() {
     else await withTimeout(doAction(WEN, 'play_jazz'), 20000);
   } catch (e) { diag('Jazz: ' + e.message); }
 }
+// ============================================================================
+// THE RECAP SONG — a little rhyming song at the end of each storyline, then straight on with the day
+// ============================================================================
+const lastWord = l => (String(l).toLowerCase().replace(/[^a-z' ]/g, ' ').trim().split(/\s+/).pop() || '').replace(/'/g, '');
+function rhymes(a, b) {
+  a = lastWord(a); b = lastWord(b); if (!a || !b) return false; if (a === b) return true;
+  const snd = w => w.replace(/(ue|ew|oo|ou)$/, 'U').replace(/^(do|to|two|who|you)$/, 'U').replace(/(ee|ea|ie)$/, 'E').replace(/^(me|be|he|she|we|the|see|three|tree|free)$/, 'E')
+    .replace(/ead$/, 'ed').replace(/(ay|ey|eigh)$/, 'A').replace(/igh(t?)$/, 'I$1').replace(/ite$/, 'It').replace(/y$/, 'I');
+  const tail = w => { w = snd(w); const m = w.match(/[aeiouyAEIOU]+[^aeiouyAEIOU]*e?$/); return m ? m[0] : w.slice(-2); };
+  return tail(a) === tail(b) || a.slice(-3) === b.slice(-3) || (a.slice(-2) === b.slice(-2) && /[aeiouy]/.test(a.slice(-2)));
+}
+const SONG_OPEN = [
+  ["We had a day with {P} and the {E} too,", "and things got silly, the way they do!"],
+  ["Oh, the {E} and {P} had quite a day,", "it all got mixed up in a funny way!"],
+  ["We tried our best with {P} today,", "and nothing went the usual way!"],
+  ["There was {P}, and the {E} to see,", "and a muddle as big as a muddle can be!"]
+];
+const SONG_FEEL = [
+  ["At first I felt grumpy, a little bit blue,", "but now I feel happy, and I hope you do too!"],
+  ["My tummy felt wobbly, my cheeks went red,", "but now I'm all smiles from my toes to my head!"],
+  ["We felt kind of muddled, we felt kind of stuck,", "then we worked it out with a hug and some luck!"],
+  ["I felt a bit cross and I felt a bit small,", "but now I feel cozy and warm after all!"]
+];
+const SONG_LEARN = [["What did we learn? Let's sing it with glee:", "{L}, for you and for me!"], ["And here is the thing that we learned today:", "{L}, hip hip hooray!"]];
+const SONG_CLOSE = ["So on we go, to see what's next!", "And now, let's see what happens next!", "Now on we go, the day's not done!"];
+function templateSong(st) {
+  const E = ELEMENTS[st.element] || st.element || 'flat', P = ITEMS[st.prop] ? ITEMS[st.prop].label : (st.prop || 'the toast');
+  const Lw = String(st.lesson || 'helping each other'); const L = Lw[0].toUpperCase() + Lw.slice(1);
+  const f = x => x.replace(/\{E\}/g, E).replace(/\{P\}/g, P).replace(/\{L\}/g, L);
+  const [o1, o2] = pickR(SONG_OPEN), [f1, f2] = pickR(SONG_FEEL), [l1, l2] = pickR(SONG_LEARN);
+  const first = Math.random() < .5 ? 'Gus' : 'Wendell', second = first === 'Gus' ? 'Wendell' : 'Gus';
+  return [{ who: first, say: f(o1) }, { who: second, say: f(o2) }, { who: second, say: f(f1) }, { who: first, say: f(f2) }, { who: 'Both', say: f(l1) }, { who: 'Both', say: f(l2) }, { who: 'Both', say: pickR(SONG_CLOSE) }];
+}
+function checkSong(lines) {
+  const ok = lines.filter(l => l.say && l.say.split(/\s+/).length <= 13 && !BANNED.test(l.say) && !NEVER_SAY.test(l.say) && !/\bthe end\b|goodbye|bye[- ]bye|see you next time/i.test(l.say));
+  if (ok.length < 4) return null;
+  let pairs = 0; for (let i = 0; i + 1 < ok.length; i += 2) if (rhymes(ok[i].say, ok[i + 1].say)) pairs++;
+  return pairs >= Math.min(2, Math.floor(ok.length / 2)) ? ok.slice(0, 8) : null;
+}
+function parseSong(text) {
+  return String(text).split(/\n+/).map(r => {
+    const m = /^\s*\**\s*(W|G|B|Wendell|Gus|Both)\s*\**\s*[:\-–]\s*(.+)$/i.exec(r.replace(/^[\s\-*\d.)]+/, '')); if (!m) return null;
+    const k = m[1][0].toUpperCase(); return { who: k === 'W' ? 'Wendell' : k === 'G' ? 'Gus' : 'Both', say: m[2].replace(/\([^)]*\)|\[[^\]]*\]|[*#@]\S*/g, '').replace(/^["“'\s]+|["”\s]+$/g, '').trim() };
+  }).filter(l => l && l.say.length > 2);
+}
+async function writeSong(st) {
+  const ask = `Write the little rhyming song Wendell and Gus sing together to wrap up this storyline of their gentle puppet show for children aged 4 to 9.
+STORYLINE: "${st.title}": ${st.premise}. They used the ${ELEMENTS[st.element] || st.element} and ${ITEMS[st.prop] ? ITEMS[st.prop].label : st.prop}. Lesson: ${st.lesson}.
+WHAT HAPPENED (last lines): ${SHOW.history.slice(-8).join(' / ')}
+Write 6 or 7 lines in rhyming couplets (lines 1-2 rhyme, 3-4 rhyme, 5-6 rhyme):
+lines 1-2 recap what they did today in this storyline; lines 3-4 how they feel about it now; lines 5-6 what they learned, said simply and warmly; an optional line 7 that bounces on into the rest of their day.
+5 to 10 short words per line, simple words, a bouncy beat. Completely original words (never an existing song). Only about this storyline. No "the end", no goodbyes, no mention of a show, episode or audience.
+FORMAT: one line per row: W: (Wendell sings), G: (Gus sings) or B: (both sing together). Nothing else.`;
+  try {
+    if (aiReady()) {
+      const t = await ai(MIND.writers, [{ role: 'system', content: `${SHEET.Wendell}\n${SHEET.Gus}\nYou write short, original, rhyming songs for little kids.` }, { role: 'user', content: ask }], 260, .9);
+      const song = t && checkSong(parseSong(t)); if (song) { diag(`Recap song written (${song.length} lines)`); return song; }
+      diag('Recap song from the writers did not rhyme or fit, so they sang a stock one');
+    } else if (localReady('Gus')) {
+      const t = await localChat('Gus', [{ role: 'system', content: 'You write tiny, original, rhyming songs for little kids. Lines start with W: or G: or B:.' }, { role: 'user', content: `A 6-line rhyming song (rhyming pairs) about: ${st.premise}. Recap, then feelings, then the lesson: ${st.lesson}. Start with G:` }], 150, .9);
+      const song = t && checkSong(parseSong(t)); if (song) { diag('Recap song written on the device'); return song; }
+    }
+  } catch (e) { diag('Recap song: ' + e.message); }
+  return templateSong(st);
+}
+async function singSong(song) {
+  if (!song || !song.length || SHOW.mode !== 'day') return;
+  if (MUSIC.playing && MUSIC.playing.kind === 'jazz') stopMusic();
+  if (SHOW.planter) await leavePlanter();
+  // they sing out to the viewer: a front-on two-shot from the room's main camera, both turned toward it
+  const hw = WEN.headWorld(), hg = GUS.headWorld(), mid = hw.clone().add(hg).multiplyScalar(.5), room = roomOf(mid.x, mid.y);
+  const A = V(...(ANCH[room] || ANCH.living)[0]), kz = clamp(1 - (1.9 + hw.distanceTo(hg)) / A.distanceTo(mid), 0, .55), cam = A.clone().lerp(mid, kz);
+  for (const p of [WEN, GUS]) { p.emotion = 'happy'; p.look = cam.clone(); if (p.posture === 'stand' && !p.move) p.faceToward(cam.x, cam.y); }
+  if (store.get('cam', 'director') === 'director') { DIRECTOR.set(cam, mid.clone().add(V(0, 0, -.15)), false); SHOW.songCam = true; }
+  songBacking(true); await sleep(2500);                          // a short intro on the strum
+  let k = 0;
+  for (const L of song) {
+    if (SHOW.mode !== 'day') break;
+    const both = L.who === 'Both', p = L.who === 'Wendell' ? WEN : L.who === 'Gus' ? GUS : GUS;
+    const c = $('#cap'); if (store.get('caps', 'on') === 'on') { const col = both ? '#F6E9A8' : { Wendell: '#E8B8DD', Gus: '#A9DAF7' }[L.who]; c.innerHTML = `<b style="color:${col}">♪ ${both ? 'Wendell & Gus' : L.who}</b>${L.say.replace(/</g, '&lt;')} ♪`; c.classList.add('on'); }
+    for (const q of [WEN, GUS]) if (both || q === p) q.play(k % 2 ? 'nod' : (q === GUS ? 'clap' : 'conduct'), 1.4);
+    let mirror = null; if (both) { WEN.speaking = true; mirror = setInterval(() => { WEN.jawOpen = GUS.jawOpen; }, 30); }
+    rememberLine({ who: both ? 'Gus' : L.who, say: L.say });
+    await speak(L.say, both ? 'Gus' : L.who, p, null, { pitchMul: (k % 2 ? 1.08 : 1.16) * (both ? 1 : 1), rateMul: .86, keepMusic: true });
+    if (mirror) { clearInterval(mirror); WEN.speaking = false; WEN.jawOpen = 0; }
+    k++; await sleep(260);
+  }
+  await sleep(900); songBacking(false);
+  for (const q of [WEN, GUS]) q.play('cheer', 1.6);
+  setTimeout(() => $('#cap').classList.remove('on'), 800);
+  await sleep(1400);
+}
 async function runStoryline(st) {
   SHOW.story = st; st.usedElement = false; st.usedProp = false;
   MEM.log.push({ t: Date.now(), title: st.title, premise: st.premise, lesson: st.lesson, element: st.element, prop: st.prop, script: st.script || null, score: 0, src: st.src });
@@ -2749,6 +2859,7 @@ async function runStoryline(st) {
     if (!lines || !lines.length) lines = fallbackBeat(st, b);
     const prevForNext = SHOW.history.concat(lines.map(l => `${l.who}: ${l.say}`));
     if (b + 1 < st.beats.length) next = writeBeat(st, b + 1, prevForNext).catch(() => null);
+    if (b === st.beats.length - 1 && !st.songP) st.songP = writeSong(st).catch(() => templateSong(st));
     else if (!nextPlan) nextPlan = planStoryline().catch(() => null);         // seed the next thread before this one ends
     for (const raw of lines) {
       await handleChat();
@@ -2767,6 +2878,7 @@ async function runStoryline(st) {
     if (SHOW.planter) await leavePlanter();
   }
   if (REF.fridgeTarget) REF.fridgeTarget = 0;
+  if (SHOW.mode === 'day' && store.get('song', 'on') === 'on') { try { const song = await waitWithBusiness(st.songP || writeSong(st), 20000); await singSong(song || templateSong(st)); } catch (e) { diag('Song skipped: ' + e.message); songBacking(false); } }
   if (st.planterUsed || st.element === 'planter') MEM.journal.push({ t: Date.now(), note: `Big Gus visited about "${st.title}".` });
   saveMem();
 }
@@ -2954,6 +3066,7 @@ function wireUI() {
   $('#viewer').value = store.get('viewer', ''); $('#viewer').onchange = e => store.set('viewer', e.target.value.trim());
   $('#vW').onchange = e => store.set('voice_Wendell', e.target.value); $('#vG').onchange = e => store.set('voice_Gus', e.target.value);
   $('#volM').value = store.get('volM', .35); $('#volM').oninput = e => { store.set('volM', +e.target.value); if (musicGain) musicGain.gain.value = +e.target.value; };
+  $('#song').value = store.get('song', 'on'); $('#song').onchange = e => store.set('song', e.target.value);
   $('#volJ').value = store.get('volJ', .5); $('#volJ').oninput = e => { store.set('volJ', +e.target.value); JAZZ.level(+e.target.value); };
   $('#volL').value = store.get('volL', .5); $('#volL').oninput = e => { store.set('volL', +e.target.value); };
   $('#lTest').onclick = () => { initAudio(); LAUGH.lastT = 0; if (LAUGH.mode === 'none') { LAUGH.load().then(() => LAUGH.play(false)); } else LAUGH.play(false); };
@@ -3047,7 +3160,7 @@ function init() {
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { OCC, NODES, EDGES, clearAt, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
