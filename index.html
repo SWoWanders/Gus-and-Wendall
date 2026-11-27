@@ -1297,6 +1297,7 @@ class Puppet {
     }
     // emotion -> face and body
     const E = EMO[this.emotion] || EMO.neutral;
+    if (this.punch) { base.headX += this.punch * .13; this.punch = Math.max(0, this.punch - dt * 4); }
     base.headX += E.headX || 0; base.brow = E.brow || 0; base.browTilt = E.tilt || 0; base.lid = E.lid || 0; base.jaw += E.jaw || 0;
     // look-at
     if (this.look) {
@@ -1412,8 +1413,8 @@ const EMO = {
   sad: { brow: -.2, tilt: .8, lid: .3, headX: .15 }, sorry: { brow: -.1, tilt: .7, lid: .2, headX: .18 }, worried: { brow: .4, tilt: .8 },
   surprised: { brow: 1.2, jaw: .25 }, sleepy: { lid: .7, headX: .12 }, thinking: { brow: .3, tilt: -.2, headX: -.1, headY: .1 }
 };
-const GEST_DUR = { wave: 2, shrug: 1.4, point: 1.6, facepalm: 2, clap: 1.6, arms_crossed: 3, hand_on_hip: 3, nod: 1, head_shake: 1.2, thinking: 2.6, jump: .6, hug: 2.4, double_take: 1.2, turn_to_camera: 1.8, air_guitar: 3, conduct: 3, eat: 2.2, read: 4, cheer: 1.8, wind: 2.2, reach: 1.2, brush: 3, splash: 2 };
-const GEST_USES = { wave: [1], point: [1], facepalm: [1], clap: [-1, 1], arms_crossed: [-1, 1], hand_on_hip: [-1, 1], thinking: [1], hug: [-1, 1], air_guitar: [-1, 1], conduct: [1], eat: [1], read: [-1, 1], cheer: [-1, 1], wind: [-1, 1], reach: [1], brush: [1], splash: [-1, 1] };
+const GEST_DUR = { wave: 2, shrug: 1.4, point: 1.6, facepalm: 2, clap: 1.6, arms_crossed: 3, hand_on_hip: 3, nod: 1, head_shake: 1.2, thinking: 2.6, jump: .6, hug: 2.4, double_take: 1.2, turn_to_camera: 1.8, air_guitar: 3, conduct: 3, eat: 2.2, read: 4, cheer: 1.8, slow_burn: 2.4, adjust_glasses: 1.5, fidget: 2, wind: 2.2, reach: 1.2, brush: 3, splash: 2 };
+const GEST_USES = { adjust_glasses: [1], wave: [1], point: [1], facepalm: [1], clap: [-1, 1], arms_crossed: [-1, 1], hand_on_hip: [-1, 1], thinking: [1], hug: [-1, 1], air_guitar: [-1, 1], conduct: [1], eat: [1], read: [-1, 1], cheer: [-1, 1], wind: [-1, 1], reach: [1], brush: [1], splash: [-1, 1] };
 const GEST = {
   wave(b, k, t) { b.shX1 = -.3; b.shY1 = -1.6 * env(k); b.elX1 = -1.2 + Math.sin(t * 12) * .35; b.curl1 = 0; },
   shrug(b, k) { const e = env(k); for (const s of [-1, 1]) { b['shY' + s] = -s * .5 * e; b['elX' + s] = -1.3 * e; b['curl' + s] = 0; } b.headZ += .2 * e; b.headX -= .05 * e; },
@@ -1437,6 +1438,10 @@ const GEST = {
   wind(b, k, t) { const e = env(k); b['shX-1'] = -1.0 * e; b['elX-1'] = -1.2 * e; b.shX1 = -1.0 * e; b.shY1 = .4 * e; b.elX1 = -1.2 * e; b.wrX1 = Math.sin(t * 14) * .5; },
   reach(b, k) { const e = Math.sin(Math.min(1, k) * Math.PI); b.shX1 = -1.3 * e; b.elX1 = -.3; b.curl1 = .1; b.torsoX += .15 * e; },
   brush(b, k, t) { const e = env(k); b.shX1 = -1.3 * e; b.shY1 = .4 * e; b.elX1 = -1.8 * e + Math.sin(t * 20) * .12; b.jaw = .25 * e; },
+  // comedy takes (after the old silent-film and vaudeville craft)
+  slow_burn(b, k) { const e = Math.min(1, k * 1.6) * (k > .9 ? (1 - k) * 10 : 1); b.brow = -.5 * e; b.browTilt = -.5 * e; b.lid = .38 * e; b.headX -= .04 * e; },
+  adjust_glasses(b, k) { const e = env(k); b.shX1 = -1.65 * e; b.shY1 = .55 * e; b.elX1 = -2.6 * e; b.curl1 = .55; b.headX -= .05 * e; },
+  fidget(b, k, t) { const e = env(k); b.hipsZ += Math.abs(Math.sin(t * 9)) * .025 * e; b.torsoY += Math.sin(t * 4.5) * .06 * e; b.headZ += Math.sin(t * 4.5 + 1) * .1 * e; for (const s of [-1, 1]) b['shY' + s] = -s * (.15 + Math.sin(t * 9 + s) * .1) * e; },
   splash(b, k, t) { const e = env(k); for (const s of [-1, 1]) { b['shX' + s] = -1.0 * e + Math.sin(t * 15 + s) * .4 * e; b['elX' + s] = -.5; } }
 };
 function env(k) { return k < .15 ? k / .15 : k > .85 ? (1 - k) / .15 : 1; }
@@ -1881,7 +1886,7 @@ function speak(text, who, puppet, famIdx, opts = {}) {
         const v = voiceFor(fam ? 'family' : who); if (v) u.voice = v;
         u.pitch = clamp(pitch, 0, 2); u.rate = clamp(rate, .5, 2); u.volume = 1;
         u.onstart = () => { started = performance.now(); if (TALK.active) TALK.active.t0 = started; };
-        u.onboundary = e => { if (TALK.active && e.name === 'word') TALK.active.emph = 1; };
+        u.onboundary = e => { if (TALK.active && e.name === 'word') { const w = text.slice(e.charIndex).match(/^[\w']+[!?]?/); TALK.active.emph = w && (w[0].length >= 6 || /[!?]$/.test(w[0]) || /^[A-Z]{2,}/.test(w[0])) ? 1 : .5; } };
         u.onend = finish; u.onerror = finish;
         speechSynthesis.speak(u);
         setTimeout(finish, estMs * 2.2 + 4000);         // never hang on a silent engine
@@ -1896,7 +1901,7 @@ function updateTalk(dt) {
   const ph = t * sylRate * Math.PI * 2;
   let open = Math.max(0, Math.sin(ph)) * (.55 + .45 * Math.abs(Math.sin(t * 1.7 + 1))) + a.emph * .25;
   a.emph = Math.max(0, a.emph - dt * 4);
-  if (a.puppet) a.puppet.jawOpen = open;
+  if (a.puppet) { a.puppet.jawOpen = open; if (a.emph > .9) a.puppet.punch = Math.max(a.puppet.punch || 0, a.emph * (a.puppet.name === 'Gus' ? 1 : .7)); }
   if (a.fam) { const g = a.fam.g; g.position.z = a.fam.base.z + Math.max(0, Math.sin(ph)) * .01; g.rotation.y = Math.sin(t * 6) * .1; }
 }
 
@@ -1944,7 +1949,7 @@ const SHEET = {
   Gus: `GUS: a short, round sky-blue fleece puppet with a mop of rust-coloured yarn hair, a crooked green knit beanie, freckles and a red-and-cream striped scarf. Cheerful, bouncy and impulsive; always halfway through a scheme; hums constantly; loves terrible puns and jam on everything. Loves his rock and roll albums by made-up bands (The Gravel Kings, Danny Dynamo & the Sparkplugs, Lightning Biscuit), Sprocket (a soft, hand-stitched felt robot his mum sewed for him when he was little, with button eyes, a patched tummy and a little wind-up key in his back that makes him waddle; Gus's most treasured thing), and the loud cartoon "Captain Kaboom's Rocket Garage". Talks in quick bursts and trails off when a new idea arrives. His catchphrase, when something wonderfully ridiculous happens, is "That's so silly. I love it!" (no more than once in a while). Notices when Wendell is sad before Wendell does. Never mean on purpose.`,
   family: `THE THIMBLEWHISTLES: a thumb-sized seed-folk family living under the flowers in the planter outside the living-room window, in a pebble house with a bottle-cap roof. FENNEL the dad (worrier and tinkerer, always fixing the house), CLOVER the mum (practical and brave, decides when it is safe), SPRIG the older child (curious and daring, keeps trying to climb to the windowsill), HAZEL the younger child (shy and giggly, Gus's favourite), NUB the baby (mostly squeaks). High, squeaky voices; they call him "Big Gus" and the flat "the Great Indoors". Only Gus sees and talks with them; they freeze or hide whenever Wendell looks.`
 };
-const GESTURES = ['wave', 'shrug', 'point', 'facepalm', 'clap', 'arms_crossed', 'hand_on_hip', 'nod', 'head_shake', 'thinking', 'jump', 'hug', 'double_take', 'turn_to_camera', 'air_guitar', 'conduct', 'cheer'];
+const GESTURES = ['wave', 'shrug', 'point', 'facepalm', 'clap', 'arms_crossed', 'hand_on_hip', 'nod', 'head_shake', 'thinking', 'jump', 'hug', 'double_take', 'turn_to_camera', 'air_guitar', 'conduct', 'cheer', 'slow_burn', 'adjust_glasses', 'fidget'];
 const ACTIONS = ['go_<place>', 'sit', 'open_fridge', 'close_fridge', 'take_<item>', 'eat', 'give', 'put_back', 'make_toast', 'tv_plinth', 'tv_kaboom', 'tv_news', 'tv_off', 'play_classical', 'play_jazz', 'play_rock', 'stop_music', 'feed_fish', 'wind_sprocket', 'read', 'bath_fill', 'bath_bubbles', 'bath_drain', 'brush_teeth', 'straighten_portrait', 'visit_planter', 'hum', 'nap'];
 const PLACE_LIST = ['sofa', 'window', 'kitchen', 'fridge', 'toaster', 'stove', 'sink', 'stools', 'tv', 'bookcase', 'records', 'bedroom', 'bed', 'nightstand', 'dresser', 'bathroom', 'tub', 'closet', 'portrait', 'door'];
 const ITEM_LIST = ['toast', 'jam', 'milk', 'carrot', 'cheese', 'apple', 'leftovers', 'cookie', 'book', 'sprocket', 'fish_flakes', 'toothbrush'];
@@ -2252,6 +2257,14 @@ function stateLine() {
   const music = MUSIC.playing ? (MUSIC.playing.kind === 'classical' ? `${MUSIC.playing.piece.composer}'s "${MUSIC.playing.piece.title}" is playing` : MUSIC.playing.kind === 'jazz' ? `Wendell's jazz record "${MUSIC.playing.piece.title}" by ${MUSIC.playing.piece.band} is playing softly` : `"${MUSIC.playing.piece.title}" by ${MUSIC.playing.piece.band} is playing`) : 'no music playing';
   return `NOW: ${timeWords()}. Weather: ${weatherWords()}.\nWHERE: Wendell is ${desc(WEN)}. Gus is ${desc(GUS)}.\nTHE FLAT: TV ${tv}; ${music}; fridge ${REF.fridgeOpen > .5 ? 'open' : 'closed'}; bathtub ${REF.tubLevel > .1 ? 'full of water' : 'empty'}; the living-room portrait is ${Math.abs(REF.portraitTilt) > .03 ? 'crooked' : 'straight'}.`;
 }
+const COMEDY = `COMEDY CRAFT (from the great visual comedians, puppeteers and sitcoms):
+- Funny comes from character, not jokes: each does something ordinary in his own funny way (Wendell too carefully, Gus too eagerly).
+- Visual comedy: a thing behaves unexpectedly, turns up somewhere unexpected, or is the wrong size. Gus wrestles with objects like an innocent; both keep trying long after a sensible person would stop.
+- Understatement and exaggeration: Wendell underplays ("Gus." or a tiny "Oh."), Gus overplays. Contrast is the joke.
+- Rule of three: set a pattern twice, break it the third time. Callbacks to earlier gags land well.
+- Let the viewer know something a character doesn't (the Thimblewhistles Wendell can't see; the jam Gus is hiding).
+- Reactions are funnier than actions: give the listener a reaction line or tag (#double_take, #slow_burn, #facepalm, #adjust_glasses).
+- Keep punchlines short, put the funny word last, and never explain a joke.`;
 const RULES = `HOUSE RULES: nobody is perfect: in every storyline at least one of them has something small to work on (a habit, a worry, a blind spot) and gets a little better by the end, never all the way, so there is always room to grow next time; gentle, kind, funny; nobody is ever mean; nothing scary or unsafe; simple words a 5-year-old knows; short lines (3 to 14 words); show the lesson through what happens, never say "today we learned"; stay in character; never mention being puppets, AI, a show or a script; no brand names, no real songs, no real celebrities.`;
 const FORMAT = (fam) => `FORMAT: one line per row, nothing else (no narration, no stage directions, no blank lines):\nW: what Wendell says #gesture @action\nG: what Gus says #gesture @action\n${fam ? 'For the family use F: Fennel, C: Clover, S: Sprig, H: Hazel, N: Nub (they have no #gesture or @action).\n' : ''}#gesture is optional, one of: ${GESTURES.join(', ')}.\n@action is optional, one of: ${ACTIONS.join(', ')}. Places: ${PLACE_LIST.join(', ')}. Items: ${ITEM_LIST.join(', ')}.\nPut +laugh at the very end of a line that is a real punchline (at most 2 per beat, never on a sorry or a kind moment).`;
 async function planStoryline() {
@@ -2329,7 +2342,7 @@ async function writeBeat(st, bi, prev) {
   const lead = beat.lead || (bi % 2 ? 'Wendell' : 'Gus');
   const avoid = [...(MEM.said.Wendell || []).slice(-6), ...(MEM.said.Gus || []).slice(-6), ...MEM.disliked.slice(-5)].map(x => `"${x}"`).join(' ');
   const liked = MEM.liked.slice(-4).map(x => `"${x}"`).join(' ');
-  const sys = `You write one short beat of "Wendell & Gus", a gentle, funny puppet show for children aged 4 to 9.\n${SHEET.Wendell}\n${SHEET.Gus}\n${fam ? SHEET.family + '\nIn this beat Gus is at the window talking with the Thimblewhistles (start with @visit_planter on Gus\'s first line if he is not there yet). Wendell must not see them.' : 'The Thimblewhistles only appear when Gus visits the window.'}\n${RULES}\n${FORMAT(fam)}`;
+  const sys = `You write one short beat of "Wendell & Gus", a gentle, funny puppet show for children aged 4 to 9.\n${SHEET.Wendell}\n${SHEET.Gus}\n${fam ? SHEET.family + '\nIn this beat Gus is at the window talking with the Thimblewhistles (start with @visit_planter on Gus\'s first line if he is not there yet). Wendell must not see them.' : 'The Thimblewhistles only appear when Gus visits the window.'}\n${RULES}\n${COMEDY}\n${FORMAT(fam)}`;
   const user = `${stateLine()}\nSTORYLINE: "${st.title}": ${st.premise}\nLesson to show (never say it outright): ${st.lesson}.${st.growth ? ` Growth: ${st.growth}` : ''}${st.phrase ? ` Coping phrase they may say once: "${st.phrase}".` : ''}\nThis storyline must use the ${ELEMENTS[st.element] || st.element} and the ${st.prop}${st.usedElement ? ' (the ' + (ELEMENTS[st.element] || st.element) + ' has been used)' : ''}.\nBEAT ${bi + 1} of ${n}: ${beat.goal}${beat.improv ? ' Keep it about the same storyline, the same things in the room and the same feelings; the riff should feel related, not random. No +laugh needed unless it truly lands.' : ''}${last ? ` This is the last beat: resolve it kindly (a sorry and a thank you if there was a conflict) and end on this small joke: ${st.button || 'a warm little joke'}.` : ''}\nEARLIER TODAY: ${MEM.log.slice(-3).map(x => x.title).join('; ') || 'a quiet start'}\nLAST LINES:\n${prev.slice(-8).join('\n') || '(the beat starts the storyline)'}\nDON'T REPEAT: ${avoid || 'nothing yet'}\n${liked ? 'Lines the viewer loved (for tone, do not copy): ' + liked + '\n' : ''}Write 5 to 8 lines now. ${lead} speaks first. Improvise like a comedy duo: at least once, one of them says \"yes, and...\"-style builds on what the other just said, with a quick related riff, before the beat moves forward. Make this storyline feel different from the earlier ones. Give the beat one or two real laughs (a surprise, a silly literal answer, a callback, a double-take) and mark them +laugh; leave a beat of silence after a joke instead of explaining it.`;
   const leadMind = MIND[lead];
   let text = await ai(leadMind, [{ role: 'system', content: sys }, { role: 'user', content: user }], 280, .9);
@@ -2665,8 +2678,8 @@ function clearAt(x, y, r = .17) { if (!OCC.g) return true; for (let k = 0; k < 1
 // BUSINESS — believable little things to do while waiting (never stall)
 // ============================================================================
 const BIZ = {
-  Wendell: [p => { p.play('thinking'); }, p => { SFX.sigh(); p.emotion = 'prim'; p.play('nod'); }, p => { p.play('hand_on_hip'); }, p => { p.look = V(4.4, 2.0, 1.8); p.play('thinking'); }],
-  Gus: [p => { p.play('thinking'); }, p => { SFX.drum(); p.play('clap'); }, p => { p.play('air_guitar', 2); }, p => { p.look = V(0, 3.5, 1.9); p.play('wave'); }]
+  Wendell: [p => { p.play(p.holding[1] ? 'thinking' : 'adjust_glasses'); }, p => { p.play('thinking'); }, p => { SFX.sigh(); p.emotion = 'prim'; p.play('nod'); }, p => { p.play('hand_on_hip'); }, p => { p.look = V(4.4, 2.0, 1.8); p.play('thinking'); }],
+  Gus: [p => { p.play('fidget'); }, p => { p.play('thinking'); }, p => { SFX.drum(); p.play('clap'); }, p => { p.play('air_guitar', 2); }, p => { p.look = V(0, 3.5, 1.9); p.play('wave'); }]
 };
 let lastBiz = '';
 function business() {
@@ -2719,6 +2732,7 @@ async function performLine(L) {
   const now = performance.now(), gap = (now - SHOW.lastLineEnd) / 1000;
   if (SHOW.mode === 'day' && gap > 0) { FLOW.maxGap = Math.max(FLOW.maxGap, gap); if (gap > 6) FLOW.gaps6++; }
   FLOW.lines++; FLOW.recent.push(Date.now()); FLOW.recent = FLOW.recent.filter(t => Date.now() - t < 5 * 60e3);
+  if (L.joke && p) { p.look = listener && roomOf(listener.pos().x, listener.pos().y) === roomOf(p.pos().x, p.pos().y) ? listener : p.look; await sleep(320 + Math.random() * 380); }   // the beat before the punchline
   caption(L); SHOW.inLine = true; SHOW.lastLine = L;
   rememberLine(L);
   LAUGH.duck();
@@ -2732,7 +2746,19 @@ async function performLine(L) {
     hold = LAUGH.play(L.joke && Math.random() < .12);
     if (hold && listener && p && Math.random() < .5) setTimeout(() => (Math.random() < .5 ? p : listener).play(Math.random() < .5 ? 'shrug' : 'nod', 1), 300);
   }
+  if ((hold || L.joke) && p && listener && listener !== p && Math.random() < .7) doTake(listener, p);
   await sleep(hold ? hold * 620 : 220 + Math.random() * 380 + (L.joke ? 500 : 0));
+}
+// a reaction "take" after a funny line, in each character's own style
+let lastTake = '';
+function doTake(r, speaker) {
+  const W = r === WEN, opts = W ? ['slow_burn', 'slow_burn', 'double_take', 'adjust_glasses', 'facepalm'] : ['double_take', 'clap', 'fidget', 'shrug'];
+  let g = pickR(opts); if (g === lastTake) g = pickR(opts); lastTake = g;
+  if ((g === 'adjust_glasses' || g === 'facepalm') && r.holding[1]) g = 'double_take';
+  if (g === 'slow_burn') {                                       // the patient stare out at the viewer, then back
+    setTimeout(() => { r.look = root.worldToLocal(camera.position.clone()); r.emotion = 'prim'; r.play('slow_burn'); }, 250);
+    setTimeout(() => { r.look = speaker; }, 2300);
+  } else setTimeout(() => r.play(g), 200);
 }
 
 // ============================================================================
