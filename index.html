@@ -1931,13 +1931,18 @@ const ACTIONS = ['go_<place>', 'sit', 'open_fridge', 'close_fridge', 'take_<item
 const PLACE_LIST = ['sofa', 'window', 'kitchen', 'fridge', 'toaster', 'stove', 'sink', 'stools', 'tv', 'bookcase', 'records', 'bedroom', 'bed', 'nightstand', 'dresser', 'bathroom', 'tub', 'closet', 'portrait', 'door'];
 const ITEM_LIST = ['toast', 'jam', 'milk', 'carrot', 'cheese', 'apple', 'leftovers', 'cookie', 'book', 'sprocket', 'fish_flakes', 'toothbrush'];
 const ELEMENTS = { fridge: 'fridge', toaster: 'toaster', tv: 'TV', records: 'record player', tub: 'bathtub', alarm: 'alarm clock', planter: 'window planter', fish: "Mr. Fennimore's bowl" };
-const LESSON_AREAS = ['sharing and taking turns', 'saying sorry', 'asking first', 'patience', 'trying new things', 'empathy and noticing feelings', 'weather science', 'how plants grow', 'water and bubbles', 'heat and cooking', 'counting and sorting', 'telling time', 'new words and rhymes', 'music: fast and slow, loud and soft', 'places around the world', 'healthy habits', 'caring for pets', 'kindness to small creatures', 'tidying up together', 'being flexible'];
+const LESSON_AREAS = ['sharing and taking turns', 'saying sorry', 'asking first', 'patience', 'trying new things', 'empathy and noticing feelings', 'weather science', 'how plants grow', 'water and bubbles', 'heat and cooking', 'counting and sorting', 'telling time', 'new words and rhymes', 'music: fast and slow, loud and soft', 'places around the world', 'healthy habits', 'caring for pets', 'kindness to small creatures', 'tidying up together', 'being flexible',
+  'handling disappointment', 'feeling left out', 'calming down when frustrated', 'keeping a promise', 'surprises versus secrets', 'being a good sport',
+  'different is not wrong', "trying a friend's hobby", 'tasting new food', 'practice makes progress', 'mistakes help us learn',
+  'sticking with a chore', 'fixing what you broke', 'seasons in Ottawa', 'how bread becomes toast', 'patterns and shapes',
+  'our neighbourhood helpers', 'Canadian celebrations', 'sharing the last one', 'cheering up a friend', 'patience with little ones',
+  'being brave in the dark', 'missing someone'];
 const PREMISES = [
   ['Gus "improves" Wendell\'s toast with jam art', 'toaster', 'jam', 'asking first'],
   ['Mr. Fennimore seems bored; they try to cheer him up', 'fish', 'fish_flakes', 'caring for pets'],
   ['A Mozart record ends up in a Gravel Kings sleeve', 'records', 'book', 'counting and sorting'],
   ['The fridge is nearly empty and they must share the last good snack fairly', 'fridge', 'apple', 'sharing and taking turns'],
-  ["Sprocket's squeaky wheel stops squeaking and Gus worries he's sick", 'records', 'sprocket', 'empathy and noticing feelings'],
+  ["Sprocket loses a button eye and Gus worries he's sad", 'records', 'sprocket', 'empathy and noticing feelings'],
   ["Wendell decides to have a day with no routine at all", 'alarm', 'toast', 'being flexible'],
   ['The portrait keeps going crooked and Wendell suspects a mystery', 'tv', 'book', 'patience'],
   ['Gus wants a pet too and adopts a carrot', 'fridge', 'carrot', 'caring for pets'],
@@ -1959,7 +1964,30 @@ const PREMISES = [
   ['Gus tries to make toast "faster" by pressing every button', 'toaster', 'toast', 'patience'],
   ['Wendell can\'t find his reading glasses (they are on his head)', 'records', 'book', 'being flexible'],
   ['A thunder rumble scares Gus; Wendell explains thunder', 'tv', 'sprocket', 'weather science'],
-  ['They plan a surprise for the other one, at the same time', 'fridge', 'jam', 'kindness']
+  ['They plan a surprise for the other one, at the same time', 'fridge', 'jam', 'kindness'],
+  ['A picnic is planned, then it rains (check the real weather), so they picnic on the rug', 'tv', 'cheese', 'handling disappointment'],
+  ['The Thimblewhistles have a tiny party and Wendell feels left out of something he cannot see', 'planter', 'cookie', 'feeling left out'],
+  ['The record player keeps skipping and Wendell gets very, very frustrated', 'records', 'book', 'calming down when frustrated'],
+  ['Gus promised to feed Mr. Fennimore at 8:00 sharp, then got distracted', 'fish', 'fish_flakes', 'keeping a promise'],
+  ["Gus can't tell if Wendell's birthday plan is a surprise (fun to keep) or a secret (not okay to keep)", 'fridge', 'jam', 'surprises versus secrets'],
+  ['Wendell keeps losing a board game and does not like it one bit', 'tv', 'cookie', 'being a good sport'],
+  ['Plain toast versus jam toast: who is right? Maybe both', 'toaster', 'toast', 'different is not wrong'],
+  ["Gus tries listening to Wendell's jazz record and Wendell tries Gus's rock album", 'records', 'sprocket', "trying a friend's hobby"],
+  ["Wendell tastes Gus's 'famous' leftover stew for the very first time", 'fridge', 'leftovers', 'tasting new food'],
+  ['Gus is learning to whistle and it keeps coming out as a squeak', 'planter', 'sprocket', 'practice makes progress'],
+  ['Wendell makes a mistake in his perfect alphabetical records and has to tell Gus', 'records', 'book', 'mistakes help us learn'],
+  ['The dishes are boring, so Gus invents a dish-washing song (and keeps going)', 'toaster', 'toast', 'sticking with a chore'],
+  ["A seam on Sprocket's arm splits and Wendell learns to sew a patch", 'alarm', 'sprocket', 'fixing what you broke'],
+  ["The first real snow of the Ottawa winter (or the first tulips, or leaves falling: check the season)", 'tv', 'book', 'seasons in Ottawa'],
+  ['Gus wonders where toast comes from; Wendell explains bread, heat and patience', 'toaster', 'toast', 'how bread becomes toast'],
+  ['Wendell finds patterns everywhere: tiles, stripes, record grooves; Gus finds silly ones', 'records', 'book', 'patterns and shapes'],
+  ['They make a thank-you card for the mail carrier, who they never quite catch', 'tv', 'jam', 'our neighbourhood helpers'],
+  ['Getting ready for a Canada Day (or winter festival) celebration in the flat', 'tv', 'cookie', 'Canadian celebrations'],
+  ['There is exactly one cookie left in the tin', 'fridge', 'cookie', 'sharing the last one'],
+  ['Wendell is having a gloomy day and Gus tries everything to cheer him up', 'records', 'sprocket', 'cheering up a friend'],
+  ['Baby Nub wants to help Gus with everything, very, very slowly', 'planter', 'apple', 'patience with little ones'],
+  ['The power flickers at bedtime and the flat goes dark for a moment', 'alarm', 'sprocket', 'being brave in the dark'],
+  ['Gus misses his mum, so he and Wendell think of ways to feel close to her', 'alarm', 'sprocket', 'missing someone']
 ];
 const CATCH = { Wendell: [/^gus\.?$/i, /one square at a time/i], Gus: [/wind it up,? slow it down/i, /ask first,? then jam/i, /so silly\.? i love it/i] };
 const STOP = new Set('the a an and or but to of in on at for with is are was were be been it its i you he she we they me my your our this that what so just not no yes do did does have has had can will would oh well um uh okay ok hey hi hmm let lets us all very really too there here now then up out about one some like get got go going'.split(' '));
@@ -2206,7 +2234,7 @@ function stateLine() {
   const music = MUSIC.playing ? (MUSIC.playing.kind === 'classical' ? `${MUSIC.playing.piece.composer}'s "${MUSIC.playing.piece.title}" is playing` : MUSIC.playing.kind === 'jazz' ? `Wendell's jazz record "${MUSIC.playing.piece.title}" by ${MUSIC.playing.piece.band} is playing softly` : `"${MUSIC.playing.piece.title}" by ${MUSIC.playing.piece.band} is playing`) : 'no music playing';
   return `NOW: ${timeWords()}. Weather: ${weatherWords()}.\nWHERE: Wendell is ${desc(WEN)}. Gus is ${desc(GUS)}.\nTHE FLAT: TV ${tv}; ${music}; fridge ${REF.fridgeOpen > .5 ? 'open' : 'closed'}; bathtub ${REF.tubLevel > .1 ? 'full of water' : 'empty'}; the living-room portrait is ${Math.abs(REF.portraitTilt) > .03 ? 'crooked' : 'straight'}.`;
 }
-const RULES = `HOUSE RULES: gentle, kind, funny; nobody is ever mean; nothing scary or unsafe; simple words a 5-year-old knows; short lines (3 to 14 words); show the lesson through what happens, never say "today we learned"; stay in character; never mention being puppets, AI, a show or a script; no brand names, no real songs, no real celebrities.`;
+const RULES = `HOUSE RULES: nobody is perfect: in every storyline at least one of them has something small to work on (a habit, a worry, a blind spot) and gets a little better by the end, never all the way, so there is always room to grow next time; gentle, kind, funny; nobody is ever mean; nothing scary or unsafe; simple words a 5-year-old knows; short lines (3 to 14 words); show the lesson through what happens, never say "today we learned"; stay in character; never mention being puppets, AI, a show or a script; no brand names, no real songs, no real celebrities.`;
 const FORMAT = (fam) => `FORMAT: one line per row, nothing else (no narration, no stage directions, no blank lines):\nW: what Wendell says #gesture @action\nG: what Gus says #gesture @action\n${fam ? 'For the family use F: Fennel, C: Clover, S: Sprig, H: Hazel, N: Nub (they have no #gesture or @action).\n' : ''}#gesture is optional, one of: ${GESTURES.join(', ')}.\n@action is optional, one of: ${ACTIONS.join(', ')}. Places: ${PLACE_LIST.join(', ')}. Items: ${ITEM_LIST.join(', ')}.\nPut +laugh at the very end of a line that is a real punchline (at most 2 per beat, never on a sorry or a kind moment).`;
 async function planStoryline() {
   const o = ottawaNow(), hf = o.hf;
@@ -2215,24 +2243,37 @@ async function planStoryline() {
   if (hf >= 16 && hf < 17 && !doneToday('tv')) { markDone('tv'); return (aiReady() && await aiPlan('It is 4 p.m.: both favourite shows are on at the same time on the only TV. Make this storyline about that, with a fresh resolution (not the same as before).', 'tv')) || scriptPlan('swap'); }
   return (aiReady() && await aiPlan('')) || scriptPlan() || templatePlan();
 }
+// every storyline keeps room for improv: one or two open beats with no plot goal, where they riff
+const IMPROV_GOAL = 'IMPROV: no plot goal here. Take the very last thing that happened and "yes, and" it: one of them offers a silly related idea, the other adds to it, and they build it three steps further, trading quick lines, then drift back toward the story. Do not resolve anything.';
+function addImprov(st) {
+  const n = st.beats.length; if (n < 3) return st;
+  const count = n >= 6 && Math.random() < .5 ? 2 : 1, spots = new Set();
+  while (spots.size < count) spots.add(1 + Math.floor(Math.random() * (n - 2)));
+  const beats = [], roles = st.roles ? [] : null;
+  st.beats.forEach((b, i) => {
+    beats.push(b); if (roles) roles.push(st.roles[i]);
+    if (spots.has(i)) { beats.push({ goal: IMPROV_GOAL, lead: Math.random() < .5 ? 'Gus' : 'Wendell', improv: true, planter: !!b.planter }); if (roles) roles.push('improv'); }
+  });
+  st.beats = beats; if (roles) st.roles = roles; return st;
+}
 function scriptPlan(id, force) {
   const used = [...MEM.log.filter(x => Date.now() - x.t < 8 * 3600e3).map(x => x.script), SHOW.story && SHOW.story.script].filter(Boolean);
   const pool = SCRIPTS.filter(s => s.id !== 'bedtime' && (id ? s.id === id : !used.includes(s.id)));
   const sc = id ? pool[0] : pool.length ? pickR(pool) : null;
   if (!sc) return null;
   const beats = []; for (let i = 0; i < sc.lines.length; i += 4) beats.push({ goal: '', lines: sc.lines.slice(i, i + 4), planter: sc.lines.slice(i, i + 4).some(l => FAMILY.find(f => f.key === l.who) || l.a === 'visit_planter') });
-  return { title: sc.title, premise: sc.title, lesson: sc.lesson, element: sc.element, prop: sc.prop, phrase: '', beats, src: 'script', script: sc.id };
+  return addImprov({ growth: `room to improve at ${sc.lesson}`, title: sc.title, premise: sc.title, lesson: sc.lesson, element: sc.element, prop: sc.prop, phrase: '', beats, src: 'script', script: sc.id });
 }
 function templatePlan() {
   const recent = [...MEM.log.filter(x => Date.now() - x.t < 24 * 3600e3).map(x => x.premise), SHOW.story && SHOW.story.premise];
   let pool = PREMISES.filter(p => !recent.includes(p[0])); if (!pool.length) pool = PREMISES.filter(p => !SHOW.story || p[0] !== SHOW.story.premise);
   const [premise, element, prop, lesson] = pickR(pool);
   const lead = Math.random() < .5 ? 'Gus' : 'Wendell', other = lead === 'Gus' ? 'Wendell' : 'Gus';
-  return { title: premise, premise, lesson, element, prop, phrase: '', src: 'template', beats: [
+  return addImprov({ title: premise, premise, lesson, element, prop, phrase: '', src: 'template', growth: `${lead} has room to improve at ${lesson}, and takes one small step forward by the end.`, beats: [
     { goal: `Set up: ${premise}. ${lead} wants something.`, lead }, { goal: `${lead} tries it their own way, using the ${ELEMENTS[element] || element}.`, lead },
     { goal: 'It goes funnily wrong, and fixing it makes it a little worse.', lead: other }, { goal: `${other} notices the better way (${lesson}).`, lead: other },
     { goal: 'They fix it together; a sorry and a thank you if needed.', lead }, { goal: 'A small warm joke to finish, maybe a callback.', lead: other }],
-    roles: ['setup', 'try', 'complication', 'turn', 'resolution', 'button'] };
+    roles: ['setup', 'try', 'complication', 'turn', 'resolution', 'button'] });
 }
 function parseJSON(t) { const a = t.indexOf('{'), b = t.lastIndexOf('}'); if (a < 0 || b <= a) return null; try { return JSON.parse(t.slice(a, b + 1)); } catch { return null; } }
 async function aiPlan(hint, forceElement) {
@@ -2241,7 +2282,7 @@ async function aiPlan(hint, forceElement) {
   const sugg = MEM.suggestions.slice(-2);
   const likedTitles = MEM.log.filter(x => x.score > 0).slice(-3).map(x => x.title), dislikedTitles = MEM.log.filter(x => x.score < 0).slice(-3).map(x => x.title);
   const sys = `You are the head writer of "Wendell & Gus", a never-ending, gentle puppet comedy for young children, set in a cozy garden-level flat in Ottawa. Storylines are small and domestic, use one interactive thing and one small prop in the flat, teach one small lesson through what happens, and always end kindly. Comedy comes from Wendell's love of order meeting Gus's cheerful chaos.\n${SHEET.Wendell}\n${SHEET.Gus}\n${SHEET.family}\n${RULES}\nReply with JSON only.`;
-  const user = `It is ${timeWords()}. Weather: ${weatherWords()}. ${hint}\nRecent storylines (do something different): ${recent.map(x => x.title).join('; ') || 'none yet'}.\nAvoid these lesson areas for now: ${recentLessons.join('; ') || 'none'}.\nIdeas you may use, combine or twist: ${seeds.join(' | ')}.\n${sugg.length ? 'The viewer suggested: ' + sugg.join(' | ') + '. Fold this in.\n' : ''}${likedTitles.length ? 'The viewer loved: ' + likedTitles.join('; ') + '.\n' : ''}${dislikedTitles.length ? 'The viewer did not enjoy: ' + dislikedTitles.join('; ') + '.\n' : ''}Interactive things: ${Object.keys(ELEMENTS).join(', ')}. Props: ${ITEM_LIST.join(', ')}.\nLesson areas: ${LESSON_AREAS.join('; ')}.\nReturn {"title":"","premise":"one sentence","lesson":"one lesson area","element":"one interactive thing","prop":"one prop","phrase":"a short coping phrase the characters can say","beats":[{"goal":"what happens in this beat","lead":"Wendell or Gus","planter":false}],"button":"the final small joke"} with 5 to 7 beats. Set "planter": true on a beat where Gus visits the Thimblewhistles at the window.`;
+  const user = `It is ${timeWords()}. Weather: ${weatherWords()}. ${hint}\nRecent storylines (do something different): ${recent.map(x => x.title).join('; ') || 'none yet'}.\nAvoid these lesson areas for now: ${recentLessons.join('; ') || 'none'}.\nIdeas you may use, combine or twist: ${seeds.join(' | ')}.\n${sugg.length ? 'The viewer suggested: ' + sugg.join(' | ') + '. Fold this in.\n' : ''}${likedTitles.length ? 'The viewer loved: ' + likedTitles.join('; ') + '.\n' : ''}${dislikedTitles.length ? 'The viewer did not enjoy: ' + dislikedTitles.join('; ') + '.\n' : ''}Interactive things: ${Object.keys(ELEMENTS).join(', ')}. Props: ${ITEM_LIST.join(', ')}.\nLesson areas: ${LESSON_AREAS.join('; ')}.\nReturn {"title":"","premise":"one sentence","lesson":"one lesson area","element":"one interactive thing","prop":"one prop","phrase":"a short coping phrase the characters can say","beats":[{"goal":"what happens in this beat","lead":"Wendell or Gus","planter":false}],"growth":"who has room to improve in this story, what they work on, and the small step they take by the end","button":"the final small joke"} with 5 to 7 beats. Set "planter": true on a beat where Gus visits the Thimblewhistles at the window.`;
   const msgs = [{ role: 'system', content: sys }, { role: 'user', content: user }];
   const drafts = await Promise.allSettled([ai(MIND.writers, msgs, 300, .95), ai(MIND.writers, msgs, 300, .8)]);
   let best = null, bestScore = -1;
@@ -2255,6 +2296,7 @@ async function aiPlan(hint, forceElement) {
   if (!best) return null;
   best.beats = best.beats.slice(0, 7).map(b => ({ goal: String(b.goal || ''), lead: /wend/i.test(b.lead) ? 'Wendell' : 'Gus', planter: !!b.planter }));
   if (best.beats.length < 3) return null;
+  addImprov(best);
   if (!ELEMENTS[best.element]) best.element = forceElement || pickR(Object.keys(ELEMENTS));
   if (!ITEM_LIST.includes(best.prop)) best.prop = pickR(ITEM_LIST);
   best.src = 'ai'; if (sugg.length) MEM.suggestions = []; saveMem();
@@ -2270,7 +2312,7 @@ async function writeBeat(st, bi, prev) {
   const avoid = [...(MEM.said.Wendell || []).slice(-6), ...(MEM.said.Gus || []).slice(-6), ...MEM.disliked.slice(-5)].map(x => `"${x}"`).join(' ');
   const liked = MEM.liked.slice(-4).map(x => `"${x}"`).join(' ');
   const sys = `You write one short beat of "Wendell & Gus", a gentle, funny puppet show for children aged 4 to 9.\n${SHEET.Wendell}\n${SHEET.Gus}\n${fam ? SHEET.family + '\nIn this beat Gus is at the window talking with the Thimblewhistles (start with @visit_planter on Gus\'s first line if he is not there yet). Wendell must not see them.' : 'The Thimblewhistles only appear when Gus visits the window.'}\n${RULES}\n${FORMAT(fam)}`;
-  const user = `${stateLine()}\nSTORYLINE: "${st.title}": ${st.premise}\nLesson to show (never say it outright): ${st.lesson}.${st.phrase ? ` Coping phrase they may say once: "${st.phrase}".` : ''}\nThis storyline must use the ${ELEMENTS[st.element] || st.element} and the ${st.prop}${st.usedElement ? ' (the ' + (ELEMENTS[st.element] || st.element) + ' has been used)' : ''}.\nBEAT ${bi + 1} of ${n}: ${beat.goal}${last ? ` This is the last beat: resolve it kindly (a sorry and a thank you if there was a conflict) and end on this small joke: ${st.button || 'a warm little joke'}.` : ''}\nEARLIER TODAY: ${MEM.log.slice(-3).map(x => x.title).join('; ') || 'a quiet start'}\nLAST LINES:\n${prev.slice(-8).join('\n') || '(the beat starts the storyline)'}\nDON'T REPEAT: ${avoid || 'nothing yet'}\n${liked ? 'Lines the viewer loved (for tone, do not copy): ' + liked + '\n' : ''}Write 5 to 8 lines now. ${lead} speaks first. Improvise like a comedy duo: at least once, one of them says \"yes, and...\"-style builds on what the other just said, with a quick related riff, before the beat moves forward. Make this storyline feel different from the earlier ones. Give the beat one or two real laughs (a surprise, a silly literal answer, a callback, a double-take) and mark them +laugh; leave a beat of silence after a joke instead of explaining it.`;
+  const user = `${stateLine()}\nSTORYLINE: "${st.title}": ${st.premise}\nLesson to show (never say it outright): ${st.lesson}.${st.growth ? ` Growth: ${st.growth}` : ''}${st.phrase ? ` Coping phrase they may say once: "${st.phrase}".` : ''}\nThis storyline must use the ${ELEMENTS[st.element] || st.element} and the ${st.prop}${st.usedElement ? ' (the ' + (ELEMENTS[st.element] || st.element) + ' has been used)' : ''}.\nBEAT ${bi + 1} of ${n}: ${beat.goal}${beat.improv ? ' Keep it about the same storyline, the same things in the room and the same feelings; the riff should feel related, not random. No +laugh needed unless it truly lands.' : ''}${last ? ` This is the last beat: resolve it kindly (a sorry and a thank you if there was a conflict) and end on this small joke: ${st.button || 'a warm little joke'}.` : ''}\nEARLIER TODAY: ${MEM.log.slice(-3).map(x => x.title).join('; ') || 'a quiet start'}\nLAST LINES:\n${prev.slice(-8).join('\n') || '(the beat starts the storyline)'}\nDON'T REPEAT: ${avoid || 'nothing yet'}\n${liked ? 'Lines the viewer loved (for tone, do not copy): ' + liked + '\n' : ''}Write 5 to 8 lines now. ${lead} speaks first. Improvise like a comedy duo: at least once, one of them says \"yes, and...\"-style builds on what the other just said, with a quick related riff, before the beat moves forward. Make this storyline feel different from the earlier ones. Give the beat one or two real laughs (a surprise, a silly literal answer, a callback, a double-take) and mark them +laugh; leave a beat of silence after a joke instead of explaining it.`;
   const leadMind = MIND[lead];
   let text = await ai(leadMind, [{ role: 'system', content: sys }, { role: 'user', content: user }], 280, .9);
   let lines = parseLines(text);
@@ -2291,6 +2333,29 @@ async function writeBeat(st, bi, prev) {
 }
 // ---- offline improv: storylines built from premise, beat role, lesson and the things in the flat ----
 const LESSON_LINES = {
+  'handling disappointment': [["It's okay to feel sad when plans change.", "Maybe we can make a new plan.", "Rain can't stop a rug picnic."], ["The new plan was pretty good.", "Different from what we wanted. Still lovely."]],
+  'feeling left out': [["I felt a bit left out just now.", "Can I join in? Or watch?", "Nobody likes feeling left out."], ["Thanks for including me.", "Everyone fits. Even me."]],
+  'calming down when frustrated': [["Let's take three big breaths.", "In through the nose... out through the mouth.", "Let's stop, breathe, then try again."], ["Breathing first. Fixing second.", "I feel much calmer now."]],
+  'keeping a promise': [["A promise is a promise.", "I said I would. So I will.", "I forgot. But I can still keep it now."], ["Thank you for keeping your promise.", "Promises are for keeping."]],
+  'surprises versus secrets': [["A surprise is fun because everyone finds out soon.", "If a secret makes you feel yucky, tell a grown-up.", "Is this a fun surprise or a secret?"], ["Surprises are for sharing soon!", "Good surprises make everyone smile."]],
+  'being a good sport': [["Good game! Want to play again?", "It's okay to lose. It's not okay to grump.", "Winning is fun. Playing is the best part."], ["Good game, Gus. Really.", "Good sports have more fun."]],
+  'different is not wrong': [["Different isn't wrong. It's just different.", "You like it your way. I like it mine.", "Maybe we're both right."], ["Different is nice.", "Your way and my way. Both good."]],
+  "trying a friend's hobby": [["Show me how you like it.", "I'll try your thing if you try mine.", "Teach me. Slowly, please."], ["I see why you like it!", "Your thing is kind of my thing now."]],
+  'tasting new food': [["Just one tiny taste?", "You don't have to like it. Just try it.", "One bite. Then you decide."], ["I tried it! I'm so proud.", "Not my favourite. But I tried!"]],
+  'practice makes progress': [["Let's try again. And again.", "A little better every time.", "Nobody gets it right the first time."], ["Practice made it better!", "One more try did it!"]],
+  'mistakes help us learn': [["I made a mistake. That's okay.", "Oops is how we learn.", "Now we know what not to do!"], ["My mistake taught me something.", "Oops was useful today."]],
+  'sticking with a chore': [["Let's finish it, then play.", "Halfway there!", "A song makes chores go faster."], ["Done! That feels good.", "We finished, together."]],
+  'fixing what you broke': [["I broke it. I'll help fix it.", "Let's fix it together.", "Say sorry, then fix it."], ["Good as new. Almost.", "Fixed with love. And tape."]],
+  'seasons in Ottawa': [["Look outside! The season is changing.", "Every season has something nice.", "What should we wear for this weather?"], ["I love this time of year.", "Each season, a new kind of fun."]],
+  'how bread becomes toast': [["Heat makes bread turn brown and crunchy.", "Toast is bread that got warm.", "It takes a little time to turn golden."], ["Science you can eat!", "Bread, plus heat, plus waiting. Toast!"]],
+  'patterns and shapes': [["Look! Red, white, red, white.", "Squares everywhere!", "What comes next in the pattern?"], ["Patterns are everywhere.", "Even toast has squares."]],
+  'our neighbourhood helpers': [["Who helps us every day?", "Let's say thank you to them.", "The mail carrier walks so far!"], ["Thank you, helpers!", "A thank-you card can make a day."]],
+  'Canadian celebrations': [["Let's celebrate together!", "Red and white decorations!", "Everyone's invited."], ["Happy celebrating, everyone!", "Best party in the flat."]],
+  'sharing the last one': [["Let's split it in half.", "You have it. No, you have it!", "Sharing the last one is extra nice."], ["Half each. Perfect.", "The last cookie tastes better shared."]],
+  'cheering up a friend': [["Want to talk about it?", "I can just sit with you.", "What would make you smile?"], ["Thanks for cheering me up.", "That's what friends are for."]],
+  'patience with little ones': [["Little ones need a little more time.", "Let's go at their speed.", "We all started small."], ["Slow and steady. We did it.", "Being patient was worth it."]],
+  'being brave in the dark': [["It's only dark. It's still our flat.", "Let's hold hands.", "Brave means scared, but trying."], ["We were brave together.", "The dark isn't so bad with a friend."]],
+  'missing someone': [["It's okay to miss someone.", "Missing someone means you love them.", "Let's draw a picture to send them."], ["I feel closer to her now.", "Love goes a long way."]],
   'sharing and taking turns': [["What if we take turns? You first, then me.", "There's enough for both of us if we share.", "Let's split it right down the middle."], ["Sharing made it twice as fun.", "Your turn was the best turn."]],
   'saying sorry': [["I think I owe you a sorry.", "I'm sorry. I didn't think about how you'd feel."], ["Thank you for saying sorry.", "Sorry fixed more than {E} did."]],
   'asking first': [["Next time, maybe ask first?", "Can I ask now? Is it too late to ask?", "May I? See? I'm asking!"], ["Asking first is a lot less sticky.", "Ask first. Then jam."]],
@@ -2326,17 +2391,21 @@ const IMPROV = {
                   Wendell: ["That is not supposed to happen.", "Oh my. Oh my, oh my.", "Gus. What did you do to {E}?", "I'm sure that's fine. Is that fine?"] },
   escalate: { Gus: ["Don't worry, I'll fix it!", "I can fix it! I just need {P}!", "Okay, plan B. And maybe plan C."],
               Wendell: ["Please don't fix it.", "Every fix is making it bigger, Gus.", "Let's stop and think for a moment."] },
+  growth: { Gus: ["I'm still learning. But I did better today!", "Next time I'll remember. Probably!", "I'm getting better at this, aren't I?"],
+                Wendell: ["I'm still working on it. A little at a time.", "That was a small step. A good one.", "I'll do even better next time. I've made a note."] },
   resolution: { Gus: ["I'm sorry, Wendell. I got too excited.", "Thanks for helping me, buddy.", "We did it! Together!"],
                 Wendell: ["Thank you, Gus. Truly.", "I'm sorry I was grumpy about it.", "Shall we do it together this time?"] },
   button: { Gus: ["That's so silly. I love it!", "Can we do it again tomorrow?", "Best day. Top three, easy.", "Sprocket says that was ten out of ten."],
             Wendell: ["Next time, we'll make a list.", "That was... almost fun.", "I'll write this in my diary. In pen."] },
+  yesand: { Gus: ["Yes, and what if {P} could talk?", "Yes! And then we'd need a tiny hat for {P}.", "And what if {E} was a spaceship?", "Ooh, and it could have a theme song!", "Yes, and we'd charge one cookie for tickets.", "And then the Thimblewhistles would want one too!"],
+            Wendell: ["Yes, and it would need a label.", "And a schedule. A very small schedule.", "Yes, and we'd keep the instructions in alphabetical order.", "And I suppose {P} would need a little chair.", "Yes, and a quiet section. For thinking.", "And then we'd write it all down in my notebook."] },
   riff: { Gus: ["Yes! And then we could add jam!", "And {P} could help!", "Ooh, and a song! A small one."],
           Wendell: ["Yes, and we'd tidy up after.", "And I would label everything.", "And then a nice cup of tea."] }
 };
 const ELEMENT_ACT = { fridge: 'open_fridge', toaster: 'make_toast', tv: 'tv_news', records: 'play_classical', tub: 'bath_bubbles', fish: 'feed_fish', planter: 'visit_planter', alarm: 'go_nightstand' };
 function improvBeat(st, bi) {
   FLOW.fallback++;
-  const role = (st.roles || [])[bi] || ['setup', 'try', 'complication', 'turn', 'resolution', 'button'][Math.min(bi, 5)];
+  const role = st.beats[bi] && st.beats[bi].improv ? 'improv' : (st.roles || [])[bi] || ['setup', 'try', 'complication', 'turn', 'resolution', 'button'][Math.min(bi, 5)];
   const lead = (st.beats[bi] && st.beats[bi].lead) || (bi % 2 ? 'Wendell' : 'Gus'), oth = lead === 'Gus' ? 'Wendell' : 'Gus';
   const fill = s => s.replace(/\{E\}/g, 'the ' + (ELEMENTS[st.element] || st.element)).replace(/\{P\}/g, ITEMS[st.prop] ? ITEMS[st.prop].label : 'the ' + st.prop);
   const said = MEM.said, fresh = (who, list) => { const opts = list.map(fill).filter(s => timesSaid(s, said[who] || []) < 1); return opts.length ? pickR(opts) : null; };
@@ -2347,7 +2416,8 @@ function improvBeat(st, bi) {
   else if (role === 'try') out.push(L(lead, 'try', { a: ELEMENT_ACT[st.element] }), L(oth, 'reply'), L(lead, 'riff'), L(oth, 'complication'));
   else if (role === 'complication') out.push(L(lead, 'complication', { a: ITEMS[st.prop] && !ITEMS[st.prop].gone ? 'take_' + st.prop : null }), L(oth, 'escalate'), L(lead, 'escalate'), L(oth, 'complication'));
   else if (role === 'turn') { const [turn] = LESSON_LINES[st.lesson] || LESSON_LINES['helping each other']; const t = turn.filter(s => timesSaid(fill(s), said[oth] || []) < 1); const first = fill(pickR(t.length ? t : turn)), rest = turn.map(fill).filter(x => x !== first); out.push({ who: oth, say: first, e: 'thinking', lesson: true }, L(lead, 'riff'), rest.length ? { who: lead, say: pickR(rest), e: 'happy', lesson: true } : null); }
-  else if (role === 'resolution') out.push(L(lead, 'resolution', { e: 'sorry' }), L(oth, 'resolution', { e: 'happy' }), L(lead, 'riff'));
+  else if (role === 'improv') { const a = L(lead, 'yesand'), b = L(oth, 'yesand'), c = L(lead, 'riff'), d = L(oth, 'yesand'); out.push(a, b, c, d); }
+  else if (role === 'resolution') out.push(L(lead, 'resolution', { e: 'sorry' }), L(oth, 'resolution', { e: 'happy' }), L(lead, 'growth', { e: 'happy' }));
   else { const [, wrap] = LESSON_LINES[st.lesson] || LESSON_LINES['helping each other']; out.push({ who: oth, say: fill(pickR(wrap)), e: 'happy' }, L(lead, 'button', { g: 'cheer' }), L(oth, 'button', { g: 'nod' })); }
   const lines = out.filter(Boolean);
   diag(`Beat ${bi + 1} (${role}) improvised offline: ${lines.length} lines`);
