@@ -1,0 +1,2448 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Wendell &amp; Gus</title>
+<style>
+  :root { --ink:#2b2118; --paper:#f4ecd8; --plum:#7a3e6e; --sky:#6fb7e8; --mustard:#d9a23a; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; height:100%; overflow:hidden; background:#111; font-family:"Trebuchet MS","Avenir Next",system-ui,sans-serif; color:var(--ink); }
+  #c { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; }
+  #cap { position:fixed; left:50%; bottom:calc(16px + env(safe-area-inset-bottom)); transform:translateX(-50%); max-width:min(92vw,720px);
+         background:rgba(20,16,12,.72); color:#fff; padding:8px 14px; border-radius:12px; font-size:clamp(15px,2.3vw,20px); line-height:1.3;
+         text-align:center; opacity:0; transition:opacity .25s; pointer-events:none; z-index:4; }
+  #cap.on { opacity:1; } #cap b { margin-right:6px; }
+  #hud { position:fixed; top:calc(10px + env(safe-area-inset-top)); right:10px; display:flex; gap:6px; z-index:5; }
+  .hb { font:inherit; font-size:18px; width:44px; height:44px; border-radius:50%; border:2px solid var(--ink); background:rgba(244,236,216,.9);
+        box-shadow:2px 2px 0 var(--ink); cursor:pointer; padding:0; }
+  .hb:active { transform:translate(2px,2px); box-shadow:none; }
+  .panel { position:fixed; right:10px; top:calc(62px + env(safe-area-inset-top)); width:min(390px,calc(100vw - 20px)); max-height:calc(100vh - 90px);
+           overflow:auto; background:rgba(244,236,216,.97); border:2px solid var(--ink); border-radius:14px; box-shadow:4px 4px 0 var(--ink);
+           padding:12px; z-index:6; font-size:14px; }
+  .panel h3 { margin:.2em 0 .5em; font-size:16px; }
+  .panel h4 { margin:1em 0 .3em; font-size:13px; text-transform:uppercase; letter-spacing:.6px; }
+  .panel label { display:block; margin:.5em 0 .2em; font-weight:bold; font-size:12px; }
+  .panel input[type=text], .panel input[type=number], .panel select { width:100%; font:inherit; padding:7px 9px; border:2px solid var(--ink); border-radius:9px; background:#fffaf0; }
+  .panel input[type=range] { width:100%; }
+  .row { display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin:.4em 0; }
+  .btn { font:inherit; font-size:13px; border:2px solid var(--ink); border-radius:999px; padding:6px 12px; background:#fff8e8; cursor:pointer; box-shadow:2px 2px 0 var(--ink); color:var(--ink); }
+  .btn.pri { background:var(--plum); color:#fff; }
+  .note { font-size:12px; opacity:.8; margin:.3em 0; }
+  .hidden { display:none !important; }
+  #chatLog { max-height:38vh; overflow:auto; background:#fffaf0; border:1px solid #cbb; border-radius:9px; padding:6px; margin-bottom:6px; font-size:13px; }
+  #chatLog div { margin:3px 0; }
+  #diag, #flow { font-family:ui-monospace,Menlo,monospace; font-size:11px; white-space:pre-wrap; background:#fffaf0; border:1px solid #cbb; border-radius:8px; padding:6px; max-height:28vh; overflow:auto; }
+  #start { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:16px; background:radial-gradient(#3a2a40,#120c14);
+           color:#f4ecd8; z-index:10; text-align:center; padding:20px; }
+  #start h1 { margin:0; font-size:clamp(32px,8vw,60px); letter-spacing:1px; }
+  #start p { margin:0; opacity:.85; max-width:520px; }
+  #startBtn { font:inherit; font-size:20px; padding:12px 30px; border-radius:999px; border:3px solid #f4ecd8; background:var(--mustard); color:var(--ink); cursor:pointer; }
+  #startMsg { font-size:13px; opacity:.7; min-height:1.2em; }
+  #toast { position:fixed; left:50%; top:calc(14px + env(safe-area-inset-top)); transform:translateX(-50%); background:var(--paper); border:2px solid var(--ink);
+           border-radius:10px; padding:6px 12px; font-size:14px; opacity:0; transition:opacity .3s; z-index:20; pointer-events:none; max-width:90vw; }
+  #toast.on { opacity:1; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="cap"></div>
+<div id="toast"></div>
+
+<div id="start">
+  <h1>Wendell &amp; Gus</h1>
+  <p>Live from a little garden-level flat in Ottawa.</p>
+  <button id="startBtn">Tune in</button>
+  <div id="startMsg">Loading the flat…</div>
+</div>
+
+<div id="hud" class="hidden">
+  <button class="hb" id="bUp" title="Loved that">👍</button>
+  <button class="hb" id="bDown" title="Not for me">👎</button>
+  <button class="hb" id="bChat" title="Talk to them">💬</button>
+  <button class="hb" id="bSet" title="Settings">⚙</button>
+</div>
+
+<div class="panel hidden" id="chat">
+  <h3>Talk to Wendell &amp; Gus</h3>
+  <div id="chatLog"></div>
+  <div class="row">
+    <select id="chatTo" style="width:auto"><option value="both">Both</option><option value="Wendell">Wendell</option><option value="Gus">Gus</option></select>
+    <input type="text" id="chatIn" placeholder="Say something, or suggest a story…" style="flex:1;min-width:150px" maxlength="300">
+    <button class="btn pri" id="chatSend">Send</button>
+  </div>
+  <div class="note">They answer between lines, and stay in character. Suggestions get folded into the story.</div>
+</div>
+
+<div class="panel hidden" id="settings">
+  <h3>Settings</h3>
+  <h4>Smart mode (your free Cloudflare Worker)</h4>
+  <label for="wUrl">Worker address</label>
+  <input type="text" id="wUrl" placeholder="https://two-minds-smart.yourname.workers.dev" autocomplete="off" inputmode="url">
+  <div class="row"><select id="wOn" style="width:auto"><option value="on">Smart mode on</option><option value="off">Smart mode off</option></select><button class="btn" id="wTest">Test</button></div>
+  <div class="note" id="wState"></div>
+  <label for="budget">Most AI calls per day (keeps you inside the free allowance)</label>
+  <input type="number" id="budget" min="50" max="900" step="10">
+  <label for="polish">Each puppet polishes its own lines</label>
+  <select id="polish"><option value="on">On (both AIs voice their own character; uses more calls)</option><option value="off">Off (fewer calls)</option></select>
+  <h4>Watching</h4>
+  <label for="camMode">Camera</label>
+  <select id="camMode"><option value="director">Director (TV style)</option><option value="free">Free (drag to look around)</option></select>
+  <label for="caps">Captions</label>
+  <select id="caps"><option value="on">On</option><option value="off">Off</option></select>
+  <label for="viewer">Your name (what they call you)</label>
+  <input type="text" id="viewer" maxlength="30" placeholder="friend">
+  <h4>Sound</h4>
+  <label for="vW">Wendell's voice</label><select id="vW"></select>
+  <label for="vG">Gus's voice</label><select id="vG"></select>
+  <label for="volM">Music volume</label><input type="range" id="volM" min="0" max="1" step="0.05">
+  <label for="volS">Sound effects volume</label><input type="range" id="volS" min="0" max="1" step="0.05">
+  <h4>Flow monitor</h4>
+  <div id="flow"></div>
+  <h4>Diagnostics</h4>
+  <div id="diag"></div>
+  <h4>Memory</h4>
+  <div class="row"><button class="btn" id="mExport">Export</button><button class="btn" id="mImport">Import</button><button class="btn" id="mReset">Forget everything</button></div>
+  <input type="file" id="mFile" accept="application/json" class="hidden">
+</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+<script>
+  // if the 3D library can't load, say so instead of a blank screen
+  setTimeout(function () { if (!window.__wgReady) { var m = document.getElementById('startMsg'); if (m) m.textContent = 'The 3D library did not load. Check your internet connection and reload.'; } }, 20000);
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+// ============================================================================
+// BASICS
+// ============================================================================
+const $ = s => document.querySelector(s);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const DEG = Math.PI / 180;
+const pickR = a => a[Math.floor(Math.random() * a.length)];
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('wg_' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('wg_' + k, JSON.stringify(v)); } catch {} }
+};
+// Pip and Moss keeps its Worker address on the same site; reuse it if this app has none yet
+function legacyWorker() { try { const v = localStorage.getItem('tmor_cloudUrl'); return v ? JSON.parse(v) : ''; } catch { return ''; } }
+let toastT;
+function toast(m, ms = 3200) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), ms); }
+const diagLines = [];
+function diag(m) {
+  diagLines.push(new Date().toLocaleTimeString() + '  ' + m);
+  if (diagLines.length > 250) diagLines.shift();
+  if (!$('#settings').classList.contains('hidden')) $('#diag').textContent = diagLines.slice(-90).join('\n');
+}
+function ottawaNow() {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto', hour: 'numeric', minute: 'numeric', weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', hourCycle: 'h23' }).formatToParts(new Date());
+  const g = t => (parts.find(x => x.type === t) || {}).value;
+  const h = (+g('hour')) % 24, m = +g('minute');
+  return { h, m, hf: h + m / 60, wd: g('weekday'), month: g('month'), day: +g('day'), date: `${g('year')}-${g('month')}-${g('day')}` };
+}
+const todayKey = () => ottawaNow().date;
+function timeWords(o = ottawaNow()) {
+  const h12 = ((o.h + 11) % 12) + 1, ap = o.h < 12 ? 'in the morning' : o.h < 17 ? 'in the afternoon' : o.h < 21 ? 'in the evening' : 'at night';
+  return `${h12}:${String(o.m).padStart(2, '0')} ${ap}, ${o.wd}, ${o.month} ${o.day}`;
+}
+
+// ============================================================================
+// RENDERER / SCENE  (everything is authored Z-up inside `root`)
+// ============================================================================
+const canvas = $('#c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#d9e6ee');
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.55;
+const camera = new THREE.PerspectiveCamera(45, 1, 0.05, 200);
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true; controls.enabled = false;
+controls.maxPolarAngle = Math.PI * 0.495; controls.minDistance = 0.6; controls.maxDistance = 30;
+const root = new THREE.Group(); root.rotation.x = -Math.PI / 2; scene.add(root);
+const toW = (x, y, z) => new THREE.Vector3(x, z, -y);          // authoring (Z-up) -> three (Y-up)
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const COLL = {};
+for (const k of ['arch', 'ext', 'living', 'kitchen', 'bedroom', 'bath', 'props', 'light', 'cast']) { const g = new THREE.Group(); g.name = k; root.add(g); COLL[k] = g; }
+
+let rand = Math.random;
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const uni = (a, b) => a + (b - a) * rand();
+const pick = arr => arr[Math.floor(rand() * arr.length)];
+
+// ============================================================================
+// MATERIALS
+// ============================================================================
+const W = 8.5, D = 6.5, H = 2.6, FRONT_H = 0.6, EXT_T = 0.12, INT_T = 0.10, WAINSCOT_H = 0.9, GRADE = 1.35;
+const M = {};
+function mat(key, hex, rough = 0.5, metal = 0, o = {}) {
+  const m = new THREE.MeshStandardMaterial({ color: hex, roughness: rough, metalness: metal });
+  if (o.emissive) { m.emissive = new THREE.Color(o.emissive); m.emissiveIntensity = o.ei ?? 1; }
+  if (o.opacity !== undefined) { m.transparent = true; m.opacity = o.opacity; m.depthWrite = false; }
+  if (o.double) m.side = THREE.DoubleSide;
+  m.name = key; M[key] = m; return m;
+}
+function felt(key, hex, sheenHex) {
+  const m = new THREE.MeshPhysicalMaterial({ color: hex, roughness: 0.95, metalness: 0, sheen: 1, sheenRoughness: 0.7, sheenColor: new THREE.Color(sheenHex || '#ffffff').multiplyScalar(0.5) });
+  m.name = key; M[key] = m; return m;
+}
+function buildMaterials() {
+  mat('Paint', '#E6DCC3', .85); mat('Wainscot', '#5A3A22', .55); mat('TrimWalnut', '#3E2716', .5); mat('TrimCream', '#F4EEDC', .5);
+  mat('Subfloor', '#3A322B', .9); mat('OakA', '#9C6B3F', .45); mat('OakB', '#8A5C34', .45); mat('OakC', '#A97A4B', .45);
+  mat('TileCream', '#EFE6CF', .3); mat('TileBrick', '#B4482F', .3); mat('TileWhite', '#F7F7F2', .25); mat('TileTeal', '#3F8F8C', .25);
+  mat('BathTile', '#F2B8C6', .2); mat('BathTrim', '#9C3D5A', .25); mat('Grout', '#E8E2DC', .8);
+  mat('Window', '#FBFAF5', .35); mat('Glass', '#BFE3F0', .05, 0, { opacity: .25 }); mat('Shade', '#F3E7C9', .9, 0, { double: true });
+  mat('Door', '#7A4A28', .5); mat('Brass', '#C9A13B', .3, 1); mat('Chrome', '#D8DCE0', .15, 1); mat('Gold', '#C8A24A', .3, 1);
+  mat('Mirror', '#E8EEF2', .03, 1); mat('Walnut', '#4E3220', .5); mat('Teak', '#8B5A2B', .5);
+  mat('SofaRust', '#C8642A', .95); mat('ChairTeal', '#2F7F7A', .95); mat('Mustard', '#D9A23A', .9);
+  mat('LampGlow', '#FFE2A8', .8, 0, { emissive: '#FFC977', ei: 1.4, double: true });
+  mat('CeramicWhite', '#F5F3EE', .25); mat('CeramicWhite2S', '#F5F3EE', .25, 0, { double: true });
+  mat('CeramicAvocado', '#7D8B3C', .3); mat('CeramicOrange', '#E07A2E', .3);
+  mat('EnamelAvocado', '#7C8A3A', .35); mat('EnamelWhite', '#F2EFE6', .3); mat('Black', '#1B1B1B', .6);
+  mat('Counter', '#E9D9AE', .4); mat('TVBody', '#22302E', .2);
+  mat('Grille', '#6B5A45', .95); mat('Ivory', '#EFE6D2', .35); mat('Ebony', '#2A1A10', .35);
+  mat('Grass', '#6FA34A', .95); mat('Concrete', '#9C968C', .9); mat('Hedge', '#3E7A3A', .9); mat('Fence', '#F7F4EA', .6);
+  mat('Sky', '#9FD1F0', 1, 0, { emissive: '#9FD1F0', ei: .6 });
+  mat('Mattress', '#F4F1E8', .9); mat('Pillow', '#FFFFFF', .9); mat('RugRust', '#9A4A22', .95); mat('RugCream', '#E7D3A8', .95);
+  mat('RugBrown', '#5A3A22', .95); mat('TowelTeal', '#2F7F7A', .95); mat('Curtain', '#E8C547', .8, 0, { double: true });
+  mat('Plant', '#3E8A3E', .7); mat('Terracotta', '#B4652F', .8); mat('Wicker', '#C9A46A', .9); mat('Vinyl', '#111111', .3);
+  mat('Orange', '#F08A24', .5); mat('Apple', '#C0392B', .4);
+  mat('Cork', '#B98A55', .95); mat('Postcard', '#FFFDF5', .6); mat('PinRed', '#C0392B', .3);
+  mat('Toast', '#D9B37A', .85); mat('Bread', '#E6C48E', .85); mat('Jam', '#B0243A', .3); mat('Milk', '#F8F8F2', .5);
+  mat('Carrot', '#F07A1A', .6); mat('Cheese', '#F2C744', .6); mat('FishOrange', '#FF8A1E', .4);
+  mat('Water', '#7FC4E8', .08, 0, { opacity: .55 }); mat('Bubble', '#FFFFFF', .05, 0, { opacity: .55 });
+  mat('FridgeIn', '#F4F7F2', .4); mat('TinBlue', '#6C8FA8', .35, .7); mat('TinRed', '#C0392B', .35, .5);
+  mat('Stool', '#A0612F', .6); mat('Petal', '#FF6FB5', .6); mat('Stem', '#4C9A3A', .7); mat('Leaf', '#5DB047', .6);
+  mat('Soil', '#4A3222', 1); mat('PlanterWood', '#A0612F', .7); mat('Pebble', '#9A958C', .8);
+  mat('MouthDark', '#2A0D12', .9); mat('Tongue', '#C2455A', .6); mat('EyeWhite', '#FBFBF7', .3); mat('Pupil', '#111111', .2);
+  mat('Shoe', '#2A1E17', .6); mat('ShoeRed', '#C8343B', .5);
+  felt('W_skin', '#7A3E6E', '#C894BC'); felt('W_nose', '#5E2C55', '#A06F98'); felt('W_card', '#C9962E', '#F1D48A');
+  felt('W_patch', '#6B4A2E'); felt('W_pants', '#5A4232'); felt('W_hair', '#F6F2EA', '#FFFFFF');
+  felt('G_skin', '#6FB7E8', '#CDE9FA'); felt('G_freckle', '#3F86BE'); felt('G_nose', '#2E5F8A', '#7EA9CF');
+  felt('G_hair', '#B5562B', '#E79A6E'); felt('G_beanie', '#3E7D4A', '#8BC39A'); felt('G_scarfR', '#C8343B', '#F08A8E');
+  felt('G_scarfC', '#F1E7D0'); felt('G_pants', '#4D6B3A', '#8EAD79'); felt('Brow', '#3A2333');
+  felt('SF_skin', '#E9C9A0');
+  M.art = ['#D9534F', '#F0AD4E', '#2E8B8B', '#2B3A55', '#E8C547', '#7A9E7E'].map(c => mat('Art' + c.slice(1), c, .8));
+  M.books = ['#8E2C2C', '#2B4C7E', '#3D6B45', '#C98B2B', '#5B3A6B', '#D96C3B', '#1F3A3D', '#B8A07A'].map(c => mat('Book' + c.slice(1), c, .7));
+  M.quilt = ['#C8642A', '#E8C547', '#2F7F7A', '#7A9E7E', '#B4482F', '#F1E7D0'].map(c => mat('Quilt' + c.slice(1), c, .95));
+  M.petals = ['#E8455A', '#FF8C2E', '#FFD23F', '#C04FD6', '#FF6FB5', '#4F7BFF', '#FFFFFF'].map(c => mat('Petal' + c.slice(1), c, .6));
+  M.classical = ['#1F2E4A', '#5B1E2B', '#24402E', '#E8DFC8', '#3B2F4A'].map(c => mat('Cls' + c.slice(1), c, .6));
+  M.rock = ['#FF3B30', '#FFCC00', '#00C2FF', '#FF2D95', '#7CFC00'].map(c => mat('Rck' + c.slice(1), c, .5));
+}
+
+// ============================================================================
+// GEOMETRY BUILDER — collects primitives, merges them per material
+// ============================================================================
+const eul = r => new THREE.Euler(r[0] * DEG, r[1] * DEG, r[2] * DEG, 'ZYX');
+const mtx = (c, rot = [0, 0, 0], s = [1, 1, 1]) => new THREE.Matrix4().compose(V(...c), new THREE.Quaternion().setFromEuler(eul(rot)), V(...s));
+class Part {
+  constructor(name, bevel = 0) { this.name = name; this.bevel = bevel; this.items = new Map(); this.post = null; }
+  _add(g, m, matrix) {
+    if (matrix) g.applyMatrix4(matrix);
+    if (g.index) { const n = g.toNonIndexed(); g.dispose(); g = n; }
+    if (!this.items.has(m)) this.items.set(m, []);
+    this.items.get(m).push(g); return this;
+  }
+  box(c, s, m, rot = [0, 0, 0]) {
+    const b = Math.min(this.bevel, Math.min(s[0], s[1], s[2]) / 2 - 0.0005);
+    const g = b > 0.002 ? new RoundedBoxGeometry(s[0], s[1], s[2], 2, b) : new THREE.BoxGeometry(s[0], s[1], s[2]);
+    return this._add(g, m, mtx(c, rot));
+  }
+  cyl(c, r, depth, m, o = {}) {
+    const segs = o.segs ?? 24, r2 = o.r2 ?? r;
+    const g = new THREE.CylinderGeometry(Math.max(r2, 0.0005), r, depth, segs, 1, o.caps === false);
+    g.rotateX(Math.PI / 2);
+    return this._add(g, m, mtx(c, o.rot ?? [0, 0, 0], o.scale ?? [1, 1, 1]));
+  }
+  sphere(c, r, m, o = {}) {
+    const segs = o.segs ?? 20, rings = o.rings ?? 10;
+    const g = o.lower ? new THREE.SphereGeometry(r, segs, rings, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2)
+      : o.upper ? new THREE.SphereGeometry(r, segs, rings, 0, Math.PI * 2, 0, Math.PI / 2)
+      : new THREE.SphereGeometry(r, segs, rings);
+    g.rotateX(Math.PI / 2);
+    return this._add(g, m, mtx(c, o.rot ?? [0, 0, 0], o.scale ?? [1, 1, 1]));
+  }
+  rod(p0, p1, r, m, segs = 12) {
+    const a = V(...p0), b = V(...p1), d = b.clone().sub(a), L = d.length();
+    if (L < 1e-6) return this;
+    const g = new THREE.CylinderGeometry(r, r, L, segs, 1, false); g.rotateX(Math.PI / 2);
+    const q = new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), d.normalize());
+    return this._add(g, m, new THREE.Matrix4().compose(a.add(b).multiplyScalar(.5), q, V(1, 1, 1)));
+  }
+  path(pts, r, m, o = {}) {
+    if (o.closed) return this._add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => V(...p)), true), pts.length * 4, r, o.segs ?? 10, true), m, null);
+    for (let i = 0; i < pts.length - 1; i++) this.rod(pts[i], pts[i + 1], r, m, o.segs ?? 10);
+    if (o.joints !== false) for (const p of pts) this.sphere(p, r, m, { segs: o.segs ?? 10, rings: 5 });
+    return this;
+  }
+  disc(c, r, m, o = {}) {        // flat circle facing +Z (rot to aim it)
+    const g = new THREE.CircleGeometry(r, o.segs ?? 24);
+    return this._add(g, m, mtx(c, o.rot ?? [0, 0, 0], o.scale ?? [1, 1, 1]));
+  }
+  ellipseOnWall(axis, c, hu, hz, th, m, segs = 32) {
+    return axis === 'y' ? this.cyl(c, 1, 1, m, { segs, rot: [0, 90, 0], scale: [hz, hu, th] })
+      : this.cyl(c, 1, 1, m, { segs, rot: [90, 0, 0], scale: [hu, hz, th] });
+  }
+  transform(m4) { this.post = m4; return this; }
+  // build into a fresh Group (optionally parented); returns the group
+  build(coll, o = {}) {
+    const grp = new THREE.Group(); grp.name = this.name;
+    for (const [m, geos] of this.items) {
+      if (this.post) geos.forEach(g => g.applyMatrix4(this.post));
+      const merged = mergeGeometries(geos, false);
+      geos.forEach(g => g.dispose());
+      if (!merged) continue;
+      const mesh = new THREE.Mesh(merged, m);
+      mesh.castShadow = !m.transparent && m !== M.Sky && o.shadow !== false; mesh.receiveShadow = true;
+      grp.add(mesh);
+    }
+    const loc = o.loc ?? [0, 0, 0];
+    grp.position.set(loc[0], loc[1], loc[2]);
+    grp.rotation.z = (o.rotZ ?? 0) * DEG;
+    (o.parent || COLL[coll]).add(grp);
+    return grp;
+  }
+}
+const createBox = (name, coll, c, s, m, bevel = 0) => new Part(name, bevel).box(c, s, m).build(coll);
+const wpos = (ax, f, u, n, z) => ax === 'x' ? [u, f + n, z] : [f + n, u, z];
+const wsize = (ax, su, sn, sz) => ax === 'x' ? [su, sn, sz] : [sn, su, sz];
+const nrot = ax => ax === 'x' ? [90, 0, 0] : [0, 90, 0];
+const urot = ax => ax === 'x' ? [0, 90, 0] : [90, 0, 0];
+const ellipsePts = (cx, cy, z, rx, ry, n = 24) => Array.from({ length: n }, (_, i) => [cx + rx * Math.cos(2 * Math.PI * i / n), cy + ry * Math.sin(2 * Math.PI * i / n), z]);
+// a flat textured card facing a direction (authoring coords), e.g. TV screens, paintings
+function card(coll, w, h, texture, pos, rot, basic = true, transparent = false) {
+  const m = basic ? new THREE.MeshBasicMaterial({ map: texture, transparent, toneMapped: false })
+    : new THREE.MeshStandardMaterial({ map: texture, transparent, roughness: .8 });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m);
+  mesh.position.set(...pos); mesh.rotation.copy(eul(rot));
+  COLL[coll].add(mesh); return mesh;
+}
+const FACE_NEG_X = [90, 0, -90], FACE_POS_X = [90, 0, 90], FACE_NEG_Y = [90, 0, 0], FACE_POS_Y = [90, 0, 180];
+
+// ============================================================================
+// THE FLAT — architecture
+// ============================================================================
+function planks(p, x0, y0, x1, y1, mats, width = .15, th = .018, gap = .004) {
+  let y = y0;
+  while (y < y1 - 1e-6) {
+    const w = Math.min(width, y1 - y);
+    let runs = [[x0, x1]];
+    if (x1 - x0 > 1.5) { const cut = uni(x0 + .6, x1 - .6); runs = [[x0, cut], [cut, x1]]; }
+    for (const [a, b] of runs) p.box([(a + b) / 2, y + w / 2, -th / 2], [b - a - gap, w - gap, th], pick(mats));
+    y += w;
+  }
+}
+function checker(p, x0, y0, x1, y1, size, ma, mb, th = .018, gap = .003) {
+  let y = y0, j = 0;
+  while (y < y1 - 1e-6) {
+    const h = Math.min(size, y1 - y); let x = x0, i = 0;
+    while (x < x1 - 1e-6) { const w = Math.min(size, x1 - x); p.box([x + w / 2, y + h / 2, -th / 2], [w - gap, h - gap, th], (i + j) % 2 === 0 ? ma : mb); x += w; i++; }
+    y += h; j++;
+  }
+}
+function buildFloors() {
+  createBox('Subfloor', 'arch', [W / 2, D / 2, -.065], [W + EXT_T, D + EXT_T, .11], M.Subfloor);
+  const wood = [M.OakA, M.OakB, M.OakC], p = new Part('Floor_Wood');
+  planks(p, 0, 0, 4.5, 4.5, wood); planks(p, 4.5, 0, W, 3.8, wood); planks(p, 7.0, 3.8, W, D, wood); p.build('arch');
+  const k = new Part('Floor_Kitchen_Tile'); checker(k, 0, 4.5, 4.5, D, .3, M.TileCream, M.TileBrick); k.build('arch');
+  const b = new Part('Floor_Bath_Tile'); checker(b, 4.5, 3.8, 7.0, D, .25, M.TileWhite, M.TileTeal); b.build('arch');
+}
+function buildWall(name, axis, fixed, a0, a1, thick, height, openings) {
+  const wall = new Part(name), trim = new Part(name + '_Trim');
+  const rects = []; let cur = a0;
+  for (const [o0, o1, z0, z1] of [...openings].sort((a, b) => a[0] - b[0])) {
+    if (o0 > cur) rects.push([cur, o0, 0, height]);
+    if (z0 > 0) rects.push([o0, o1, 0, z0]);
+    if (z1 < height) rects.push([o0, o1, z1, height]);
+    cur = o1;
+  }
+  if (cur < a1) rects.push([cur, a1, 0, height]);
+  const add = (part, u0, u1, z0, z1, t, m) => part.box(wpos(axis, fixed, (u0 + u1) / 2, 0, (z0 + z1) / 2), wsize(axis, u1 - u0, t, z1 - z0), m);
+  for (const [u0, u1, z0, z1] of rects) {
+    if (z0 < WAINSCOT_H) add(wall, u0, u1, z0, Math.min(z1, WAINSCOT_H), thick, M.Wainscot);
+    if (z1 > WAINSCOT_H) add(wall, u0, u1, Math.max(z0, WAINSCOT_H), z1, thick, M.Paint);
+    if (z0 === 0) add(trim, u0, u1, 0, .12, thick + .03, M.TrimWalnut);
+    if (z0 < WAINSCOT_H && WAINSCOT_H < z1 - .05) add(trim, u0, u1, WAINSCOT_H - .02, WAINSCOT_H + .02, thick + .04, M.TrimWalnut);
+    if (Math.abs(z1 - height) < 1e-6) add(trim, u0, u1, height - .06, height + .02, thick + .05, M.TrimCream);
+  }
+  wall.build('arch'); trim.build('arch');
+}
+function buildWindow(name, axis, fixed, u0, u1, z0, z1, thick, s) {
+  const p = new Part(name), fw = .05, depth = thick + .02, w = u1 - u0, h = z1 - z0, uc = (u0 + u1) / 2, wm = M.Window;
+  const B = (u, n, z, su, sn, sz, m) => p.box(wpos(axis, fixed, u, n * s, z), wsize(axis, su, sn, sz), m);
+  B(u0 + fw / 2, 0, z0 + h / 2, fw, depth, h, wm); B(u1 - fw / 2, 0, z0 + h / 2, fw, depth, h, wm);
+  B(uc, 0, z1 - fw / 2, w, depth, fw, wm); B(uc, 0, z0 + fw / 2, w, depth, fw, wm);
+  B(uc, thick / 2 + .04, z0 - .015, w + .14, .1, .03, wm);
+  const cw = .06;
+  B(u0 - cw / 2, thick / 2 + .008, z0 + h / 2, cw, .016, h + cw, wm); B(u1 + cw / 2, thick / 2 + .008, z0 + h / 2, cw, .016, h + cw, wm);
+  B(uc, thick / 2 + .008, z1 + cw / 2, w + 2 * cw, .016, cw, wm);
+  const iu0 = u0 + fw, iu1 = u1 - fw, iz0 = z0 + fw, iz1 = z1 - fw, sw = .035, half = (iz1 - iz0) / 2, su = iu1 - iu0;
+  for (const [zb, nn] of [[iz0, .014], [iz0 + half, -.014]]) {
+    const zt = zb + half, zc = zb + half / 2;
+    B(uc, nn, zb + sw / 2, su, .028, sw, wm); B(uc, nn, zt - sw / 2, su, .028, sw, wm);
+    B(iu0 + sw / 2, nn, zc, sw, .028, half, wm); B(iu1 - sw / 2, nn, zc, sw, .028, half, wm);
+    B(uc, nn, zc, su - 2 * sw, .006, half - 2 * sw, M.Glass);
+    B(uc, nn, zc, .014, .022, half - 2 * sw, wm);
+  }
+  const drop = Math.min(.3, h * .35);
+  p.cyl(wpos(axis, fixed, uc, (thick / 2 + .05) * s, z1 - .01), .025, w - .02, M.Shade, { segs: 16, rot: urot(axis) });
+  B(uc, thick / 2 + .05, z1 - .03 - drop / 2, w - .04, .004, drop, M.Shade);
+  B(uc, thick / 2 + .05, z1 - .03 - drop, w - .04, .012, .02, M.Teak);
+  p.build('arch');
+}
+function buildCasing(name, axis, fixed, u0, u1, h, thick) {
+  const p = new Part(name), w = u1 - u0, uc = (u0 + u1) / 2, tm = M.TrimWalnut;
+  for (const side of [1, -1]) {
+    const n = side * (thick / 2 + .01);
+    p.box(wpos(axis, fixed, u0 - .035, n, (h + .07) / 2), wsize(axis, .07, .02, h + .07), tm);
+    p.box(wpos(axis, fixed, u1 + .035, n, (h + .07) / 2), wsize(axis, .07, .02, h + .07), tm);
+    p.box(wpos(axis, fixed, uc, n, h + .035), wsize(axis, w + .14, .02, .07), tm);
+  }
+  p.box(wpos(axis, fixed, u0 + .01, 0, h / 2), wsize(axis, .02, thick + .02, h), tm);
+  p.box(wpos(axis, fixed, u1 - .01, 0, h / 2), wsize(axis, .02, thick + .02, h), tm);
+  p.box(wpos(axis, fixed, uc, 0, h - .01), wsize(axis, w, thick + .02, .02), tm);
+  p.build('arch');
+}
+function textTexture(text, w = 128, h = 128, font = 'bold 100px Georgia, serif', color = '#1b1b1b') {
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const c = cv.getContext('2d'); c.fillStyle = color; c.font = font; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, w / 2, h / 2 + 6);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function buildEntryDoor(axis, fixed, u0, u1, h, thick, s) {
+  buildCasing('Door_Entry_Casing', axis, fixed, u0, u1, h, thick);
+  const p = new Part('Door_Entry', .004), hw = new Part('Door_Entry_Hardware');
+  const w = u1 - u0, uc = (u0 + u1) / 2, dw = w - .06, dh = h - .03, dt = .045;
+  const B = (part, u, n, z, su, sn, sz, m) => part.box(wpos(axis, fixed, u, n * s, z), wsize(axis, su, sn, sz), m);
+  B(p, uc, 0, dh / 2, dw, dt, dh, M.Door);
+  for (const side of [1, -1]) { const n = side * (dt / 2 + .006); for (const ci of [-1, 1]) for (const [zc, ph] of [[.5, .55], [1.15, .5], [1.75, .45]]) B(p, uc + ci * dw * .22, n, zc, dw * .34, .012, ph, M.Door); }
+  const ku = u1 - .1;
+  for (const side of [1, -1]) {
+    hw.sphere(wpos(axis, fixed, ku, side * (dt / 2 + .045) * s, 1.0), .032, M.Brass);
+    hw.cyl(wpos(axis, fixed, ku, side * (dt / 2 + .022) * s, 1.0), .01, .045, M.Brass, { segs: 12, rot: nrot(axis) });
+  }
+  B(hw, uc, -(dt / 2 + .0025), 1.3, .13, .005, .17, M.Brass);
+  p.build('arch'); hw.build('arch');
+  card('arch', .11, .11, textTexture('B'), wpos(axis, fixed, uc, -(dt / 2 + .0065) * s, 1.3), FACE_NEG_X, false, true);
+}
+function tileWainscot(name, axis, fixed, half, a0, a1, s, gaps, height = 1.2, tile = .15) {
+  const p = new Part(name), segs = []; let cur = a0;
+  for (const [g0, g1] of gaps) { if (g0 > cur) segs.push([cur, g0]); cur = g1; }
+  if (cur < a1) segs.push([cur, a1]);
+  for (const [u0, u1] of segs) {
+    const uc = (u0 + u1) / 2, su = u1 - u0;
+    p.box(wpos(axis, fixed, uc, (half + .0125) * s, height / 2), wsize(axis, su, .025, height), M.BathTile);
+    p.box(wpos(axis, fixed, uc, (half + .018) * s, height + .02), wsize(axis, su, .036, .04), M.BathTrim);
+    const gn = (half + .0255) * s;
+    for (let z = tile; z < height - 1e-3; z += tile) p.box(wpos(axis, fixed, uc, gn, z), wsize(axis, su, .002, .004), M.Grout);
+    for (let u = u0 + tile; u < u1 - 1e-3; u += tile) p.box(wpos(axis, fixed, u, gn, height / 2), wsize(axis, .004, .002, height), M.Grout);
+  }
+  p.build('bath');
+}
+function buildArchitecture() {
+  buildFloors();
+  const e = EXT_T / 2;
+  buildWall('Wall_Front_Low', 'x', 0, -e, W + e, EXT_T, FRONT_H, []);
+  buildWall('Wall_Rear', 'x', D, -e, W + e, EXT_T, H, [[1.2, 2.3, 1.45, 2.3], [5.45, 6.2, 1.6, 2.25]]);
+  buildWall('Wall_Left', 'y', 0, e, D - e, EXT_T, H, [[1.0, 1.95, 0, 2.1], [3.0, 4.0, 1.45, 2.3]]);
+  buildWall('Wall_Right', 'y', W, e, D - e, EXT_T, H, [[1.3, 2.5, 1.45, 2.3]]);
+  buildWall('Partition_Living_Bedroom', 'y', 4.5, e, D - e, INT_T, H, [[2.7, 3.55, 0, 2.1]]);
+  buildWall('Partition_Bedroom_Bath', 'x', 3.8, 4.55, W - e, INT_T, H, [[5.6, 6.4, 0, 2.1], [7.1, W - e, 0, 2.1]]);
+  buildWall('Partition_Bath_Closet', 'y', 7.0, 3.85, D - e, INT_T, H, []);
+  buildWindow('Window_Kitchen', 'x', D, 1.2, 2.3, 1.45, 2.3, EXT_T, -1);
+  buildWindow('Window_Bath', 'x', D, 5.45, 6.2, 1.6, 2.25, EXT_T, -1);
+  buildWindow('Window_Living', 'y', 0, 3.0, 4.0, 1.45, 2.3, EXT_T, 1);
+  buildWindow('Window_Bedroom', 'y', W, 1.3, 2.5, 1.45, 2.3, EXT_T, -1);
+  buildEntryDoor('y', 0, 1.0, 1.95, 2.1, EXT_T, 1);
+  buildCasing('Doorway_Bedroom_Casing', 'y', 4.5, 2.7, 3.55, 2.1, INT_T);
+  buildCasing('Doorway_Bath_Casing', 'x', 3.8, 5.6, 6.4, 2.1, INT_T);
+  buildCasing('Closet_Opening_Casing', 'x', 3.8, 7.1, W - e, 2.1, INT_T);
+  const i = INT_T / 2;
+  tileWainscot('Bath_Tile_West', 'y', 4.5, i, 3.85, D - e, 1, []);
+  tileWainscot('Bath_Tile_East', 'y', 7.0, i, 3.85, D - e, -1, []);
+  tileWainscot('Bath_Tile_North', 'x', 3.8, i, 4.55, 6.95, 1, [[5.53, 6.47]]);
+  tileWainscot('Bath_Tile_Rear', 'x', D, e, 4.55, 6.95, -1, []);
+}
+function buildExterior() {
+  const e = EXT_T / 2, p = new Part('Exterior_Berm');
+  const berm = (x0, x1, y0, y1) => {
+    p.box([(x0 + x1) / 2, (y0 + y1) / 2, GRADE / 2 - .06], [x1 - x0, y1 - y0, GRADE + .07], M.Concrete);
+    p.box([(x0 + x1) / 2, (y0 + y1) / 2, GRADE - .025], [x1 - x0, y1 - y0, .05], M.Grass);
+  };
+  berm(-2.6, W + 2.0, D + e, D + 2.6); berm(W + e, W + 2.0, -e, D + e); berm(-2.6, -e, 2.2, D + e); berm(-2.6, -e, -e, .8);
+  p.build('ext');
+  const a = new Part('Exterior_Steps');
+  a.box([-1.33, 1.5, -.03], [2.54, 1.4, .06], M.Concrete);
+  const rise = GRADE / 6, run = .27;
+  for (let k = 0; k < 6; k++) { const x1 = -.8 - k * run, top = rise * (k + 1); a.box([x1 - run / 2, 1.5, top / 2], [run, 1.4, top], M.Concrete); }
+  a.box([-.45, 1.5, .005], [.6, .9, .01], M.RugBrown);
+  a.build('ext');
+  const rail = new Part('Exterior_Railing');
+  for (const y of [.82, 2.18]) {
+    rail.path([[-2.4, y, GRADE + .9], [-.1, y, GRADE + .9]], .02, M.Black, { joints: false });
+    for (const x of [-2.35, -1.6, -.85, -.15]) rail.rod([x, y, GRADE], [x, y, GRADE + .9], .015, M.Black);
+  }
+  rail.build('ext');
+  const f = new Part('Exterior_Fence'), fy = D + 2.2;
+  for (let x = -2.4; x < W + 1.9; x += .15) { f.box([x, fy, GRADE + .4], [.07, .025, .8], M.Fence); f.box([x, fy, GRADE + .8], [.05, .025, .05], M.Fence, [0, 45, 0]); }
+  for (const zz of [GRADE + .2, GRADE + .6]) f.box([(W - .5) / 2, fy + .03, zz], [W + 4.3, .03, .07], M.Fence);
+  f.build('ext');
+  const h = new Part('Exterior_Shrubs');
+  for (const [bx, by] of [[.4, D + 1], [3.2, D + .9], [4.6, D + 1.2], [7.4, D + .9], [W + 1, .6], [W + 1.1, 3.4], [W + .9, 5.6], [-1.6, 5.2]]) {
+    const r = uni(.35, .5);
+    h.sphere([bx, by, GRADE + r * .6], r, M.Hedge, { scale: [1, .9, .8] });
+    h.sphere([bx + r * .6, by - .1, GRADE + r * .4], r * .7, M.Hedge);
+  }
+  h.build('ext');
+  REF.sky = createBox('Sky_Backdrop', 'ext', [W / 2, D + 3, 3], [W + 8, .05, 6], M.Sky);
+  buildFlowerbox();
+}
+// the planter outside the living-room window: home of the Thimblewhistles
+const PLANTER = { xIn: -EXT_T / 2, dep: .42, y0: 2.85, y1: 4.15, zt: GRADE + .32 };
+function buildFlowerbox() {
+  const { xIn, dep, y0, y1, zt } = PLANTER, x0 = xIn - dep, zb = GRADE, xc = (x0 + xIn) / 2, yc = (y0 + y1) / 2, t = .04;
+  const box = new Part('Flowerbox_Planter', .008);
+  box.box([x0 + t / 2, yc, (zb + zt) / 2], [t, y1 - y0, zt - zb], M.PlanterWood);
+  box.box([xIn - t / 2, yc, (zb + zt) / 2], [t, y1 - y0, zt - zb], M.PlanterWood);
+  box.box([xc, y0 + t / 2, (zb + zt) / 2], [dep, t, zt - zb], M.PlanterWood);
+  box.box([xc, y1 - t / 2, (zb + zt) / 2], [dep, t, zt - zb], M.PlanterWood);
+  box.box([x0 - .005, yc, zt - .02], [.03, y1 - y0 + .06, .05], M.TrimCream);
+  for (let y = y0 + .18; y < y1 - .1; y += .26) box.box([x0 - .004, y, (zb + zt) / 2 - .02], [.012, .07, .2], M.TrimCream);
+  box.box([xc, yc, zt - .05], [dep - 2 * t, y1 - y0 - 2 * t, .04], M.Soil);
+  box.build('ext');
+  const fl = new Part('Flowerbox_Flowers'), n = 11;
+  for (let i = 0; i < n; i++) {
+    const fy = y0 + .12 + (y1 - y0 - .24) * (i + uni(-.3, .3)) / (n - 1);
+    const fx = xc + uni(-.1, .1), base = [fx, fy, zt - .04];
+    const hgt = uni(.35, .7), head = [fx - uni(.02, .1), fy + uni(-.06, .06), zt + hgt];
+    fl.rod(base, head, .012, M.Stem, 8);
+    for (let k = 0; k < 2; k++) { const lz = zt + hgt * uni(.2, .55), side = k ? 1 : -1; fl.sphere([fx - .01, fy + side * .06, lz], .07, M.Leaf, { scale: [.25, 1, .45], rot: [side * 25, 0, 0], segs: 12, rings: 6 }); }
+    const r = uni(.06, .11), petal = pick(M.petals), centre = pick([M.Mustard, M.Black, M.Ebony, M.Orange]), petals = 5 + Math.floor(rand() * 4);
+    fl.sphere([head[0] - .01, head[1], head[2]], r * .4, centre, { scale: [.6, 1, 1], segs: 14, rings: 7 });
+    for (let k = 0; k < petals; k++) { const a = 2 * Math.PI * k / petals; fl.sphere([head[0], head[1] + r * .8 * Math.cos(a), head[2] + r * .8 * Math.sin(a)], r * .55, petal, { scale: [.3, 1, .6], rot: [a / DEG, 0, 0], segs: 12, rings: 6 }); }
+  }
+  fl.build('ext');
+}
+
+// ============================================================================
+// ROOMS, FURNITURE AND INTERACTIVE THINGS
+// ============================================================================
+const REF = {};                 // handles to things that move or change
+const ITEMS = {};               // props that can be picked up: key -> {obj, home:{parent,pos,rot}, holder}
+function regItem(key, obj, label) {
+  ITEMS[key] = { key, label: label || key.replace(/_/g, ' '), obj, holder: null, gone: false,
+    home: { parent: obj.parent, pos: obj.position.clone(), quat: obj.quaternion.clone() } };
+  return ITEMS[key];
+}
+function buildSeating(name, coll, seats, fabric, loc, rotZ, pillow, seatW = .62) {
+  const p = new Part(name, .05), legs = new Part(name + '_Legs'), arm = .18, dp = .88, wd = seats * seatW + 2 * arm;
+  p.box([0, 0, .27], [wd, dp, .26], fabric);
+  for (const sx of [-1, 1]) p.box([sx * (wd / 2 - arm / 2), 0, .39], [arm, dp, .5], fabric);
+  p.box([0, dp / 2 - .1, .53], [wd, .2, .78], fabric);
+  const x0 = -wd / 2 + arm;
+  for (let i = 0; i < seats; i++) { const cx = x0 + seatW * (i + .5); p.box([cx, -.11, .475], [seatW - .02, dp - .22, .15], fabric); p.box([cx, .17, .77], [seatW - .02, .16, .42], fabric, [-10, 0, 0]); }
+  if (pillow) p.sphere([x0 + .2, 0, .68], .2, pillow, { scale: [.5, 1, 1], rot: [0, 0, 25] });
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) legs.cyl([sx * (wd / 2 - .08), sy * (dp / 2 - .08), .07], .02, .14, M.Walnut, { segs: 12, r2: .03 });
+  p.build(coll, { loc, rotZ }); legs.build(coll, { loc, rotZ });
+}
+const LAMPS = [];
+function buildTableLamp(name, coll, x, y, z, baseMat, k = 1) {
+  const p = new Part(name);
+  p.sphere([x, y, z + .1 * k], .09 * k, baseMat, { scale: [1, 1, 1.2] });
+  p.rod([x, y, z + .2 * k], [x, y, z + .36 * k], .008 * k, M.Brass);
+  p.cyl([x, y, z + .38 * k], .19 * k, .24 * k, M.LampGlow, { segs: 28, r2: .12 * k, caps: false });
+  p.sphere([x, y, z + .34 * k], .04 * k, M.LampGlow);
+  p.build(coll);
+  LAMPS.push([x, y, z + .36 * k]);
+}
+function fillBooks(p, xBack, y0, y1, zb, zt) {
+  let y = y0 + .01;
+  while (y < y1 - .04) {
+    const bw = uni(.025, .05); if (y + bw > y1 - .01) break;
+    const bh = uni(.18, Math.min(.3, zt - zb - .04)), bd = uni(.17, .24);
+    p.box([xBack - bd / 2 - .01, y + bw / 2, zb + bh / 2], [bd, bw, bh], pick(M.books));
+    y += bw + .002;
+  }
+}
+// ---- a canvas texture that can be redrawn (TV, paintings, photo strip) ----
+function canvasTex(w, h) { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return { cv, ctx: cv.getContext('2d'), tex: t }; }
+function drawPuppetFace(c, who, x, y, s, mood = 'smile') {
+  // simple painted likenesses of our two puppets (used by the portraits)
+  c.save(); c.translate(x, y); c.scale(s, s);
+  if (who === 'W') {
+    c.fillStyle = '#7A3E6E'; c.beginPath(); c.ellipse(0, 0, 34, 46, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#F6F2EA'; for (const [hx, hy, r] of [[-22, -40, 14], [0, -50, 17], [22, -40, 14], [-10, -48, 12], [12, -48, 12]]) { c.beginPath(); c.arc(hx, hy, r, 0, Math.PI * 2); c.fill(); }
+    c.strokeStyle = '#d8dce0'; c.lineWidth = 3; for (const ex of [-13, 13]) { c.beginPath(); c.arc(ex, -8, 9, 0, Math.PI * 2); c.stroke(); }
+    c.beginPath(); c.moveTo(-4, -8); c.lineTo(4, -8); c.stroke();
+    c.fillStyle = '#fff'; for (const ex of [-13, 13]) { c.beginPath(); c.arc(ex, -8, 5, 0, Math.PI * 2); c.fill(); }
+    c.fillStyle = '#111'; for (const ex of [-12, 14]) { c.beginPath(); c.arc(ex, -7, 2.4, 0, Math.PI * 2); c.fill(); }
+    c.fillStyle = '#5E2C55'; c.beginPath(); c.ellipse(0, 6, 5, 9, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#2A0D12'; c.beginPath(); if (mood === 'o') c.ellipse(0, 26, 8, 9, 0, 0, Math.PI * 2); else c.ellipse(0, 24, 16, 5, 0, 0, Math.PI); c.fill();
+    c.fillStyle = '#C9962E'; c.fillRect(-40, 44, 80, 50);
+  } else {
+    c.fillStyle = '#6FB7E8'; c.beginPath(); c.ellipse(0, 0, 46, 40, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#B5562B'; for (let i = -4; i <= 4; i++) { c.beginPath(); c.arc(i * 9, -30, 9, 0, Math.PI * 2); c.fill(); }
+    c.fillStyle = '#3E7D4A'; c.beginPath(); c.ellipse(4, -40, 40, 20, -0.15, Math.PI, 0); c.fill(); c.fillRect(-34, -42, 74, 8);
+    c.fillStyle = '#fff'; for (const ex of [-15, 15]) { c.beginPath(); c.arc(ex, -6, 10, 0, Math.PI * 2); c.fill(); }
+    c.fillStyle = '#111'; for (const ex of [-13, 17]) { c.beginPath(); c.arc(ex, -5, 4, 0, Math.PI * 2); c.fill(); }
+    c.fillStyle = '#2E5F8A'; c.beginPath(); c.arc(0, 8, 6, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#3F86BE'; for (const [fx, fy] of [[-24, 10], [-28, 4], [-20, 4], [24, 10], [28, 4], [20, 4]]) { c.beginPath(); c.arc(fx, fy, 1.8, 0, Math.PI * 2); c.fill(); }
+    c.fillStyle = '#2A0D12'; c.beginPath(); if (mood === 'o') c.ellipse(0, 24, 9, 10, 0, 0, Math.PI * 2); else c.ellipse(0, 20, 22, 10, 0, 0, Math.PI); c.fill();
+    c.fillStyle = '#C8343B'; c.fillRect(-30, 36, 60, 10); c.fillStyle = '#F1E7D0'; c.fillRect(-10, 36, 8, 10); c.fillRect(10, 36, 8, 10);
+  }
+  c.restore();
+}
+function paintPortrait(ctx, w, h) {
+  const g = ctx.createRadialGradient(w / 2, h / 2, 20, w / 2, h / 2, h * .6); g.addColorStop(0, '#E9D8B4'); g.addColorStop(1, '#8C6A44');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(w / 2, h / 2, w / 2 - 2, h / 2 - 2, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.save(); ctx.beginPath(); ctx.ellipse(w / 2, h / 2, w / 2 - 2, h / 2 - 2, 0, 0, Math.PI * 2); ctx.clip();
+  drawPuppetFace(ctx, 'G', w / 2 + 28, h * .34, .95);
+  // bunny-ear fingers behind Wendell's head
+  ctx.fillStyle = '#6FB7E8'; for (const dx of [-8, 8]) { ctx.beginPath(); ctx.ellipse(w / 2 - 30 + dx, h * .38, 5, 18, dx * .02, 0, Math.PI * 2); ctx.fill(); }
+  drawPuppetFace(ctx, 'W', w / 2 - 30, h * .6, .95, 'prim');
+  for (let i = 0; i < 900; i++) { ctx.fillStyle = `rgba(${Math.random() < .5 ? '255,240,210' : '60,40,20'},${Math.random() * .06})`; ctx.fillRect(Math.random() * w, Math.random() * h, 3 + Math.random() * 5, 1 + Math.random() * 2); }
+  ctx.restore();
+}
+function paintPhotoStrip(ctx, w, h) {
+  ctx.fillStyle = '#fafaf5'; ctx.fillRect(0, 0, w, h);
+  const fh = (h - 25) / 4;
+  for (let i = 0; i < 4; i++) {
+    const y = 5 + i * (fh + 5);
+    ctx.fillStyle = i === 3 ? '#E7C9A8' : ['#B9D7E8', '#E8C9D7', '#D7E8B9'][i]; ctx.fillRect(5, y, w - 10, fh);
+    ctx.save(); ctx.beginPath(); ctx.rect(5, y, w - 10, fh); ctx.clip();
+    if (i < 3) { drawPuppetFace(ctx, 'W', w * .32, y + fh * .55, .42, i === 1 ? 'o' : 'smile'); drawPuppetFace(ctx, 'G', w * .7, y + fh * .52, .42, i === 0 ? 'o' : 'smile'); }
+    else { drawPuppetFace(ctx, 'W', w * .38, y + fh * .55, .42); drawPuppetFace(ctx, 'G', w * .62, y + fh * .55, .42); ctx.fillStyle = '#6FB7E8'; ctx.beginPath(); ctx.ellipse(w * .42, y + fh * .85, 22, 6, 0, 0, Math.PI * 2); ctx.fill(); }
+    ctx.restore();
+  }
+}
+
+function buildLivingRoom() {
+  buildSeating('Sofa_Rust', 'living', 3, M.SofaRust, [1.5, 2.0, 0], 90, M.Mustard);
+  buildSeating('Lounge_Chair_Teal', 'living', 1, M.ChairTeal, [3.25, .75, 0], -147, M.RugCream, .6);
+  const rug = new Part('Rug_Braided_Round'), rings = [M.RugRust, M.RugCream, M.RugBrown];
+  for (let r = 1.1, k = 0; r > .08; r -= .08, k++) { const dep = .01 + .0008 * k; rug.cyl([2.55, 2.0, dep / 2], r, dep, rings[k % 3], { segs: 48 }); }
+  rug.build('living');
+  const loc = [2.55, 2.0, 0];
+  const t = new Part('Coffee_Table', .012);
+  t.box([0, 0, .42], [1.1, .55, .04], M.Walnut);
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) t.rod([sx * .45, sy * .2, .4], [sx * .5, sy * .24, 0], .02, M.Walnut);
+  t.build('living', { loc, rotZ: 90 });
+  const ch = new Part('Chess_Set'), sq = .045;
+  ch.box([0, 0, .4475], [.38, .38, .015], M.Walnut);
+  for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) ch.box([-.1575 + i * sq, -.1575 + j * sq, .457], [sq, sq, .004], (i + j) % 2 ? M.Ivory : M.Ebony);
+  for (const [i, j, m] of [[0, 1, M.Ivory], [2, 3, M.Ivory], [5, 1, M.Ivory], [1, 6, M.Ebony], [4, 5, M.Ebony], [6, 6, M.Ebony]]) {
+    const cx = -.1575 + i * sq, cy = -.1575 + j * sq;
+    ch.cyl([cx, cy, .463], .014, .008, m, { segs: 14 }); ch.cyl([cx, cy, .48], .01, .025, m, { segs: 14, r2: .005 }); ch.sphere([cx, cy, .497], .009, m, { segs: 10, rings: 6 });
+  }
+  ch.build('props', { loc, rotZ: 90 });
+  const st = new Part('Side_Table_Turned', .006), sx = 1.5, sy = .62;
+  st.cyl([sx, sy, .02], .18, .04, M.Teak, { segs: 32 }); st.cyl([sx, sy, .33], .03, .5, M.Teak, { segs: 16 });
+  for (const zz of [.2, .42]) st.sphere([sx, sy, zz], .055, M.Teak, { scale: [1, 1, .8] });
+  st.cyl([sx, sy, .595], .26, .03, M.Teak, { segs: 40 });
+  st.build('living');
+  buildTableLamp('Lamp_Living', 'living', sx, sy, .61, M.CeramicAvocado);
+
+  // console TV (screen is a live canvas)
+  const tvloc = [4.2, 2.0, 0];
+  const tv = new Part('TV_Console', .015);
+  tv.box([0, 0, .43], [.95, .5, .62], M.Teak);
+  tv.box([-.15, -.255, .45], [.56, .02, .44], M.Black);
+  tv.box([.31, -.255, .435], [.26, .02, .37], M.Grille);
+  for (const a of [-1, 1]) for (const b of [-1, 1]) tv.cyl([a * .4, b * .18, .06], .018, .12, M.Walnut, { segs: 12, r2: .025 });
+  tv.build('living', { loc: tvloc, rotZ: -90 });
+  new Part('TV_Glass', .04).box([-.15, -.27, .45], [.5, .03, .38], M.TVBody).build('living', { loc: tvloc, rotZ: -90 });
+  const kn = new Part('TV_Knobs_Antenna');
+  for (const kx of [.25, .37]) kn.cyl([kx, -.275, .68], .022, .03, M.Chrome, { segs: 16, rot: [90, 0, 0] });
+  kn.sphere([-.2, .05, .76], .04, M.Chrome, { scale: [1, 1, .6] });
+  for (const tip of [[-.48, .14, 1.15], [.06, .16, 1.2]]) { kn.rod([-.2, .05, .77], tip, .004, M.Chrome, 6); kn.sphere(tip, .008, M.Chrome, { segs: 8, rings: 4 }); }
+  kn.build('living', { loc: tvloc, rotZ: -90 });
+  REF.tv = canvasTex(256, 192);
+  REF.tvScreen = card('living', .46, .34, REF.tv.tex, [3.905, 2.15, .45], FACE_NEG_X);
+
+  // formal oval portrait above the TV
+  const pf = new Part('Portrait_Frame');
+  pf.ellipseOnWall('y', [4.45 - .015, 2.0, 1.78], .37, .46, .03, M.Walnut, 48);
+  REF.portrait = new THREE.Group(); REF.portrait.position.set(4.45 - .03, 2.0, 1.78); COLL.living.add(REF.portrait);
+  const pfg = pf.build('living'); pfg.position.set(-(4.45 - .03), -2.0, -1.78); REF.portrait.add(pfg);
+  const pt = canvasTex(256, 320); paintPortrait(pt.ctx, 256, 320); pt.tex.needsUpdate = true;
+  const pmesh = new THREE.Mesh(new THREE.PlaneGeometry(.64, .8), new THREE.MeshStandardMaterial({ map: pt.tex, transparent: true, roughness: .7 }));
+  pmesh.position.set(-.02, 0, 0); pmesh.rotation.copy(eul(FACE_NEG_X)); REF.portrait.add(pmesh);
+  REF.portraitTilt = 0.08;
+
+  // cork board of Wendell's postcards (left wall, above the sofa)
+  const cb = new Part('Postcard_Corkboard');
+  cb.box([.075, 2.47, 1.72], [.03, .98, .64], M.Walnut); cb.box([.093, 2.47, 1.72], [.01, .92, .58], M.Cork);
+  for (let i = 0; i < 9; i++) {
+    const py = 2.47 - .34 + (i % 3) * .34 + uni(-.03, .03), pz = 1.72 + .17 - Math.floor(i / 3) * .17 + uni(-.02, .02), rot = uni(-8, 8);
+    cb.box([.1, py, pz], [.006, .14, .1], M.Postcard, [rot, 0, 0]);
+    cb.box([.104, py, pz], [.004, .12, .075], pick([...M.art, ...M.quilt]), [rot, 0, 0]);
+    cb.sphere([.108, py, pz + .04], .007, M.PinRed, { segs: 8, rings: 4 });
+  }
+  cb.build('living');
+
+  // record console under the front-left corner (both collections live here)
+  const rc = new Part('Record_Console', .008);
+  rc.box([.29, .55, .36], [.46, .86, .52], M.Teak);
+  for (const a of [-1, 1]) for (const b of [-1, 1]) rc.cyl([.29 + a * .18, .55 + b * .38, .05], .015, .1, M.Walnut, { segs: 10 });
+  rc.box([.525, .55, .36], [.01, .02, .46], M.Walnut);
+  rc.build('living');
+  const al = new Part('Record_Albums');
+  for (let i = 0; i < 16; i++) al.box([.43, .16 + i * .022, .37], [.18, .012, .3], pick(M.classical), [0, 0, 0]);
+  for (let i = 0; i < 16; i++) al.box([.43, .6 + i * .022, .37], [.18, .012, .3], pick(M.rock), [0, 0, 0]);
+  al.build('props');
+  new Part('Turntable_Plinth', .01).box([.29, .55, .66], [.4, .36, .08], M.Walnut).build('living');
+  REF.platter = new Part('Turntable_Platter').cyl([0, 0, 0], .14, .015, M.Black, { segs: 40 }).cyl([0, 0, .01], .145, .004, M.Vinyl, { segs: 40 }).cyl([0, 0, .013], .045, .003, M.art[0], { segs: 24 }).box([.07, 0, .014], [.03, .008, .001], M.Ivory).build('living', { loc: [.27, .52, .708] });
+  new Part('Tonearm').cyl([.38, .66, .72], .015, .03, M.Chrome, { segs: 12 }).rod([.38, .66, .735], [.33, .45, .73], .004, M.Chrome, 8).build('living');
+
+  // step stool under the window (the window is high: it's a basement)
+  const ls = new Part('Window_Stepladder', .01);
+  ls.box([.32, 3.5, .63], [.36, .42, .04], M.Stool);
+  for (const yy of [3.31, 3.69]) ls.box([.32, yy, .31], [.34, .03, .62], M.Stool);
+  ls.box([.56, 3.5, .32], [.16, .4, .03], M.Stool);
+  ls.build('living');
+
+  buildBookcase();
+}
+function buildBookcase() {
+  const p = new Part('Bookcase_BuiltIn', .004);
+  const x1 = 4.5 - INT_T / 2, dep = .36, x0 = x1 - dep, y0 = .15, y1 = 1.35, t = .03, xc = (x0 + x1) / 2, yc = (y0 + y1) / 2;
+  p.box([xc, y0 + t / 2, H / 2], [dep, t, H], M.Walnut); p.box([xc, y1 - t / 2, H / 2], [dep, t, H], M.Walnut);
+  p.box([x1 - .01, yc, H / 2], [.02, y1 - y0, H], M.Teak); p.box([xc + .02, yc, .06], [dep - .04, y1 - y0 - 2 * t, .12], M.Walnut);
+  const levels = [.12, .52, .92, 1.32, 1.72, 2.12, 2.52];
+  for (const z of levels) p.box([xc, yc, z + .015], [dep, y1 - y0, .03], M.Walnut);
+  p.box([xc, yc, 2.58], [dep + .03, y1 - y0 + .04, .04], M.Walnut);
+  p.build('living');
+  const books = new Part('Books'), deco = new Part('Bookshelf_Decor'), xb = x1 - .02;
+  const comps = levels.slice(0, -1).map((z, i) => [z + .03, levels[i + 1]]), iy0 = y0 + t, iy1 = y1 - t;
+  let [zb, zt] = comps[0]; fillBooks(books, xb, iy0, iy1, zb, zt);
+  [zb, zt] = comps[1]; fillBooks(books, xb, iy0 + .55, iy1, zb, zt);          // fish bowl lives at the left of this shelf
+  [zb, zt] = comps[2]; fillBooks(books, xb, iy0 + .5, iy1, zb, zt);
+  for (const [vy, hgt, m] of [[iy0 + .12, .24, M.CeramicOrange], [iy0 + .3, .16, M.CeramicAvocado]]) { deco.cyl([xb - .15, vy, zb + hgt / 2], .05, hgt, m, { segs: 20, r2: .03 }); deco.sphere([xb - .15, vy, zb + hgt * .35], .07, m, { scale: [1, 1, .8] }); }
+  [zb, zt] = comps[3]; fillBooks(books, xb, iy0, iy1, zb, zt);
+  [zb, zt] = comps[4]; fillBooks(books, xb, iy0 + .55, iy1, zb, zt);
+  for (let i = 0; i < 5; i++) books.box([xb - .13, iy0 + .17, zb + .02 + i * .04], [.22, uni(.24, .3), .038], pick(M.books));
+  deco.cyl([xb - .15, iy0 + .42, zb + .06], .07, .12, M.Terracotta, { segs: 20, r2: .08 });
+  for (let i = 0; i < 7; i++) { const a = i * .9; deco.sphere([xb - .15 + .06 * Math.cos(a), iy0 + .42 + .06 * Math.sin(a), zb + .13 - i * .04], .045, M.Plant, { scale: [1, 1, .6] }); }
+  [zb, zt] = comps[5]; fillBooks(books, xb, iy0, iy1 - .3, zb, zt);
+  books.build('props'); deco.build('props');
+  // Mr. Fennimore's bowl
+  const bz = comps[1][0], bx = xb - .16, by = iy0 + .25;
+  const bowl = new Part('Fish_Bowl');
+  bowl.sphere([bx, by, bz + .1], .1, M.Glass, { segs: 28, rings: 16 });
+  bowl.sphere([bx, by, bz + .1], .093, M.Water, { segs: 28, rings: 14, lower: true });
+  bowl.cyl([bx, by, bz + .012], .06, .02, M.Pebble, { segs: 16 });
+  bowl.build('props', { shadow: false });
+  REF.fishCenter = [bx, by, bz + .075];
+  const fish = new Part('Mr_Fennimore');
+  fish.sphere([0, 0, 0], .025, M.FishOrange, { scale: [1, .45, .7] });
+  fish.sphere([.03, 0, 0], .014, M.FishOrange, { scale: [.6, .2, 1] });
+  fish.sphere([-.015, -.009, .006], .004, M.Pupil, { segs: 8, rings: 4 }); fish.sphere([-.015, .009, .006], .004, M.Pupil, { segs: 8, rings: 4 });
+  REF.fish = fish.build('props', { loc: REF.fishCenter });
+  const fl = new Part('Fish_Flakes').cyl([0, 0, .04], .025, .08, M.CeramicOrange, { segs: 14 }).cyl([0, 0, .085], .027, .01, M.Ivory, { segs: 14 }).build('props', { loc: [bx, iy0 + .48, bz] });
+  regItem('fish_flakes', fl, "Mr. Fennimore's food flakes");
+  const bk = new Part('Wendells_Book', .004).box([0, 0, 0], [.15, .03, .21], M.books[1]).box([0, -.016, 0], [.13, .002, .19], M.Ivory).build('props', { loc: [xb - .12, iy0 + .7, comps[3][0] + .105] });
+  regItem('book', bk, "Wendell's book");
+}
+
+function cabinetDoors(p, x0, x1, yFront, z0, z1, count, drawers = false, facing = -1) {
+  const gap = .008, w = (x1 - x0) / count, yf = yFront + facing * .011;
+  for (let i = 0; i < count; i++) {
+    const cx = x0 + w * (i + .5); let top = z1;
+    if (drawers) { p.box([cx, yf, z1 - .08], [w - gap, .022, .14], M.Walnut); p.box([cx, yf + facing * .018, z1 - .06], [.1, .012, .012], M.Chrome); top = z1 - .16; }
+    p.box([cx, yf, (z0 + top) / 2], [w - gap, .022, top - z0 - gap], M.Walnut);
+    p.box([cx + (w / 2 - .05) * (i % 2 ? 1 : -1), yf + facing * .018, top - .1], [.012, .012, .1], M.Chrome);
+  }
+}
+function buildKitchen() {
+  const yw = D - EXT_T / 2;
+  const c = new Part('Kitchen_Base_Cabinets', .003), x0 = EXT_T / 2, x1 = 2.55, dep = .58;
+  c.box([(x0 + x1) / 2, yw - dep / 2, .49], [x1 - x0, dep, .78], M.Walnut);
+  c.box([(x0 + x1) / 2, yw - dep / 2 + .04, .05], [x1 - x0, dep - .08, .1], M.Black);
+  cabinetDoors(c, x0, x1, yw - dep, .1, .88, 5, true); c.build('kitchen');
+  const top = new Part('Kitchen_Countertop', .006), y0c = yw - .64, sx0 = 1.45, sx1 = 2.05, sy0 = 5.95, sy1 = 6.32;
+  for (const [a, b, ya, yb] of [[x0, sx0, y0c, yw], [sx1, x1, y0c, yw], [sx0, sx1, y0c, sy0], [sx0, sx1, sy1, yw]]) top.box([(a + b) / 2, (ya + yb) / 2, .9], [b - a, yb - ya, .04], M.Counter);
+  top.box([(x0 + x1) / 2, yw - .012, .98], [x1 - x0, .024, .12], M.Counter); top.build('kitchen');
+  const sink = new Part('Kitchen_Sink'), sxc = (sx0 + sx1) / 2, syc = (sy0 + sy1) / 2;
+  sink.box([sxc, syc, .72], [sx1 - sx0, sy1 - sy0, .01], M.Chrome);
+  for (const [cx, cy, w_, d_] of [[sxc, sy0, sx1 - sx0, .01], [sxc, sy1, sx1 - sx0, .01], [sx0, syc, .01, sy1 - sy0], [sx1, syc, .01, sy1 - sy0]]) sink.box([cx, cy, .81], [w_, d_, .18], M.Chrome);
+  sink.path([[sxc, 6.37, .92], [sxc, 6.37, 1.12], [sxc, 6.2, 1.12], [sxc, 6.2, 1.07]], .012, M.Chrome);
+  sink.build('kitchen');
+  // stove
+  const st = new Part('Stove_Avocado', .01), xsc = 2.95, ysc = yw - .31;
+  st.box([xsc, ysc, .45], [.7, .62, .9], M.EnamelAvocado); st.box([xsc, ysc, .91], [.7, .62, .02], M.EnamelWhite);
+  st.box([xsc, yw - .03, 1.01], [.7, .06, .18], M.EnamelAvocado); st.box([xsc, ysc - .32, .47], [.6, .02, .5], M.EnamelAvocado);
+  st.box([xsc, ysc - .332, .47], [.4, .006, .2], M.Black); st.build('kitchen');
+  const sh = new Part('Stove_Burners');
+  for (const bx of [xsc - .17, xsc + .17]) for (const by of [ysc - .12, ysc + .12]) { sh.cyl([bx, by, .925], .08, .01, M.Black, { segs: 24 }); sh.rod([bx - .08, by, .935], [bx + .08, by, .935], .005, M.Black, 6); sh.rod([bx, by - .08, .935], [bx, by + .08, .935], .005, M.Black, 6); }
+  for (let i = 0; i < 4; i++) sh.cyl([xsc - .27 + i * .12 + (i > 1 ? .06 : 0), yw - .065, 1.0], .02, .025, M.Chrome, { segs: 12, rot: [90, 0, 0] });
+  sh.path([[xsc - .25, ysc - .33, .73], [xsc - .25, ysc - .36, .73], [xsc + .25, ysc - .36, .73], [xsc + .25, ysc - .33, .73]], .01, M.Chrome);
+  sh.build('kitchen');
+  new Part('Range_Hood', .01).box([xsc, yw - .225, 1.85], [.72, .45, .18], M.EnamelAvocado).box([xsc, yw - .15, 2.25], [.28, .25, .62], M.EnamelAvocado).build('kitchen');
+  // fridge with opening doors and food inside
+  const fx = 3.95, fy = yw - .37;
+  const fb = new Part('Refrigerator_Body', .03);
+  fb.box([fx, fy + .34, .89], [.8, .04, 1.74], M.EnamelAvocado);
+  for (const s of [-1, 1]) fb.box([fx + s * .38, fy + .02, .89], [.04, .68, 1.74], M.EnamelAvocado);
+  fb.box([fx, fy + .02, 1.74], [.8, .68, .04], M.EnamelAvocado); fb.box([fx, fy + .02, .05], [.8, .68, .1], M.EnamelAvocado);
+  fb.box([fx, fy + .02, 1.22], [.72, .6, .03], M.EnamelAvocado);
+  fb.build('kitchen');
+  const inside = new Part('Fridge_Inside');
+  inside.box([fx, fy + .31, .89], [.72, .01, 1.6], M.FridgeIn);
+  for (const s of [-1, 1]) inside.box([fx + s * .355, fy + .02, .66], [.005, .6, 1.1], M.FridgeIn);
+  inside.box([fx, fy + .02, .54], [.72, .58, .01], M.Glass); inside.box([fx, fy + .02, .84], [.72, .58, .01], M.Glass);
+  inside.build('kitchen', { shadow: false });
+  // food sits just inside the opening
+  const fzS = [.55, .85, .11], food = [
+    ['milk', fzS[0], fx - .2, p => p.box([0, 0, .1], [.07, .07, .2], M.Milk).box([0, 0, .21], [.07, .05, .03], M.art[3])],
+    ['carrot', fzS[0], fx + .02, p => p.cyl([0, 0, .015], .015, .14, M.Carrot, { segs: 10, r2: .003, rot: [0, 90, 0] }).sphere([-.075, 0, .015], .012, M.Leaf, { segs: 8, rings: 4 })],
+    ['cheese', fzS[1], fx - .15, p => p.box([0, 0, .03], [.1, .07, .06], M.Cheese)],
+    ['apple', fzS[1], fx + .1, p => p.sphere([0, 0, .035], .035, M.Apple, { segs: 14, rings: 8 })],
+    ['leftovers', fzS[2], fx, p => p.box([0, 0, .04], [.14, .1, .08], M.Glass).box([0, 0, .03], [.12, .08, .05], M.Orange)]
+  ];
+  for (const [key, z, x, fn] of food) { const prt = new Part('Food_' + key); fn(prt); regItem(key, prt.build('kitchen', { loc: [x, fy - .12, z] })); }
+  REF.fridgeDoors = [];
+  for (const [zc, hgt] of [[1.47, .48], [.65, 1.08]]) {
+    const pivot = new THREE.Group(); pivot.position.set(fx + .38, fy - .35, 0); COLL.kitchen.add(pivot);
+    const d = new Part('Fridge_Door', .03).box([-.38, 0, zc], [.76, .04, hgt], M.EnamelAvocado)
+      .path([[-.7, -.02, zc - hgt * .3], [-.7, -.06, zc - hgt * .3 + .03], [-.7, -.06, zc + hgt * .2], [-.7, -.02, zc + hgt * .2 + .03]], .012, M.Chrome)
+      .build('kitchen', { parent: pivot });
+    REF.fridgeDoors.push(pivot);
+  }
+  REF.fridgeOpen = 0;
+  // upper cabinets
+  const up = new Part('Kitchen_Upper_Cabinets', .003);
+  for (const [a, b, z0, z1] of [[EXT_T / 2, 1.05, 1.5, 2.2], [3.55, 4.35, 1.85, 2.3]]) { up.box([(a + b) / 2, yw - .165, (z0 + z1) / 2], [b - a, .33, z1 - z0], M.Walnut); cabinetDoors(up, a, b, yw - .33, z0 + .01, z1 - .01, 2); }
+  up.build('kitchen');
+  // peninsula + stools
+  const pn = new Part('Peninsula', .003), px0 = EXT_T / 2, px1 = 2.9, pc = (px0 + px1) / 2;
+  pn.box([pc, 4.6, .53], [px1 - px0, .5, .86], M.Walnut); pn.box([pc, 4.6, .05], [px1 - px0, .42, .1], M.Black);
+  for (let x = px0 + .06; x < px1 - .03; x += .1) pn.box([x, 4.34, .53], [.06, .02, .84], M.Teak);
+  cabinetDoors(pn, px0, px1, 4.85, .1, .94, 5, false, 1); pn.build('kitchen');
+  new Part('Peninsula_Top', .008).box([pc + .05, 4.575, .98], [px1 - px0 + .1, .75, .04], M.Counter).build('kitchen');
+  [1.0, 2.0].forEach((sxp, i) => {
+    const s = new Part('Barstool_' + (i + 1)), cx = sxp, cy = 3.95;
+    s.cyl([cx, cy, .7], .19, .06, M.Mustard, { segs: 32 });
+    for (let k = 0; k < 4; k++) { const a = Math.PI / 4 + k * Math.PI / 2; s.rod([cx + .12 * Math.cos(a), cy + .12 * Math.sin(a), .67], [cx + .2 * Math.cos(a), cy + .2 * Math.sin(a), 0], .015, M.Walnut); }
+    s.path(ellipsePts(cx, cy, .28, .172, .172, 16), .008, M.Chrome, { closed: true });
+    s.build('kitchen');
+  });
+  // counter things
+  const kp = new Part('Kitchen_Canisters');
+  for (const [cx, r, hgt] of [[.3, .08, .24], [.5, .07, .2], [.68, .06, .16]]) { kp.cyl([cx, 6.22, .92 + hgt / 2], r, hgt, M.CeramicOrange, { segs: 24 }); kp.cyl([cx, 6.22, .92 + hgt + .012], r + .005, .024, M.Teak, { segs: 24 }); }
+  kp.cyl([.75, 4.62, 1.03], .16, .06, M.Teak, { segs: 32, r2: .18 });
+  for (const [dx, dy, m] of [[0, 0, M.Orange], [.07, .05, M.Orange], [-.07, .04, M.Apple]]) kp.sphere([.75 + dx, 4.62 + dy, 1.09], .045, m, { segs: 14, rings: 8 });
+  for (let i = 0; i < 5; i++) kp.cyl([2.05, 4.72, 1.007 + i * .014], .12, .012, M.CeramicWhite, { segs: 32, r2: .125 });
+  kp.build('props');
+  // toaster + bread box
+  new Part('Toaster', .02).box([1.05, 6.2, 1.02], [.26, .16, .2], M.Chrome).box([1.05, 6.2, 1.121], [.2, .03, .004], M.Black).box([1.19, 6.2, 1.0], [.02, .03, .05], M.Black).build('kitchen');
+  REF.toastSlices = new Part('Toast_Slices').box([0, -.02, 0], [.12, .012, .1], M.Toast).box([0, .02, 0], [.12, .012, .1], M.Toast).build('kitchen', { loc: [1.05, 6.2, 1.06] });
+  REF.toastSlices.visible = false; REF.toastZ = 1.06;
+  new Part('Bread_Box', .02).box([2.3, 6.18, 1.02], [.36, .24, .2], M.Teak).box([2.3, 6.05, 1.02], [.33, .01, .17], M.Walnut).build('kitchen');
+  // props you can carry
+  const plate = new Part('Toast_Plate').cyl([0, 0, .006], .1, .012, M.CeramicWhite, { segs: 28, r2: .105 });
+  for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) plate.box([a * .028, b * .028, .018], [.05, .05, .01], M.Toast);
+  const pl = plate.build('props', { loc: [1.45, 4.55, 1.0] }); regItem('toast', pl, "Wendell's plate of toast");
+  REF.toastSquares = pl;
+  const jam = new Part('Jam_Jar').cyl([0, 0, .05], .035, .1, M.Jam, { segs: 18 }).cyl([0, 0, .105], .038, .015, M.Gold, { segs: 18 }).build('props', { loc: [1.75, 4.5, 1.0] });
+  regItem('jam', jam, 'the jam jar');
+  const tin = new Part('Cookie_Tin').cyl([0, 0, .04], .08, .08, M.TinBlue, { segs: 24 }).cyl([0, 0, .085], .083, .012, M.TinRed, { segs: 24 }).build('props', { loc: [2.6, 4.6, 1.0] });
+  regItem('cookie', tin, 'the cookie tin');
+  // sunburst clock on the kitchen wall
+  const sun = new Part('Sunburst_Clock'), cxw = EXT_T / 2 + .03, cy = 5.3, cz = 1.8;
+  sun.cyl([cxw, cy, cz], .12, .03, M.Gold, { segs: 32, rot: [0, 90, 0] }); sun.cyl([cxw + .017, cy, cz], .09, .004, M.Ivory, { segs: 32, rot: [0, 90, 0] });
+  for (let i = 0; i < 24; i++) {
+    const a = 2 * Math.PI * i / 24, ln = i % 2 === 0 ? .36 : .27, tip = [cxw - .005, cy + ln * Math.cos(a), cz + ln * Math.sin(a)];
+    sun.rod([cxw - .005, cy + .12 * Math.cos(a), cz + .12 * Math.sin(a)], tip, .006, M.Gold, 6);
+    if (i % 2 === 0) sun.sphere(tip, .016, M.Gold, { segs: 10, rings: 5 });
+  }
+  sun.build('kitchen');
+  REF.clockHands = new THREE.Group(); REF.clockHands.position.set(cxw + .022, cy, cz); COLL.kitchen.add(REF.clockHands);
+  REF.hourHand = new Part('Hour').box([0, 0, .025], [.004, .008, .05], M.Black).build('kitchen', { parent: REF.clockHands });
+  REF.minHand = new Part('Min').box([.002, 0, .035], [.004, .005, .07], M.Black).build('kitchen', { parent: REF.clockHands });
+}
+
+function buildBedroom() {
+  buildTwinBed('Bed_Gus', [7.4, 1.05, 0], -90);
+  buildTwinBed('Bed_Wendell', [7.4, 2.75, 0], -90);
+  const ns = new Part('Nightstand', .008);
+  ns.box([0, 0, .35], [.48, .4, .5], M.Walnut); ns.box([0, -.205, .48], [.42, .02, .16], M.Teak); ns.box([0, -.205, .26], [.42, .02, .2], M.Teak);
+  ns.sphere([0, -.225, .48], .018, M.Brass, { segs: 12, rings: 6 });
+  for (const a of [-1, 1]) for (const b of [-1, 1]) ns.cyl([a * .2, b * .15, .05], .015, .1, M.Walnut, { segs: 10 });
+  ns.build('bedroom', { loc: [8.2, 1.9, 0], rotZ: -90 });
+  buildTableLamp('Lamp_Bedroom', 'bedroom', 8.3, 1.92, .6, M.CeramicOrange, .8);
+  new Part('Water_Glass').cyl([8.07, 2.07, .66], .03, .12, M.Glass, { segs: 16 }).build('props', { shadow: false });
+  // twin-bell alarm clock
+  const ac = new Part('Alarm_Clock');
+  ac.cyl([0, 0, .05], .045, .025, M.TinRed, { segs: 24, rot: [0, 90, 0] }); ac.cyl([.013, 0, .05], .038, .002, M.Ivory, { segs: 24, rot: [0, 90, 0] });
+  for (const s of [-1, 1]) ac.sphere([-.005, s * .028, .098], .02, M.Brass, { upper: true, segs: 12, rings: 6 });
+  ac.rod([-.005, -.03, .12], [-.005, .03, .12], .003, M.Brass, 6);
+  for (const s of [-1, 1]) ac.rod([0, s * .025, .015], [0, s * .035, 0], .004, M.Brass, 6);
+  REF.alarm = ac.build('bedroom', { loc: [8.08, 1.75, .6] }); REF.alarm.rotation.z = Math.PI;
+  // dresser + photo strip
+  const dloc = [4.81, 1.0, 0];
+  const dr = new Part('Dresser', .01); dr.box([0, 0, .475], [1.2, .48, .75], M.Walnut);
+  for (const a of [-1, 1]) for (const b of [-1, 1]) dr.cyl([a * .55, b * .2, .05], .02, .1, M.Walnut, { segs: 10, r2: .025 });
+  dr.build('bedroom', { loc: dloc, rotZ: 90 });
+  const df = new Part('Dresser_Drawers', .004);
+  for (const cx of [-.3, .3]) for (const zc of [.24, .48, .72]) { df.box([cx, -.25, zc], [.57, .02, .22], M.Teak); df.box([cx, -.27, zc], [.2, .015, .015], M.Chrome); }
+  df.build('bedroom', { loc: dloc, rotZ: 90 });
+  new Part('Photo_Frame', .004).box([4.86, 1.3, .99], [.03, .12, .3], M.Walnut).rod([4.83, 1.3, .86], [4.8, 1.3, .95], .004, M.Walnut, 6).build('bedroom');
+  const ps = canvasTex(96, 320); paintPhotoStrip(ps.ctx, 96, 320); ps.tex.needsUpdate = true;
+  card('bedroom', .09, .28, ps.tex, [4.877, 1.3, .99], FACE_POS_X, false);
+  new Part('Dresser_Plant').cyl([4.85, .6, .92], .06, .12, M.Terracotta, { segs: 16, r2: .07 }).sphere([4.85, .6, 1.02], .08, M.Plant, { scale: [1, 1, .8] }).build('bedroom');
+  const mr = new Part('Bedroom_Mirror'), face = 4.5 + INT_T / 2;
+  mr.ellipseOnWall('y', [face + .01, 1.0, 1.6], .36, .36, .02, M.Teak, 40); mr.ellipseOnWall('y', [face + .022, 1.0, 1.6], .31, .31, .006, M.Mirror, 40); mr.build('bedroom');
+  const rug = new Part('Rug_Nested'), rcol = [M.RugRust, M.RugCream, M.RugBrown, M.Mustard];
+  for (let k = 0; k < 4; k++) { const th = .01 + .001 * k; rug.box([5.85, 1.9, th / 2], [1.3 - .24 * k, 1.6 - .24 * k, th], rcol[k]); }
+  rug.build('bedroom');
+  // closet (empty for now: rail, shelf, suitcase, boxes)
+  const cl = new Part('Closet_Fittings', .006);
+  cl.box([7.75, 6.2, 1.95], [1.35, .45, .025], M.Walnut); cl.rod([7.08, 6.1, 1.75], [8.42, 6.1, 1.75], .014, M.Chrome);
+  cl.box([7.75, 6.2, 2.1], [.6, .4, .22], M.RugBrown);
+  for (const bx of [7.3, 7.65, 8.0]) cl.box([bx, 6.15, .08], [.3, .18, .16], pick(M.quilt));
+  cl.build('bedroom');
+  // Sprocket, Gus's wind-up tin robot
+  const sp = new Part('Sprocket', .004);
+  sp.box([0, 0, .045], [.05, .035, .05], M.TinBlue); sp.box([0, 0, .085], [.038, .03, .03], M.TinBlue);
+  for (const s of [-1, 1]) { sp.cyl([s * .028, 0, .015], .014, .008, M.Black, { segs: 12, rot: [0, 90, 0] }); sp.sphere([s * .009, -.016, .088], .005, M.Ivory, { segs: 8, rings: 4 }); }
+  sp.rod([0, 0, .1], [.01, 0, .125], .002, M.Chrome, 6); sp.sphere([.011, 0, .127], .005, M.TinRed, { segs: 8, rings: 4 });
+  sp.cyl([0, .022, .05], .004, .015, M.Brass, { segs: 8, rot: [90, 0, 0] }); sp.box([0, .032, .05], [.025, .003, .006], M.Brass);
+  regItem('sprocket', sp.build('props', { loc: [6.5, 1.05, .56] }), 'Sprocket');
+}
+function buildTwinBed(name, loc, rotZ) {
+  const bw = .95, px = bw / 2 + .065, hw = bw + .15;
+  const fr = new Part(name + '_Frame', .01);
+  for (const sx of [-1, 1]) {
+    fr.box([sx * (bw / 2 + .005), 0, .3], [.04, 2.0, .18], M.Teak);
+    fr.cyl([sx * px, 1.0, .5], .04, 1.0, M.Teak, { segs: 16 }); fr.cyl([sx * px, -1.0, .31], .04, .62, M.Teak, { segs: 16 });
+    fr.sphere([sx * px, 1.0, 1.01], .05, M.Teak, { segs: 14, rings: 7 }); fr.sphere([sx * px, -1.0, .63], .05, M.Teak, { segs: 14, rings: 7 });
+  }
+  fr.box([0, 1.0, .5], [hw, .06, .85], M.Teak); fr.cyl([0, 1.0, .93], .06, hw, M.Teak, { segs: 20, rot: [0, 90, 0] });
+  fr.box([0, -1.0, .3], [hw, .05, .5], M.Teak); fr.cyl([0, -1.0, .56], .05, hw, M.Teak, { segs: 20, rot: [0, 90, 0] });
+  fr.build('bedroom', { loc, rotZ });
+  const mt = new Part(name + '_Mattress', .05);
+  mt.box([0, 0, .43], [bw - .05, 1.95, .22], M.Mattress); mt.sphere([0, .72, .6], .3, M.Pillow, { scale: [1.15, .55, .28] });
+  mt.build('bedroom', { loc, rotZ });
+  const q = new Part(name + '_Quilt', .008), cols = 4, rows = 6, qw = bw - .01, ql = 1.53, qx0 = -qw / 2, qy0 = -.98;
+  for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) q.box([qx0 + qw / cols * (i + .5), qy0 + ql / rows * (j + .5), .555], [qw / cols - .004, ql / rows - .004, .03], pick(M.quilt));
+  const edge = pick(M.quilt);
+  for (const sx of [-1, 1]) q.box([sx * (qw / 2 + .01), qy0 + ql / 2, .43], [.03, ql, .25], edge);
+  q.box([0, -.99, .43], [qw + .05, .03, .25], edge); q.box([0, -.7, .585], [qw - .1, .3, .05], pick(M.quilt));
+  q.build('bedroom', { loc, rotZ });
+}
+
+function buildBathroom() {
+  const tcx = 6.03, tcy = 6.0, rim = .62;
+  new Part('Clawfoot_Tub').sphere([tcx, tcy, rim], 1, M.CeramicWhite2S, { scale: [.78, .36, .44], segs: 40, rings: 12, lower: true }).build('bath');
+  new Part('Clawfoot_Tub_Inner').sphere([tcx, tcy, rim], 1, M.CeramicWhite2S, { scale: [.74, .32, .40], segs: 40, rings: 12, lower: true }).build('bath');
+  const tr = new Part('Tub_Rim_Feet_Taps');
+  tr.path(ellipsePts(tcx, tcy, rim, .76, .34, 32), .025, M.CeramicWhite, { closed: true, segs: 12 });
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) { const fx = tcx + sx * .52, fy = tcy + sy * .19; tr.cyl([fx, fy, .11], .03, .14, M.Brass, { segs: 12, r2: .045 }); tr.sphere([fx + sx * .02, fy + sy * .01, .03], .04, M.Brass, { scale: [1.2, 1, .7] }); }
+  const fxp = tcx + .7;
+  tr.path([[fxp, tcy, .6], [fxp, tcy, .82], [fxp - .12, tcy, .82], [fxp - .12, tcy, .76]], .014, M.Brass);
+  for (const dy of [-.08, .08]) { tr.rod([fxp, tcy + dy, .6], [fxp, tcy + dy, .7], .01, M.Brass); tr.cyl([fxp, tcy + dy, .71], .03, .015, M.Brass, { segs: 8 }); }
+  tr.build('bath');
+  REF.tubWater = new Part('Tub_Water').cyl([0, 0, 0], 1, .004, M.Water, { segs: 40, scale: [.72, .3, 1] }).build('bath', { loc: [tcx, tcy, .3], shadow: false });
+  REF.tubWater.visible = false; REF.tubLevel = 0;
+  REF.tapStream = new Part('Tap_Stream').cyl([0, 0, 0], .006, .34, M.Water, { segs: 8 }).build('bath', { loc: [fxp - .12, tcy, .59], shadow: false }); REF.tapStream.visible = false;
+  REF.bubbles = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), M.Bubble, 120); REF.bubbles.count = 0;
+  REF.bubbleData = Array.from({ length: 120 }, () => ({ x: tcx + (Math.random() - .5) * 1.1, y: tcy + (Math.random() - .5) * .4, r: .02 + Math.random() * .05, ph: Math.random() * 6 }));
+  COLL.bath.add(REF.bubbles);
+  const sr = new Part('Shower_Rod_Curtain'), rzz = 2.0;
+  sr.path(ellipsePts(tcx, tcy, rzz, .86, .44, 32), .01, M.Chrome, { closed: true });
+  for (const dx of [-.5, .5]) sr.rod([tcx + dx, tcy + .4, rzz], [tcx + dx, D - EXT_T / 2, rzz], .008, M.Chrome);
+  for (let i = 0; i < 14; i++) {
+    const a0 = Math.PI * .62 + i * .09, a1 = a0 + .09, p0 = [tcx + .86 * Math.cos(a0), tcy + .44 * Math.sin(a0)], p1 = [tcx + .86 * Math.cos(a1), tcy + .44 * Math.sin(a1)];
+    const ang = Math.atan2(p1[1] - p0[1], p1[0] - p0[0]) / DEG + (i % 2 ? 18 : -18), len = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) * 1.15;
+    sr.box([(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2, rzz - .62], [len, .01, 1.22], M.Curtain, [0, 0, ang]);
+  }
+  sr.build('bath');
+  const face = 4.5 + INT_T / 2 + .025, skx = face + .25, sky = 5.0;
+  new Part('Pedestal', .01).cyl([skx, sky, .36], .13, .72, M.CeramicWhite, { segs: 24, r2: .08 }).build('bath');
+  new Part('Basin').sphere([skx, sky, .86], 1, M.CeramicWhite2S, { scale: [.24, .28, .16], segs: 32, rings: 10, lower: true }).build('bath');
+  const sf = new Part('Sink_Faucet');
+  sf.path(ellipsePts(skx, sky, .86, .235, .275, 28), .016, M.CeramicWhite, { closed: true });
+  sf.box([face + .05, sky, .88], [.1, .4, .04], M.CeramicWhite);
+  sf.path([[face + .05, sky, .9], [face + .05, sky, 1.0], [face + .15, sky, 1.0], [face + .15, sky, .97]], .01, M.Chrome);
+  sf.cyl([face + .05, sky + .15, .95], .025, .07, M.Glass, { segs: 14 });
+  sf.build('bath');
+  regItem('toothbrush', new Part('Toothbrush').rod([0, 0, 0], [0, 0, .15], .005, M.art[2], 6).box([0, .006, .14], [.012, .01, .025], M.Ivory).build('props', { loc: [face + .05, sky + .15, .93] }), 'a toothbrush');
+  const mr = new Part('Bath_Mirror'), wf = 4.5 + INT_T / 2;
+  mr.ellipseOnWall('y', [wf + .01, sky, 1.6], .26, .34, .02, M.Gold, 40); mr.ellipseOnWall('y', [wf + .022, sky, 1.6], .22, .3, .006, M.Mirror, 40); mr.build('bath');
+  // toilet faces -x against the closet partition
+  const to = new Part('Toilet', .02);
+  to.box([0, .28, .6], [.45, .2, .38], M.CeramicWhite); to.box([0, .28, .8], [.48, .22, .03], M.CeramicWhite);
+  to.sphere([0, -.05, .3], 1, M.CeramicWhite, { scale: [.19, .26, .15] }); to.cyl([0, .05, .15], .12, .3, M.CeramicWhite, { segs: 20, scale: [1, 1.4, 1] });
+  to.cyl([0, -.05, .43], 1, .03, M.CeramicWhite, { segs: 28, scale: [.2, .27, 1] });
+  to.build('bath', { loc: [6.6, 4.55, 0], rotZ: -90 });
+  const yt = 3.8 + INT_T / 2 + .025, tw = new Part('Towel_Rack');
+  tw.rod([4.8, yt + .09, 1.1], [5.4, yt + .09, 1.1], .01, M.Chrome);
+  for (const xx of [4.8, 5.4]) tw.rod([xx, yt, 1.1], [xx, yt + .09, 1.1], .008, M.Chrome);
+  tw.box([5.1, yt + .07, .86], [.4, .012, .48], M.TowelTeal); tw.box([5.1, yt + .11, .9], [.4, .012, .4], M.TowelTeal);
+  tw.cyl([5.1, yt + .09, 1.1], .025, .4, M.TowelTeal, { segs: 12, rot: [0, 90, 0] });
+  tw.build('bath');
+  const bp = new Part('Bath_Props'), sillY = D - EXT_T / 2 - .06;
+  bp.box([6.03, 5.35, .006], [.8, .45, .012], M.BathTrim);
+  bp.cyl([4.9, 6.2, .25], .18, .5, M.Wicker, { segs: 20, r2: .2 }); bp.cyl([4.9, 6.2, .51], .21, .03, M.Wicker, { segs: 20 });
+  bp.cyl([5.82, sillY, 1.66], .05, .1, M.Terracotta, { segs: 16, r2: .06 });
+  for (let i = 0; i < 5; i++) { const a = i * 1.25; bp.sphere([5.82 + .035 * Math.cos(a), sillY + .03 * Math.sin(a), 1.75 + .02 * (i % 2)], .04, M.Plant, { scale: [1, 1, .8] }); }
+  bp.build('props');
+}
+
+// ============================================================================
+// THE THIMBLEWHISTLES — seed-folk in the planter
+// ============================================================================
+const FAMILY = [
+  { key: 'Fennel', cap: '#7A4E2A', cloak: '#6B8E3A', h: .09, y: 3.15, pitch: 1.55, rate: 1.1 },
+  { key: 'Clover', cap: '#4C8A3A', cloak: '#3E8A3E', h: .085, y: 3.4, pitch: 1.75, rate: 1.1 },
+  { key: 'Sprig', cap: '#C0392B', cloak: '#D96C3B', h: .07, y: 3.62, pitch: 1.9, rate: 1.2 },
+  { key: 'Hazel', cap: '#E8C547', cloak: '#F2B8C6', h: .06, y: 3.82, pitch: 2.0, rate: 1.15 },
+  { key: 'Nub', cap: '#F6F2EA', cloak: '#C9B58A', h: .045, y: 3.95, pitch: 2.0, rate: 1.3 }
+];
+function buildFamily() {
+  const zs = PLANTER.zt - .03, xc = PLANTER.xIn - PLANTER.dep / 2;
+  for (const f of FAMILY) {
+    const p = new Part('Seedfolk_' + f.key), h = f.h, capM = mat('Cap' + f.key, f.cap, .6), cloakM = mat('Cloak' + f.key, f.cloak, .8);
+    p.cyl([0, 0, h * .3], h * .28, h * .6, cloakM, { segs: 12, r2: h * .12 });
+    p.sphere([0, 0, h * .72], h * .2, M.SF_skin, { segs: 12, rings: 8 });
+    p.sphere([0, 0, h * .8], h * .24, capM, { upper: true, segs: 12, rings: 6 });
+    p.rod([0, 0, h * .8 + h * .22], [0, 0, h * .8 + h * .3], h * .03, M.Walnut, 6);
+    for (const s of [-1, 1]) p.sphere([-h * .18, s * h * .07, h * .74], h * .035, M.Pupil, { segs: 6, rings: 4 });
+    f.g = p.build('ext', { loc: [xc + .04, f.y, zs] });      // eyes on the -x side: they face the garden, three-quarters to the window
+    f.g.rotation.z = (Math.random() - .5) * .6;
+    f.base = f.g.position.clone(); f.hop = 0; f.hide = 0;
+  }
+  const home = new Part('Pebble_House');
+  for (const [dx, dy, dz, r] of [[0, 0, .02, .03], [.02, .03, .02, .025], [-.02, .03, .02, .025], [0, .015, .05, .028]]) home.sphere([xc + dx, 3.02 + dy, zs + dz], r, M.Pebble, { segs: 10, rings: 6 });
+  home.cyl([xc, 3.03, zs + .085], .05, .012, M.TinRed, { segs: 18 }); home.box([xc + .03, 3.03, zs + .02], [.004, .02, .03], M.Black);
+  home.rod([xc + .01, 3.7, zs], [xc - .01, 3.72, zs + .2], .002, M.Walnut, 4); home.rod([xc + .03, 3.7, zs], [xc + .01, 3.72, zs + .2], .002, M.Walnut, 4);
+  for (let i = 1; i < 6; i++) home.rod([xc + .01 - i * .004 + .0, 3.7 + i * .004, zs + i * .033], [xc + .03 - i * .004, 3.7 + i * .004, zs + i * .033], .0015, M.Walnut, 4);
+  home.cyl([xc + .06, 3.3, zs + .013], .012, .025, M.Chrome, { segs: 12 });
+  home.build('ext');
+}
+
+// ============================================================================
+// PUPPETS — rigged felt characters with hinged jaws, fingers and springy limbs
+// local frame: Z up, face looks toward -Y
+// ============================================================================
+const SPEC = {
+  Wendell: {
+    skin: 'W_skin', top: 'W_card', sleeve: 'W_card', pants: 'W_pants', shoe: 'Shoe',
+    hipH: .55, hipW: .085, thigh: .28, shin: .25, legR: .045, torso: .5, torsoR: .15, torsoScale: [1, .9, 1], neck: .1, neckR: .055,
+    headR: .17, headScale: [.85, .85, 1.25], jawR: .175, jawScale: [.9, .88, .75], eyeR: .032, eyeSpread: .06, eyeZ: .1, pupil: .016,
+    upper: .25, fore: .23, armR: .04, palm: [.06, .025, .07], finger: .05, fingerR: .009, walk: .7, voicePitch: .85, voiceRate: .92
+  },
+  Gus: {
+    skin: 'G_skin', top: 'G_skin', sleeve: 'G_skin', pants: 'G_pants', shoe: 'ShoeRed',
+    hipH: .36, hipW: .09, thigh: .18, shin: .16, legR: .05, torso: .38, torsoR: .2, torsoScale: [1.1, .95, 1], neck: .05, neckR: .07,
+    headR: .24, headScale: [1.15, 1, .78], jawR: .24, jawScale: [1.1, .98, .7], eyeR: .058, eyeSpread: .085, eyeZ: .07, pupil: .026,
+    upper: .19, fore: .17, armR: .048, palm: [.07, .03, .06], finger: .038, fingerR: .012, walk: .8, voicePitch: 1.35, voiceRate: 1.08
+  }
+};
+function meshOf(geo, m) { const me = new THREE.Mesh(geo, m); me.castShadow = true; me.receiveShadow = true; return me; }
+function capsule(r, len, m) { const g = new THREE.CapsuleGeometry(r, Math.max(.001, len), 6, 12); g.rotateX(Math.PI / 2); return meshOf(g, m); }
+function ball(r, m, segs = 18, rings = 12) { const g = new THREE.SphereGeometry(r, segs, rings); return meshOf(g, m); }
+function hemiMesh(r, m, lower) { const g = lower ? new THREE.SphereGeometry(r, 28, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2) : new THREE.SphereGeometry(r, 28, 12, 0, Math.PI * 2, 0, Math.PI / 2); g.rotateX(Math.PI / 2); return meshOf(g, m); }
+function grp(parent, x = 0, y = 0, z = 0) { const g = new THREE.Group(); g.position.set(x, y, z); if (parent) parent.add(g); return g; }
+
+class Puppet {
+  constructor(name) {
+    const s = SPEC[name]; this.name = name; this.s = s;
+    const skin = M[s.skin];
+    this.root = grp(COLL.cast); this.root.name = name;
+    this.hips = grp(this.root, 0, 0, s.hipH);
+    // legs
+    this.leg = {};
+    for (const side of [-1, 1]) {
+      const L = {}; L.hip = grp(this.hips, side * s.hipW, 0, 0);
+      const th = capsule(s.legR, s.thigh - s.legR * 2, M[s.pants]); th.position.z = -s.thigh / 2; L.hip.add(th);
+      L.knee = grp(L.hip, 0, 0, -s.thigh);
+      const sh = capsule(s.legR * .9, s.shin - s.legR * 2, M[s.pants]); sh.position.z = -s.shin / 2; L.knee.add(sh);
+      L.ankle = grp(L.knee, 0, 0, -s.shin);
+      const foot = new Part('foot', .02).box([0, -.04, -.025], [s.legR * 2.3, .14, .05], M[s.shoe]).build('cast', { parent: L.ankle });
+      this.leg[side] = L;
+    }
+    // torso
+    this.torso = grp(this.hips);
+    const tor = capsule(s.torsoR, s.torso - s.torsoR * 2, M[s.top]); tor.position.z = s.torso / 2; tor.scale.set(...s.torsoScale); this.torso.add(tor);
+    this.torsoMesh = tor;
+    // arms
+    this.arm = {};
+    for (const side of [-1, 1]) {
+      const A = {}; A.sh = grp(this.torso, side * (s.torsoR * s.torsoScale[0] + .015), 0, s.torso - .06);
+      const up = capsule(s.armR, s.upper - s.armR * 2, M[s.sleeve]); up.position.z = -s.upper / 2; A.sh.add(up);
+      A.el = grp(A.sh, 0, 0, -s.upper);
+      const fo = capsule(s.armR * .9, s.fore - s.armR * 2, M[s.sleeve]); fo.position.z = -s.fore / 2; A.el.add(fo);
+      A.wr = grp(A.el, 0, 0, -s.fore);
+      const [pw, pd, ph] = s.palm;
+      const palm = new Part('palm', .012).box([0, 0, -ph / 2], [pw, pd, ph], skin).build('cast', { parent: A.wr });
+      A.fingers = [];
+      for (let f = 0; f < 4; f++) {
+        const fx = (f - 1.5) * pw / 4.2;
+        const f1 = grp(A.wr, fx, 0, -ph);
+        const seg = s.finger / 2;
+        const c1 = capsule(s.fingerR, seg, skin); c1.position.z = -seg / 2; f1.add(c1);
+        const f2 = grp(f1, 0, 0, -seg); const c2 = capsule(s.fingerR * .9, seg * .85, skin); c2.position.z = -seg / 2; f2.add(c2);
+        A.fingers.push([f1, f2]);
+      }
+      A.thumb = grp(A.wr, -side * pw / 2, -pd / 2, -ph * .35);
+      const tc = capsule(s.fingerR * 1.1, s.finger * .5, skin); tc.position.z = -s.finger * .3; A.thumb.add(tc);
+      A.thumb.rotation.y = side * .6;
+      A.grip = grp(A.wr, 0, -pd, -ph * .8);          // where carried things attach
+      this.arm[side] = A;
+    }
+    // neck + head
+    this.neck = grp(this.torso, 0, 0, s.torso - .02);
+    const nk = capsule(s.neckR, s.neck, skin); nk.position.z = s.neck / 2; this.neck.add(nk);
+    this.head = grp(this.neck, 0, 0, s.neck + s.headR * .15);
+    const cr = hemiMesh(s.headR, skin, false); cr.scale.set(...s.headScale); this.head.add(cr);
+    const plate = meshOf(new THREE.CircleGeometry(s.headR * .96, 28), M.MouthDark); plate.rotation.x = Math.PI; plate.scale.set(s.headScale[0], s.headScale[1], 1); plate.position.z = -.002; this.head.add(plate);
+    const backY = s.headR * s.headScale[1] * .8;
+    this.jawPivot = grp(this.head, 0, backY, 0);
+    const jaw = hemiMesh(s.jawR, skin, true); jaw.scale.set(...s.jawScale); jaw.position.y = -backY; this.jawPivot.add(jaw);
+    const jplate = meshOf(new THREE.CircleGeometry(s.jawR * .95, 28), M.MouthDark); jplate.scale.set(s.jawScale[0], s.jawScale[1], 1); jplate.position.set(0, -backY, .002); this.jawPivot.add(jplate);
+    const tongue = ball(s.jawR * .45, M.Tongue); tongue.scale.set(1, .9, .25); tongue.position.set(0, -backY - s.jawR * .25, .006); this.jawPivot.add(tongue);
+    // eyes
+    const fy = -s.headR * s.headScale[1];
+    this.eyes = [];
+    for (const side of [-1, 1]) {
+      const eg = grp(this.head, side * s.eyeSpread, fy * .78, s.eyeZ);
+      const ew = ball(s.eyeR, M.EyeWhite, 16, 10); eg.add(ew);
+      const pg = grp(eg); const pu = ball(s.pupil, M.Pupil, 10, 8); pu.position.y = -s.eyeR * .82; pg.add(pu);
+      const lid = hemiMesh(s.eyeR * 1.06, skin, false); lid.rotation.x = -Math.PI / 2; lid.scale.set(1, 1, 1); eg.add(lid);
+      lid.userData.side = side;
+      const brow = new Part('brow', .004).box([0, 0, 0], [s.eyeR * 1.6, .012, .012], M.Brow).build('cast', { parent: grp(this.head, side * s.eyeSpread, fy * .8, s.eyeZ + s.eyeR + .02) });
+      this.eyes.push({ g: eg, pupil: pg, lid, brow: brow.parent, side });
+    }
+    this.extras(name, fy);
+    // state
+    this.cur = {}; this.tgt = {};
+    this.heading = 0; this.posture = 'stand'; this.seatZ = 0; this.walking = false; this.phase = 0;
+    this.move = null; this.look = null; this.gest = null; this.emotion = 'neutral';
+    this.talkAmp = 0; this.speaking = false; this.jawOpen = 0; this.blinkT = 2 + Math.random() * 3; this.blink = 0;
+    this.holding = { '-1': null, '1': null };
+    this.lieQuat = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(0, -1, 0), V(0, 0, -1), V(1, 0, 0)));
+  }
+  extras(name, fy) {
+    const s = this.s;
+    if (name === 'Wendell') {
+      const hair = new Part('hair');
+      for (const [x, y, z, r] of [[0, .02, .2, .09], [-.08, .03, .17, .07], [.08, .03, .17, .07], [-.05, .08, .19, .07], [.05, .08, .19, .07], [0, .1, .14, .07], [-.1, -.02, .12, .05], [.1, -.02, .12, .05]]) hair.sphere([x, y, z], r, M.W_hair, { segs: 14, rings: 10 });
+      hair.build('cast', { parent: this.head });
+      const nose = new Part('nose').sphere([0, fy * .98, .045], .03, M.W_nose, { scale: [.8, 1.6, 1.1] }).build('cast', { parent: this.head });
+      const gl = new THREE.Group(); this.head.add(gl);
+      for (const side of [-1, 1]) { const t = meshOf(new THREE.TorusGeometry(s.eyeR * 1.35, .004, 6, 24), M.Chrome); t.rotation.x = Math.PI / 2; t.position.set(side * s.eyeSpread, fy * .86, s.eyeZ); gl.add(t); }
+      new Part('bridge').rod([-.02, fy * .86, s.eyeZ + .01], [.02, fy * .86, s.eyeZ + .01], .003, M.Chrome, 6)
+        .rod([-s.eyeSpread - s.eyeR * 1.35, fy * .86, s.eyeZ], [-s.headR * .8, 0, s.eyeZ + .01], .003, M.Chrome, 6)
+        .rod([s.eyeSpread + s.eyeR * 1.35, fy * .86, s.eyeZ], [s.headR * .8, 0, s.eyeZ + .01], .003, M.Chrome, 6).build('cast', { parent: this.head });
+      // cardigan details: buttons + elbow patches + shirt collar
+      const cd = new Part('cardigan');
+      for (let i = 0; i < 3; i++) cd.sphere([0, -s.torsoR * .9, .14 + i * .1], .01, M.Walnut, { segs: 8, rings: 6 });
+      cd.box([0, -s.torsoR * .75, s.torso - .04], [.1, .04, .05], M.Ivory, [20, 0, 0]);
+      cd.build('cast', { parent: this.torso });
+      for (const side of [-1, 1]) new Part('patch').sphere([side * .01, .03, -s.fore * .25], .03, M.W_patch, { scale: [1, .5, 1.3] }).build('cast', { parent: this.arm[side].el });
+    } else {
+      const hair = new Part('yarn');
+      for (let i = 0; i < 26; i++) { const a = (i / 26) * Math.PI * 2, r = s.headR * 1.02; hair.sphere([Math.cos(a) * r * s.headScale[0] * .9, Math.sin(a) * r * .85, s.headR * .45 + Math.random() * .03], .035, M.G_hair, { scale: [1, 1, 1.6], segs: 8, rings: 6 }); }
+      hair.build('cast', { parent: this.head });
+      const bn = new Part('beanie');
+      bn.sphere([0, .01, s.headR * .48], s.headR * .92, M.G_beanie, { upper: true, scale: [1.12, 1.02, .75], segs: 24, rings: 10 });
+      bn.cyl([0, .01, s.headR * .5], s.headR * 1.04, .05, M.G_beanie, { segs: 24, scale: [1.12, 1.02, 1] });
+      bn.sphere([0, .01, s.headR * 1.2], .045, M.G_scarfC, { segs: 12, rings: 8 });
+      const bg = bn.build('cast', { parent: this.head }); bg.rotation.y = .18; bg.rotation.x = -.08;
+      new Part('nose').sphere([0, fy * 1.01, .03], .04, M.G_nose, { scale: [1, .8, .9] }).build('cast', { parent: this.head });
+      const fr = new Part('freckles');
+      for (const side of [-1, 1]) for (const [dx, dz] of [[0, 0], [.025, .015], [-.02, .015], [.012, -.015]]) fr.sphere([side * (s.eyeSpread + .04 + dx), fy * .86, dz - .01], .006, M.G_freckle, { segs: 6, rings: 4 });
+      fr.build('cast', { parent: this.head });
+      const sc = new Part('scarf');
+      sc.cyl([0, 0, 0], s.neckR + .05, .07, M.G_scarfR, { segs: 20 });
+      sc.cyl([0, 0, .0], s.neckR + .052, .018, M.G_scarfC, { segs: 20 });
+      sc.box([.06, -s.neckR - .05, -.12], [.07, .02, .2], M.G_scarfR, [10, 0, 8]); sc.box([.06, -s.neckR - .062, -.1], [.072, .004, .02], M.G_scarfC, [10, 0, 8]);
+      sc.build('cast', { parent: this.neck });
+    }
+  }
+  pos() { return this.root.position; }
+  headWorld() { const v = V(0, 0, 0); this.head.getWorldPosition(v); return root.worldToLocal(v); }
+  forward() { return V(Math.sin(this.heading), -Math.cos(this.heading), 0); }
+  faceToward(x, y) { const p = this.root.position; this.headingTarget = Math.atan2(x - p.x, -(y - p.y)); }
+  setPlace(x, y, heading) { this.root.position.set(x, y, 0); this.heading = this.headingTarget = heading; }
+  // ---- posture ----
+  sit(x, y, heading, seatZ) { this.posture = 'sit'; this.root.position.set(x, y, Math.max(0, seatZ - this.s.hipH)); this.heading = this.headingTarget = heading; }
+  stand() { if (this.posture === 'stand') return; this.posture = 'stand'; this.root.position.z = this.standZ || 0; }
+  lie(x, y, z) { this.posture = 'lie'; this.root.position.set(x, y, z); }
+  // ---- per-frame ----
+  update(dt, t) {
+    const s = this.s, T = this.tgt;
+    // base pose
+    const base = { hipsZ: 0, torsoX: 0, torsoY: 0, neckX: 0, headX: 0, headY: 0, headZ: 0, jaw: 0 };
+    for (const side of [-1, 1]) Object.assign(base, {
+      ['shX' + side]: .05, ['shY' + side]: -side * .12, ['shZ' + side]: 0, ['elX' + side]: -.25, ['wrX' + side]: 0, ['curl' + side]: .25,
+      ['hipX' + side]: 0, ['knX' + side]: 0, ['anX' + side]: 0
+    });
+    // breathing + idle sway
+    base.torsoX += Math.sin(t * 1.6 + (this.name === 'Gus' ? 1 : 0)) * .012;
+    base.headZ += Math.sin(t * .37) * .05; base.headX += Math.sin(t * .53) * .025;
+    // posture
+    if (this.posture === 'sit' || this.posture === 'tub') {
+      for (const side of [-1, 1]) { base['hipX' + side] = -1.45; base['knX' + side] = this.posture === 'tub' ? 1.0 : 1.4; base['curl' + side] = .3; base['shX' + side] = -.2; base['elX' + side] = -.9; }
+    }
+    if (this.posture === 'lie') { for (const side of [-1, 1]) { base['shY' + side] = -side * .05; base['elX' + side] = -.1; } base.headX = -.1; }
+    // walking cycle
+    if (this.walking) {
+      this.phase += dt * 9 * (this.name === 'Gus' ? 1.15 : 1);
+      const sw = Math.sin(this.phase);
+      for (const side of [-1, 1]) {
+        const ph = side * sw;
+        base['hipX' + side] = -ph * .45; base['knX' + side] = Math.max(0, side * Math.cos(this.phase)) * .7;
+        base['shX' + side] = ph * .35 + .05; base['elX' + side] = -.4;
+      }
+      base.hipsZ = Math.abs(Math.cos(this.phase)) * .02;
+    }
+    // emotion -> face and body
+    const E = EMO[this.emotion] || EMO.neutral;
+    base.headX += E.headX || 0; base.brow = E.brow || 0; base.browTilt = E.tilt || 0; base.lid = E.lid || 0; base.jaw += E.jaw || 0;
+    // look-at
+    if (this.look) {
+      const tgt = this.look.isVector3 ? this.look : (this.look.headWorld ? this.look.headWorld() : null);
+      if (tgt) {
+        const hw = this.headWorld(), loc = this.root.worldToLocal(root.localToWorld(tgt.clone()));
+        const hl = this.root.worldToLocal(root.localToWorld(hw.clone()));
+        const d = loc.sub(hl), yaw = Math.atan2(d.x, -d.y), pitch = Math.atan2(d.z, Math.hypot(d.x, d.y));
+        base.headZ += clamp(yaw, -1.1, 1.1); base.headX += clamp(-pitch * .8, -.5, .5);
+      }
+    }
+    // gesture overrides
+    if (this.gest) {
+      const g = this.gest, k = (t - g.t0) / g.dur;
+      if (k >= 1) { this.gest = null; } else { const fn = GEST[g.name]; if (fn) fn(base, k, t - g.t0, this); }
+    }
+    // carrying: hand forward
+    for (const side of [-1, 1]) if (this.holding[side] && !(this.gest && this.gest.uses && this.gest.uses.includes(side))) { base['shX' + side] = -.5; base['elX' + side] = -1.0; base['curl' + side] = .7; }
+    // spring toward targets
+    const k1 = 1 - Math.exp(-dt * 10), k2 = 1 - Math.exp(-dt * 16);
+    for (const key in base) { const c = this.cur[key] ?? base[key]; this.cur[key] = c + (base[key] - c) * (key.startsWith('head') || key === 'jaw' ? k2 : k1); }
+    const C = this.cur;
+    // talking jaw (driven by speech)
+    const talk = this.speaking ? this.jawOpen : 0;
+    this.hips.position.z = s.hipH + C.hipsZ;
+    this.torso.rotation.x = C.torsoX; this.torso.rotation.y = C.torsoY;
+    this.head.rotation.set(C.headX + (this.speaking ? -talk * .12 : 0), C.headY, C.headZ);
+    this.jawPivot.rotation.x = clamp(C.jaw + talk * .55, 0, .7);
+    for (const side of [-1, 1]) {
+      const A = this.arm[side], L = this.leg[side];
+      A.sh.rotation.set(C['shX' + side], C['shY' + side], C['shZ' + side] || 0);
+      A.el.rotation.x = C['elX' + side]; A.wr.rotation.x = C['wrX' + side];
+      const cu = C['curl' + side];
+      for (const [f1, f2] of A.fingers) { f1.rotation.x = -cu * 1.2; f2.rotation.x = -cu * 1.3; }
+      A.thumb.rotation.x = -cu * .8;
+      L.hip.rotation.x = C['hipX' + side]; L.knee.rotation.x = C['knX' + side]; L.ankle.rotation.x = -C['hipX' + side] * .3;
+    }
+    // eyes: blink + brows + pupils toward look
+    this.blinkT -= dt; if (this.blinkT < 0) { this.blink = .15; this.blinkT = 2.5 + Math.random() * 4; }
+    if (this.blink > 0) this.blink -= dt;
+    const lidAmt = this.posture === 'lie' && this.asleep ? 1 : Math.max(C.lid || 0, this.blink > 0 ? 1 : 0);
+    for (const e of this.eyes) {
+      e.lid.rotation.x = -1.87 + lidAmt * 3.44;
+      e.brow.position.z = this.s.eyeZ + this.s.eyeR + .02 + (C.brow || 0) * .02;
+      e.brow.rotation.y = -e.side * (C.browTilt || 0) * .5;
+    }
+    // heading + movement
+    if (this.headingTarget !== undefined && this.posture !== 'lie') {
+      let dh = this.headingTarget - this.heading; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+      this.heading += dh * (1 - Math.exp(-dt * 7));
+    }
+    if (this.move) {
+      const m = this.move, tgt = m.pts[m.i], p = this.root.position, dx = tgt[0] - p.x, dy = tgt[1] - p.y, dist = Math.hypot(dx, dy);
+      if (dist < .04) { m.i++; if (m.i >= m.pts.length) { this.move = null; this.walking = false; m.resolve(); } }
+      else {
+        this.headingTarget = Math.atan2(dx, -dy);
+        let err = this.headingTarget - this.heading; err = Math.atan2(Math.sin(err), Math.cos(err));
+        if (Math.abs(err) < .9) { const st = Math.min(dist, s.walk * dt); p.x += dx / dist * st; p.y += dy / dist * st; }
+        this.walking = true;
+      }
+    }
+    if (this.posture === 'lie') this.root.quaternion.copy(this.lieQuat);
+    else this.root.quaternion.setFromAxisAngle(V(0, 0, 1), this.heading);
+    // hop (jump gesture)
+    if (this.hop) { this.hop.t += dt; const k = this.hop.t / .45; this.root.position.z = (this.hop.z0) + Math.sin(Math.min(1, k) * Math.PI) * .18; if (k >= 1) { this.root.position.z = this.hop.z0; this.hop = null; } }
+  }
+  play(name, dur) { this.gest = { name, t0: clock.elapsedTime, dur: dur || GEST_DUR[name] || 1.6, uses: GEST_USES[name] }; if (name === 'jump') this.hop = { t: 0, z0: this.root.position.z }; }
+  walkPath(pts) { return new Promise(res => { if (!pts.length) return res(); if (this.posture !== 'stand') { this.stand(); } this.move = { pts, i: 0, resolve: res }; }); }
+  // carrying
+  take(item, side = 1) {
+    const it = ITEMS[item]; if (!it || it.gone) return false;
+    if (it.holder && it.holder !== this) it.holder.dropRef(item);
+    this.arm[side].grip.attach(it.obj); it.obj.position.set(0, 0, -.02); it.obj.rotation.set(0, 0, 0);
+    it.holder = this; this.holding[side] = item; return true;
+  }
+  dropRef(item) { for (const s of [-1, 1]) if (this.holding[s] === item) this.holding[s] = null; }
+  held() { return this.holding[1] || this.holding[-1]; }
+  putBack(item) {
+    const it = ITEMS[item]; if (!it) return;
+    this.dropRef(item); it.holder = null;
+    it.home.parent.add(it.obj); it.obj.position.copy(it.home.pos); it.obj.quaternion.copy(it.home.quat); it.obj.scale.set(1, 1, 1);
+  }
+  giveTo(other, item) {
+    const it = ITEMS[item]; if (!it) return;
+    this.dropRef(item); it.holder = null; other.take(item, 1);
+  }
+}
+// emotions: brow height, brow tilt (+ = worried/sad, - = cross), eyelids, head tilt, slight jaw
+const EMO = {
+  neutral: {}, happy: { brow: .5, headX: -.04 }, excited: { brow: 1, jaw: .1, headX: -.08 }, silly: { brow: .8, tilt: .3, jaw: .08 },
+  proud: { brow: .3, lid: .25, headX: -.12 }, prim: { brow: .2, lid: .35, headX: -.1 }, cross: { brow: -.6, tilt: -.7, headX: .06 },
+  sad: { brow: -.2, tilt: .8, lid: .3, headX: .15 }, sorry: { brow: -.1, tilt: .7, lid: .2, headX: .18 }, worried: { brow: .4, tilt: .8 },
+  surprised: { brow: 1.2, jaw: .25 }, sleepy: { lid: .7, headX: .12 }, thinking: { brow: .3, tilt: -.2, headX: -.1, headY: .1 }
+};
+const GEST_DUR = { wave: 2, shrug: 1.4, point: 1.6, facepalm: 2, clap: 1.6, arms_crossed: 3, hand_on_hip: 3, nod: 1, head_shake: 1.2, thinking: 2.6, jump: .6, hug: 2.4, double_take: 1.2, turn_to_camera: 1.8, air_guitar: 3, conduct: 3, eat: 2.2, read: 4, cheer: 1.8, wind: 2.2, reach: 1.2, brush: 3, splash: 2 };
+const GEST_USES = { wave: [1], point: [1], facepalm: [1], clap: [-1, 1], arms_crossed: [-1, 1], hand_on_hip: [-1, 1], thinking: [1], hug: [-1, 1], air_guitar: [-1, 1], conduct: [1], eat: [1], read: [-1, 1], cheer: [-1, 1], wind: [-1, 1], reach: [1], brush: [1], splash: [-1, 1] };
+const GEST = {
+  wave(b, k, t) { b.shX1 = -.3; b.shY1 = -1.6 * env(k); b.elX1 = -1.2 + Math.sin(t * 12) * .35; b.curl1 = 0; },
+  shrug(b, k) { const e = env(k); for (const s of [-1, 1]) { b['shY' + s] = -s * .5 * e; b['elX' + s] = -1.3 * e; b['curl' + s] = 0; } b.headZ += .2 * e; b.headX -= .05 * e; },
+  point(b, k) { const e = env(k); b.shX1 = -1.4 * e; b.elX1 = -.1; b.curl1 = .8 * e; },
+  facepalm(b, k) { const e = env(k); b.shX1 = -1.6 * e; b.shY1 = .5 * e; b.elX1 = -2.2 * e; b.curl1 = 0; b.headX += .3 * e; },
+  clap(b, k, t) { const e = env(k), c = (Math.sin(t * 18) + 1) / 2; for (const s of [-1, 1]) { b['shX' + s] = -1.0 * e; b['shY' + s] = s * (.35 * c) * e; b['elX' + s] = -1.1 * e; b['curl' + s] = 0; } },
+  arms_crossed(b, k) { const e = env(k); for (const s of [-1, 1]) { b['shX' + s] = -.6 * e; b['shY' + s] = s * .6 * e; b['elX' + s] = -1.9 * e; } b.headX -= .06 * e; },
+  hand_on_hip(b, k) { const e = env(k); for (const s of [-1, 1]) { b['shY' + s] = -s * .55 * e; b['elX' + s] = -.4; b['shZ' + s] = s * .8 * e; } },
+  nod(b, k, t) { b.headX += Math.sin(t * 12) * .18 * env(k); },
+  head_shake(b, k, t) { b.headZ += Math.sin(t * 14) * .3 * env(k); },
+  thinking(b, k) { const e = env(k); b.shX1 = -1.0 * e; b.shY1 = .3 * e; b.elX1 = -2.3 * e; b.curl1 = .6; b.headX -= .15 * e; b.headZ += .2 * e; },
+  jump(b, k) { const e = env(k); for (const s of [-1, 1]) { b['shY' + s] = -s * 1.4 * e; b['curl' + s] = 0; } },
+  hug(b, k) { const e = env(k); for (const s of [-1, 1]) { b['shX' + s] = -1.3 * e; b['shY' + s] = s * .45 * e; b['elX' + s] = -.6 * e; } },
+  double_take(b, k) { b.headZ += (k < .3 ? .6 : k < .55 ? -.1 : .6) * env(k); b.brow = 1.2; },
+  turn_to_camera(b, k) { b.headZ += .0; b.lid = .4 * env(k); },
+  air_guitar(b, k, t) { const e = env(k); b.shX1 = -.5 * e; b.shY1 = .2; b.elX1 = -1.3 + Math.sin(t * 16) * .3 * e; b['shX-1'] = -1.2 * e; b['shY-1'] = .5 * e; b['elX-1'] = -.5; b.headX += Math.sin(t * 8) * .12 * e; b.torsoX += Math.sin(t * 8) * .05 * e; },
+  conduct(b, k, t) { const e = env(k); b.shX1 = -1.2 * e + Math.sin(t * 5) * .3 * e; b.shY1 = -Math.cos(t * 5) * .4 * e; b.elX1 = -.8; b.curl1 = .5; b.headX -= .1 * e; },
+  eat(b, k, t) { const e = env(k); b.shX1 = -1.3 * e; b.shY1 = .4 * e; b.elX1 = -1.9 * e; b.jaw = (Math.sin(t * 9) + 1) * .15 * e; },
+  read(b, k) { const e = env(k); for (const s of [-1, 1]) { b['shX' + s] = -.9 * e; b['shY' + s] = s * .25 * e; b['elX' + s] = -1.2 * e; } b.headX += .25 * e; },
+  cheer(b, k, t) { const e = env(k); for (const s of [-1, 1]) { b['shY' + s] = -s * 2.4 * e; b['elX' + s] = -.2; b['curl' + s] = .8; } b.headX -= .15 * e; },
+  wind(b, k, t) { const e = env(k); b['shX-1'] = -1.0 * e; b['elX-1'] = -1.2 * e; b.shX1 = -1.0 * e; b.shY1 = .4 * e; b.elX1 = -1.2 * e; b.wrX1 = Math.sin(t * 14) * .5; },
+  reach(b, k) { const e = Math.sin(Math.min(1, k) * Math.PI); b.shX1 = -1.3 * e; b.elX1 = -.3; b.curl1 = .1; b.torsoX += .15 * e; },
+  brush(b, k, t) { const e = env(k); b.shX1 = -1.3 * e; b.shY1 = .4 * e; b.elX1 = -1.8 * e + Math.sin(t * 20) * .12; b.jaw = .25 * e; },
+  splash(b, k, t) { const e = env(k); for (const s of [-1, 1]) { b['shX' + s] = -1.0 * e + Math.sin(t * 15 + s) * .4 * e; b['elX' + s] = -.5; } }
+};
+function env(k) { return k < .15 ? k / .15 : k > .85 ? (1 - k) / .15 : 1; }
+
+// ============================================================================
+// NAVIGATION — a small graph of spots around the flat
+// ============================================================================
+const NODES = {
+  hub: [2.6, 3.3], window: [.62, 3.5], windowStool: [.34, 3.5], records: [.85, .55], doorIn: [.6, 1.5], sofa1: [2.05, 1.6], sofa2: [2.05, 2.4],
+  sofaPath: [2.1, 3.1], tvFront: [3.5, 2.0], tvSide: [3.5, 2.6], shelf: [3.82, 1.45], portrait: [3.75, 2.0], stoolsBack: [1.5, 3.4],
+  pass: [3.65, 3.9], kIn: [3.6, 4.95], fridge: [3.95, 5.15], stove: [2.95, 5.3], sink: [1.75, 5.3], toaster: [1.05, 5.3], kMid: [2.3, 5.3], penK: [1.6, 5.1],
+  lBedDoor: [4.15, 3.12], bBedDoor: [4.9, 3.12], bMid: [5.8, 1.9], bFoot1: [6.1, 1.05], bFoot2: [6.1, 2.75], night: [7.85, 1.9], between: [6.2, 1.9], bNorth: [6.2, 3.55], dresser: [5.4, 1.0],
+  bBathDoor: [6.0, 3.4], aDoor: [6.0, 4.2], aMid: [5.9, 4.85], tub: [6.0, 5.3], aSink: [5.15, 5.0], closetIn: [7.75, 3.4], closet: [7.75, 4.6]
+};
+const EDGES = [
+  ['hub', 'window'], ['window', 'windowStool'], ['window', 'doorIn'], ['doorIn', 'records'], ['hub', 'sofaPath'], ['sofaPath', 'sofa2'], ['sofa2', 'sofa1'],
+  ['hub', 'tvSide'], ['tvSide', 'tvFront'], ['tvFront', 'portrait'], ['tvFront', 'shelf'], ['hub', 'stoolsBack'], ['stoolsBack', 'window'],
+  ['hub', 'pass'], ['pass', 'kIn'], ['kIn', 'fridge'], ['kIn', 'stove'], ['stove', 'kMid'], ['kMid', 'sink'], ['sink', 'toaster'], ['kMid', 'penK'], ['penK', 'toaster'],
+  ['hub', 'lBedDoor'], ['pass', 'lBedDoor'], ['tvSide', 'lBedDoor'], ['lBedDoor', 'bBedDoor'], ['bBedDoor', 'bMid'], ['bMid', 'bFoot1'], ['bMid', 'bFoot2'], ['bMid', 'dresser'],
+  ['bFoot1', 'between'], ['bFoot2', 'between'], ['bMid', 'between'], ['between', 'night'], ['bMid', 'bBathDoor'], ['bBedDoor', 'bBathDoor'], ['bBedDoor', 'bNorth'], ['bNorth', 'bBathDoor'], ['bNorth', 'closetIn'], ['bBathDoor', 'aDoor'], ['aDoor', 'aMid'], ['aMid', 'tub'], ['aMid', 'aSink'],
+  ['closetIn', 'closet']
+];
+const ADJ = {}; for (const k in NODES) ADJ[k] = [];
+for (const [a, b] of EDGES) { ADJ[a].push(b); ADJ[b].push(a); }
+function nearestNode(x, y) { let best = 'hub', bd = 1e9; for (const k in NODES) { const [nx, ny] = NODES[k], d = Math.hypot(nx - x, ny - y); if (d < bd) { bd = d; best = k; } } return best; }
+function route(from, to) {
+  const prev = { [from]: null }, q = [from];
+  while (q.length) { const n = q.shift(); if (n === to) break; for (const m of ADJ[n]) if (!(m in prev)) { prev[m] = n; q.push(m); } }
+  if (!(to in prev)) return [to];
+  const out = []; for (let n = to; n; n = prev[n]) out.unshift(n); return out;
+}
+function roomOf(x, y) {
+  if (x < 0) return 'outside';
+  if (x < 4.5) return y > 4.2 ? 'kitchen' : 'living';
+  if (y < 3.8) return 'bedroom';
+  return x < 7 ? 'bath' : 'closet';
+}
+
+// ============================================================================
+// LIGHT, WEATHER, CLOCK
+// ============================================================================
+let hemi, sun; const lampLights = [], fills = [];
+function buildLighting() {
+  hemi = new THREE.HemisphereLight('#fff4e0', '#5a4636', .6); hemi.position.set(0, 0, 10); COLL.light.add(hemi);
+  sun = new THREE.DirectionalLight('#fff1da', 2.2); sun.position.set(W / 2 + 4, -3, 11); sun.target.position.set(W / 2, D / 2, 0);
+  COLL.light.add(sun, sun.target); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: .5, far: 40 }); sun.shadow.bias = -.0004; sun.shadow.normalBias = .02;
+  for (const p of LAMPS) { const l = new THREE.PointLight('#ffc977', 1.2, 6, 2); l.position.set(...p); COLL.light.add(l); lampLights.push(l); }
+  for (const p of [[2.4, 2, 2.4], [2, 5.4, 2.3], [6.4, 1.9, 2.4], [5.8, 5, 2.3], [7.75, 5, 2.2]]) { const l = new THREE.PointLight('#ffe4bf', 2.4, 7, 2); l.position.set(...p); COLL.light.add(l); fills.push(l); }
+}
+const WX = { code: 0, temp: null, isDay: 1, wind: 0, sunrise: 7, sunset: 17, kind: 'clear', words: 'clear', fetched: 0 };
+function wxKind(c) {
+  if (c === 0) return ['clear', 'clear and sunny'];
+  if (c <= 2) return ['partly', 'partly cloudy'];
+  if (c === 3) return ['cloudy', 'cloudy and grey'];
+  if (c === 45 || c === 48) return ['fog', 'foggy'];
+  if (c >= 51 && c <= 57) return ['drizzle', 'drizzly'];
+  if ((c >= 61 && c <= 67) || (c >= 80 && c <= 82)) return ['rain', 'rainy'];
+  if ((c >= 71 && c <= 77) || c === 85 || c === 86) return ['snow', 'snowy'];
+  if (c >= 95) return ['storm', 'stormy with thunder'];
+  return ['cloudy', 'cloudy'];
+}
+async function fetchWeather() {
+  try {
+    const r = await fetch('https://api.open-meteo.com/v1/forecast?latitude=45.4215&longitude=-75.6972&current=temperature_2m,weather_code,is_day,wind_speed_10m&daily=sunrise,sunset&timezone=America%2FToronto&forecast_days=1');
+    const j = await r.json();
+    WX.code = j.current.weather_code; WX.temp = Math.round(j.current.temperature_2m); WX.isDay = j.current.is_day; WX.wind = j.current.wind_speed_10m;
+    const hh = s => { const m = /T(\d+):(\d+)/.exec(s || ''); return m ? +m[1] + m[2] / 60 : null; };
+    WX.sunrise = hh(j.daily.sunrise[0]) ?? 7; WX.sunset = hh(j.daily.sunset[0]) ?? 17;
+    [WX.kind, WX.words] = wxKind(WX.code); WX.fetched = Date.now();
+    diag(`Weather: ${WX.words}, ${WX.temp}°C`);
+  } catch (e) { diag('Weather lookup failed: ' + e.message); }
+}
+const weatherWords = () => WX.temp == null ? 'unknown weather' : `${WX.words}, ${WX.temp}°C outside`;
+// rain / snow outside the flat
+let precip;
+function buildPrecip() {
+  const N = 1400, pos = new Float32Array(N * 3);
+  for (let i = 0; i < N; i++) respawn(pos, i, true);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  precip = new THREE.Points(g, new THREE.PointsMaterial({ color: '#cfe6f5', size: .03, transparent: true, opacity: .7, depthWrite: false }));
+  precip.visible = false; COLL.ext.add(precip);
+}
+function respawn(pos, i, anyZ) {
+  let x, y;
+  do { x = -3 + Math.random() * 14.5; y = -2 + Math.random() * 11; } while (x > -.3 && x < W + .3 && y > -.3 && y < D + .3);
+  pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = anyZ ? Math.random() * 6 : 6;
+}
+function updatePrecip(dt) {
+  const k = WX.kind, on = k === 'rain' || k === 'drizzle' || k === 'storm' || k === 'snow';
+  precip.visible = on; if (!on) return;
+  const snow = k === 'snow', a = precip.geometry.attributes.position, pos = a.array;
+  precip.material.size = snow ? .06 : .03; precip.material.color.set(snow ? '#ffffff' : '#bcd8ee');
+  const v = snow ? .8 : 6;
+  for (let i = 0; i < pos.length / 3; i++) { pos[i * 3 + 2] -= v * dt; if (snow) pos[i * 3] += Math.sin(clock.elapsedTime + i) * .004; if (pos[i * 3 + 2] < GRADE * (pos[i * 3] < 0 || pos[i * 3 + 1] > D || pos[i * 3] > W ? 1 : 0)) respawn(pos, i, false); }
+  a.needsUpdate = true;
+}
+function dayAmount(o = ottawaNow()) {
+  const h = o.hf, sr = WX.sunrise || 7, ss = WX.sunset || 17;
+  if (h < sr - .5 || h > ss + .5) return 0;
+  if (h < sr + .5) return (h - (sr - .5));
+  if (h > ss - .5) return ((ss + .5) - h);
+  return 1;
+}
+function applyLight() {
+  const d = dayAmount(), cloud = { clear: 1, partly: .85, cloudy: .6, fog: .5, drizzle: .55, rain: .45, snow: .6, storm: .35 }[WX.kind] ?? .8;
+  const night = 1 - d, o = ottawaNow(), lampsOn = night > .3 || ['rain', 'storm', 'cloudy'].includes(WX.kind) && o.h >= 15;
+  sun.intensity = .2 + 2.2 * d * cloud; sun.color.set(d > .5 ? '#fff1da' : '#9fb3ff');
+  hemi.intensity = .12 + .5 * d;
+  scene.environmentIntensity = .12 + .45 * d;
+  const sky = new THREE.Color().lerpColors(new THREE.Color('#141a2e'), new THREE.Color(WX.kind === 'clear' || WX.kind === 'partly' ? '#9FD1F0' : '#B7C3CC'), d);
+  M.Sky.color.copy(sky); M.Sky.emissive.copy(sky); scene.background.copy(sky);
+  const sleeping = SHOW.mode === 'night';
+  for (const l of lampLights) l.intensity = lampsOn && !sleeping ? 2.2 : 0;
+  M.LampGlow.emissiveIntensity = lampsOn && !sleeping ? 2.2 : .1;
+  for (const l of fills) l.intensity = sleeping ? .15 : (lampsOn ? 1.4 : 2.2 * (.5 + .5 * d));
+}
+
+// ============================================================================
+// SOUND — speech, effects and music (all generated in the browser)
+// ============================================================================
+let AC, master, musicGain, sfxGain;
+function initAudio() {
+  if (AC) return;
+  AC = new (window.AudioContext || window.webkitAudioContext)();
+  master = AC.createGain(); master.connect(AC.destination);
+  musicGain = AC.createGain(); musicGain.gain.value = store.get('volM', .35); musicGain.connect(master);
+  sfxGain = AC.createGain(); sfxGain.gain.value = store.get('volS', .6); sfxGain.connect(master);
+}
+function tone(freq, dur, type = 'sine', vol = .2, when = 0, dest = sfxGain, glide) {
+  if (!AC) return; const t = AC.currentTime + when, o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t); if (glide) o.frequency.exponentialRampToValueAtTime(glide, t + dur);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .01); g.gain.exponentialRampToValueAtTime(.0005, t + dur);
+  o.connect(g); g.connect(dest); o.start(t); o.stop(t + dur + .05);
+}
+function noise(dur, vol = .2, when = 0, filt = 2000, type = 'lowpass', dest = sfxGain) {
+  if (!AC) return; const t = AC.currentTime + when, n = AC.createBufferSource(), b = AC.createBuffer(1, Math.ceil(AC.sampleRate * dur), AC.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  n.buffer = b; const f = AC.createBiquadFilter(); f.type = type; f.frequency.value = filt; const g = AC.createGain();
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0005, t + dur);
+  n.connect(f); f.connect(g); g.connect(dest); n.start(t);
+}
+const SFX = {
+  pop() { noise(.08, .25, 0, 3000); tone(500, .12, 'square', .08, .02, sfxGain, 900); },
+  fridge() { tone(60, .5, 'sine', .15); noise(.2, .1, 0, 400); },
+  alarm() { for (let i = 0; i < 14; i++) tone(i % 2 ? 1900 : 2100, .09, 'square', .07, i * .11); },
+  splash() { noise(.5, .25, 0, 1200); },
+  bubble() { tone(600 + Math.random() * 600, .08, 'sine', .07, 0, sfxGain, 1400); },
+  snore() { noise(1.2, .12, 0, 300); tone(70, 1.1, 'sawtooth', .02); },
+  hum() { const notes = [392, 440, 494, 440, 392, 330]; notes.forEach((f, i) => tone(f, .25, 'sine', .05, i * .26)); },
+  wind() { for (let i = 0; i < 10; i++) tone(2200 + Math.random() * 400, .03, 'square', .03, i * .07); },
+  sigh() { noise(.7, .07, 0, 700, 'bandpass'); },
+  crunch() { for (let i = 0; i < 4; i++) noise(.05, .12, i * .12, 2500, 'highpass'); },
+  click() { tone(1200, .03, 'square', .06); },
+  ding() { tone(1568, .6, 'sine', .08); tone(2093, .8, 'sine', .05, .05); },
+  boom() { noise(.6, .3, 0, 250); tone(80, .5, 'sine', .2, 0, sfxGain, 40); },
+  drum() { for (let i = 0; i < 6; i++) noise(.05, .1, i * .13, 1800, 'bandpass'); }
+};
+// ---- music: Wendell's classical records (public-domain melodies) and Gus's made-up rock bands ----
+const MIDI = n => 440 * Math.pow(2, (n - 69) / 12);
+const CLASSICAL = [
+  { title: 'Ode to Joy', composer: 'Beethoven', bpm: 104, notes: [[64, 1], [64, 1], [65, 1], [67, 1], [67, 1], [65, 1], [64, 1], [62, 1], [60, 1], [60, 1], [62, 1], [64, 1], [64, 1.5], [62, .5], [62, 2], [64, 1], [64, 1], [65, 1], [67, 1], [67, 1], [65, 1], [64, 1], [62, 1], [60, 1], [60, 1], [62, 1], [64, 1], [62, 1.5], [60, .5], [60, 2]] },
+  { title: 'Für Elise', composer: 'Beethoven', bpm: 150, notes: [[76, .5], [75, .5], [76, .5], [75, .5], [76, .5], [71, .5], [74, .5], [72, .5], [69, 1.5], [60, .5], [64, .5], [69, .5], [71, 1.5], [64, .5], [68, .5], [71, .5], [72, 1.5], [64, .5], [76, .5], [75, .5], [76, .5], [75, .5], [76, .5], [71, .5], [74, .5], [72, .5], [69, 1.5], [60, .5], [64, .5], [69, .5], [71, 1.5], [64, .5], [72, .5], [71, .5], [69, 2]] },
+  { title: 'A Little Night Music', composer: 'Mozart', bpm: 128, notes: [[67, 1], [0, .5], [62, .5], [67, 1], [0, .5], [62, .5], [67, .5], [62, .5], [67, .5], [71, .5], [74, 2], [72, 1], [0, .5], [69, .5], [72, 1], [0, .5], [69, .5], [72, .5], [69, .5], [66, .5], [69, .5], [62, 2]] },
+  { title: 'Minuet in G', composer: 'Petzold', bpm: 132, notes: [[74, 1], [67, .5], [69, .5], [71, .5], [72, .5], [74, 1], [67, 1], [67, 1], [76, 1], [72, .5], [74, .5], [76, .5], [78, .5], [79, 1], [67, 1], [67, 1], [72, 1], [74, .5], [72, .5], [71, .5], [69, .5], [71, 1], [72, .5], [71, .5], [69, .5], [67, .5], [66, 1], [67, .5], [69, .5], [71, .5], [67, .5], [69, 3]] },
+  { title: 'Twelve Variations (theme)', composer: 'Mozart', bpm: 112, notes: [[60, 1], [60, 1], [67, 1], [67, 1], [69, 1], [69, 1], [67, 2], [65, 1], [65, 1], [64, 1], [64, 1], [62, 1], [62, 1], [60, 2]] }
+];
+const ROCK = [
+  { title: 'Rumble Road', band: 'The Gravel Kings', bpm: 138, root: 40, seed: 3 },
+  { title: 'Spark It Up', band: 'Danny Dynamo & the Sparkplugs', bpm: 152, root: 45, seed: 7 },
+  { title: 'Crumbs of Thunder', band: 'Lightning Biscuit', bpm: 126, root: 43, seed: 11 }
+];
+const MUSIC = { playing: null, timer: null, until: 0 };
+function stopMusic() { clearTimeout(MUSIC.timer); MUSIC.playing = null; }
+function playClassical(i) {
+  stopMusic(); const piece = typeof i === 'number' ? CLASSICAL[i % CLASSICAL.length] : pickR(CLASSICAL);
+  MUSIC.playing = { kind: 'classical', piece }; let n = 0, loops = 0;
+  const step = () => {
+    if (!MUSIC.playing || MUSIC.playing.piece !== piece) return;
+    const [m, beats] = piece.notes[n], dur = beats * 60 / piece.bpm;
+    if (m) { tone(MIDI(m), dur * 1.4, 'triangle', .16, 0, musicGain); tone(MIDI(m + 12), dur * 1.1, 'sine', .04, 0, musicGain); if (n % 4 === 0) tone(MIDI(m - 24), dur * 2, 'sine', .07, 0, musicGain); }
+    n++; if (n >= piece.notes.length) { n = 0; loops++; if (loops > 3) { stopMusic(); return; } }
+    MUSIC.timer = setTimeout(step, dur * 1000);
+  };
+  step(); return piece;
+}
+function playRock(i) {
+  stopMusic(); const al = typeof i === 'number' ? ROCK[i % ROCK.length] : pickR(ROCK);
+  MUSIC.playing = { kind: 'rock', piece: al };
+  const r = mulberry32(al.seed), pent = [0, 3, 5, 7, 10, 12], riff = Array.from({ length: 8 }, () => pent[Math.floor(r() * pent.length)]);
+  const beat = 60 / al.bpm / 2; let n = 0;
+  const step = () => {
+    if (!MUSIC.playing || MUSIC.playing.piece !== al) return;
+    const t8 = n % 8;
+    if (t8 === 0 || t8 === 4) tone(60, .18, 'sine', .35, 0, musicGain, 40);
+    if (t8 === 2 || t8 === 6) noise(.12, .18, 0, 1800, 'bandpass', musicGain);
+    noise(.03, .05, 0, 8000, 'highpass', musicGain);
+    tone(MIDI(al.root + riff[t8]), beat * .9, 'sawtooth', .06, 0, musicGain);
+    if (Math.floor(n / 8) % 4 === 3) tone(MIDI(al.root + 24 + riff[(t8 + 3) % 8]), beat * .8, 'square', .04, 0, musicGain);
+    n++; if (n > 8 * 32) { stopMusic(); return; }
+    MUSIC.timer = setTimeout(step, beat * 1000);
+  };
+  step(); return al;
+}
+// ---- voices ----
+let VOICES = [];
+function loadVoices() {
+  if (!('speechSynthesis' in window)) return;
+  VOICES = speechSynthesis.getVoices().filter(v => /^en/i.test(v.lang));
+  for (const [id, who] of [['#vW', 'Wendell'], ['#vG', 'Gus']]) {
+    const sel = $(id), saved = store.get('voice_' + who, '');
+    sel.innerHTML = '<option value="">Automatic</option>' + VOICES.map(v => `<option value="${v.name.replace(/"/g, '&quot;')}">${v.name} (${v.lang})</option>`).join('');
+    sel.value = saved;
+  }
+}
+function voiceFor(who) {
+  const saved = store.get('voice_' + who, ''); if (saved) { const v = VOICES.find(x => x.name === saved); if (v) return v; }
+  if (!VOICES.length) return null;
+  const en = VOICES.filter(v => /en[-_](GB|CA|US|AU)/i.test(v.lang)), list = en.length ? en : VOICES;
+  if (who === 'Wendell') return list.find(v => /male|daniel|george|arthur|david|uk/i.test(v.name)) || list[0];
+  if (who === 'Gus') return list.find(v => /fred|alex|guy|us/i.test(v.name) && v !== voiceFor('Wendell')) || list[Math.min(1, list.length - 1)];
+  return list[Math.min(2, list.length - 1)];
+}
+const syllables = w => Math.max(1, (w.toLowerCase().replace(/[^a-z]/g, '').replace(/e$/, '').match(/[aeiouy]+/g) || []).length);
+// speak a line; drives the speaking puppet's jaw syllable by syllable
+function speak(text, who, puppet, famIdx) {
+  return new Promise(resolve => {
+    const words = text.split(/\s+/).filter(Boolean), syl = words.reduce((a, w) => a + syllables(w), 0);
+    const fam = famIdx != null ? FAMILY[famIdx] : null;
+    const pitch = fam ? fam.pitch : SPEC[who] ? SPEC[who].voicePitch : 1, rate = fam ? fam.rate : SPEC[who] ? SPEC[who].voiceRate : 1;
+    const estMs = Math.max(900, syl / (4.2 * rate) * 1000 + 250);
+    let done = false, started = performance.now();
+    const finish = () => { if (done) return; done = true; if (puppet) { puppet.speaking = false; puppet.jawOpen = 0; } TALK.active = null; if (musicGain && MUSIC.playing) musicGain.gain.value = store.get('volM', .35); resolve(); };
+    TALK.active = { puppet, fam, syl, rate, t0: performance.now(), est: estMs, emph: 0 };
+    if (puppet) puppet.speaking = true;
+    if (musicGain && MUSIC.playing) musicGain.gain.value = store.get('volM', .35) * .35;
+    if ('speechSynthesis' in window && !SHOW.muted) {
+      try {
+        const u = new SpeechSynthesisUtterance(text);
+        const v = voiceFor(fam ? 'family' : who); if (v) u.voice = v;
+        u.pitch = clamp(pitch, 0, 2); u.rate = clamp(rate, .5, 2); u.volume = 1;
+        u.onstart = () => { started = performance.now(); if (TALK.active) TALK.active.t0 = started; };
+        u.onboundary = e => { if (TALK.active && e.name === 'word') TALK.active.emph = 1; };
+        u.onend = finish; u.onerror = finish;
+        speechSynthesis.speak(u);
+        setTimeout(finish, estMs * 2.2 + 4000);         // never hang on a silent engine
+      } catch { setTimeout(finish, estMs); }
+    } else setTimeout(finish, estMs);
+  });
+}
+const TALK = { active: null };
+function updateTalk(dt) {
+  const a = TALK.active; if (!a) return;
+  const t = (performance.now() - a.t0) / 1000, sylRate = 4.2 * a.rate;
+  const ph = t * sylRate * Math.PI * 2;
+  let open = Math.max(0, Math.sin(ph)) * (.55 + .45 * Math.abs(Math.sin(t * 1.7 + 1))) + a.emph * .25;
+  a.emph = Math.max(0, a.emph - dt * 4);
+  if (a.puppet) a.puppet.jawOpen = open;
+  if (a.fam) { const g = a.fam.g; g.position.z = a.fam.base.z + Math.max(0, Math.sin(ph)) * .01; g.rotation.y = Math.sin(t * 6) * .1; }
+}
+
+// ============================================================================
+// TV — two rival shows, plus the weather, drawn live
+// ============================================================================
+const TVS = { show: 'off', t0: 0 };
+function drawTV(t) {
+  const { ctx: c, cv, tex } = REF.tv, w = cv.width, h = cv.height, s = TVS.show, k = t - TVS.t0;
+  c.save();
+  if (s === 'off') { c.fillStyle = '#1b2422'; c.fillRect(0, 0, w, h); c.fillStyle = 'rgba(255,255,255,.06)'; c.beginPath(); c.ellipse(w * .3, h * .3, 60, 30, -.4, 0, Math.PI * 2); c.fill(); }
+  else if (s === 'plinth') {
+    c.fillStyle = '#5a6670'; c.fillRect(0, 0, w, h); c.fillStyle = '#3d474f'; c.fillRect(0, h * .7, w, h * .3);
+    c.fillStyle = '#7c6a58'; c.fillRect(w * .32, h * .55, w * .36, h * .2);
+    c.translate(w / 2, h * .48); c.rotate(Math.sin(k * .2) * .15);
+    c.fillStyle = '#8b8a84'; c.beginPath(); for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2, r = 32 + 8 * Math.sin(i * 2.3); c.lineTo(Math.cos(a) * r, Math.sin(a) * r * .75); } c.closePath(); c.fill();
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.fillStyle = '#f4ecd8'; c.font = 'bold 15px Georgia'; c.textAlign = 'center'; c.fillText('THE QUIET HOUR', w / 2, 22); c.font = '11px Georgia'; c.fillText('with Professor Plinth', w / 2, 38);
+  } else if (s === 'kaboom') {
+    c.fillStyle = '#ff8a1e'; c.fillRect(0, 0, w, h); c.fillStyle = '#ffd23f'; for (let i = 0; i < 12; i++) { const a = k * 2 + i; c.fillRect((i * 37 + k * 60) % w, (i * 23) % h, 4, 4); }
+    const rx = w / 2 + Math.sin(k * 3) * 70, ry = h * .55 - Math.abs(Math.sin(k * 2.4)) * 50;
+    c.fillStyle = '#e9e9f0'; c.beginPath(); c.ellipse(rx, ry, 14, 30, 0, 0, Math.PI * 2); c.fill(); c.fillStyle = '#c0392b'; c.beginPath(); c.moveTo(rx - 14, ry - 10); c.lineTo(rx, ry - 42); c.lineTo(rx + 14, ry - 10); c.fill();
+    c.fillStyle = '#ffd23f'; c.beginPath(); c.moveTo(rx - 9, ry + 26); c.lineTo(rx, ry + 44 + Math.random() * 12); c.lineTo(rx + 9, ry + 26); c.fill();
+    c.fillStyle = '#2b2118'; c.font = 'bold 14px Trebuchet MS'; c.textAlign = 'center'; c.fillText("CAPTAIN KABOOM'S", w / 2, 20); c.fillText('ROCKET GARAGE', w / 2, 36);
+  } else if (s === 'news') {
+    c.fillStyle = '#1f3a6b'; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; c.font = 'bold 16px Trebuchet MS'; c.textAlign = 'center';
+    c.fillText('OTTAWA WEATHER', w / 2, 30); c.font = 'bold 40px Trebuchet MS'; c.fillText(WX.temp == null ? '--' : WX.temp + '°', w / 2, 96); c.font = '15px Trebuchet MS'; c.fillText(WX.words, w / 2, 130);
+  }
+  // scanlines
+  c.fillStyle = 'rgba(0,0,0,.12)'; for (let y = 0; y < h; y += 3) c.fillRect(0, y, w, 1);
+  c.restore(); tex.needsUpdate = true;
+}
+
+// ============================================================================
+// THE SHOW — characters, writers' room, guardrails, director
+// ============================================================================
+const clock = new THREE.Clock();
+let WEN, GUS;
+const SHOW = { mode: 'day', planter: false, muted: false, started: false, story: null, lastLineEnd: performance.now(), inLine: false };
+const FLOW = { lines: 0, aiLines: 0, fallback: 0, blocked: 0, maxGap: 0, gaps6: 0, calls: 0, errors: 0, start: Date.now(), recent: [] };
+const vname = () => (store.get('viewer', '') || '').trim() || 'friend';
+
+const SHEET = {
+  Wendell: `WENDELL: a tall, lanky plum-purple felt puppet with a white puff of hair, round wire glasses and a mustard cardigan with elbow patches. Tidy, precise and easily flustered; secretly the softest heart in the flat. Loves his classical records (kept alphabetical), his postcard albums from faraway places, reading, plain dry toast cut into four perfect squares, his dignified goldfish Mr. Fennimore (fed at exactly 8:00), routines and labels. His favourite TV show is "The Quiet Hour with Professor Plinth", a very slow show about one interesting rock. Speaks in complete, slightly formal sentences, sighs before bad news, and says just "Gus." when exasperated. Never mean, never shouts in anger. He cannot see the tiny family in the window planter and thinks Gus imagines them.`,
+  Gus: `GUS: a short, round sky-blue fleece puppet with a mop of rust-coloured yarn hair, a crooked green knit beanie, freckles and a red-and-cream striped scarf. Cheerful, bouncy and impulsive; always halfway through a scheme; hums constantly; loves terrible puns and jam on everything. Loves his rock and roll albums by made-up bands (The Gravel Kings, Danny Dynamo & the Sparkplugs, Lightning Biscuit), Sprocket (his battered wind-up tin robot), and the loud cartoon "Captain Kaboom's Rocket Garage". Talks in quick bursts and trails off when a new idea arrives. Notices when Wendell is sad before Wendell does. Never mean on purpose.`,
+  family: `THE THIMBLEWHISTLES: a thumb-sized seed-folk family living under the flowers in the planter outside the living-room window, in a pebble house with a bottle-cap roof. FENNEL the dad (worrier and tinkerer, always fixing the house), CLOVER the mum (practical and brave, decides when it is safe), SPRIG the older child (curious and daring, keeps trying to climb to the windowsill), HAZEL the younger child (shy and giggly, Gus's favourite), NUB the baby (mostly squeaks). High, squeaky voices; they call him "Big Gus" and the flat "the Great Indoors". Only Gus sees and talks with them; they freeze or hide whenever Wendell looks.`
+};
+const GESTURES = ['wave', 'shrug', 'point', 'facepalm', 'clap', 'arms_crossed', 'hand_on_hip', 'nod', 'head_shake', 'thinking', 'jump', 'hug', 'double_take', 'turn_to_camera', 'air_guitar', 'conduct', 'cheer'];
+const ACTIONS = ['go_<place>', 'sit', 'open_fridge', 'close_fridge', 'take_<item>', 'eat', 'give', 'put_back', 'make_toast', 'tv_plinth', 'tv_kaboom', 'tv_news', 'tv_off', 'play_classical', 'play_rock', 'stop_music', 'feed_fish', 'wind_sprocket', 'read', 'bath_fill', 'bath_bubbles', 'bath_drain', 'brush_teeth', 'straighten_portrait', 'visit_planter', 'hum', 'nap'];
+const PLACE_LIST = ['sofa', 'window', 'kitchen', 'fridge', 'toaster', 'stove', 'sink', 'stools', 'tv', 'bookcase', 'records', 'bedroom', 'bed', 'nightstand', 'dresser', 'bathroom', 'tub', 'closet', 'portrait', 'door'];
+const ITEM_LIST = ['toast', 'jam', 'milk', 'carrot', 'cheese', 'apple', 'leftovers', 'cookie', 'book', 'sprocket', 'fish_flakes', 'toothbrush'];
+const ELEMENTS = { fridge: 'fridge', toaster: 'toaster', tv: 'TV', records: 'record player', tub: 'bathtub', alarm: 'alarm clock', planter: 'window planter', fish: "Mr. Fennimore's bowl" };
+const LESSON_AREAS = ['sharing and taking turns', 'saying sorry', 'asking first', 'patience', 'trying new things', 'empathy and noticing feelings', 'weather science', 'how plants grow', 'water and bubbles', 'heat and cooking', 'counting and sorting', 'telling time', 'new words and rhymes', 'music: fast and slow, loud and soft', 'places around the world', 'healthy habits', 'caring for pets', 'kindness to small creatures', 'tidying up together', 'being flexible'];
+const PREMISES = [
+  ['Gus "improves" Wendell\'s toast with jam art', 'toaster', 'jam', 'asking first'],
+  ['Mr. Fennimore seems bored; they try to cheer him up', 'fish', 'fish_flakes', 'caring for pets'],
+  ['A Mozart record ends up in a Gravel Kings sleeve', 'records', 'book', 'counting and sorting'],
+  ['The fridge is nearly empty and they must share the last good snack fairly', 'fridge', 'apple', 'sharing and taking turns'],
+  ["Sprocket's squeaky wheel stops squeaking and Gus worries he's sick", 'records', 'sprocket', 'empathy and noticing feelings'],
+  ["Wendell decides to have a day with no routine at all", 'alarm', 'toast', 'being flexible'],
+  ['The portrait keeps going crooked and Wendell suspects a mystery', 'tv', 'book', 'patience'],
+  ['Gus wants a pet too and adopts a carrot', 'fridge', 'carrot', 'caring for pets'],
+  ['Wendell teaches Gus a long new word from his book', 'records', 'book', 'new words and rhymes'],
+  ['Gus counts toast crumbs to prove a point', 'toaster', 'toast', 'counting and sorting'],
+  ['Gus wants the biggest bubble bath in history', 'tub', 'toothbrush', 'water and bubbles'],
+  ['Wendell wants complete silence to read; Gus tries to be quiet', 'records', 'book', 'considering others'],
+  ["Gus tries air guitar to Wendell's Vivaldi-style record", 'records', 'sprocket', 'music: fast and slow, loud and soft'],
+  ['They both want the last apple', 'fridge', 'apple', 'sharing and taking turns'],
+  ['Wendell tries air guitar for the very first time', 'records', 'cookie', 'trying new things'],
+  ['The toaster pops too high and toast goes flying', 'toaster', 'toast', 'heat and cooking'],
+  ["Gus decides to tidy his things 'Wendell-style'", 'records', 'sprocket', 'tidying up together'],
+  ['Gus is grumpy and Wendell tries to guess why', 'fridge', 'cheese', 'empathy and noticing feelings'],
+  ['Weather on TV says something surprising about today', 'tv', 'book', 'weather science'],
+  ['Wendell shows Gus where his newest postcard came from', 'tv', 'book', 'places around the world'],
+  ['Gus wants cookies for lunch; Wendell suggests a carrot', 'fridge', 'carrot', 'healthy habits'],
+  ['Hazel lost something in the flowers and Gus helps look', 'planter', 'sprocket', 'kindness to small creatures'],
+  ["Sprig wants to see the Great Indoors from the windowsill", 'planter', 'cookie', 'kindness to small creatures'],
+  ['Gus tries to make toast "faster" by pressing every button', 'toaster', 'toast', 'patience'],
+  ['Wendell can\'t find his reading glasses (they are on his head)', 'records', 'book', 'being flexible'],
+  ['A thunder rumble scares Gus; Wendell explains thunder', 'tv', 'sprocket', 'weather science'],
+  ['They plan a surprise for the other one, at the same time', 'fridge', 'jam', 'kindness']
+];
+const CATCH = { Wendell: [/^gus\.?$/i, /one square at a time/i], Gus: [/wind it up,? slow it down/i, /ask first,? then jam/i] };
+const STOP = new Set('the a an and or but to of in on at for with is are was were be been it its i you he she we they me my your our this that what so just not no yes do did does have has had can will would oh well um uh okay ok hey hi hmm let lets us all very really too there here now then up out about one some like get got go going'.split(' '));
+const words = s => String(s).toLowerCase().replace(/[^a-z' ]/g, ' ').split(/\s+/).filter(w => w && !STOP.has(w));
+const jacc = (a, b) => { const A = new Set(a), B = new Set(b); if (!A.size || !B.size) return 0; let i = 0; for (const x of A) if (B.has(x)) i++; return i / (A.size + B.size - i); };
+const norm = s => String(s).toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
+
+// ---- memory ----
+const MEM = {
+  said: store.get('said', { Wendell: [], Gus: [], family: [] }),
+  log: store.get('log', []),                     // storylines
+  liked: store.get('liked', []), disliked: store.get('disliked', []),
+  journal: store.get('journal', []),             // the Thimblewhistles' family journal
+  gags: store.get('gags', { nearMiss: 0, jamDots: 0, portrait: 0 }),
+  days: store.get('days', {}), catchDay: store.get('catchDay', {}),
+  suggestions: store.get('suggestions', [])
+};
+let memSaveT;
+function saveMem() { clearTimeout(memSaveT); memSaveT = setTimeout(() => { for (const k of Object.keys(MEM)) store.set(k, MEM[k]); }, 600); }
+const doneToday = k => (MEM.days[todayKey()] || []).includes(k);
+function markDone(k) { const d = todayKey(); MEM.days = { [d]: [...(MEM.days[d] || []), k] }; saveMem(); }
+
+// ============================================================================
+// AI (your free Cloudflare Worker, same one Pip and Moss uses)
+// ============================================================================
+const workerUrl = () => String(store.get('wUrl', '') || legacyWorker() || '').trim().replace(/\/+$/, '');
+let cloudDownUntil = 0, cloudFails = 0;
+const callsKey = () => 'calls_' + new Date().toISOString().slice(0, 10);
+const callsToday = () => store.get(callsKey(), 0);
+const budget = () => clamp(+store.get('budget', 600) || 600, 50, 900);
+const aiReady = () => store.get('wOn', 'on') === 'on' && /^https:\/\//.test(workerUrl()) && navigator.onLine !== false && Date.now() > cloudDownUntil && callsToday() < budget();
+async function ai(who, messages, max = 220, temp = .85, ms = 14000) {
+  if (!aiReady()) throw new Error('smart mode is not available');
+  store.set(callsKey(), callsToday() + 1); FLOW.calls++;
+  const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), ms);
+  try {
+    const r = await fetch(workerUrl(), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ who, messages, max_tokens: max, temperature: temp }), signal: ctl.signal });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || j.error) { const e = new Error(j.error || `the Worker answered ${r.status}`); e.quota = !!j.quota || r.status === 429; throw e; }
+    cloudFails = 0; return String(j.text || '');
+  } catch (e) {
+    const err = e.name === 'AbortError' ? new Error(`took longer than ${ms / 1000} s`) : e;
+    FLOW.errors++; cloudFails++;
+    if (err.quota) { const d = new Date(); d.setUTCHours(24, 0, 30, 0); cloudDownUntil = d.getTime(); diag("Smart mode: today's free allowance is used up; quieter scenes until it resets"); }
+    else if (cloudFails >= 3) { cloudDownUntil = Date.now() + 2 * 60e3; diag('Smart mode paused for 2 minutes: ' + err.message); }
+    else diag('Smart mode: ' + err.message);
+    throw err;
+  } finally { clearTimeout(tm); }
+}
+const MIND = { Wendell: 'moss', Gus: 'pip', family: 'moss', writers: 'moss' };   // Qwen3 30B for Wendell, Llama 3.1 8B for Gus
+
+// ============================================================================
+// FALLBACK MATERIAL: a voice bank and a few hand-written storylines
+// ============================================================================
+const VOICE = {
+  Wendell: ["Hmm. I'm not sure about this, Gus.", "Let's think about it one step at a time.", "That is... unexpected.", "Well. That's not how I'd do it.", "Oh dear. Oh dear, oh dear.", "Mr. Fennimore would not approve.", "I suppose we could try it your way.", "Let me just straighten this first.", "Goodness. Look at the time.", "Gus, could you slow down a little, please?", "That was rather nice, actually.", "Thank you, Gus. Really.", "Shall we sort this out together?", "A sensible plan needs a sensible start.", "I was enjoying a very quiet moment.", "Now, where did I put that?", "Everything has a place, Gus.", "I have a good feeling about this. A small one.", "Interesting. Very interesting.", "Did you hear that? I think it's raining."],
+  Gus: ["Ooh! I have an idea!", "Wait, wait, wait. Hear me out.", "Okay, that went a little sideways.", "Hey Wendell, want to see something cool?", "Sprocket thinks it's a great idea.", "Oops. Did I do that?", "Hmm-hmm-hmmm... what? I'm not humming.", "We can fix it! Probably!", "That's the best idea I've had all day!", "Okay, okay. Maybe slower. A little.", "You look worried, Wendell. You okay?", "Let's do it together!", "Ta-da! Sort of.", "I'm sorry. I should have asked first.", "Thanks, buddy!", "Whoa! Did you see that?", "Can we add jam? Just a little?", "I'll be right back! Don't move!", "That's so silly. I love it.", "Is it snack time? It feels like snack time."],
+  sleepW: ['Alphabetical... please...', 'Four squares... perfect...', 'Mozart... in the Mozart sleeve...'],
+  sleepG: ['Mmm... more jam...', 'Wait for me, Captain...', 'Sprocket... you can drive...'],
+  family: [['Clover', 'Big Gus? Are you awake? Never mind.'], ['Sprig', 'The moon is so big tonight!'], ['Fennel', 'Roof is fixed. Mostly.'], ['Hazel', 'Hee hee. The fireflies tickle.'], ['Nub', 'Squeak!'], ['Clover', 'Bedtime, Sprig. Right now.'], ['Sprig', 'One more minute? Please?']]
+};
+const S = (who, say, g, a, e) => ({ who, say, g, a, e });
+const SCRIPTS = [
+  { id: 'beige', title: 'The Beige Standard', lesson: 'asking first', element: 'toaster', prop: 'jam', when: 'morning', lines: [
+    S('Wendell', "Good morning, toaster. Let's make today a beige day.", 'thinking', 'make_toast'), S('Gus', 'Morning, Wendell! Ooh, toast!', 'wave', 'take_jam'),
+    S('Wendell', 'Plain toast, Gus. Four perfect squares.', 'hand_on_hip', 'take_toast'), S('Gus', 'Plain? Is plain even a flavour?', 'shrug'),
+    S('Wendell', 'It is the most sensible flavour.', 'nod'), S('Gus', 'Just one tiny dot of jam? For fun?', 'point'),
+    S('Wendell', 'Gus.', 'arms_crossed', null, 'prim'), S('Gus', 'Okay! I should ask first. May I?', 'shrug', null, 'sorry'),
+    S('Wendell', '...One dot. A small one.', 'thinking'), S('Gus', 'A small one! Yes!', 'cheer', null, 'excited'),
+    S('Wendell', "Hmm. That's actually rather nice.", 'nod', 'eat'), S('Gus', 'Told you! Toast likes jam.', 'clap'),
+    S('Wendell', 'Next time, ask. And next time... two dots.', 'nod', null, 'happy')] },
+  { id: 'swap', title: "The Four O'Clock Swap", lesson: 'taking turns', element: 'tv', prop: 'sprocket', when: 'tv', lines: [
+    S('Wendell', 'Four o\'clock. Time for Professor Plinth.', 'point', 'tv_plinth'), S('Gus', 'No way! Captain Kaboom is on!', 'jump', 'tv_kaboom'),
+    S('Wendell', "Gus, today's rock is very important.", 'hand_on_hip', 'tv_plinth'), S('Gus', 'And today a rocket goes in a bathtub!', 'cheer', 'tv_kaboom'),
+    S('Wendell', "We can't both watch at once.", 'head_shake'), S('Gus', 'Ooh! Sprocket can be our timer. When he stops, we swap!', 'point', 'wind_sprocket'),
+    S('Wendell', 'A timer. How very sensible of you.', 'nod'), S('Gus', 'Kaboom first? Please?', 'shrug'), S('Wendell', 'Kaboom first. Then the rock.', 'nod', 'tv_kaboom'),
+    S('Gus', 'Three, two, one... blast off!', 'cheer', null, 'excited'), S('Wendell', 'Did the bathtub... reach the moon?', 'double_take', null, 'surprised'),
+    S('Gus', 'You like Kaboom!', 'point'), S('Wendell', 'I like science, Gus.', 'hand_on_hip', null, 'prim'),
+    S('Gus', 'Swap time! Rock time.', 'clap', 'tv_plinth'), S('Gus', 'Ooh. That rock looks like a potato.', 'thinking'), S('Wendell', 'It is a very important potato.', 'nod', null, 'proud')] },
+  { id: 'fennimore', title: "Breakfast for Mr. Fennimore", lesson: 'caring for pets', element: 'fish', prop: 'fish_flakes', when: 'morning', lines: [
+    S('Wendell', 'Eight o\'clock. Breakfast time, Mr. Fennimore.', 'point', 'go_bookcase'), S('Gus', 'Can I feed him? Please, please?', 'jump', 'go_bookcase'),
+    S('Wendell', 'Just a tiny pinch. Fish have tiny tummies.', 'point'), S('Gus', 'A tiny pinch. Got it.', 'nod', 'feed_fish'),
+    S('Gus', 'Oops. That was a big pinch.', 'facepalm', null, 'sorry'), S('Wendell', 'Too many flakes make the water cloudy.', 'thinking', null, 'worried'),
+    S('Gus', "I'm sorry, Mr. Fennimore. I'll help clean up.", 'shrug', null, 'sorry'), S('Wendell', "Thank you, Gus. We'll scoop the extra out together.", 'nod'),
+    S('Gus', "He's looking at me. Does he still like me?", 'thinking', null, 'worried'), S('Wendell', "He's waving his fins. That means yes.", 'wave', null, 'happy'),
+    S('Gus', 'Hi, Mr. Fennimore! Tiny pinch tomorrow. Promise.', 'wave', null, 'happy')] },
+  { id: 'hat', title: "Hazel's Hat", lesson: 'helping each other', element: 'planter', prop: 'sprocket', lines: [
+    S('Gus', "I'll be right back, Wendell!", 'wave', 'visit_planter'), S('Wendell', "Don't climb anything wobbly, Gus.", 'point', 'read'),
+    S('Clover', 'Big Gus! Big trouble!'), S('Gus', "What's wrong, Clover?", 'thinking', null, 'worried'),
+    S('Hazel', 'My yellow hat blew away!'), S('Sprig', "I'll find it! I'm the best climber!"), S('Clover', 'Sprig. Ladder. Slowly.'),
+    S('Gus', "Let's look together. Which way did the wind go?", 'point'), S('Fennel', 'Toward the tall red tulip, I think.'),
+    S('Sprig', 'Found it! It was sitting on a petal!'), S('Hazel', 'Hee hee! My hat! Thank you, Sprig!'),
+    S('Gus', 'Teamwork! Everybody did a little bit.', 'cheer', null, 'happy'), S('Nub', 'Squeak!'),
+    S('Wendell', 'Gus? Who are you talking to?', 'double_take', 'go_window', 'surprised'), S('Gus', 'Uh... the flowers. They are very chatty today.', 'shrug', null, 'silly')] },
+  { id: 'sleeve', title: 'The Wrong Sleeve', lesson: 'counting and sorting', element: 'records', prop: 'book', lines: [
+    S('Wendell', 'Time for some Mozart. Very calming.', 'conduct', 'play_rock'), S('Wendell', 'That is not Mozart.', 'double_take', 'stop_music', 'surprised'),
+    S('Gus', 'Ooh! Lightning Biscuit! My favourite!', 'air_guitar', null, 'excited'), S('Wendell', 'Gus, why is your band in my Mozart sleeve?', 'hand_on_hip', null, 'cross'),
+    S('Gus', 'Um. They were having a sleepover?', 'shrug', null, 'silly'), S('Wendell', 'Records should sleep in their own beds.', 'arms_crossed'),
+    S('Gus', "Okay. Let's sort them. Your pile, my pile.", 'point', 'go_records'), S('Wendell', 'Alphabetical, please.', 'nod'),
+    S('Gus', 'A, B, C... Biscuit goes with the B\'s?', 'thinking'), S('Wendell', 'Lightning goes with the L\'s, actually.', 'point'),
+    S('Gus', 'See? We make a great team.', 'hug', null, 'happy'), S('Wendell', 'We do. Now... Mozart.', 'conduct', 'play_classical', 'happy'),
+    S('Gus', "It's kind of nice. Fancy, but nice.", 'nod')] },
+  { id: 'bedtime', title: 'Bedtime', lesson: 'healthy habits', element: 'tub', prop: 'toothbrush', when: 'bedtime', lines: [
+    S('Wendell', 'Nine o\'clock, Gus. Teeth, then bed.', 'point', 'go_bathroom'), S('Gus', "Five more minutes? Sprocket isn't sleepy.", 'shrug'),
+    S('Wendell', "Sprocket is a robot. He's always ready for bed.", 'hand_on_hip'), S('Gus', 'Brushing! Top, bottom, round and round.', 'nod', 'brush_teeth'),
+    S('Wendell', 'What was your favourite part of today?', 'thinking', 'go_bedroom'), S('Gus', 'Everything. But mostly the jam dot.', 'clap', 'go_bed', 'happy'),
+    S('Wendell', "Mine too. Don't tell anyone.", 'nod', 'go_bed', 'happy'), S('Gus', 'Goodnight, Wendell.', 'wave', null, 'sleepy'), S('Wendell', 'Goodnight, Gus.', 'wave', null, 'sleepy')] }
+];
+
+// ============================================================================
+// LINES: parsing and guardrails
+// ============================================================================
+const SPK = { w: 'Wendell', wendell: 'Wendell', g: 'Gus', gus: 'Gus', f: 'Fennel', fennel: 'Fennel', c: 'Clover', clover: 'Clover', s: 'Sprig', sprig: 'Sprig', h: 'Hazel', hazel: 'Hazel', n: 'Nub', nub: 'Nub' };
+function parseLines(text) {
+  const out = [];
+  for (let raw of String(text).split(/\n+/)) {
+    raw = raw.replace(/^[\s\-*\d.)]+/, '').trim();
+    const m = /^\**\s*([A-Za-z]+)\s*\**\s*[:\-–]\s*(.+)$/.exec(raw); if (!m) continue;
+    const who = SPK[m[1].toLowerCase()]; if (!who) continue;
+    let body = m[2], g = null, a = null;
+    body = body.replace(/#([a-z_]+)/gi, (_, x) => { if (GESTURES.includes(x.toLowerCase())) g = x.toLowerCase(); return ''; });
+    body = body.replace(/@([a-z_]+(?:\s+[a-z_]+)?)/gi, (_, x) => { a = x.toLowerCase().replace(/\s+/, '_'); return ''; });
+    body = body.replace(/\([^)]*\)|\[[^\]]*\]|\*[^*]*\*/g, '').replace(/^["“'\s]+|["”\s]+$/g, '').replace(/\s+/g, ' ').trim();
+    if (body.length < 2) continue;
+    out.push({ who, say: body, g, a });
+  }
+  return out;
+}
+const BANNED = /\b(as an ai|language model|ai model|chatgpt|puppet|puppeteer|script|episode|viewers|audience|camera crew|narrator|scene \d)\b/i;
+function emoFor(t) {
+  const s = t.toLowerCase();
+  if (/sorry|oops|my fault/.test(s)) return 'sorry';
+  if (/oh dear|worried|uh oh|careful/.test(s)) return 'worried';
+  if (/gus\.$|^gus\.|why is|not mozart/.test(s)) return 'cross';
+  if (/thank|lovely|nice|love|yay|hooray/.test(s)) return 'happy';
+  if (/whoa|what\?|really\?|did you see/.test(s)) return 'surprised';
+  if (/\?$/.test(s)) return 'thinking';
+  if (/!/.test(s)) return 'excited';
+  return 'neutral';
+}
+const timesSaid = (s, list) => list.filter(x => norm(x) === norm(s)).length;
+let lastOpener = '';
+function guardLine(L, st) {
+  const key = SPEC[L.who] ? L.who : 'family', list = MEM.said[key] || (MEM.said[key] = []);
+  let s = String(L.say || '').replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '').trim();
+  const why = r => { FLOW.blocked++; diag(`Blocked ${L.who}: ${r} ("${s.slice(0, 50)}")`); return null; };
+  if (!s) return why('empty');
+  if (BANNED.test(s)) return why('broke character');
+  const w = s.split(/\s+/);
+  if (w.length > 22) { const cut = s.split(/(?<=[.!?])\s+/); s = ''; for (const c of cut) { if ((s + ' ' + c).split(/\s+/).length > 22) break; s = (s + ' ' + c).trim(); } if (!s) s = w.slice(0, 18).join(' ') + '…'; }
+  if (timesSaid(s, list) >= 2 && !L.asked) return why('said twice already');
+  const ws = words(s);
+  if (ws.length >= 3 && list.slice(-20).some(x => jacc(words(x), ws) > .6) && !L.asked) return why('too close to a recent line');
+  const recent = list.slice(-8).map(words), keep = new Set(words(`${st && st.element} ${st && st.prop} ${st && st.title}`));
+  for (const x of ws) { if (keep.has(x) || x.length < 4) continue; if (recent.filter(r => r.includes(x)).length >= 3) return why(`stuck on "${x}"`); }
+  const cats = CATCH[L.who] || [];
+  for (const re of cats) if (re.test(s)) {
+    const d = todayKey(), k = re.source; MEM.catchDay[d] = MEM.catchDay[d] || {}; const n = MEM.catchDay[d][k] || 0;
+    if (n >= 3 || (st && st.catchUsed && st.catchUsed.includes(k))) return why('catchphrase used enough');
+    MEM.catchDay = { [d]: { ...MEM.catchDay[d], [k]: n + 1 } }; if (st) (st.catchUsed = st.catchUsed || []).push(k);
+  }
+  const opener = norm(s).split(' ')[0];
+  if (opener && opener === lastOpener && /^(oh|well|okay|ok|hmm|so|um|wait)$/.test(opener)) s = s.replace(/^\W*\w+[,!.]*\s*/, '').replace(/^./, c => c.toUpperCase());
+  lastOpener = norm(s).split(' ')[0];
+  return { ...L, say: s };
+}
+function rememberLine(L) {
+  const key = SPEC[L.who] ? L.who : 'family', list = MEM.said[key] || (MEM.said[key] = []);
+  list.push(L.say); if (list.length > 60) list.splice(0, list.length - 60); saveMem();
+  SHOW.history.push(`${L.who}: ${L.say}`); if (SHOW.history.length > 30) SHOW.history.shift();
+}
+function freshVoice(who) {
+  const list = VOICE[who] || VOICE.Gus, said = MEM.said[who] || [];
+  const ok = list.filter(x => timesSaid(x, said) < 1); const pool = ok.length ? ok : list.filter(x => timesSaid(x, said) < 2);
+  return pool.length ? pickR(pool) : null;
+}
+
+// ============================================================================
+// THE WRITERS' ROOM
+// ============================================================================
+function desc(p) {
+  const room = roomOf(p.pos().x, p.pos().y), h = p.held();
+  const pos = p.posture === 'sit' ? 'sitting' : p.posture === 'lie' ? 'in bed' : p.pos().z > .3 ? 'standing on the stepladder at the window' : 'standing';
+  return `${pos} in the ${room === 'outside' ? 'garden' : room === 'bath' ? 'bathroom' : room}${h ? ', holding ' + ITEMS[h].label : ''}`;
+}
+function stateLine() {
+  const tv = TVS.show === 'off' ? 'off' : { plinth: 'showing The Quiet Hour with Professor Plinth', kaboom: "showing Captain Kaboom's Rocket Garage", news: 'showing the Ottawa weather' }[TVS.show];
+  const music = MUSIC.playing ? (MUSIC.playing.kind === 'classical' ? `${MUSIC.playing.piece.composer}'s "${MUSIC.playing.piece.title}" is playing` : `"${MUSIC.playing.piece.title}" by ${MUSIC.playing.piece.band} is playing`) : 'no music playing';
+  return `NOW: ${timeWords()}. Weather: ${weatherWords()}.\nWHERE: Wendell is ${desc(WEN)}. Gus is ${desc(GUS)}.\nTHE FLAT: TV ${tv}; ${music}; fridge ${REF.fridgeOpen > .5 ? 'open' : 'closed'}; bathtub ${REF.tubLevel > .1 ? 'full of water' : 'empty'}; the living-room portrait is ${Math.abs(REF.portraitTilt) > .03 ? 'crooked' : 'straight'}.`;
+}
+const RULES = `HOUSE RULES: gentle, kind, funny; nobody is ever mean; nothing scary or unsafe; simple words a 5-year-old knows; short lines (3 to 14 words); show the lesson through what happens, never say "today we learned"; stay in character; never mention being puppets, AI, a show or a script; no brand names, no real songs, no real celebrities.`;
+const FORMAT = (fam) => `FORMAT: one line per row, nothing else (no narration, no stage directions, no blank lines):\nW: what Wendell says #gesture @action\nG: what Gus says #gesture @action\n${fam ? 'For the family use F: Fennel, C: Clover, S: Sprig, H: Hazel, N: Nub (they have no #gesture or @action).\n' : ''}#gesture is optional, one of: ${GESTURES.join(', ')}.\n@action is optional, one of: ${ACTIONS.join(', ')}. Places: ${PLACE_LIST.join(', ')}. Items: ${ITEM_LIST.join(', ')}.`;
+async function planStoryline() {
+  const o = ottawaNow(), hf = o.hf;
+  // the daily rhythm comes first
+  if (hf >= 7 && hf < 9.5 && !doneToday('breakfast')) { markDone('breakfast'); return scriptPlan(Math.random() < .5 ? 'beige' : 'fennimore', true) || null; }
+  if (hf >= 16 && hf < 17 && !doneToday('tv')) { markDone('tv'); return (aiReady() && await aiPlan('It is 4 p.m.: both favourite shows are on at the same time on the only TV. Make this storyline about that, with a fresh resolution (not the same as before).', 'tv')) || scriptPlan('swap'); }
+  return (aiReady() && await aiPlan('')) || scriptPlan() || templatePlan();
+}
+function scriptPlan(id, force) {
+  const used = MEM.log.slice(-12).map(x => x.script);
+  const pool = SCRIPTS.filter(s => s.id !== 'bedtime' && (id ? s.id === id : !used.includes(s.id)));
+  const sc = pool[0] && id ? pool[0] : pool.length ? pickR(pool) : null;
+  if (!sc || (!force && !id && used.filter(u => u === sc.id).length >= 1)) return null;
+  const beats = []; for (let i = 0; i < sc.lines.length; i += 4) beats.push({ goal: '', lines: sc.lines.slice(i, i + 4), planter: sc.lines.slice(i, i + 4).some(l => FAMILY.find(f => f.key === l.who) || l.a === 'visit_planter') });
+  return { title: sc.title, premise: sc.title, lesson: sc.lesson, element: sc.element, prop: sc.prop, phrase: '', beats, src: 'script', script: sc.id };
+}
+function templatePlan() {
+  const recent = MEM.log.slice(-10).map(x => x.premise), pool = PREMISES.filter(p => !recent.includes(p[0])), [premise, element, prop, lesson] = pickR(pool.length ? pool : PREMISES);
+  const lead = Math.random() < .5 ? 'Gus' : 'Wendell', other = lead === 'Gus' ? 'Wendell' : 'Gus';
+  return { title: premise, premise, lesson, element, prop, phrase: '', src: 'template', beats: [
+    { goal: `Set up: ${premise}. ${lead} wants something.`, lead }, { goal: `${lead} tries it their own way, using the ${ELEMENTS[element] || element}.`, lead },
+    { goal: 'It goes funnily wrong, and fixing it makes it a little worse.', lead: other }, { goal: `${other} notices the better way (${lesson}).`, lead: other },
+    { goal: 'They fix it together; a sorry and a thank you if needed.', lead }, { goal: 'A small warm joke to finish, maybe a callback.', lead: other }] };
+}
+function parseJSON(t) { const a = t.indexOf('{'), b = t.lastIndexOf('}'); if (a < 0 || b <= a) return null; try { return JSON.parse(t.slice(a, b + 1)); } catch { return null; } }
+async function aiPlan(hint, forceElement) {
+  const recent = MEM.log.slice(-8), recentLessons = recent.slice(-2).map(x => x.lesson);
+  const seeds = [...PREMISES].sort(() => Math.random() - .5).slice(0, 3).map(p => p[0]);
+  const sugg = MEM.suggestions.slice(-2);
+  const likedTitles = MEM.log.filter(x => x.score > 0).slice(-3).map(x => x.title), dislikedTitles = MEM.log.filter(x => x.score < 0).slice(-3).map(x => x.title);
+  const sys = `You are the head writer of "Wendell & Gus", a never-ending, gentle puppet comedy for young children, set in a cozy garden-level flat in Ottawa. Storylines are small and domestic, use one interactive thing and one small prop in the flat, teach one small lesson through what happens, and always end kindly. Comedy comes from Wendell's love of order meeting Gus's cheerful chaos.\n${SHEET.Wendell}\n${SHEET.Gus}\n${SHEET.family}\n${RULES}\nReply with JSON only.`;
+  const user = `It is ${timeWords()}. Weather: ${weatherWords()}. ${hint}\nRecent storylines (do something different): ${recent.map(x => x.title).join('; ') || 'none yet'}.\nAvoid these lesson areas for now: ${recentLessons.join('; ') || 'none'}.\nIdeas you may use, combine or twist: ${seeds.join(' | ')}.\n${sugg.length ? 'The viewer suggested: ' + sugg.join(' | ') + '. Fold this in.\n' : ''}${likedTitles.length ? 'The viewer loved: ' + likedTitles.join('; ') + '.\n' : ''}${dislikedTitles.length ? 'The viewer did not enjoy: ' + dislikedTitles.join('; ') + '.\n' : ''}Interactive things: ${Object.keys(ELEMENTS).join(', ')}. Props: ${ITEM_LIST.join(', ')}.\nLesson areas: ${LESSON_AREAS.join('; ')}.\nReturn {"title":"","premise":"one sentence","lesson":"one lesson area","element":"one interactive thing","prop":"one prop","phrase":"a short coping phrase the characters can say","beats":[{"goal":"what happens in this beat","lead":"Wendell or Gus","planter":false}],"button":"the final small joke"} with 5 to 7 beats. Set "planter": true on a beat where Gus visits the Thimblewhistles at the window.`;
+  const msgs = [{ role: 'system', content: sys }, { role: 'user', content: user }];
+  const drafts = await Promise.allSettled([ai(MIND.writers, msgs, 300, .95), ai(MIND.writers, msgs, 300, .8)]);
+  let best = null, bestScore = -1;
+  for (const d of drafts) {
+    if (d.status !== 'fulfilled') continue; const j = parseJSON(d.value); if (!j || !Array.isArray(j.beats)) continue;
+    let sc = 3; if (ELEMENTS[j.element]) sc++; if (ITEM_LIST.includes(j.prop)) sc++; if (!recentLessons.includes(j.lesson)) sc++;
+    if (j.beats.length >= 5 && j.beats.length <= 7) sc++; if (!recent.some(x => jacc(words(x.title), words(j.title || '')) > .5)) sc++;
+    if (forceElement && j.element !== forceElement) sc -= 2;
+    if (sc > bestScore) { best = j; bestScore = sc; }
+  }
+  if (!best) return null;
+  best.beats = best.beats.slice(0, 7).map(b => ({ goal: String(b.goal || ''), lead: /wend/i.test(b.lead) ? 'Wendell' : 'Gus', planter: !!b.planter }));
+  if (best.beats.length < 3) return null;
+  if (!ELEMENTS[best.element]) best.element = forceElement || pickR(Object.keys(ELEMENTS));
+  if (!ITEM_LIST.includes(best.prop)) best.prop = pickR(ITEM_LIST);
+  best.src = 'ai'; if (sugg.length) MEM.suggestions = []; saveMem();
+  diag(`Writers' room: "${best.title}" (${best.lesson}; ${best.element} + ${best.prop}), score ${bestScore}`);
+  return best;
+}
+async function writeBeat(st, bi, prev) {
+  const beat = st.beats[bi]; if (!beat) return null;
+  if (beat.lines) return beat.lines.map(l => ({ ...l }));
+  if (!aiReady()) return null;
+  const n = st.beats.length, last = bi === n - 1, fam = !!beat.planter;
+  const lead = beat.lead || (bi % 2 ? 'Wendell' : 'Gus');
+  const avoid = [...(MEM.said.Wendell || []).slice(-6), ...(MEM.said.Gus || []).slice(-6), ...MEM.disliked.slice(-5)].map(x => `"${x}"`).join(' ');
+  const liked = MEM.liked.slice(-4).map(x => `"${x}"`).join(' ');
+  const sys = `You write one short beat of "Wendell & Gus", a gentle, funny puppet show for children aged 4 to 9.\n${SHEET.Wendell}\n${SHEET.Gus}\n${fam ? SHEET.family + '\nIn this beat Gus is at the window talking with the Thimblewhistles (start with @visit_planter on Gus\'s first line if he is not there yet). Wendell must not see them.' : 'The Thimblewhistles only appear when Gus visits the window.'}\n${RULES}\n${FORMAT(fam)}`;
+  const user = `${stateLine()}\nSTORYLINE: "${st.title}": ${st.premise}\nLesson to show (never say it outright): ${st.lesson}.${st.phrase ? ` Coping phrase they may say once: "${st.phrase}".` : ''}\nThis storyline must use the ${ELEMENTS[st.element] || st.element} and the ${st.prop}${st.usedElement ? ' (the ' + (ELEMENTS[st.element] || st.element) + ' has been used)' : ''}.\nBEAT ${bi + 1} of ${n}: ${beat.goal}${last ? ` This is the last beat: resolve it kindly (a sorry and a thank you if there was a conflict) and end on this small joke: ${st.button || 'a warm little joke'}.` : ''}\nEARLIER TODAY: ${MEM.log.slice(-3).map(x => x.title).join('; ') || 'a quiet start'}\nLAST LINES:\n${prev.slice(-8).join('\n') || '(the beat starts the storyline)'}\nDON'T REPEAT: ${avoid || 'nothing yet'}\n${liked ? 'Lines the viewer loved (for tone, do not copy): ' + liked + '\n' : ''}Write 4 to 7 lines now. ${lead} speaks first.`;
+  const leadMind = MIND[lead];
+  let text = await ai(leadMind, [{ role: 'system', content: sys }, { role: 'user', content: user }], 280, .9);
+  let lines = parseLines(text);
+  if (!lines.length) return null;
+  // the other puppet's own mind polishes its own lines, so each AI really voices its own character
+  const other = lead === 'Gus' ? 'Wendell' : 'Gus', otherLetter = other[0];
+  if (store.get('polish', 'on') === 'on' && lines.some(l => l.who === other) && callsToday() < budget() * .85) {
+    try {
+      const scene = lines.map(l => `${l.who[0]}: ${l.say}${l.g ? ' #' + l.g : ''}${l.a ? ' @' + l.a : ''}`).join('\n');
+      const t2 = await ai(MIND[other], [{ role: 'system', content: `You are the voice of ${other} in a gentle puppet show for kids. ${SHEET[other]} ${RULES}` },
+        { role: 'user', content: `Here is a short scene. Rewrite ONLY the lines that start with ${otherLetter}: so they sound even more like ${other}. Keep every other line exactly the same, keep the same number of lines in the same order, keep each #gesture and @action. Reply with the full scene only, in the same format.\n\n${scene}` }], 280, .8);
+      const p2 = parseLines(t2);
+      if (p2.length === lines.length && p2.every((l, i) => l.who === lines[i].who)) lines = p2.map((l, i) => ({ ...lines[i], say: l.who === other ? l.say : lines[i].say, g: lines[i].g || l.g }));
+    } catch {}
+  }
+  FLOW.aiLines += lines.length;
+  return lines.slice(0, 8);
+}
+function fallbackBeat(st, bi) {
+  FLOW.fallback++;
+  const a = Math.random() < .5 ? 'Gus' : 'Wendell', b = a === 'Gus' ? 'Wendell' : 'Gus', out = [];
+  for (const who of [a, b]) { const s = freshVoice(who); if (s) out.push({ who, say: s, fallback: true }); }
+  diag(`Beat ${bi + 1} used ${out.length} fallback line(s)`);
+  return out;
+}
+
+// ============================================================================
+// ACTIONS — what the puppets can actually do in the flat
+// ============================================================================
+const PLACE_NODE = { sofa: 'sofa2', window: 'windowStool', planter: 'windowStool', kitchen: 'kMid', fridge: 'fridge', toaster: 'toaster', stove: 'stove', sink: 'sink', stools: 'stoolsBack', tv: 'tvFront', bookcase: 'shelf', fish: 'shelf', records: 'records', record_player: 'records', bedroom: 'bMid', nightstand: 'night', dresser: 'dresser', bathroom: 'aMid', bath: 'tub', tub: 'tub', closet: 'closet', portrait: 'portrait', door: 'doorIn', living: 'hub', corkboard: 'sofa2' };
+const other = p => p === WEN ? GUS : WEN;
+async function goTo(p, nodeKey) {
+  if (!NODES[nodeKey]) return;
+  if (p.posture !== 'stand') p.stand();
+  p.root.position.z = 0;
+  const from = nearestNode(p.pos().x, p.pos().y), path = route(from, nodeKey).map(k => [...NODES[k]]);
+  const end = path[path.length - 1], o = other(p);
+  if (o && Math.hypot(o.pos().x - end[0], o.pos().y - end[1]) < .4) { end[0] += .35; end[1] += .2; }
+  if (Math.hypot(p.pos().x - path[0][0], p.pos().y - path[0][1]) < .25) path.shift();
+  if (path.length) await p.walkPath(path);
+}
+const sitSpots = { sofa: [[1.62, 1.6], [1.62, 2.4]], stool: [[1.0, 3.95], [2.0, 3.95]] };
+async function sitDown(p) {
+  const room = roomOf(p.pos().x, p.pos().y);
+  if (room === 'kitchen' || (room === 'living' && p.pos().y > 3.2)) {
+    await goTo(p, 'stoolsBack'); const sp = sitSpots.stool[p === WEN ? 0 : 1]; await p.walkPath([sp]); p.sit(sp[0], sp[1], Math.PI, .73);
+  } else if (room === 'bedroom') {
+    const y = p === GUS ? 1.05 : 2.75; await goTo(p, p === GUS ? 'bFoot1' : 'bFoot2'); p.sit(6.5, y, -Math.PI / 2, .55);
+  } else {
+    await goTo(p, p === WEN ? 'sofa1' : 'sofa2'); const sp = sitSpots.sofa[p === WEN ? 0 : 1]; p.sit(sp[0], sp[1], Math.PI / 2, .55);
+  }
+}
+function itemNode(key) {
+  const it = ITEMS[key]; if (!it) return null;
+  if (['milk', 'carrot', 'cheese', 'apple', 'leftovers'].includes(key)) return 'fridge';
+  const v = V(); it.obj.getWorldPosition(v); const a = root.worldToLocal(v); return nearestNode(a.x, a.y);
+}
+const EDIBLE = { toast: 4, apple: 2, carrot: 2, cheese: 2, leftovers: 2, cookie: 99, milk: 99 };
+const bites = {};
+async function doAction(p, act) {
+  if (!act || !p) return;
+  const [verb, ...rest] = act.split('_'), arg = rest.join('_');
+  const story = SHOW.story;
+  const used = el => { if (story && story.element === el) story.usedElement = true; };
+  const usedProp = it => { if (story && story.prop === it) story.usedProp = true; };
+  switch (verb) {
+    case 'go': {
+      if (arg === 'bed') { await goTo(p, p === GUS ? 'bFoot1' : 'bFoot2'); return; }
+      if (arg === 'window' || arg === 'planter') return doAction(p, 'visit_planter');
+      const n = PLACE_NODE[arg]; if (n) await goTo(p, n); return;
+    }
+    case 'sit': await sitDown(p); return;
+    case 'nap': await sitDown(p); p.emotion = 'sleepy'; return;
+    case 'open': if (arg === 'fridge') { await goTo(p, 'fridge'); p.play('reach'); REF.fridgeTarget = 1; SFX.fridge(); used('fridge'); await sleep(600); } return;
+    case 'close': if (arg === 'fridge') { await goTo(p, 'fridge'); p.play('reach'); REF.fridgeTarget = 0; SFX.fridge(); await sleep(400); } return;
+    case 'take': {
+      const key = ITEM_LIST.includes(arg) ? arg : arg === 'flakes' ? 'fish_flakes' : arg === 'cookies' ? 'cookie' : null; if (!key) return;
+      const it = ITEMS[key]; if (!it || it.gone) return;
+      if (it.holder === p) return;
+      if (it.holder) { await goTo(p, nearestNode(it.holder.pos().x, it.holder.pos().y)); it.holder.giveTo(p, key); usedProp(key); return; }
+      const n = itemNode(key); if (n) await goTo(p, n);
+      if (n === 'fridge') { REF.fridgeTarget = 1; SFX.fridge(); used('fridge'); await sleep(500); }
+      p.faceToward(...(() => { const v = V(); it.obj.getWorldPosition(v); const a = root.worldToLocal(v); return [a.x, a.y]; })());
+      p.play('reach'); await sleep(500); p.take(key, 1); usedProp(key); SFX.click();
+      if (n === 'fridge') { await sleep(300); REF.fridgeTarget = 0; }
+      return;
+    }
+    case 'eat': {
+      const key = p.held(); if (!key || !(key in EDIBLE)) return;
+      p.play('eat'); SFX.crunch(); await sleep(1400);
+      bites[key] = (bites[key] || 0) + 1; usedProp(key);
+      if (key === 'toast') { const tm = ITEMS.toast.obj.children.find(m => m.material === M.Toast); if (tm) tm.scale.setScalar(Math.max(.01, 1 - bites.toast / EDIBLE.toast)); if (bites.toast >= 4 && tm) tm.visible = false; }
+      else if (bites[key] >= EDIBLE[key]) { ITEMS[key].obj.visible = false; ITEMS[key].gone = true; p.dropRef(key); ITEMS[key].holder = null; }
+      else ITEMS[key].obj.scale.multiplyScalar(.75);
+      return;
+    }
+    case 'give': { const key = p.held(), o = other(p); if (!key || !o) return; await goTo(p, nearestNode(o.pos().x, o.pos().y)); p.faceToward(o.pos().x, o.pos().y); p.play('reach'); await sleep(500); p.giveTo(o, key); usedProp(key); return; }
+    case 'put': { const key = p.held(); if (key) { const n = itemNode(key); if (n && ITEMS[key].home.parent) p.putBack(key); } return; }
+    case 'make': {
+      if (arg !== 'toast') return;
+      await goTo(p, 'toaster'); p.faceToward(1.05, 6.2); p.play('reach'); used('toaster');
+      REF.toastSlices.visible = true; REF.toastSlices.position.z = REF.toastZ - .05; SFX.click();
+      setTimeout(() => { SFX.pop(); REF.toastPop = 1; }, 3500);
+      setTimeout(() => { REF.toastSlices.visible = false; const tm = ITEMS.toast.obj.children.find(m => m.material === M.Toast); if (tm) { tm.visible = true; tm.scale.setScalar(1); } bites.toast = 0; }, 6500);
+      await sleep(800); return;
+    }
+    case 'tv': { const show = ['plinth', 'kaboom', 'news', 'off'].includes(arg) ? arg : 'plinth'; p.play('point'); SFX.click(); TVS.show = show; TVS.t0 = clock.elapsedTime; used('tv'); if (show === 'kaboom') setTimeout(SFX.boom, 1500); await sleep(400); return; }
+    case 'play': {
+      await goTo(p, 'records'); p.faceToward(.27, .52); p.play('reach'); await sleep(600); used('records');
+      if (arg === 'rock') { const a = playRock(); diag(`Playing "${a.title}" by ${a.band}`); } else { const c = playClassical(); diag(`Playing ${c.composer}: ${c.title}`); }
+      return;
+    }
+    case 'stop': stopMusic(); p.play('point'); return;
+    case 'feed': {
+      await goTo(p, 'shelf'); p.faceToward(...REF.fishCenter.slice(0, 2)); if (!p.held() || p.held() !== 'fish_flakes') { p.play('reach'); await sleep(400); p.take('fish_flakes', 1); }
+      p.play('reach'); REF.fishFed = 6; SFX.bubble(); setTimeout(SFX.bubble, 400); used('fish'); usedProp('fish_flakes'); await sleep(1500); p.putBack('fish_flakes'); markDone('fish'); return;
+    }
+    case 'wind': {
+      if (p.held() !== 'sprocket') await doAction(p, 'take_sprocket');
+      p.play('wind'); SFX.wind(); usedProp('sprocket'); await sleep(2000); return;
+    }
+    case 'read': {
+      if (p.held() !== 'book') await doAction(p, 'take_book');
+      await sitDown(p); p.play('read', 6); return;
+    }
+    case 'bath': {
+      await goTo(p, 'tub'); p.faceToward(6.03, 6.0); p.play('reach'); used('tub');
+      if (arg === 'fill') { REF.tapOn = 6; REF.tubTarget = 1; SFX.splash(); }
+      else if (arg === 'bubbles') { REF.tubTarget = 1; REF.bubbleTarget = 120; REF.tapOn = 3; for (let i = 0; i < 6; i++) setTimeout(SFX.bubble, i * 220); }
+      else if (arg === 'drain') { REF.tubTarget = 0; REF.bubbleTarget = 0; }
+      await sleep(900); return;
+    }
+    case 'brush': {
+      await goTo(p, 'aSink'); p.faceToward(4.6, 5.0); p.play('reach'); await sleep(400); p.take('toothbrush', 1); usedProp('toothbrush');
+      p.play('brush'); await sleep(3000); p.putBack('toothbrush'); return;
+    }
+    case 'straighten': { await goTo(p, 'portrait'); p.faceToward(4.45, 2.0); p.play('reach'); await sleep(500); REF.portraitTilt = 0; return; }
+    case 'visit': {
+      await goTo(p, 'window');
+      if (p === WEN && GUS.pos().z > .3) { p.faceToward(0, 3.5); MEM.gags.nearMiss++; saveMem(); return; }
+      await p.walkPath([NODES.windowStool]);
+      p.root.position.z = .65; p.heading = p.headingTarget = -Math.PI / 2; p.play('wave');
+      if (p === GUS) { SHOW.planter = true; used('planter'); }
+      else { MEM.gags.nearMiss++; saveMem(); }
+      await sleep(500); return;
+    }
+    case 'hum': SFX.hum(); p.play('nod'); return;
+  }
+}
+function withTimeout(promise, ms) { return Promise.race([promise, sleep(ms)]); }
+
+// ============================================================================
+// BUSINESS — believable little things to do while waiting (never stall)
+// ============================================================================
+const BIZ = {
+  Wendell: [p => { p.play('thinking'); }, p => { SFX.sigh(); p.emotion = 'prim'; p.play('nod'); }, p => { p.play('hand_on_hip'); }, p => { p.look = V(4.4, 2.0, 1.8); p.play('thinking'); }],
+  Gus: [p => { SFX.hum(); p.play('nod'); }, p => { SFX.drum(); p.play('clap'); }, p => { p.play('air_guitar', 2); }, p => { p.look = V(0, 3.5, 1.9); p.play('wave'); }]
+};
+let lastBiz = '';
+function business() {
+  const p = Math.random() < .5 ? WEN : GUS, list = BIZ[p.name];
+  let i = Math.floor(Math.random() * list.length); if (`${p.name}${i}` === lastBiz) i = (i + 1) % list.length; lastBiz = `${p.name}${i}`;
+  if (p.posture === 'lie') { SFX.snore(); return; }
+  list[i](p); setTimeout(() => { if (p.look && p.look.isVector3) p.look = other(p); }, 2500);
+}
+async function waitWithBusiness(promise, maxMs = 25000) {
+  let settled = false, value = null;
+  promise.then(v => { settled = true; value = v; }, () => { settled = true; value = null; });
+  const t0 = performance.now(); let filler = false;
+  while (!settled) {
+    await sleep(350);
+    const el = performance.now() - t0;
+    if (!settled && el > 1500 && Math.floor(el / 3500) !== Math.floor((el - 350) / 3500)) business();
+    if (!settled && !filler && el > 11000 && SHOW.mode === 'day') {          // say something so the room is never silent for long
+      filler = true; const who = Math.random() < .5 ? 'Wendell' : 'Gus', s = freshVoice(who);
+      if (s) { FLOW.fallback++; await performLine({ who, say: s, fallback: true }); }
+    }
+    if (el > maxMs) { diag(`A writer took over ${maxMs / 1000} s, so the show moved on`); return null; }
+  }
+  return value;
+}
+
+// ============================================================================
+// PERFORMING A LINE
+// ============================================================================
+function caption(L) {
+  if (store.get('caps', 'on') !== 'on') return;
+  const c = $('#cap'), col = { Wendell: '#E8B8DD', Gus: '#A9DAF7' }[L.who] || '#F6E9A8';
+  c.innerHTML = `<b style="color:${col}">${L.who}</b>${L.say.replace(/</g, '&lt;')}`; c.classList.add('on');
+}
+async function performLine(L) {
+  if (!L || !L.say) return;
+  const p = L.who === 'Wendell' ? WEN : L.who === 'Gus' ? GUS : null, famIdx = FAMILY.findIndex(f => f.key === L.who);
+  if (L.a && p) { try { await withTimeout(doAction(p, L.a), 25000); } catch (e) { diag(`Action ${L.a} failed: ${e.message}`); } }
+  if (famIdx >= 0 && !SHOW.planter) { SHOW.planter = true; if (GUS.pos().z < .3) await withTimeout(doAction(GUS, 'visit_planter'), 15000); }
+  const listener = p ? other(p) : GUS;
+  if (p) {
+    p.emotion = L.e || emoFor(L.say);
+    const camLook = L.toViewer || L.g === 'turn_to_camera';
+    p.look = camLook ? root.worldToLocal(camera.position.clone()) : (roomOf(listener.pos().x, listener.pos().y) === roomOf(p.pos().x, p.pos().y) ? listener : null);
+    if (p.planterLook && SHOW.planter && p === GUS) p.look = V(-.27, 3.5, 1.66);
+    if (L.g && GEST[L.g]) p.play(L.g);
+  }
+  if (SHOW.planter && p === GUS) GUS.look = V(-.27, famIdx >= 0 ? FAMILY[famIdx].y : 3.5, 1.68);
+  if (listener && p) { listener.look = p; if (Math.random() < .3) setTimeout(() => listener.play(Math.random() < .5 ? 'nod' : 'thinking', 1), 600); }
+  DIRECTOR.onLine(L, p, famIdx);
+  const now = performance.now(), gap = (now - SHOW.lastLineEnd) / 1000;
+  if (SHOW.mode === 'day' && gap > 0) { FLOW.maxGap = Math.max(FLOW.maxGap, gap); if (gap > 6) FLOW.gaps6++; }
+  FLOW.lines++; FLOW.recent.push(Date.now()); FLOW.recent = FLOW.recent.filter(t => Date.now() - t < 5 * 60e3);
+  caption(L); SHOW.inLine = true; SHOW.lastLine = L;
+  rememberLine(L);
+  await speak(L.say, L.who, p, famIdx >= 0 ? famIdx : null);
+  SHOW.inLine = false; SHOW.lastLineEnd = performance.now();
+  setTimeout(() => { if (!SHOW.inLine) $('#cap').classList.remove('on'); }, 900);
+  await sleep(220 + Math.random() * 380 + (L.joke ? 500 : 0));
+}
+
+// ============================================================================
+// THE CONTINUOUS SHOW
+// ============================================================================
+SHOW.history = [];
+let nextPlan = null;
+async function runStoryline(st) {
+  SHOW.story = st; st.usedElement = false; st.usedProp = false;
+  diag(`Storyline: "${st.title}" (${st.src}; ${st.lesson})`);
+  let next = writeBeat(st, 0, SHOW.history.slice());
+  for (let b = 0; b < st.beats.length; b++) {
+    if (SHOW.mode !== 'day') break;
+    let lines = await waitWithBusiness(next.catch ? next.catch(() => null) : next, 25000);
+    if (!lines || !lines.length) lines = fallbackBeat(st, b);
+    const prevForNext = SHOW.history.concat(lines.map(l => `${l.who}: ${l.say}`));
+    if (b + 1 < st.beats.length) next = writeBeat(st, b + 1, prevForNext).catch(() => null);
+    else if (!nextPlan) nextPlan = planStoryline().catch(() => null);         // seed the next thread before this one ends
+    for (const raw of lines) {
+      await handleChat();
+      if (SHOW.mode !== 'day') break;
+      const L = guardLine(raw, st);
+      if (!L) { const s = freshVoice(raw.who === 'Wendell' ? 'Wendell' : 'Gus'); if (s && Math.random() < .5) await performLine({ who: raw.who === 'Wendell' ? 'Wendell' : 'Gus', say: s, fallback: true }); continue; }
+      await performLine(L);
+    }
+    if (SHOW.planter && !(st.beats[b + 1] && st.beats[b + 1].planter)) await leavePlanter();
+  }
+  // every storyline must use its interactive thing and its prop
+  if (SHOW.mode === 'day') {
+    const p = Math.random() < .5 ? WEN : GUS;
+    if (!st.usedElement) { const a = { fridge: 'open_fridge', toaster: 'make_toast', tv: 'tv_news', records: 'play_classical', tub: 'bath_bubbles', fish: 'feed_fish', planter: 'visit_planter', alarm: 'go_nightstand' }[st.element]; if (a) await withTimeout(doAction(p, a), 20000); }
+    if (!st.usedProp && ITEMS[st.prop] && !ITEMS[st.prop].gone) await withTimeout(doAction(p, 'take_' + st.prop), 20000);
+    if (SHOW.planter) await leavePlanter();
+  }
+  if (REF.fridgeTarget) REF.fridgeTarget = 0;
+  MEM.log.push({ t: Date.now(), title: st.title, premise: st.premise, lesson: st.lesson, element: st.element, prop: st.prop, script: st.script || null, score: 0 });
+  if (MEM.log.length > 200) MEM.log.splice(0, MEM.log.length - 200);
+  if (st.planterUsed || st.element === 'planter') MEM.journal.push({ t: Date.now(), note: `Big Gus visited about "${st.title}".` });
+  saveMem();
+}
+async function leavePlanter() { SHOW.planter = false; GUS.root.position.z = 0; await GUS.walkPath([NODES.window]); GUS.look = WEN; }
+async function handleChat() {
+  if (!CHAT.q.length) return;
+  const m = CHAT.q.shift(), whoList = m.to === 'both' ? ['Gus', 'Wendell'] : [m.to];
+  if (/\b(story|idea|what if|could you|can you|let's|maybe)\b/i.test(m.text)) { MEM.suggestions.push(m.text.slice(0, 200)); saveMem(); }
+  let lines = null;
+  if (aiReady()) {
+    try {
+      const lead = whoList[0];
+      const t = await ai(MIND[lead], [{ role: 'system', content: `You voice ${whoList.join(' and ')} in a gentle puppet show for kids, answering the viewer, ${vname()}, who just spoke to you from the other side of the TV. They are your friend.\n${SHEET.Wendell}\n${SHEET.Gus}\n${RULES}\n${FORMAT(false)}` },
+        { role: 'user', content: `${stateLine()}\nCurrent storyline: ${SHOW.story ? SHOW.story.title : 'a quiet moment'}.\nRecent lines:\n${SHOW.history.slice(-5).join('\n')}\n${vname()} says to ${m.to === 'both' ? 'both of you' : m.to}: "${m.text}"\nWrite 1 to 4 lines answering ${vname()} warmly and in character (${whoList.join(' first, then ')}). If it is a suggestion, say you'll try it.` }], 200, .8);
+      lines = parseLines(t);
+    } catch {}
+  }
+  if (!lines || !lines.length) lines = whoList.map(n => ({ who: n, say: n === 'Wendell' ? `Oh! Hello, ${vname()}. How lovely of you to stop by.` : `Hi, ${vname()}! Want to hang out with us?` }));
+  for (const raw of lines.slice(0, 4)) { const L = guardLine({ ...raw, toViewer: true, asked: /again|repeat/i.test(m.text) }, SHOW.story); if (L) { await performLine(L); addChat(L.who, L.say); } }
+}
+// ---- night ----
+async function bedtime() {
+  const sc = SCRIPTS.find(s => s.id === 'bedtime');
+  if (!doneToday('bedtime')) { markDone('bedtime'); await runStoryline({ title: sc.title, premise: sc.title, lesson: sc.lesson, element: sc.element, prop: sc.prop, phrase: '', src: 'script', script: 'bedtime', beats: [{ goal: '', lines: sc.lines.slice(0, 5) }, { goal: '', lines: sc.lines.slice(5) }] }); }
+  tuckIn();
+}
+function tuckIn() {
+  SHOW.mode = 'night'; stopMusic(); TVS.show = 'off';
+  WEN.move = GUS.move = null; WEN.walking = GUS.walking = false;
+  for (const p of [WEN, GUS]) { for (const s of [-1, 1]) { const h = p.holding[s]; if (h) p.putBack(h); } }
+  WEN.lie(6.75, 2.75, .7); GUS.lie(6.8, 1.05, .75); WEN.asleep = GUS.asleep = true; WEN.emotion = GUS.emotion = 'sleepy';
+  REF.fridgeTarget = 0; DIRECTOR.night();
+}
+async function nightLoop() {
+  const r = Math.random();
+  if (r < .35) { SFX.snore(); DIRECTOR.shot('bedroomWide'); }
+  else if (r < .55) { const p = Math.random() < .5 ? WEN : GUS, s = pickR(p === WEN ? VOICE.sleepW : VOICE.sleepG); DIRECTOR.shot('bedroomWide'); const sv = SHOW.mode; await speak(s, p.name, p, null); }
+  else {
+    SHOW.planter = true; DIRECTOR.shot('planter');
+    let lines = null;
+    if (aiReady() && Date.now() - (SHOW.lastFamilyAI || 0) > 10 * 60e3) {
+      SHOW.lastFamilyAI = Date.now();
+      try { lines = parseLines(await ai(MIND.family, [{ role: 'system', content: `You write tiny moonlight moments for the Thimblewhistles in a gentle children's puppet show.\n${SHEET.family}\n${RULES}\nFORMAT: 2 to 4 lines like "C: words" (F: Fennel, C: Clover, S: Sprig, H: Hazel, N: Nub). Nothing else.` },
+        { role: 'user', content: `It is night (${timeWords()}), ${weatherWords()}. Wendell and Gus are asleep inside. Family journal: ${MEM.journal.slice(-4).map(j => j.note).join(' ') || 'nothing yet'}. Write a small, cozy, funny moment.` }], 140, .9)); } catch {}
+    }
+    if (!lines || !lines.length) lines = [pickR(VOICE.family), pickR(VOICE.family)].map(([who, say]) => ({ who, say }));
+    for (const raw of lines.slice(0, 4)) { const L = guardLine(raw, null); if (L) { caption(L); rememberLine(L); await speak(L.say, L.who, null, FAMILY.findIndex(f => f.key === L.who)); } }
+    if (lines.length) { MEM.journal.push({ t: Date.now(), note: lines.map(l => l.say).join(' ').slice(0, 160) }); if (MEM.journal.length > 40) MEM.journal.shift(); saveMem(); }
+    SHOW.planter = false; $('#cap').classList.remove('on');
+  }
+  await sleep(25000 + Math.random() * 40000);
+}
+function morningWake() {
+  SHOW.mode = 'day'; REF.alarmRing = 3; SFX.alarm();
+  for (const k of ['milk', 'carrot', 'cheese', 'apple', 'leftovers']) { const it = ITEMS[k]; it.gone = false; it.obj.visible = true; it.obj.scale.set(1, 1, 1); if (it.holder) it.holder.dropRef(k); it.holder = null; it.home.parent.add(it.obj); it.obj.position.copy(it.home.pos); }
+  for (const k in bites) bites[k] = 0;
+  const tm = ITEMS.toast.obj.children.find(m => m.material === M.Toast); if (tm) { tm.visible = true; tm.scale.setScalar(1); }
+  WEN.asleep = GUS.asleep = false; WEN.stand(); GUS.stand();
+  WEN.setPlace(6.1, 2.75, Math.PI / 2); GUS.setPlace(6.1, 1.05, Math.PI / 2); WEN.posture = GUS.posture = 'stand';
+  WEN.emotion = 'prim'; GUS.emotion = 'sleepy'; REF.portraitTilt = .05 + Math.random() * .05;
+}
+const isNightTime = () => { const h = ottawaNow().hf; return h >= 21.25 || h < 7; };
+async function showLoop() {
+  if (isNightTime()) tuckIn();
+  while (true) {
+    try {
+      if (document.hidden) { await sleep(800); continue; }
+      if (SHOW.mode === 'night') { if (!isNightTime()) { morningWake(); await sleep(2500); continue; } await nightLoop(); continue; }
+      if (isNightTime() || ottawaNow().hf >= 21) { await bedtime(); continue; }
+      const st = nextPlan ? await waitWithBusiness(nextPlan, 30000) : await waitWithBusiness(planStoryline(), 30000);
+      nextPlan = null;
+      await runStoryline(st || scriptPlan() || templatePlan());
+    } catch (e) { diag('Show loop recovered from: ' + (e && e.message)); await sleep(1500); }
+  }
+}
+
+// ============================================================================
+// DIRECTOR — automatic TV-style camera
+// ============================================================================
+const ANCH = {
+  living: [[2.2, -1.7, 2.0], [.75, .45, 1.65], [3.85, .55, 1.7], [2.3, 4.05, 1.85]],
+  kitchen: [[2.0, 3.2, 1.9], [.5, 5.0, 1.8], [3.7, 4.55, 1.85]],
+  bedroom: [[6.3, -1.7, 2.0], [4.95, .45, 1.7], [8.1, .45, 1.7], [5.0, 3.55, 1.85]],
+  bath: [[5.0, 4.05, 2.1], [6.7, 4.1, 2.0]],
+  closet: [[7.75, 3.45, 1.9]], outside: [[-1.4, 3.5, 1.78]]
+};
+const DIRECTOR = {
+  pos: V(2.2, -1.7, 2.0), look: V(2.5, 2, .9), goalPos: V(2.2, -1.7, 2.0), goalLook: V(2.5, 2, .9), drift: 0, lastTypes: [], reactUntil: 0, reactTarget: null,
+  set(pos, look, cut = true) { this.goalPos.copy(pos); this.goalLook.copy(look); if (cut) { this.pos.copy(pos); this.look.copy(look); } this.drift = 0; },
+  shot(name) {
+    if (name === 'planter') this.set(V(-1.35, 3.5, 1.8), V(.3, 3.5, 1.68));
+    if (name === 'bedroomWide') this.set(V(6.3, -1.4, 2.1), V(7.2, 1.9, .7));
+  },
+  night() { this.shot('bedroomWide'); },
+  head(p) { return p.headWorld(); },
+  single(p) {
+    const room = roomOf(p.pos().x, p.pos().y), list = ANCH[room] || ANCH.living, h = this.head(p), f = p.forward();
+    let best = list[0], bd = -9;
+    for (const a of list) { const d = V(a[0] - h.x, a[1] - h.y, 0).normalize(); const sc = d.dot(f); if (sc > bd) { bd = sc; best = a; } }
+    const A = V(...best), dist = A.distanceTo(h), k = clamp(1 - 1.15 / dist, .15, .6);
+    return [A.clone().lerp(h, k), h.clone().add(V(0, 0, -.05))];
+  },
+  two(a, b) {
+    const ha = this.head(a), hb = this.head(b), mid = ha.clone().add(hb).multiplyScalar(.5), room = roomOf(a.pos().x, a.pos().y), list = ANCH[room] || ANCH.living;
+    let best = list[0], bd = -9;
+    for (const an of list) { const d = V(an[0] - mid.x, an[1] - mid.y, 0).normalize(); const sc = d.dot(a.forward()) + d.dot(b.forward()); if (sc > bd) { bd = sc; best = an; } }
+    const A = V(...best), dist = A.distanceTo(mid), k = clamp(1 - (1.6 + ha.distanceTo(hb)) / dist, 0, .5);
+    return [A.clone().lerp(mid, k), mid.clone().add(V(0, 0, -.1))];
+  },
+  onLine(L, p, famIdx) {
+    if (store.get('cam', 'director') !== 'director') return;
+    if (SHOW.planter && (famIdx >= 0 || p === GUS)) {
+      if (famIdx >= 0 && Math.random() < .6) { const f = FAMILY[famIdx]; this.set(V(-1.0, f.y - .25, 1.78), V(-.25, f.y, 1.68)); }
+      else this.shot('planter');
+      return;
+    }
+    if (!p) return;
+    const o = other(p), same = roomOf(p.pos().x, p.pos().y) === roomOf(o.pos().x, o.pos().y) && p.pos().distanceTo(o.pos()) < 3;
+    let type = !same ? 'single' : Math.random() < .55 ? 'single' : Math.random() < .7 ? 'two' : 'wide';
+    if (this.lastTypes.slice(-3).every(t => t === type) && this.lastTypes.length >= 3) type = type === 'single' ? 'two' : 'single';
+    if (p.walking || p.move) type = 'wide';
+    this.lastTypes.push(type); if (this.lastTypes.length > 6) this.lastTypes.shift();
+    if (type === 'single') { const [a, b] = this.single(p); this.set(a, b, true); }
+    else if (type === 'two') { const [a, b] = this.two(p, o); this.set(a, b, true); }
+    else { const room = roomOf(p.pos().x, p.pos().y), A = V(...(ANCH[room] || ANCH.living)[0]); const mid = same ? this.head(p).add(this.head(o)).multiplyScalar(.5) : this.head(p); this.set(A, mid, true); }
+    if (L.joke || /!$/.test(L.say) && Math.random() < .25) { this.reactUntil = performance.now() + 2600; this.reactTarget = o; }
+  },
+  update(dt) {
+    if (store.get('cam', 'director') !== 'director') return;
+    // follow walkers with a wide shot of their room
+    const walker = [WEN, GUS].find(p => p.move);
+    if (walker && !SHOW.planter && !SHOW.inLine) { const room = roomOf(walker.pos().x, walker.pos().y), A = V(...(ANCH[room] || ANCH.living)[0]); this.goalPos.copy(A); this.goalLook.copy(this.head(walker)); }
+    if (this.reactTarget && performance.now() > this.reactUntil - 1200 && performance.now() < this.reactUntil && !SHOW.inLine) { const [a, b] = this.single(this.reactTarget); this.set(a, b, true); this.reactTarget = null; }
+    const k = 1 - Math.exp(-dt * 2.5);
+    this.pos.lerp(this.goalPos, k); this.look.lerp(this.goalLook, k);
+    this.drift += dt;
+    const push = this.look.clone().sub(this.pos).multiplyScalar(Math.min(.06, this.drift * .006));
+    camera.position.copy(toW(...this.pos.clone().add(push).toArray()));
+    camera.lookAt(toW(...this.look.toArray()));
+  }
+};
+
+// ============================================================================
+// UI
+// ============================================================================
+const CHAT = { q: [] };
+function addChat(who, text) { const d = document.createElement('div'); d.innerHTML = `<b>${who}:</b> ${String(text).replace(/</g, '&lt;')}`; $('#chatLog').append(d); $('#chatLog').scrollTop = 1e9; }
+function sendChat() {
+  const t = $('#chatIn').value.trim(); if (!t) return;
+  CHAT.q.push({ to: $('#chatTo').value, text: t, at: Date.now() }); addChat(vname() === 'friend' ? 'You' : vname(), t); $('#chatIn').value = '';
+  toast('They heard you, and will answer between lines');
+}
+function togglePanel(id) { for (const p of ['#chat', '#settings']) if (p !== id) $(p).classList.add('hidden'); $(id).classList.toggle('hidden'); if (id === '#settings') { $('#diag').textContent = diagLines.slice(-90).join('\n'); renderFlow(); } }
+function renderFlow() {
+  const mins = Math.max(1, (Date.now() - FLOW.start) / 60e3), lpm = FLOW.recent.length / Math.min(5, mins);
+  $('#flow').textContent = `Lines spoken: ${FLOW.lines} (${lpm.toFixed(1)} a minute lately)\nFrom the AI: ${FLOW.aiLines} · fallback lines/beats: ${FLOW.fallback}\nRepeats and slips blocked: ${FLOW.blocked}\nLongest gap: ${FLOW.maxGap.toFixed(1)} s · gaps over 6 s: ${FLOW.gaps6}\nAI calls today: ${callsToday()} of ${budget()} · errors this session: ${FLOW.errors}\nSmart mode: ${aiReady() ? 'on' : (store.get('wOn', 'on') !== 'on' ? 'off' : !workerUrl() ? 'no Worker address yet' : 'paused')}\nNow: ${SHOW.story ? '"' + SHOW.story.title + '"' : '—'} (${SHOW.mode})`;
+}
+function wireUI() {
+  $('#bChat').onclick = () => togglePanel('#chat'); $('#bSet').onclick = () => togglePanel('#settings');
+  $('#chatSend').onclick = sendChat; $('#chatIn').addEventListener('keydown', e => { if (e.key === 'Enter') sendChat(); });
+  $('#bUp').onclick = () => { const l = SHOW.lastLine; if (l) { MEM.liked.push(l.say); MEM.liked = MEM.liked.slice(-30); } const s = MEM.log[MEM.log.length - 1]; if (SHOW.story) SHOW.story.score = (SHOW.story.score || 0) + 1; if (s) s.score = (s.score || 0) + 1; saveMem(); toast('Noted: more like that!'); };
+  $('#bDown').onclick = () => { const l = SHOW.lastLine; if (l) { MEM.disliked.push(l.say); MEM.disliked = MEM.disliked.slice(-30); } const s = MEM.log[MEM.log.length - 1]; if (s) s.score = (s.score || 0) - 1; saveMem(); toast('Noted: less like that.'); };
+  const u = $('#wUrl'), on = $('#wOn'), st = $('#wState');
+  u.value = workerUrl(); on.value = store.get('wOn', 'on');
+  const show = () => { st.textContent = on.value !== 'on' ? 'Off: the show runs on hand-written scenes and quieter moments.' : !/^https:\/\//.test(u.value.trim()) ? 'Paste your Worker address (starts with https://). It is the same one Pip and Moss uses.' : 'On: the writers\' room and both puppets think on your free Worker.'; };
+  u.onchange = () => { store.set('wUrl', u.value.trim().replace(/\/+$/, '')); cloudDownUntil = 0; show(); };
+  on.onchange = () => { store.set('wOn', on.value); cloudDownUntil = 0; show(); };
+  $('#wTest').onclick = async () => {
+    store.set('wUrl', u.value.trim().replace(/\/+$/, '')); st.textContent = 'Testing…';
+    try { const r = await fetch(workerUrl(), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ping: 1 }) }); const j = await r.json(); st.textContent = `Connected. Gus thinks with ${j.models && j.models.pip || '?'}, Wendell with ${j.models && j.models.moss || '?'}.`; cloudDownUntil = 0; }
+    catch (e) { st.textContent = `Couldn't reach it (${e.message}). Check the address, and that the Worker allows this page's address.`; }
+  };
+  show();
+  $('#budget').value = budget(); $('#budget').onchange = e => store.set('budget', clamp(+e.target.value || 600, 50, 900));
+  $('#polish').value = store.get('polish', 'on'); $('#polish').onchange = e => store.set('polish', e.target.value);
+  $('#camMode').value = store.get('cam', 'director'); $('#camMode').onchange = e => { store.set('cam', e.target.value); setCamMode(); };
+  $('#caps').value = store.get('caps', 'on'); $('#caps').onchange = e => { store.set('caps', e.target.value); if (e.target.value !== 'on') $('#cap').classList.remove('on'); };
+  $('#viewer').value = store.get('viewer', ''); $('#viewer').onchange = e => store.set('viewer', e.target.value.trim());
+  $('#vW').onchange = e => store.set('voice_Wendell', e.target.value); $('#vG').onchange = e => store.set('voice_Gus', e.target.value);
+  $('#volM').value = store.get('volM', .35); $('#volM').oninput = e => { store.set('volM', +e.target.value); if (musicGain) musicGain.gain.value = +e.target.value; };
+  $('#volS').value = store.get('volS', .6); $('#volS').oninput = e => { store.set('volS', +e.target.value); if (sfxGain) sfxGain.gain.value = +e.target.value; };
+  $('#mExport').onclick = () => { const blob = new Blob([JSON.stringify({ app: 'wendell-and-gus', v: 1, mem: MEM }, null, 1)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'wendell-and-gus-memory.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
+  $('#mImport').onclick = () => $('#mFile').click();
+  $('#mFile').onchange = async e => { try { const j = JSON.parse(await e.target.files[0].text()); if (j.mem) { Object.assign(MEM, j.mem); saveMem(); toast('Memory imported'); } } catch { toast("That file didn't look right"); } };
+  $('#mReset').onclick = e => { const b = e.target; if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Tap again to forget'; setTimeout(() => { delete b.dataset.sure; b.textContent = 'Forget everything'; }, 3500); return; } for (const k of Object.keys(MEM)) store.set(k, null); location.reload(); };
+  setInterval(() => { if (!$('#settings').classList.contains('hidden')) renderFlow(); }, 2000);
+  if ('speechSynthesis' in window) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
+}
+function setCamMode() {
+  const free = store.get('cam', 'director') === 'free'; controls.enabled = free;
+  if (free) controls.target.copy(toW(...DIRECTOR.look.toArray()));
+}
+function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w < h ? 62 : 45; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize);
+
+// ============================================================================
+// FRAME LOOP
+// ============================================================================
+let tvT = 0, lightT = 0;
+function frame() {
+  const dt = Math.min(.05, clock.getDelta()), t = clock.elapsedTime;
+  WEN.update(dt, t); GUS.update(dt, t); updateTalk(dt);
+  // seed-folk: idle bob, hide when Wendell comes near the window
+  const wNear = Math.hypot(WEN.pos().x - NODES.window[0], WEN.pos().y - NODES.window[1]) < 1.5;
+  for (const f of FAMILY) {
+    f.hide += ((wNear ? 1 : 0) - f.hide) * (1 - Math.exp(-dt * 8));
+    const talking = TALK.active && TALK.active.fam === f;
+    if (!talking) { f.g.position.z = f.base.z - f.hide * .1 + Math.max(0, Math.sin(t * 2 + f.y * 9)) * .004; f.g.rotation.y *= .9; }
+  }
+  // fish
+  if (REF.fish) { const c = REF.fishCenter, a = t * .7, up = REF.fishFed > 0 ? .05 : 0; REF.fishFed = Math.max(0, (REF.fishFed || 0) - dt);
+    REF.fish.position.set(c[0] + Math.cos(a) * .045, c[1] + Math.sin(a) * .045, c[2] + up + Math.sin(t * 1.3) * .006); REF.fish.rotation.z = a + Math.PI; }
+  // fridge doors, toaster, platter, tub, alarm, portrait, clock
+  REF.fridgeOpen += ((REF.fridgeTarget || 0) - REF.fridgeOpen) * (1 - Math.exp(-dt * 4));
+  REF.fridgeDoors.forEach((d, i) => d.rotation.z = REF.fridgeOpen * (1.7 - i * .1));
+  if (REF.toastPop > 0) { REF.toastPop = Math.max(0, REF.toastPop - dt * 1.5); REF.toastSlices.position.z = REF.toastZ + Math.sin((1 - REF.toastPop) * Math.PI) * .1 + (1 - REF.toastPop) * .02; }
+  if (MUSIC.playing) REF.platter.rotation.z -= dt * 3.5;
+  REF.tubLevel += ((REF.tubTarget || 0) - REF.tubLevel) * dt * .25;
+  REF.tubWater.visible = REF.tubLevel > .02; REF.tubWater.position.z = .27 + REF.tubLevel * .26;
+  REF.tapStream.visible = (REF.tapOn || 0) > 0; REF.tapOn = Math.max(0, (REF.tapOn || 0) - dt);
+  const bt = REF.bubbleTarget || 0; if (REF.bubbles.count < bt) REF.bubbles.count = Math.min(bt, REF.bubbles.count + 1); else if (REF.bubbles.count > bt) REF.bubbles.count = Math.max(bt, REF.bubbles.count - 1);
+  const mm = new THREE.Matrix4();
+  for (let i = 0; i < REF.bubbles.count; i++) { const b = REF.bubbleData[i]; mm.compose(V(b.x, b.y, REF.tubWater.position.z + b.r * .5 + Math.sin(t + b.ph) * .01), new THREE.Quaternion(), V(b.r, b.r, b.r)); REF.bubbles.setMatrixAt(i, mm); }
+  REF.bubbles.instanceMatrix.needsUpdate = true;
+  if (REF.alarmRing > 0) { REF.alarmRing -= dt; REF.alarm.rotation.x = Math.sin(t * 60) * .08; } else REF.alarm.rotation.x = 0;
+  REF.portrait.rotation.x = REF.portraitTilt;
+  const o = ottawaNow(); REF.minHand.rotation.x = -(o.m / 60) * Math.PI * 2; REF.hourHand.rotation.x = -((o.h % 12) / 12 + o.m / 720) * Math.PI * 2;
+  tvT += dt; if (tvT > .1) { tvT = 0; drawTV(t); }
+  lightT += dt; if (lightT > 2) { lightT = 0; applyLight(); }
+  updatePrecip(dt);
+  if (store.get('cam', 'director') === 'director') DIRECTOR.update(dt); else controls.update();
+  renderer.render(scene, camera);
+}
+
+// ============================================================================
+// START
+// ============================================================================
+function placeStart() {
+  const h = ottawaNow().hf;
+  WEN.sit(1.62, 1.6, Math.PI / 2, .55); WEN.take('book', 1);
+  GUS.setPlace(2.6, 3.0, Math.PI * .9);
+  REF.fridgeTarget = 0; REF.tubTarget = 0; REF.bubbleTarget = 0;
+  if (h >= 7 && h < 9.5) { WEN.putBack('book'); WEN.stand(); WEN.setPlace(1.6, 5.3, Math.PI); }
+}
+function init() {
+  buildMaterials(); rand = mulberry32(1974);
+  buildArchitecture(); buildExterior(); buildLivingRoom(); buildKitchen(); buildBedroom(); buildBathroom(); buildFamily(); buildPrecip(); buildLighting();
+  rand = Math.random;
+  WEN = new Puppet('Wendell'); GUS = new Puppet('Gus');
+  placeStart(); resize(); wireUI(); setCamMode(); applyLight();
+  DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
+  fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
+  window.__wgReady = true; $('#startMsg').textContent = '';
+  renderer.setAnimationLoop(frame);
+  $('#startBtn').onclick = () => {
+    initAudio(); if (AC && AC.state === 'suspended') AC.resume();
+    if ('speechSynthesis' in window) { try { speechSynthesis.speak(new SpeechSynthesisUtterance(' ')); } catch {} }
+    $('#start').classList.add('hidden'); $('#hud').classList.remove('hidden');
+    if (!workerUrl()) setTimeout(() => toast('Tip: add your free Worker in ⚙ Settings so the AI writes new stories. Until then: hand-written scenes.', 7000), 1500);
+    if (!SHOW.started) { SHOW.started = true; SHOW.lastLineEnd = performance.now(); showLoop(); }
+  };
+  document.addEventListener('visibilitychange', () => { if (document.hidden && 'speechSynthesis' in window) speechSynthesis.cancel(); });
+}
+try { init(); } catch (e) { console.error(e); $('#startMsg').textContent = 'Something went wrong while building the flat: ' + e.message; }
+</script>
+</body>
+</html>
