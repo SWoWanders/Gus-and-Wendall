@@ -105,6 +105,7 @@
   <label for="viewer">Your name (what they call you)</label>
   <input type="text" id="viewer" maxlength="30" placeholder="friend">
   <h4>Sound</h4>
+  <button class="btn" id="vTest" type="button">🔊 Test the voices</button>
   <label for="vW">Wendell's voice</label><select id="vW"></select>
   <label for="vG">Gus's voice</label><select id="vG"></select>
   <label for="volM">Music volume</label><input type="range" id="volM" min="0" max="1" step="0.05">
@@ -1873,9 +1874,18 @@ const syllables = w => Math.max(1, (w.toLowerCase().replace(/[^a-z]/g, '').repla
 // the speech engine can break on phones (after switching apps, or when Chrome blocks speech that
 // wasn't started by a tap). If it fails, keep the natural pace silently and ask for one tap to fix it.
 const SPEECH = { fails: 0, warned: false };
-function primeSpeech() {
-  if (!('speechSynthesis' in window)) return;
-  try { speechSynthesis.cancel(); speechSynthesis.resume(); const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch {}
+// called straight from a tap: a real, audible word with the phone's default voice, and a report of what happened
+function primeSpeech(report) {
+  if (!('speechSynthesis' in window)) { if (report) toast('This browser has no speech voices.'); return; }
+  try {
+    if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
+    speechSynthesis.resume();
+    const u = new SpeechSynthesisUtterance(report ? 'Hello! Voices are on.' : 'Okay!');
+    u.volume = report ? 1 : .6; u.rate = 1.05;
+    u.onstart = () => { SPEECH.fails = 0; SPEECH.warned = false; if (report) toast('🔊 Voices are working'); };
+    u.onerror = e => { const err = (e && e.error) || 'unknown'; diag('Voice test error: ' + err); if (report || SPEECH.warned) toast('Voice error: ' + err + '. Check the phone volume, and Settings › Text-to-speech.', 9000); };
+    speechSynthesis.speak(u);
+  } catch (e) { toast('Voice error: ' + e.message); }
   SPEECH.fails = 0; SPEECH.warned = false; const b = document.getElementById('voiceFix'); if (b) b.classList.add('hidden');
 }
 function speechTrouble(why) {
@@ -1900,14 +1910,14 @@ function speak(text, who, puppet, famIdx, opts = {}) {
     if (musicGain && MUSIC.playing && !opts.keepMusic) musicGain.gain.value = store.get('volM', .35) * .35;
     const say = (useVoice) => {
       const u = new SpeechSynthesisUtterance(text);
-      const v = useVoice ? voiceFor(fam ? 'family' : who) : null; if (v) u.voice = v;
+      const v = useVoice && !SPEECH.noVoice ? voiceFor(fam ? 'family' : who) : null; if (v) u.voice = v; else u.lang = 'en-US';
       u.pitch = clamp(pitch, 0, 2); u.rate = clamp(rate, .5, 2); u.volume = 1;
       u.onstart = () => { t0 = performance.now(); if (TALK.active) TALK.active.t0 = t0; };
       u.onboundary = e => { if (TALK.active && e.name === 'word') { const w = text.slice(e.charIndex).match(/^[\w']+[!?]?/); TALK.active.emph = w && (w[0].length >= 6 || /[!?]$/.test(w[0]) || /^[A-Z]{2,}/.test(w[0])) ? 1 : .5; } };
       u.onend = () => settle(performance.now() - t0 < 150 ? 'ended instantly' : '');
       u.onerror = e => {
         const err = (e && e.error) || 'error';
-        if ((err === 'voice-unavailable' || err === 'synthesis-failed' || err === 'language-unavailable') && tries++ < 1) { try { say(false); return; } catch {} }   // try the default voice once
+        if ((err === 'voice-unavailable' || err === 'synthesis-failed' || err === 'language-unavailable') && tries++ < 1) { SPEECH.noVoice = true; diag('Chosen voice failed (' + err + '); using the phone\'s default voice'); try { say(false); return; } catch {} }   // fall back to the default voice
         settle(err === 'interrupted' || err === 'canceled' ? '' : err);
       };
       if (speechSynthesis.paused) speechSynthesis.resume();
@@ -3074,7 +3084,13 @@ const DIRECTOR = {
     this.pos.lerp(this.goalPos, k); this.look.lerp(this.goalLook, k);
     this.drift += dt;
     const push = this.look.clone().sub(this.pos).multiplyScalar(Math.min(.06, this.drift * .006));
-    camera.position.copy(toW(...this.pos.clone().add(push).toArray()));
+    const P = this.pos.clone().add(push);
+    if (!SHOW.planter) for (const q of [WEN, GUS]) {
+      const H = q.headWorld(), d = Math.hypot(P.x - H.x, P.y - H.y);
+      if (d < .95) { const dx = (P.x - H.x) / (d || 1), dy = (P.y - H.y) / (d || 1); const nx = H.x + dx * .95, ny = H.y + dy * .95; if (clearAt(nx, ny, .05)) { P.x = nx; P.y = ny; } }
+      const hd = Math.hypot(P.x - H.x, P.y - H.y); if (hd < 1.4 && P.z > H.z + .35 + hd * .3) P.z = H.z + .35 + hd * .3;
+    }
+    camera.position.copy(toW(...P.toArray()));
     camera.lookAt(toW(...this.look.toArray()));
   }
 };
@@ -3222,8 +3238,9 @@ function init() {
     if (!SHOW.started) { SHOW.started = true; SHOW.lastLineEnd = performance.now(); showLoop(); }
   };
   document.addEventListener('visibilitychange', () => { if (!('speechSynthesis' in window)) return; if (document.hidden) speechSynthesis.cancel(); else { try { speechSynthesis.resume(); } catch {} } });
-  $('#voiceFix').onclick = () => { initAudio(); if (AC && AC.state === 'suspended') AC.resume(); primeSpeech(); toast('Voices back on'); };
+  $('#voiceFix').onclick = () => { initAudio(); if (AC && AC.state === 'suspended') AC.resume(); primeSpeech(true); };
   // any tap on the page also wakes speech and sound up again (phones can put them to sleep)
+  $('#vTest').onclick = () => { SPEECH.noVoice = false; primeSpeech(true); };
   document.addEventListener('pointerdown', () => { if (SPEECH.warned) primeSpeech(); if (AC && AC.state === 'suspended') AC.resume(); }, { passive: true });
 }
 try { init(); } catch (e) { console.error(e); $('#startMsg').textContent = 'Something went wrong while building the flat: ' + e.message; }
