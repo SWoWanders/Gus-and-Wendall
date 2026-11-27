@@ -559,10 +559,41 @@ function buildFlowerbox() {
 // ============================================================================
 const REF = {};                 // handles to things that move or change
 const ITEMS = {};               // props that can be picked up: key -> {obj, home:{parent,pos,rot}, holder}
+function itemBox(obj) {
+  const b = new THREE.Box3();
+  for (const m of obj.children) if (m.isMesh) { m.geometry.computeBoundingBox(); b.union(m.geometry.boundingBox.clone().applyMatrix4(m.matrix)); }
+  return b;
+}
 function regItem(key, obj, label) {
-  ITEMS[key] = { key, label: label || key.replace(/_/g, ' '), obj, holder: null, gone: false,
+  ITEMS[key] = { key, label: label || key.replace(/_/g, ' '), obj, holder: null, gone: false, box: itemBox(obj),
     home: { parent: obj.parent, pos: obj.position.clone(), quat: obj.quaternion.clone() } };
   return ITEMS[key];
+}
+
+// ---- small readable labels and stitched felt, for the props that get picked up ----
+function labelMat(w, h, draw, rough = .5) {
+  const { ctx, tex } = canvasTex(w, h); draw(ctx, w, h); tex.anisotropy = 4;
+  return new THREE.MeshStandardMaterial({ map: tex, roughness: rough });
+}
+function wrapTwice(draw) { return (c, w, h) => { draw(c, w / 2, h); c.save(); c.translate(w / 2, 0); draw(c, w / 2, h); c.restore(); }; }
+function txt(c, s, x, y, size, col, weight = 800) { c.fillStyle = col; c.font = `${weight} ${size}px system-ui, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(s, x, y); }
+function stitches(p, a, b, n, m, r = .0016) {   // a dashed running stitch from a to b
+  for (let i = 0; i < n; i++) { const t0 = i / n, t1 = t0 + .55 / n; p.rod(a.map((v, k) => v + (b[k] - v) * t0), a.map((v, k) => v + (b[k] - v) * t1), r, m, 5); }
+}
+function buildPropMaterials() {
+  felt('Rob_body', '#E3A43A', '#F7D98F'); felt('Rob_teal', '#3E9A92', '#9ED8D0'); felt('Rob_red', '#C8463B', '#F09A90');
+  felt('Rob_cream', '#F3E6CC', '#FFFFFF'); felt('Rob_pink', '#EE9AA8', '#FFD3DA');
+  mat('Thread', '#3A2A22', .9); mat('ButtonEye', '#141414', .25); mat('ButtonRim', '#5A5A5A', .3);
+  mat('CheeseHole', '#D9A92E', .7); mat('AppleRed', '#C42A2A', .28); mat('StemBrown', '#5A3A1E', .8); mat('CarrotTop', '#3E9A3A', .7);
+  mat('LidBlue', '#3F6FB0', .35); mat('Stew', '#C8662A', .7); mat('BookCloth', '#2F5E46', .7); mat('Pages', '#F4ECD8', .9); mat('Bristle', '#F7F7F7', .8); mat('BristleBlue', '#5BB7E8', .8);
+  mat('ToothHandle', '#E8505B', .35); mat('ShakerCap', '#C8343B', .4);
+  M.MilkLbl = labelMat(256, 256, (c, w, h) => { c.fillStyle = '#FBFBF6'; c.fillRect(0, 0, w, h); c.fillStyle = '#2E6FC0'; c.fillRect(0, h * .38, w, h * .34); txt(c, 'MILK', w / 2, h * .55, 74, '#FFFFFF'); c.fillStyle = '#2E6FC0'; for (const [x, y, r] of [[.25, .18, 22], [.7, .2, 16], [.45, .88, 18]]) { c.beginPath(); c.ellipse(w * x, h * y, r * 1.4, r, .3, 0, 7); c.fill(); } });
+  M.JamLbl = labelMat(512, 128, wrapTwice((c, w, h) => { c.fillStyle = '#F6EBD2'; c.fillRect(0, 0, w, h); c.fillStyle = '#C8283C'; c.beginPath(); c.moveTo(w * .3, h * .3); c.quadraticCurveTo(w * .3, h * .85, w * .38, h * .85); c.quadraticCurveTo(w * .46, h * .85, w * .46, h * .3); c.closePath(); c.fill(); c.fillStyle = '#3E9A3A'; c.fillRect(w * .33, h * .18, w * .1, h * .12); txt(c, 'JAM', w * .66, h * .55, 52, '#8C1C2C'); }));
+  M.Gingham = labelMat(64, 64, (c, w, h) => { c.fillStyle = '#FFFFFF'; c.fillRect(0, 0, w, h); c.fillStyle = 'rgba(200,40,50,.55)'; for (let i = 0; i < 8; i += 2) { c.fillRect(i * 8, 0, 8, h); c.fillRect(0, i * 8, w, 8); } }, .8);
+  M.FlakesLbl = labelMat(512, 128, wrapTwice((c, w, h) => { c.fillStyle = '#F7D447'; c.fillRect(0, 0, w, h); c.fillStyle = '#F07A1A'; c.beginPath(); c.ellipse(w * .3, h * .5, w * .13, h * .2, 0, 0, 7); c.fill(); c.beginPath(); c.moveTo(w * .42, h * .5); c.lineTo(w * .52, h * .3); c.lineTo(w * .52, h * .7); c.fill(); c.fillStyle = '#111'; c.beginPath(); c.arc(w * .22, h * .45, 5, 0, 7); c.fill(); txt(c, 'FISH', w * .74, h * .5, 40, '#1F4E8C'); }));
+  M.CookieLid = labelMat(256, 256, (c, w, h) => { c.fillStyle = '#3F6FB0'; c.fillRect(0, 0, w, h); c.strokeStyle = '#F2D06B'; c.lineWidth = 10; c.beginPath(); c.arc(w / 2, h / 2, w * .44, 0, 7); c.stroke(); for (const [x, y] of [[.38, .4], [.62, .42], [.5, .64]]) { c.fillStyle = '#D9A15A'; c.beginPath(); c.arc(w * x, h * y, w * .13, 0, 7); c.fill(); c.fillStyle = '#5A3218'; for (let k = 0; k < 4; k++) { c.beginPath(); c.arc(w * x + Math.cos(k * 1.7) * 14, h * y + Math.sin(k * 2.3) * 12, 5, 0, 7); c.fill(); } } });
+  M.CookieSide = labelMat(512, 64, (c, w, h) => { c.fillStyle = '#3F6FB0'; c.fillRect(0, 0, w, h); c.fillStyle = '#F2D06B'; for (let x = 8; x < w; x += 32) { c.beginPath(); c.arc(x, h / 2, 8, 0, 7); c.fill(); } });
+  M.BookCover = labelMat(256, 360, (c, w, h) => { c.fillStyle = '#2F5E46'; c.fillRect(0, 0, w, h); c.strokeStyle = '#D8B654'; c.lineWidth = 6; c.strokeRect(16, 16, w - 32, h - 32); c.fillStyle = '#D8B654'; c.beginPath(); c.ellipse(w / 2, h * .58, w * .2, h * .1, 0, 0, 7); c.fill(); txt(c, 'ROCKS', w / 2, h * .26, 48, '#E9CC6A'); txt(c, 'of the world', w / 2, h * .36, 24, '#E9CC6A', 600); });
 }
 function buildSeating(name, coll, seats, fabric, loc, rotZ, pillow, seatW = .62) {
   const p = new Part(name, .05), legs = new Part(name + '_Legs'), arm = .18, dp = .88, wd = seats * seatW + 2 * arm;
@@ -726,9 +757,10 @@ function buildLivingRoom() {
 
   // step stool under the window (the window is high: it's a basement)
   const ls = new Part('Window_Stepladder', .01);
-  ls.box([.32, 3.5, .63], [.36, .42, .04], M.Stool);
-  for (const yy of [3.31, 3.69]) ls.box([.32, yy, .31], [.34, .03, .62], M.Stool);
-  ls.box([.56, 3.5, .32], [.16, .4, .03], M.Stool);
+  ls.box([.32, 3.5, .96], [.36, .42, .04], M.Stool);                    // top step: high enough for Gus to look down into the planter
+  for (const yy of [3.31, 3.69]) ls.box([.36, yy, .48], [.44, .03, .96], M.Stool);
+  ls.box([.6, 3.5, .49], [.16, .4, .03], M.Stool);                      // lower step
+  ls.box([.6, 3.5, .03], [.16, .36, .03], M.Stool);
   ls.build('living');
 
   buildBookcase();
@@ -768,9 +800,13 @@ function buildBookcase() {
   fish.sphere([.03, 0, 0], .014, M.FishOrange, { scale: [.6, .2, 1] });
   fish.sphere([-.015, -.009, .006], .004, M.Pupil, { segs: 8, rings: 4 }); fish.sphere([-.015, .009, .006], .004, M.Pupil, { segs: 8, rings: 4 });
   REF.fish = fish.build('props', { loc: REF.fishCenter });
-  const fl = new Part('Fish_Flakes').cyl([0, 0, .04], .025, .08, M.CeramicOrange, { segs: 14 }).cyl([0, 0, .085], .027, .01, M.Ivory, { segs: 14 }).build('props', { loc: [bx, iy0 + .48, bz] });
-  regItem('fish_flakes', fl, "Mr. Fennimore's food flakes");
-  const bk = new Part('Wendells_Book', .004).box([0, 0, 0], [.15, .03, .21], M.books[1]).box([0, -.016, 0], [.13, .002, .19], M.Ivory).build('props', { loc: [xb - .12, iy0 + .7, comps[3][0] + .105] });
+  const fl = new Part('Fish_Flakes').cyl([0, 0, .045], .028, .09, M.FlakesLbl, { segs: 24 }).cyl([0, 0, .097], .03, .016, M.ShakerCap, { segs: 24 });
+  for (let k = 0; k < 5; k++) fl.cyl([Math.cos(k * 1.26) * .014, Math.sin(k * 1.26) * .014, .1055], .0035, .002, M.Black, { segs: 8 });
+  regItem('fish_flakes', fl.build('props', { loc: [bx, iy0 + .48, bz] }), "Mr. Fennimore's food flakes");
+  const bk = new Part('Wendells_Book', .003)
+    .box([0, -.0165, 0], [.16, .004, .22], M.BookCover).box([0, .0165, 0], [.16, .004, .22], M.BookCloth).box([-.078, 0, 0], [.006, .037, .22], M.BookCloth)
+    .box([.004, 0, 0], [.148, .029, .208], M.Pages).box([-.081, 0, .06], [.002, .03, .012], M.Gold).box([-.081, 0, -.06], [.002, .03, .012], M.Gold)
+    .build('props', { loc: [xb - .12, iy0 + .7, comps[3][0] + .11] });
   regItem('book', bk, "Wendell's book");
 }
 
@@ -823,11 +859,11 @@ function buildKitchen() {
   inside.build('kitchen', { shadow: false });
   // food sits just inside the opening
   const fzS = [.55, .85, .11], food = [
-    ['milk', fzS[0], fx - .2, p => p.box([0, 0, .1], [.07, .07, .2], M.Milk).box([0, 0, .21], [.07, .05, .03], M.art[3])],
-    ['carrot', fzS[0], fx + .02, p => p.cyl([0, 0, .015], .015, .14, M.Carrot, { segs: 10, r2: .003, rot: [0, 90, 0] }).sphere([-.075, 0, .015], .012, M.Leaf, { segs: 8, rings: 4 })],
-    ['cheese', fzS[1], fx - .15, p => p.box([0, 0, .03], [.1, .07, .06], M.Cheese)],
-    ['apple', fzS[1], fx + .1, p => p.sphere([0, 0, .035], .035, M.Apple, { segs: 14, rings: 8 })],
-    ['leftovers', fzS[2], fx, p => p.box([0, 0, .04], [.14, .1, .08], M.Glass).box([0, 0, .03], [.12, .08, .05], M.Orange)]
+    ['milk', fzS[0], fx - .2, p => { p.box([0, 0, .085], [.075, .075, .17], M.MilkLbl); for (const s of [-1, 1]) p.box([0, s * .019, .188], [.075, .056, .004], M.Milk, [s * -42, 0, 0]); p.box([0, 0, .212], [.075, .006, .018], M.Milk); }],
+    ['carrot', fzS[0], fx + .02, p => { p.cyl([0, 0, .02], .02, .17, M.Carrot, { segs: 14, r2: .003, rot: [0, -90, 0] }); for (const [dy, dz] of [[-.012, .01], [0, .016], [.012, .008]]) p.rod([-.085, 0, .02], [-.14, dy * 2.4, .02 + dz * 2], .0035, M.CarrotTop, 6); }],
+    ['cheese', fzS[1], fx - .15, p => { p.cyl([0, 0, .028], .07, .056, M.Cheese, { segs: 3, rot: [0, 0, 30] }); for (const [x, y, z] of [[-.012, .01, .056], [.02, -.01, .056], [-.03, -.012, .03], [.005, .022, .02]]) p.sphere([x, y, z], .008, M.CheeseHole, { segs: 10, rings: 6 }); }],
+    ['apple', fzS[1], fx + .1, p => { p.sphere([0, 0, .04], .042, M.AppleRed, { segs: 22, rings: 14, scale: [1, 1, .9] }); p.rod([0, 0, .07], [.004, 0, .092], .003, M.StemBrown, 6); p.sphere([.014, 0, .086], .013, M.Leaf, { segs: 10, rings: 6, scale: [1, .35, .5], rot: [0, -25, 0] }); }],
+    ['leftovers', fzS[2], fx, p => { p.cyl([0, 0, .03], .075, .06, M.CeramicWhite, { segs: 28, r2: .085 }); p.cyl([0, 0, .055], .08, .006, M.LidBlue, { segs: 28 }); p.cyl([0, 0, .059], .072, .004, M.Stew, { segs: 28 }); for (let k = 0; k < 5; k++) p.sphere([Math.cos(k * 1.3) * .035, Math.sin(k * 1.3) * .035, .062], .011, k % 2 ? M.Carrot : M.Leaf, { segs: 8, rings: 5 }); }]
   ];
   for (const [key, z, x, fn] of food) { const prt = new Part('Food_' + key); fn(prt); regItem(key, prt.build('kitchen', { loc: [x, fy - .12, z] })); }
   REF.fridgeDoors = [];
@@ -873,9 +909,9 @@ function buildKitchen() {
   for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) plate.box([a * .028, b * .028, .018], [.05, .05, .01], M.Toast);
   const pl = plate.build('props', { loc: [1.45, 4.55, 1.0] }); regItem('toast', pl, "Wendell's plate of toast");
   REF.toastSquares = pl;
-  const jam = new Part('Jam_Jar').cyl([0, 0, .05], .035, .1, M.Jam, { segs: 18 }).cyl([0, 0, .105], .038, .015, M.Gold, { segs: 18 }).build('props', { loc: [1.75, 4.5, 1.0] });
+  const jam = new Part('Jam_Jar').cyl([0, 0, .05], .036, .1, M.Jam, { segs: 24 }).cyl([0, 0, .048], .0372, .05, M.JamLbl, { segs: 24, caps: false }).cyl([0, 0, .108], .039, .018, M.Gingham, { segs: 24 }).build('props', { loc: [1.75, 4.5, 1.0] });
   regItem('jam', jam, 'the jam jar');
-  const tin = new Part('Cookie_Tin').cyl([0, 0, .04], .08, .08, M.TinBlue, { segs: 24 }).cyl([0, 0, .085], .083, .012, M.TinRed, { segs: 24 }).build('props', { loc: [2.6, 4.6, 1.0] });
+  const tin = new Part('Cookie_Tin').cyl([0, 0, .045], .09, .09, M.CookieSide, { segs: 32 }).cyl([0, 0, .095], .093, .014, M.LidBlue, { segs: 32 }).disc([0, 0, .1025], .09, M.CookieLid, { segs: 32 }).build('props', { loc: [2.6, 4.6, 1.0] });
   regItem('cookie', tin, 'the cookie tin');
   // sunburst clock on the kitchen wall
   const sun = new Part('Sunburst_Clock'), cxw = EXT_T / 2 + .03, cy = 5.3, cz = 1.8;
@@ -931,13 +967,35 @@ function buildBedroom() {
   cl.box([7.75, 6.2, 2.1], [.6, .4, .22], M.RugBrown);
   for (const bx of [7.3, 7.65, 8.0]) cl.box([bx, 6.15, .08], [.3, .18, .16], pick(M.quilt));
   cl.build('bedroom');
-  // Sprocket, Gus's wind-up tin robot
-  const sp = new Part('Sprocket', .004);
-  sp.box([0, 0, .045], [.05, .035, .05], M.TinBlue); sp.box([0, 0, .085], [.038, .03, .03], M.TinBlue);
-  for (const s of [-1, 1]) { sp.cyl([s * .028, 0, .015], .014, .008, M.Black, { segs: 12, rot: [0, 90, 0] }); sp.sphere([s * .009, -.016, .088], .005, M.Ivory, { segs: 8, rings: 4 }); }
-  sp.rod([0, 0, .1], [.01, 0, .125], .002, M.Chrome, 6); sp.sphere([.011, 0, .127], .005, M.TinRed, { segs: 8, rings: 4 });
-  sp.cyl([0, .022, .05], .004, .015, M.Brass, { segs: 8, rot: [90, 0, 0] }); sp.box([0, .032, .05], [.025, .003, .006], M.Brass);
-  regItem('sprocket', sp.build('props', { loc: [6.5, 1.05, .56] }), 'Sprocket');
+  // Sprocket: the soft felt robot Gus's mum sewed for him, with button eyes, a patched tummy and a wind-up key
+  const sp = new Part('Sprocket', .014), T = M.Thread;
+  for (const sx of [-1, 1]) { sp.box([sx * .032, 0, .028], [.036, .042, .056], M.Rob_teal); sp.box([sx * .032, -.008, .012], [.042, .06, .024], M.Rob_red); stitches(sp, [sx * .032, -.0215, .03], [sx * .032, -.0215, .055], 3, T); }
+  sp.box([0, 0, .108], [.118, .08, .105], M.Rob_body);                                         // tummy-body
+  sp.box([0, -.041, .103], [.056, .004, .048], M.Rob_red);                                      // patch
+  stitches(sp, [-.03, -.0435, .078], [.03, -.0435, .078], 6, T); stitches(sp, [-.03, -.0435, .128], [.03, -.0435, .128], 6, T);
+  stitches(sp, [-.03, -.0435, .078], [-.03, -.0435, .128], 5, T); stitches(sp, [.03, -.0435, .078], [.03, -.0435, .128], 5, T);
+  sp.box([0, -.0445, .103], [.016, .002, .016], M.Rob_cream, [0, 45, 0]);                         // a little cream heart-ish diamond
+  stitches(sp, [-.059, -.041, .062], [-.059, -.041, .155], 7, T); stitches(sp, [.059, -.041, .062], [.059, -.041, .155], 7, T);
+  for (const sx of [-1, 1]) {                                                                   // floppy arms and mitten hands
+    sp.path([[sx * .062, 0, .145], [sx * .086, -.006, .118], [sx * .092, -.014, .085]], .015, M.Rob_teal);
+    sp.sphere([sx * .093, -.016, .072], .02, M.Rob_body, { segs: 14, rings: 10 });
+  }
+  sp.box([0, 0, .2], [.112, .084, .088], M.Rob_teal);                                           // head
+  sp.box([0, -.043, .198], [.088, .004, .066], M.Rob_cream);                                    // face panel
+  stitches(sp, [-.044, -.0455, .166], [.044, -.0455, .166], 7, T); stitches(sp, [-.044, -.0455, .231], [.044, -.0455, .231], 7, T);
+  for (const sx of [-1, 1]) {
+    sp.cyl([sx * .02, -.046, .208], .0135, .006, M.ButtonRim, { segs: 18, rot: [90, 0, 0] });  // button eyes
+    sp.cyl([sx * .02, -.049, .208], .011, .004, M.ButtonEye, { segs: 18, rot: [90, 0, 0] });
+    for (const dx of [-.004, .004]) sp.cyl([sx * .02 + dx, -.0515, .208], .0018, .002, M.Rob_cream, { segs: 6, rot: [90, 0, 0] });
+    sp.cyl([sx * .036, -.0455, .19], .008, .002, M.Rob_pink, { segs: 14, rot: [90, 0, 0] });     // cheeks
+    sp.cyl([sx * .062, 0, .2], .016, .014, M.Rob_red, { segs: 16, rot: [0, 90, 0] });             // ear bolts
+  }
+  const smile = [-.017, -.009, 0, .009, .017].map((x, k) => [x, -.0455, .184 - Math.cos((k - 2) / 2.2) * .006 + .006]);
+  for (let k = 0; k < smile.length - 1; k++) stitches(sp, smile[k], smile[k + 1], 1, T, .0019);
+  sp.rod([0, 0, .244], [.006, 0, .282], .004, M.Rob_teal, 8); sp.sphere([.007, 0, .29], .014, M.Rob_red, { segs: 14, rings: 10 });   // antenna + pompom
+  sp.rod([0, .04, .11], [0, .058, .11], .004, M.Brass, 8);                                      // wind-up key in his back
+  for (const sx of [-1, 1]) sp.sphere([sx * .012, .06, .11], .011, M.Brass, { segs: 12, rings: 8, scale: [1, .3, .7] });
+  regItem('sprocket', sp.build('props', { loc: [6.5, 1.0, .555], rotZ: 0 }), 'Sprocket');
 }
 function buildTwinBed(name, loc, rotZ) {
   const bw = .95, px = bw / 2 + .065, hw = bw + .15;
@@ -996,7 +1054,8 @@ function buildBathroom() {
   sf.path([[face + .05, sky, .9], [face + .05, sky, 1.0], [face + .15, sky, 1.0], [face + .15, sky, .97]], .01, M.Chrome);
   sf.cyl([face + .05, sky + .15, .95], .025, .07, M.Glass, { segs: 14 });
   sf.build('bath');
-  regItem('toothbrush', new Part('Toothbrush').rod([0, 0, 0], [0, 0, .15], .005, M.art[2], 6).box([0, .006, .14], [.012, .01, .025], M.Ivory).build('props', { loc: [face + .05, sky + .15, .93] }), 'a toothbrush');
+  const tb = new Part('Toothbrush', .003).box([0, 0, .085], [.014, .01, .17], M.ToothHandle).box([0, -.009, .158], [.012, .01, .03], M.Bristle).box([0, -.0095, .148], [.0125, .011, .008], M.BristleBlue);
+  regItem('toothbrush', tb.build('props', { loc: [face + .05, sky + .15, .93] }), 'a toothbrush');
   const mr = new Part('Bath_Mirror'), wf = 4.5 + INT_T / 2;
   mr.ellipseOnWall('y', [wf + .01, sky, 1.6], .26, .34, .02, M.Gold, 40); mr.ellipseOnWall('y', [wf + .022, sky, 1.6], .22, .3, .006, M.Mirror, 40); mr.build('bath');
   // toilet faces -x against the closet partition
@@ -1075,6 +1134,9 @@ function ball(r, m, segs = 18, rings = 12) { const g = new THREE.SphereGeometry(
 function hemiMesh(r, m, lower) { const g = lower ? new THREE.SphereGeometry(r, 28, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2) : new THREE.SphereGeometry(r, 28, 12, 0, Math.PI * 2, 0, Math.PI / 2); g.rotateX(Math.PI / 2); return meshOf(g, m); }
 function grp(parent, x = 0, y = 0, z = 0) { const g = new THREE.Group(); g.position.set(x, y, z); if (parent) parent.add(g); return g; }
 
+const _hv1 = new THREE.Vector3(), _hv2 = new THREE.Vector3(), _hv3 = new THREE.Vector3(), _hz = new THREE.Vector3(0, 0, 1), _hq = new THREE.Quaternion(), _hq2 = new THREE.Quaternion();
+const GRIP_AT = { toast: .3, book: .5, toothbrush: .3, carrot: .5, sprocket: .5, leftovers: .5 };   // where on the thing the hand closes (0 bottom, 1 top)
+const GRIP_YAW = { book: Math.PI / 2, carrot: Math.PI / 2 };
 class Puppet {
   constructor(name) {
     const s = SPEC[name]; this.name = name; this.s = s;
@@ -1173,7 +1235,10 @@ class Puppet {
       for (const side of [-1, 1]) new Part('patch').sphere([side * .01, .03, -s.fore * .25], .03, M.W_patch, { scale: [1, .5, 1.3] }).build('cast', { parent: this.arm[side].el });
     } else {
       const hair = new Part('yarn');
-      for (let i = 0; i < 26; i++) { const a = (i / 26) * Math.PI * 2, r = s.headR * 1.02; hair.sphere([Math.cos(a) * r * s.headScale[0] * .9, Math.sin(a) * r * .85, s.headR * .45 + Math.random() * .03], .035, M.G_hair, { scale: [1, 1, 1.6], segs: 8, rings: 6 }); }
+      // yarn hair peeks out under the beanie brim at the sides and back only (never through the hat, never over the eyes)
+      const hr = mulberry32(77);
+      for (let i = 0; i < 22; i++) { const a = -Math.PI * .1 + (i / 21) * Math.PI * 1.2, r = s.headR * 1.0;
+        hair.sphere([Math.cos(a) * r * s.headScale[0] * .98, Math.sin(a) * r * .97, s.headR * .3 + hr() * .02], .032, M.G_hair, { scale: [1, 1, 1.25], segs: 8, rings: 6 }); }
       hair.build('cast', { parent: this.head });
       const bn = new Part('beanie');
       bn.sphere([0, .01, s.headR * .48], s.headR * .92, M.G_beanie, { upper: true, scale: [1.12, 1.02, .75], segs: 24, rings: 10 });
@@ -1284,6 +1349,7 @@ class Puppet {
     if (this.move) {
       const m = this.move, tgt = m.pts[m.i], p = this.root.position, dx = tgt[0] - p.x, dy = tgt[1] - p.y, dist = Math.hypot(dx, dy);
       if (dist < .04) { m.i++; if (m.i >= m.pts.length) { this.move = null; this.walking = false; m.resolve(); } }
+      else if (this.waitUntil && performance.now() < this.waitUntil) { this.walking = false; }   // letting the other one pass
       else {
         this.headingTarget = Math.atan2(dx, -dy);
         let err = this.headingTarget - this.heading; err = Math.atan2(Math.sin(err), Math.cos(err));
@@ -1299,11 +1365,31 @@ class Puppet {
   play(name, dur) { this.gest = { name, t0: clock.elapsedTime, dur: dur || GEST_DUR[name] || 1.6, uses: GEST_USES[name] }; if (name === 'jump') this.hop = { t: 0, z0: this.root.position.z }; }
   walkPath(pts) { return new Promise(res => { if (!pts.length) return res(); if (this.posture !== 'stand') { this.stand(); } this.move = { pts, i: 0, resolve: res }; }); }
   // carrying
+  // one thing per hand, like a person: use the free hand; if both are full, the thing in the chosen hand goes back first
   take(item, side = 1) {
     const it = ITEMS[item]; if (!it || it.gone) return false;
+    if (this.holding[1] === item || this.holding[-1] === item) return true;
+    if (this.holding[side]) side = this.holding[-side] ? side : -side;
+    if (this.holding[side]) this.putBack(this.holding[side]);
     if (it.holder && it.holder !== this) it.holder.dropRef(item);
-    this.arm[side].grip.attach(it.obj); it.obj.position.set(0, 0, -.02); it.obj.rotation.set(0, 0, 0);
-    it.holder = this; this.holding[side] = item; return true;
+    root.add(it.obj); it.obj.scale.set(1, 1, 1);
+    it.holder = this; this.holding[side] = item; this.syncHeld(); return true;
+  }
+  // move a held thing into the right hand (for eating, brushing, waving it about)
+  toRight(item) { if (this.holding[-1] === item) { this.holding[-1] = this.holding[1]; this.holding[1] = item; } }
+  // held things stay upright in the hand, gripped around their middle, in front of the palm
+  syncHeld() {
+    for (const side of [-1, 1]) {
+      const key = this.holding[side]; if (!key) continue; const it = ITEMS[key]; if (!it || it.gone) continue;
+      const g = this.arm[side].grip, gw = g.getWorldPosition(_hv1), loc = root.worldToLocal(gw);
+      const n = _hv2.set(0, -1, 0).applyQuaternion(g.getWorldQuaternion(_hq)).applyQuaternion(_hq2.copy(root.quaternion).invert());
+      n.z *= .25; if (n.lengthSq() < 1e-6) n.set(0, -1, 0); n.normalize();
+      const b = it.box, cx = (b.min.x + b.max.x) / 2, cy = (b.min.y + b.max.y) / 2, h = b.max.z - b.min.z;
+      const r = Math.min(.06, Math.max(b.max.x - b.min.x, b.max.y - b.min.y) / 2), zg = b.min.z + h * (GRIP_AT[key] ?? .45);
+      it.obj.quaternion.setFromAxisAngle(_hz, this.heading + (GRIP_YAW[key] || 0));
+      const off = _hv3.set(cx, cy, zg).applyQuaternion(it.obj.quaternion);
+      it.obj.position.copy(loc).addScaledVector(n, r * .55 + .01).sub(off);
+    }
   }
   dropRef(item) { for (const s of [-1, 1]) if (this.holding[s] === item) this.holding[s] = null; }
   held() { return this.holding[1] || this.holding[-1]; }
@@ -1837,7 +1923,7 @@ const vname = () => (store.get('viewer', '') || '').trim() || 'friend';
 
 const SHEET = {
   Wendell: `WENDELL: a tall, lanky plum-purple felt puppet with a white puff of hair, round wire glasses and a mustard cardigan with elbow patches. Tidy, precise and easily flustered; secretly the softest heart in the flat. Loves his classical records (kept alphabetical) and his jazz records; his favourite record of all is "Rainy Typewriter" by The Teaspoon Trio, a soft, rainy-day jazz album he often puts on quietly in the background while he reads or tidies (@play_jazz), his postcard albums from faraway places, reading, plain dry toast cut into four perfect squares, his dignified goldfish Mr. Fennimore (fed at exactly 8:00), routines and labels. His favourite TV show is "The Quiet Hour with Professor Plinth", a very slow show about one interesting rock. Speaks in complete, slightly formal sentences, sighs before bad news, and says just "Gus." when exasperated. Never mean, never shouts in anger. He cannot see the tiny family in the window planter and thinks Gus imagines them.`,
-  Gus: `GUS: a short, round sky-blue fleece puppet with a mop of rust-coloured yarn hair, a crooked green knit beanie, freckles and a red-and-cream striped scarf. Cheerful, bouncy and impulsive; always halfway through a scheme; hums constantly; loves terrible puns and jam on everything. Loves his rock and roll albums by made-up bands (The Gravel Kings, Danny Dynamo & the Sparkplugs, Lightning Biscuit), Sprocket (his battered wind-up tin robot), and the loud cartoon "Captain Kaboom's Rocket Garage". Talks in quick bursts and trails off when a new idea arrives. Notices when Wendell is sad before Wendell does. Never mean on purpose.`,
+  Gus: `GUS: a short, round sky-blue fleece puppet with a mop of rust-coloured yarn hair, a crooked green knit beanie, freckles and a red-and-cream striped scarf. Cheerful, bouncy and impulsive; always halfway through a scheme; hums constantly; loves terrible puns and jam on everything. Loves his rock and roll albums by made-up bands (The Gravel Kings, Danny Dynamo & the Sparkplugs, Lightning Biscuit), Sprocket (a soft, hand-stitched felt robot his mum sewed for him when he was little, with button eyes, a patched tummy and a little wind-up key in his back that makes him waddle; Gus's most treasured thing), and the loud cartoon "Captain Kaboom's Rocket Garage". Talks in quick bursts and trails off when a new idea arrives. His catchphrase, when something wonderfully ridiculous happens, is "That's so silly. I love it!" (no more than once in a while). Notices when Wendell is sad before Wendell does. Never mean on purpose.`,
   family: `THE THIMBLEWHISTLES: a thumb-sized seed-folk family living under the flowers in the planter outside the living-room window, in a pebble house with a bottle-cap roof. FENNEL the dad (worrier and tinkerer, always fixing the house), CLOVER the mum (practical and brave, decides when it is safe), SPRIG the older child (curious and daring, keeps trying to climb to the windowsill), HAZEL the younger child (shy and giggly, Gus's favourite), NUB the baby (mostly squeaks). High, squeaky voices; they call him "Big Gus" and the flat "the Great Indoors". Only Gus sees and talks with them; they freeze or hide whenever Wendell looks.`
 };
 const GESTURES = ['wave', 'shrug', 'point', 'facepalm', 'clap', 'arms_crossed', 'hand_on_hip', 'nod', 'head_shake', 'thinking', 'jump', 'hug', 'double_take', 'turn_to_camera', 'air_guitar', 'conduct', 'cheer'];
@@ -1875,7 +1961,7 @@ const PREMISES = [
   ['A thunder rumble scares Gus; Wendell explains thunder', 'tv', 'sprocket', 'weather science'],
   ['They plan a surprise for the other one, at the same time', 'fridge', 'jam', 'kindness']
 ];
-const CATCH = { Wendell: [/^gus\.?$/i, /one square at a time/i], Gus: [/wind it up,? slow it down/i, /ask first,? then jam/i] };
+const CATCH = { Wendell: [/^gus\.?$/i, /one square at a time/i], Gus: [/wind it up,? slow it down/i, /ask first,? then jam/i, /so silly\.? i love it/i] };
 const STOP = new Set('the a an and or but to of in on at for with is are was were be been it its i you he she we they me my your our this that what so just not no yes do did does have has had can will would oh well um uh okay ok hey hi hmm let lets us all very really too there here now then up out about one some like get got go going'.split(' '));
 const words = s => String(s).toLowerCase().replace(/[^a-z' ]/g, ' ').split(/\s+/).filter(w => w && !STOP.has(w));
 const jacc = (a, b) => { const A = new Set(a), B = new Set(b); if (!A.size || !B.size) return 0; let i = 0; for (const x of A) if (B.has(x)) i++; return i / (A.size + B.size - i); };
@@ -1974,7 +2060,7 @@ function localChat(who, messages, max = 160, temp = .85) {
 // small prompts for small minds
 const MINI = {
   Wendell: 'Wendell: tall, tidy, polite, easily flustered. Loves order, classical and jazz records (favourite: "Rainy Typewriter"), reading, plain toast, his goldfish Mr. Fennimore.',
-  Gus: 'Gus: short, bouncy, cheerful, impulsive. Loves jam, rock music, jokes, his tin robot Sprocket.',
+  Gus: 'Gus: short, bouncy, cheerful, impulsive. Loves jam, rock music, jokes, Sprocket (the felt robot his mum sewed). Catchphrase: "That\'s so silly. I love it!"',
   family: 'The Thimblewhistles: a tiny family in the window flower box (Fennel the dad, Clover the mum, Sprig and Hazel the kids, Nub the baby). Squeaky, sweet. Only Gus sees them.'
 };
 
@@ -1982,8 +2068,8 @@ const MINI = {
 // FALLBACK MATERIAL: a voice bank and a few hand-written storylines
 // ============================================================================
 const VOICE = {
-  Wendell: ["Hmm. I'm not sure about this, Gus.", "Let's think about it one step at a time.", "That is... unexpected.", "Well. That's not how I'd do it.", "Oh dear. Oh dear, oh dear.", "Mr. Fennimore would not approve.", "I suppose we could try it your way.", "Let me just straighten this first.", "Goodness. Look at the time.", "Gus, could you slow down a little, please?", "That was rather nice, actually.", "Thank you, Gus. Really.", "Shall we sort this out together?", "A sensible plan needs a sensible start.", "I was enjoying a very quiet moment.", "Now, where did I put that?", "Everything has a place, Gus.", "I have a good feeling about this. A small one.", "Interesting. Very interesting.", "Did you hear that? I think it's raining."],
-  Gus: ["Ooh! I have an idea!", "Wait, wait, wait. Hear me out.", "Okay, that went a little sideways.", "Hey Wendell, want to see something cool?", "Sprocket thinks it's a great idea.", "Oops. Did I do that?", "Hmm-hmm-hmmm... what? I'm not humming.", "We can fix it! Probably!", "That's the best idea I've had all day!", "Okay, okay. Maybe slower. A little.", "You look worried, Wendell. You okay?", "Let's do it together!", "Ta-da! Sort of.", "I'm sorry. I should have asked first.", "Thanks, buddy!", "Whoa! Did you see that?", "Can we add jam? Just a little?", "I'll be right back! Don't move!", "That's so silly. I love it.", "Is it snack time? It feels like snack time."],
+  Wendell: ["Hmm. I'm not sure about this, Gus.", "Let's think about it one step at a time.", "That is... unexpected.", "Well. That's not how I'd do it.", "Oh dear. Oh dear, oh dear.", "Mr. Fennimore would not approve.", "I suppose we could try it your way.", "Let me just straighten this first.", "Goodness. Look at the time.", "Gus, could you slow down a little, please?", "That was rather nice, actually.", "Thank you, Gus. Really.", "Shall we sort this out together?", "A sensible plan needs a sensible start.", "I was enjoying a very quiet moment.", "Now, where did I put that?", "Everything has a place, Gus.", "Interesting. Very interesting.", "Did you hear that? I think it's raining."],
+  Gus: ["That's so silly. I love it!", "Ooh! I have an idea!", "Wait, wait, wait. Hear me out.", "Okay, that went a little sideways.", "Hey Wendell, want to see something cool?", "Sprocket thinks it's a great idea.", "Oops. Did I do that?", "Hmm-hmm-hmmm... what? I'm not humming.", "We can fix it! Probably!", "That's the best idea I've had all day!", "Okay, okay. Maybe slower. A little.", "You look worried, Wendell. You okay?", "Let's do it together!", "Ta-da! Sort of.", "I'm sorry. I should have asked first.", "Thanks, buddy!", "Whoa! Did you see that?", "Can we add jam? Just a little?", "I'll be right back! Don't move!", "That's so silly. I love it.", "Is it snack time? It feels like snack time."],
   sleepW: ['Alphabetical... please...', 'Four squares... perfect...', 'Mozart... in the Mozart sleeve...'],
   sleepG: ['Mmm... more jam...', 'Wait for me, Captain...', 'Sprocket... you can drive...'],
   family: [['Clover', 'Big Gus? Are you awake? Never mind.'], ['Sprig', 'The moon is so big tonight!'], ['Fennel', 'Roof is fixed. Mostly.'], ['Hazel', 'Hee hee. The fireflies tickle.'], ['Nub', 'Squeak!'], ['Clover', 'Bedtime, Sprig. Right now.'], ['Sprig', 'One more minute? Please?']]
@@ -2056,6 +2142,7 @@ function parseLines(text) {
   }
   return out;
 }
+const NEVER_SAY = /good feeling about this|fennimore could watch/i;   // phrases the viewer asked us to retire
 const BANNED = /\b(as an ai|language model|ai model|chatgpt|puppet|puppeteer|script|episode|viewers|audience|camera crew|narrator|scene \d)\b/i;
 function emoFor(t) {
   const s = t.toLowerCase();
@@ -2076,6 +2163,7 @@ function guardLine(L, st) {
   const why = r => { FLOW.blocked++; diag(`Blocked ${L.who}: ${r} ("${s.slice(0, 50)}")`); return null; };
   if (!s) return why('empty');
   if (BANNED.test(s)) return why('broke character');
+  if (NEVER_SAY.test(s)) return why('retired phrase');
   const w = s.split(/\s+/);
   if (w.length > 22) { const cut = s.split(/(?<=[.!?])\s+/); s = ''; for (const c of cut) { if ((s + ' ' + c).split(/\s+/).length > 22) break; s = (s + ' ' + c).trim(); } if (!s) s = w.slice(0, 18).join(' ') + '…'; }
   if (timesSaid(s, list) >= 2 && !L.asked) return why('said twice already');
@@ -2240,10 +2328,10 @@ const IMPROV = {
               Wendell: ["Please don't fix it.", "Every fix is making it bigger, Gus.", "Let's stop and think for a moment."] },
   resolution: { Gus: ["I'm sorry, Wendell. I got too excited.", "Thanks for helping me, buddy.", "We did it! Together!"],
                 Wendell: ["Thank you, Gus. Truly.", "I'm sorry I was grumpy about it.", "Shall we do it together this time?"] },
-  button: { Gus: ["Can we do it again tomorrow?", "Best day. Top three, easy.", "Sprocket says that was ten out of ten."],
+  button: { Gus: ["That's so silly. I love it!", "Can we do it again tomorrow?", "Best day. Top three, easy.", "Sprocket says that was ten out of ten."],
             Wendell: ["Next time, we'll make a list.", "That was... almost fun.", "I'll write this in my diary. In pen."] },
   riff: { Gus: ["Yes! And then we could add jam!", "And {P} could help!", "Ooh, and a song! A small one."],
-          Wendell: ["Yes, and we'd tidy up after.", "And I would label everything.", "And Mr. Fennimore could watch."] }
+          Wendell: ["Yes, and we'd tidy up after.", "And I would label everything.", "And then a nice cup of tea."] }
 };
 const ELEMENT_ACT = { fridge: 'open_fridge', toaster: 'make_toast', tv: 'tv_news', records: 'play_classical', tub: 'bath_bubbles', fish: 'feed_fish', planter: 'visit_planter', alarm: 'go_nightstand' };
 function improvBeat(st, bi) {
@@ -2287,15 +2375,48 @@ async function writeBeatLocal(st, bi, prev) {
 // ============================================================================
 const PLACE_NODE = { sofa: 'sofa2', window: 'windowStool', planter: 'windowStool', kitchen: 'kMid', fridge: 'fridge', toaster: 'toaster', stove: 'stove', sink: 'sink', stools: 'stoolsBack', tv: 'tvFront', bookcase: 'shelf', fish: 'shelf', records: 'records', record_player: 'records', bedroom: 'bMid', nightstand: 'night', dresser: 'dresser', bathroom: 'aMid', bath: 'tub', tub: 'tub', closet: 'closet', portrait: 'portrait', door: 'doorIn', living: 'hub', corkboard: 'sofa2' };
 const other = p => p === WEN ? GUS : WEN;
+// ---- personal space: the two never stand inside each other ----
+const PERSONAL = .62;
+function freeSpotNear(x, y, avoid, minD = PERSONAL, maxR = .9) {
+  for (let d = 0; d <= maxR; d += .1) for (let i = 0; i < (d ? 16 : 1); i++) {
+    const a = i * Math.PI / 8, px = x + Math.cos(a) * d, py = y + Math.sin(a) * d;
+    if ((!avoid || Math.hypot(px - avoid.x, py - avoid.y) >= minD) && clearAt(px, py, .16)) return [px, py];
+  }
+  return null;
+}
+function onFloor(p) { return p.posture === 'stand' && p.root.position.z < .3 && !p.hop; }
+function keepApart() {
+  if (!WEN || !GUS || !onFloor(WEN) || !onFloor(GUS)) return;
+  const a = WEN.pos(), b = GUS.pos(), d = Math.hypot(a.x - b.x, a.y - b.y), now = performance.now();
+  if (d >= PERSONAL) return;
+  if (WEN.move && GUS.move) {                                  // both walking: Wendell politely waits a moment
+    const ahead = (p, o) => { const m = p.move, t = m.pts[m.i]; return Math.hypot(t[0] - o.pos().x, t[1] - o.pos().y) < Math.hypot(t[0] - p.pos().x, t[1] - p.pos().y); };
+    if (ahead(WEN, GUS)) WEN.waitUntil = now + 900; else if (ahead(GUS, WEN)) GUS.waitUntil = now + 900;
+    return;
+  }
+  const mover = !WEN.move && GUS.move ? WEN : !GUS.move && WEN.move ? GUS : (WEN.arrivedAt || 0) > (GUS.arrivedAt || 0) ? WEN : GUS;
+  if (mover.move || now < (mover.asideUntil || 0)) return;
+  const o = other(mover), m = mover.pos(), op = o.pos();
+  let ax = m.x - op.x, ay = m.y - op.y, L = Math.hypot(ax, ay) || 1; ax /= L; ay /= L;
+  if (o.move) { const t = o.move.pts[o.move.i]; const tx = t[0] - op.x, ty = t[1] - op.y, tl = Math.hypot(tx, ty) || 1; const side = (ax * -ty + ay * tx) >= 0 ? 1 : -1; ax = -ty / tl * side; ay = tx / tl * side; }
+  let spot = null;
+  for (const step of [.45, .6, .8]) { for (const da of [0, .5, -.5, 1, -1, 1.6, -1.6]) { const c = Math.cos(da), sn = Math.sin(da), dx = ax * c - ay * sn, dy = ax * sn + ay * c, px = m.x + dx * step, py = m.y + dy * step; if (clearAt(px, py, .16) && Math.hypot(px - op.x, py - op.y) >= PERSONAL) { spot = [px, py]; break; } } if (spot) break; }
+  if (!spot) spot = freeSpotNear(m.x, m.y, op);
+  mover.asideUntil = now + 1500;
+  if (spot) mover.walkPath([spot]).then(() => { mover.faceToward(o.pos().x, o.pos().y); });
+}
 async function goTo(p, nodeKey) {
   if (!NODES[nodeKey]) return;
   if (p.posture !== 'stand') p.stand();
   p.root.position.z = 0;
   const from = nearestNode(p.pos().x, p.pos().y), path = route(from, nodeKey).map(k => [...NODES[k]]);
   const end = path[path.length - 1], o = other(p);
-  if (o && Math.hypot(o.pos().x - end[0], o.pos().y - end[1]) < .4) { end[0] += .35; end[1] += .2; }
+  // if the other one is standing (or heading) there, stand beside them instead of inside them
+  const oEnd = o && o.move ? o.move.pts[o.move.pts.length - 1] : null, oAt = o ? (oEnd ? { x: oEnd[0], y: oEnd[1] } : o.pos()) : null;
+  if (oAt && Math.hypot(oAt.x - end[0], oAt.y - end[1]) < PERSONAL) { const f = freeSpotNear(end[0], end[1], oAt); if (f) { end[0] = f[0]; end[1] = f[1]; } }
   if (Math.hypot(p.pos().x - path[0][0], p.pos().y - path[0][1]) < .25) path.shift();
   if (path.length) await p.walkPath(path);
+  p.arrivedAt = performance.now();
 }
 const sitSpots = { sofa: [[1.62, 1.6], [1.62, 2.4]], stool: [[1.0, 3.95], [2.0, 3.95]] };
 async function sitDown(p) {
@@ -2344,8 +2465,8 @@ async function doAction(p, act) {
       return;
     }
     case 'eat': {
-      const key = p.held(); if (!key || !(key in EDIBLE)) return;
-      p.play('eat'); SFX.crunch(); await sleep(1400);
+      const key = [p.holding[1], p.holding[-1]].find(k => k && k in EDIBLE); if (!key) return;
+      p.toRight(key); p.play('eat'); SFX.crunch(); await sleep(1400);
       bites[key] = (bites[key] || 0) + 1; usedProp(key);
       if (key === 'toast') { const tm = ITEMS.toast.obj.children.find(m => m.material === M.Toast); if (tm) tm.scale.setScalar(Math.max(.01, 1 - bites.toast / EDIBLE.toast)); if (bites.toast >= 4 && tm) tm.visible = false; }
       else if (bites[key] >= EDIBLE[key]) { ITEMS[key].obj.visible = false; ITEMS[key].gone = true; p.dropRef(key); ITEMS[key].holder = null; }
@@ -2389,7 +2510,7 @@ async function doAction(p, act) {
       await sleep(900); return;
     }
     case 'brush': {
-      await goTo(p, 'aSink'); p.faceToward(4.6, 5.0); p.play('reach'); await sleep(400); p.take('toothbrush', 1); usedProp('toothbrush');
+      await goTo(p, 'aSink'); p.faceToward(4.6, 5.0); p.play('reach'); await sleep(400); if (p.holding[1] && p.holding[-1]) p.putBack(p.holding[1]); p.take('toothbrush', 1); p.toRight('toothbrush'); usedProp('toothbrush');
       p.play('brush'); await sleep(3000); p.putBack('toothbrush'); return;
     }
     case 'straighten': { await goTo(p, 'portrait'); p.faceToward(4.45, 2.0); p.play('reach'); await sleep(500); REF.portraitTilt = 0; return; }
@@ -2397,7 +2518,7 @@ async function doAction(p, act) {
       await goTo(p, 'window');
       if (p === WEN && GUS.pos().z > .3) { p.faceToward(0, 3.5); MEM.gags.nearMiss++; saveMem(); return; }
       await p.walkPath([NODES.windowStool]);
-      p.root.position.z = .65; p.heading = p.headingTarget = -Math.PI / 2; p.play('wave');
+      p.heading = p.headingTarget = -Math.PI / 2; p.root.position.z = .47; await sleep(260); p.root.position.z = .98; p.play('wave');
       if (p === GUS) { SHOW.planter = true; used('planter'); }
       else { MEM.gags.nearMiss++; saveMem(); }
       await sleep(500); return;
@@ -2407,6 +2528,51 @@ async function doAction(p, act) {
 }
 function withTimeout(promise, ms) { return Promise.race([promise, sleep(ms)]); }
 
+
+// ============================================================================
+// FLOOR MAP — where a puppet's body can stand without passing through furniture or walls
+// (built once from the actual furniture, so it stays right when the set changes)
+// ============================================================================
+const OCC = { cell: .05, x0: -.2, y0: -.2, nx: 0, ny: 0, g: null };
+function buildOccupancy() {
+  const c = OCC.cell; OCC.nx = Math.ceil((W + .4) / c); OCC.ny = Math.ceil((D + .4) / c); OCC.g = new Uint8Array(OCC.nx * OCC.ny);
+  const skip = new Set(Object.values(ITEMS).map(it => it.obj));
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), M4 = new THREE.Matrix4(), a = V(), b = V(), d = V(), p = V();
+  root.updateMatrixWorld(true);
+  const mark = (x, y) => { const i = Math.floor((x - OCC.x0) / c), j = Math.floor((y - OCC.y0) / c); if (i >= 0 && j >= 0 && i < OCC.nx && j < OCC.ny) OCC.g[j * OCC.nx + i] = 1; };
+  for (const k of ['arch', 'living', 'kitchen', 'bedroom', 'bath', 'props']) COLL[k].traverse(o => {
+    if (!o.isMesh || o.isInstancedMesh) return;
+    for (let q = o; q; q = q.parent) if (skip.has(q)) return;
+    if (o.material && (o.material.transparent || o.material === M.Sky)) return;
+    const pos = o.geometry.attributes.position; if (!pos) return;
+    M4.multiplyMatrices(inv, o.matrixWorld);
+    for (let t = 0; t + 2 < pos.count; t += 3) {
+      a.fromBufferAttribute(pos, t).applyMatrix4(M4); b.fromBufferAttribute(pos, t + 1).applyMatrix4(M4); d.fromBufferAttribute(pos, t + 2).applyMatrix4(M4);
+      const zmin = Math.min(a.z, b.z, d.z), zmax = Math.max(a.z, b.z, d.z);
+      if (zmax < .12 || zmin > 1.05) continue;                    // floor, rugs and things above head height don't block feet or bodies
+      const e = Math.max(a.distanceTo(b), b.distanceTo(d), d.distanceTo(a)), n = Math.max(1, Math.ceil(e / (c * .7)));
+      for (let i = 0; i <= n; i++) for (let j = 0; j <= n - i; j++) {
+        const u = i / n, v = j / n; p.set(0, 0, 0).addScaledVector(a, 1 - u - v).addScaledVector(b, u).addScaledVector(d, v);
+        if (p.z >= .12 && p.z <= 1.05) mark(p.x, p.y);
+      }
+    }
+  });
+}
+// nudge any standing spot that sits inside furniture out to the nearest clear floor
+function settleNodes() {
+  const moved = [];
+  for (const k in NODES) {
+    if (k === 'windowStool') continue;                                 // that one is meant to be on the stepladder
+    const [x, y] = NODES[k]; if (clearAt(x, y, .16)) continue;
+    let best = null;
+    for (let d = .05; d <= .45 && !best; d += .05) for (let i = 0; i < 24; i++) { const a = i * Math.PI / 12, px = x + Math.cos(a) * d, py = y + Math.sin(a) * d; if (clearAt(px, py, .16)) { best = [px, py]; break; } }
+    if (best) { NODES[k][0] = best[0]; NODES[k][1] = best[1]; moved.push(k); }
+  }
+  if (moved.length) diag('Moved standing spots clear of furniture: ' + moved.join(', '));
+}
+function occAt(x, y) { const i = Math.floor((x - OCC.x0) / OCC.cell), j = Math.floor((y - OCC.y0) / OCC.cell); if (i < 0 || j < 0 || i >= OCC.nx || j >= OCC.ny) return 1; return OCC.g[j * OCC.nx + i]; }
+// is there room for a puppet's body (radius r) here?
+function clearAt(x, y, r = .17) { if (!OCC.g) return true; for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6; if (occAt(x + Math.cos(a) * r, y + Math.sin(a) * r)) return false; } return !occAt(x, y); }
 // ============================================================================
 // BUSINESS — believable little things to do while waiting (never stall)
 // ============================================================================
@@ -2758,7 +2924,7 @@ addEventListener('resize', resize);
 let tvT = 0, lightT = 0;
 function frame() {
   const dt = Math.min(.05, clock.getDelta()), t = clock.elapsedTime;
-  WEN.update(dt, t); GUS.update(dt, t); updateTalk(dt);
+  WEN.update(dt, t); GUS.update(dt, t); keepApart(); WEN.syncHeld(); GUS.syncHeld(); updateTalk(dt);
   // seed-folk: idle bob, hide when Wendell comes near the window
   const wNear = Math.hypot(WEN.pos().x - NODES.window[0], WEN.pos().y - NODES.window[1]) < 1.5;
   for (const f of FAMILY) {
@@ -2802,14 +2968,16 @@ function placeStart() {
   if (h >= 7 && h < 9.5) { WEN.putBack('book'); WEN.stand(); WEN.setPlace(1.6, 5.3, Math.PI); }
 }
 function init() {
-  buildMaterials(); rand = mulberry32(1974);
+  buildMaterials(); buildPropMaterials(); rand = mulberry32(1974);
   buildArchitecture(); buildExterior(); buildLivingRoom(); buildKitchen(); buildBedroom(); buildBathroom(); buildFamily(); buildPrecip(); buildLighting();
   rand = Math.random;
   WEN = new Puppet('Wendell'); GUS = new Puppet('Gus');
   placeStart(); resize(); wireUI(); setCamMode(); applyLight();
+  { const t0 = performance.now(); try { buildOccupancy(); settleNodes(); } catch (e) { OCC.g = null; diag('Floor map failed: ' + e.message); } diag(`Floor map built in ${Math.round(performance.now() - t0)} ms`); }
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
+  window.__wg = { OCC, NODES, EDGES, clearAt, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
