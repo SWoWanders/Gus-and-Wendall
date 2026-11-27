@@ -106,6 +106,9 @@
   <label for="vG">Gus's voice</label><select id="vG"></select>
   <label for="volM">Music volume</label><input type="range" id="volM" min="0" max="1" step="0.05">
   <label for="volS">Sound effects volume</label><input type="range" id="volS" min="0" max="1" step="0.05">
+  <label for="volL">Laugh track (slide to the left for off)</label><input type="range" id="volL" min="0" max="1" step="0.05">
+  <button class="btn" id="lTest" type="button">Test a laugh</button>
+  <div style="font-size:11px;opacity:.7;margin-top:4px">Studio laughter by Kinoton (Freesound), CC0 public domain.</div>
   <h4>Flow monitor</h4>
   <div id="flow"></div>
   <h4>Diagnostics</h4>
@@ -1473,6 +1476,7 @@ function initAudio() {
   master = AC.createGain(); master.connect(AC.destination);
   musicGain = AC.createGain(); musicGain.gain.value = store.get('volM', .35); musicGain.connect(master);
   sfxGain = AC.createGain(); sfxGain.gain.value = store.get('volS', .6); sfxGain.connect(master);
+  setTimeout(() => LAUGH.load(), 1500);
 }
 function tone(freq, dur, type = 'sine', vol = .2, when = 0, dest = sfxGain, glide) {
   if (!AC) return; const t = AC.currentTime + when, o = AC.createOscillator(), g = AC.createGain();
@@ -1502,6 +1506,93 @@ const SFX = {
   ding() { tone(1568, .6, 'sine', .08); tone(2093, .8, 'sine', .05, .05); },
   boom() { noise(.6, .3, 0, 250); tone(80, .5, 'sine', .2, 0, sfxGain, 40); },
   drum() { for (let i = 0; i < 6; i++) noise(.05, .1, i * .13, 1800, 'bandpass'); }
+};
+// ---- laugh track: real CC0 studio-audience laughter by Kinoton on Freesound ----
+// "Sitcom Laughter 9x, Small Audience" (freesound.org/s/383207) and
+// "Sitcom Laughter with Applause, Small Audience" (freesound.org/s/371562), both Creative Commons 0.
+// Copies in the repo's laughs/ folder are used first; otherwise the Freesound previews are streamed.
+const LAUGH = {
+  SRC: {
+    nine: ['laughs/laughs.mp3', 'https://cdn.freesound.org/previews/383/383207_2247456-hq.mp3', 'https://cdn.freesound.org/previews/383/383207_2247456-lq.mp3'],
+    big: ['laughs/laugh-applause.mp3', 'https://cdn.freesound.org/previews/371/371562_2247456-hq.mp3', 'https://cdn.freesound.org/previews/371/371562_2247456-lq.mp3']
+  },
+  bufs: {}, segs: [], els: {}, last: -1, lastT: 0, cur: null, mode: 'none', loading: false,
+  vol() { return +store.get('volL', .5); },
+  async fetchBuf(urls) {
+    for (const u of urls) {
+      try { const r = await fetch(u, { mode: 'cors' }); if (!r.ok) continue; const ab = await r.arrayBuffer(); const b = await AC.decodeAudioData(ab); return { b, u }; } catch (e) { /* try the next copy */ }
+    }
+    return null;
+  },
+  findSegs(buf) {
+    const d = buf.getChannelData(0), sr = buf.sampleRate, hop = Math.floor(sr * .05), env = [];
+    for (let i = 0; i + hop <= d.length; i += hop) { let s = 0; for (let j = i; j < i + hop; j++) s += d[j] * d[j]; env.push(Math.sqrt(s / hop)); }
+    const sm = env.map((_, i) => { let s = 0, n = 0; for (let k = -3; k <= 3; k++) { const v = env[i + k]; if (v != null) { s += v; n++; } } return s / n; });
+    const srt = [...sm].sort((a, b) => a - b), lo = srt[Math.floor(srt.length * .1)], hi = srt[Math.floor(srt.length * .98)], th = lo + (hi - lo) * .18;
+    const segs = []; let st = -1, q = 0;
+    const close = en => { if ((en - st) * .05 >= .8) segs.push([Math.max(0, (st - 2) * .05), Math.min(buf.duration, (en + 4) * .05)]); st = -1; q = 0; };
+    for (let i = 0; i < sm.length; i++) { if (sm[i] > th) { if (st < 0) st = i; q = 0; } else if (st >= 0 && ++q >= 8) close(i - q); }
+    if (st >= 0) close(sm.length);
+    if (segs.length < 3) { segs.length = 0; for (let t = 0; t + 2.5 < buf.duration; t += 4.5) segs.push([t, Math.min(buf.duration, t + 4)]); }
+    return segs;
+  },
+  async load() {
+    if (this.loading || !AC) return; this.loading = true;
+    const [nine, big] = await Promise.all([this.fetchBuf(this.SRC.nine), this.fetchBuf(this.SRC.big)]);
+    if (nine) { this.bufs.nine = nine.b; this.segs = this.findSegs(nine.b); }
+    if (big) this.bufs.big = big.b;
+    if (nine || big) { this.mode = 'buffer'; diag(`Laugh track ready: ${this.segs.length} laughs${big ? ' + a big one' : ''} (${(nine || big).u.startsWith('laughs/') ? 'from the repo' : 'from Freesound'})`); return; }
+    // the CDN wouldn't share the raw audio: fall back to plain audio elements (they don't need permission)
+    try { for (const k of ['big', 'nine']) { const el = new Audio(this.SRC[k][1]); el.preload = 'auto'; this.els[k] = el; } this.mode = 'element'; diag('Laugh track ready (simple mode)'); }
+    catch (e) { diag('Laugh track unavailable: ' + e.message); }
+  },
+  // how likely the audience is to laugh at a line
+  chance(L) {
+    if (this.vol() <= 0 || this.mode === 'none' || !L || !L.say) return 0;
+    const e = L.e || emoFor(L.say);
+    if (e === 'sorry' || e === 'worried' || L.lesson) return 0;
+    const since = performance.now() - this.lastT;
+    if (since < 12000) return 0;
+    if (L.joke) return since < 20000 ? .5 : .9;
+    if (L.maybe) return since < 25000 ? .2 : .45;
+    const s = L.say, w = s.split(/\s+/).length;
+    const punchy = w <= 9 && (/[!?]$/.test(s) || /\.\.\.|…/.test(s) || /^gus\.$|^wendell\.$/i.test(s.trim()));
+    return punchy && since > 30000 ? .22 : 0;
+  },
+  // plays a laugh; returns how long (in seconds) to hold before the next line
+  play(big) {
+    const v = this.vol(); if (!AC || v <= 0) return 0;
+    this.lastT = performance.now();
+    if (this.mode === 'buffer') {
+      let buf, a, dur;
+      if (big && this.bufs.big) { buf = this.bufs.big; a = 0; dur = Math.min(buf.duration, 4.2); }
+      else if (this.bufs.nine && this.segs.length) {
+        let i = Math.floor(Math.random() * this.segs.length); if (i === this.last && this.segs.length > 1) i = (i + 1) % this.segs.length; this.last = i;
+        buf = this.bufs.nine; [a] = this.segs[i]; dur = Math.min(this.segs[i][1] - a, 2.4 + Math.random() * 1.4);
+      } else if (this.bufs.big) { buf = this.bufs.big; a = 0; dur = 3; }
+      else return 0;
+      const src = AC.createBufferSource(), g = AC.createGain(), t = AC.currentTime, vv = v * (big ? 1 : .85);
+      src.buffer = buf; src.playbackRate.value = .96 + Math.random() * .08;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vv, t + .07); g.gain.setValueAtTime(vv, t + Math.max(.1, dur - .7)); g.gain.linearRampToValueAtTime(0, t + dur);
+      src.connect(g); g.connect(master); src.start(t, a, dur + .1);
+      this.cur = { g, end: t + dur, src }; return dur;
+    }
+    if (this.mode === 'element') {
+      const el = this.els.big; if (!el) return 0;
+      try { el.pause(); el.currentTime = 0; el.volume = Math.min(1, v); el.play().catch(() => {}); } catch (e) { return 0; }
+      const dur = 3; clearInterval(this.fade);
+      setTimeout(() => { this.fade = setInterval(() => { el.volume = Math.max(0, el.volume - .08); if (el.volume <= 0) { el.pause(); clearInterval(this.fade); } }, 50); }, (dur - .6) * 1000);
+      this.cur = { el, end: performance.now() / 1000 + dur }; return dur;
+    }
+    return 0;
+  },
+  // let the laugh fall away as the next line starts, the way a studio audience settles
+  duck() {
+    const c = this.cur; if (!c) return;
+    if (c.g && AC.currentTime < c.end) { const g = c.g.gain, t = AC.currentTime; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0, t + .45); }
+    if (c.el && !c.el.paused) { clearInterval(this.fade); this.fade = setInterval(() => { c.el.volume = Math.max(0, c.el.volume - .1); if (c.el.volume <= 0) { c.el.pause(); clearInterval(this.fade); } }, 45); }
+    this.cur = null;
+  }
 };
 // ---- music: Wendell's classical records (public-domain melodies) and Gus's made-up rock bands ----
 const MIDI = n => 440 * Math.pow(2, (n - 69) / 12);
@@ -1856,12 +1947,13 @@ function parseLines(text) {
     raw = raw.replace(/^[\s\-*\d.)]+/, '').trim();
     const m = /^\**\s*([A-Za-z]+)\s*\**\s*[:\-–]\s*(.+)$/.exec(raw); if (!m) continue;
     const who = SPK[m[1].toLowerCase()]; if (!who) continue;
-    let body = m[2], g = null, a = null;
+    let body = m[2], g = null, a = null, joke = false;
+    body = body.replace(/\s*\+\s*laugh\w*|\s*[\[(]\s*(?:audience\s+)?laugh(?:s|ter|ing)?\s*[\])]/gi, () => { joke = true; return ' '; });
     body = body.replace(/#([a-z_]+)/gi, (_, x) => { if (GESTURES.includes(x.toLowerCase())) g = x.toLowerCase(); return ''; });
     body = body.replace(/@([a-z_]+(?:\s+[a-z_]+)?)/gi, (_, x) => { a = x.toLowerCase().replace(/\s+/, '_'); return ''; });
     body = body.replace(/\([^)]*\)|\[[^\]]*\]|\*[^*]*\*/g, '').replace(/^["“'\s]+|["”\s]+$/g, '').replace(/\s+/g, ' ').trim();
     if (body.length < 2) continue;
-    out.push({ who, say: body, g, a });
+    out.push({ who, say: body, g, a, joke });
   }
   return out;
 }
@@ -1928,7 +2020,7 @@ function stateLine() {
   return `NOW: ${timeWords()}. Weather: ${weatherWords()}.\nWHERE: Wendell is ${desc(WEN)}. Gus is ${desc(GUS)}.\nTHE FLAT: TV ${tv}; ${music}; fridge ${REF.fridgeOpen > .5 ? 'open' : 'closed'}; bathtub ${REF.tubLevel > .1 ? 'full of water' : 'empty'}; the living-room portrait is ${Math.abs(REF.portraitTilt) > .03 ? 'crooked' : 'straight'}.`;
 }
 const RULES = `HOUSE RULES: gentle, kind, funny; nobody is ever mean; nothing scary or unsafe; simple words a 5-year-old knows; short lines (3 to 14 words); show the lesson through what happens, never say "today we learned"; stay in character; never mention being puppets, AI, a show or a script; no brand names, no real songs, no real celebrities.`;
-const FORMAT = (fam) => `FORMAT: one line per row, nothing else (no narration, no stage directions, no blank lines):\nW: what Wendell says #gesture @action\nG: what Gus says #gesture @action\n${fam ? 'For the family use F: Fennel, C: Clover, S: Sprig, H: Hazel, N: Nub (they have no #gesture or @action).\n' : ''}#gesture is optional, one of: ${GESTURES.join(', ')}.\n@action is optional, one of: ${ACTIONS.join(', ')}. Places: ${PLACE_LIST.join(', ')}. Items: ${ITEM_LIST.join(', ')}.`;
+const FORMAT = (fam) => `FORMAT: one line per row, nothing else (no narration, no stage directions, no blank lines):\nW: what Wendell says #gesture @action\nG: what Gus says #gesture @action\n${fam ? 'For the family use F: Fennel, C: Clover, S: Sprig, H: Hazel, N: Nub (they have no #gesture or @action).\n' : ''}#gesture is optional, one of: ${GESTURES.join(', ')}.\n@action is optional, one of: ${ACTIONS.join(', ')}. Places: ${PLACE_LIST.join(', ')}. Items: ${ITEM_LIST.join(', ')}.\nPut +laugh at the very end of a line that is a real punchline (at most 2 per beat, never on a sorry or a kind moment).`;
 async function planStoryline() {
   const o = ottawaNow(), hf = o.hf;
   // the daily rhythm comes first
@@ -1991,7 +2083,7 @@ async function writeBeat(st, bi, prev) {
   const avoid = [...(MEM.said.Wendell || []).slice(-6), ...(MEM.said.Gus || []).slice(-6), ...MEM.disliked.slice(-5)].map(x => `"${x}"`).join(' ');
   const liked = MEM.liked.slice(-4).map(x => `"${x}"`).join(' ');
   const sys = `You write one short beat of "Wendell & Gus", a gentle, funny puppet show for children aged 4 to 9.\n${SHEET.Wendell}\n${SHEET.Gus}\n${fam ? SHEET.family + '\nIn this beat Gus is at the window talking with the Thimblewhistles (start with @visit_planter on Gus\'s first line if he is not there yet). Wendell must not see them.' : 'The Thimblewhistles only appear when Gus visits the window.'}\n${RULES}\n${FORMAT(fam)}`;
-  const user = `${stateLine()}\nSTORYLINE: "${st.title}": ${st.premise}\nLesson to show (never say it outright): ${st.lesson}.${st.phrase ? ` Coping phrase they may say once: "${st.phrase}".` : ''}\nThis storyline must use the ${ELEMENTS[st.element] || st.element} and the ${st.prop}${st.usedElement ? ' (the ' + (ELEMENTS[st.element] || st.element) + ' has been used)' : ''}.\nBEAT ${bi + 1} of ${n}: ${beat.goal}${last ? ` This is the last beat: resolve it kindly (a sorry and a thank you if there was a conflict) and end on this small joke: ${st.button || 'a warm little joke'}.` : ''}\nEARLIER TODAY: ${MEM.log.slice(-3).map(x => x.title).join('; ') || 'a quiet start'}\nLAST LINES:\n${prev.slice(-8).join('\n') || '(the beat starts the storyline)'}\nDON'T REPEAT: ${avoid || 'nothing yet'}\n${liked ? 'Lines the viewer loved (for tone, do not copy): ' + liked + '\n' : ''}Write 5 to 8 lines now. ${lead} speaks first. Improvise like a comedy duo: at least once, one of them says \"yes, and...\"-style builds on what the other just said, with a quick related riff, before the beat moves forward. Make this storyline feel different from the earlier ones.`;
+  const user = `${stateLine()}\nSTORYLINE: "${st.title}": ${st.premise}\nLesson to show (never say it outright): ${st.lesson}.${st.phrase ? ` Coping phrase they may say once: "${st.phrase}".` : ''}\nThis storyline must use the ${ELEMENTS[st.element] || st.element} and the ${st.prop}${st.usedElement ? ' (the ' + (ELEMENTS[st.element] || st.element) + ' has been used)' : ''}.\nBEAT ${bi + 1} of ${n}: ${beat.goal}${last ? ` This is the last beat: resolve it kindly (a sorry and a thank you if there was a conflict) and end on this small joke: ${st.button || 'a warm little joke'}.` : ''}\nEARLIER TODAY: ${MEM.log.slice(-3).map(x => x.title).join('; ') || 'a quiet start'}\nLAST LINES:\n${prev.slice(-8).join('\n') || '(the beat starts the storyline)'}\nDON'T REPEAT: ${avoid || 'nothing yet'}\n${liked ? 'Lines the viewer loved (for tone, do not copy): ' + liked + '\n' : ''}Write 5 to 8 lines now. ${lead} speaks first. Improvise like a comedy duo: at least once, one of them says \"yes, and...\"-style builds on what the other just said, with a quick related riff, before the beat moves forward. Make this storyline feel different from the earlier ones. Give the beat one or two real laughs (a surprise, a silly literal answer, a callback, a double-take) and mark them +laugh; leave a beat of silence after a joke instead of explaining it.`;
   const leadMind = MIND[lead];
   let text = await ai(leadMind, [{ role: 'system', content: sys }, { role: 'user', content: user }], 280, .9);
   let lines = parseLines(text);
@@ -2061,12 +2153,13 @@ function improvBeat(st, bi) {
   const lead = (st.beats[bi] && st.beats[bi].lead) || (bi % 2 ? 'Wendell' : 'Gus'), oth = lead === 'Gus' ? 'Wendell' : 'Gus';
   const fill = s => s.replace(/\{E\}/g, 'the ' + (ELEMENTS[st.element] || st.element)).replace(/\{P\}/g, ITEMS[st.prop] ? ITEMS[st.prop].label : 'the ' + st.prop);
   const said = MEM.said, fresh = (who, list) => { const opts = list.map(fill).filter(s => timesSaid(s, said[who] || []) < 1); return opts.length ? pickR(opts) : null; };
-  const L = (who, kind, extra = {}) => { const s = fresh(who, (IMPROV[kind] || {})[who] || []); return s ? { who, say: s, ...extra } : null; };
+  const JOKEY = { complication: 'maybe', escalate: 'maybe', riff: 'maybe', try: 'maybe', reply: 'maybe', button: 'joke' };
+  const L = (who, kind, extra = {}) => { const s = fresh(who, (IMPROV[kind] || {})[who] || []); return s ? { who, say: s, joke: JOKEY[kind] === 'joke', maybe: JOKEY[kind] === 'maybe', ...extra } : null; };
   const out = [];
   if (role === 'setup') out.push(L(lead, 'setup'), L(oth, 'reply'), L(lead, 'riff'), L(oth, 'riff'));
   else if (role === 'try') out.push(L(lead, 'try', { a: ELEMENT_ACT[st.element] }), L(oth, 'reply'), L(lead, 'riff'), L(oth, 'complication'));
   else if (role === 'complication') out.push(L(lead, 'complication', { a: ITEMS[st.prop] && !ITEMS[st.prop].gone ? 'take_' + st.prop : null }), L(oth, 'escalate'), L(lead, 'escalate'), L(oth, 'complication'));
-  else if (role === 'turn') { const [turn] = LESSON_LINES[st.lesson] || LESSON_LINES['helping each other']; const t = turn.filter(s => timesSaid(fill(s), said[oth] || []) < 1); const first = fill(pickR(t.length ? t : turn)), rest = turn.map(fill).filter(x => x !== first); out.push({ who: oth, say: first, e: 'thinking' }, L(lead, 'riff'), rest.length ? { who: lead, say: pickR(rest), e: 'happy' } : null); }
+  else if (role === 'turn') { const [turn] = LESSON_LINES[st.lesson] || LESSON_LINES['helping each other']; const t = turn.filter(s => timesSaid(fill(s), said[oth] || []) < 1); const first = fill(pickR(t.length ? t : turn)), rest = turn.map(fill).filter(x => x !== first); out.push({ who: oth, say: first, e: 'thinking', lesson: true }, L(lead, 'riff'), rest.length ? { who: lead, say: pickR(rest), e: 'happy', lesson: true } : null); }
   else if (role === 'resolution') out.push(L(lead, 'resolution', { e: 'sorry' }), L(oth, 'resolution', { e: 'happy' }), L(lead, 'riff'));
   else { const [, wrap] = LESSON_LINES[st.lesson] || LESSON_LINES['helping each other']; out.push({ who: oth, say: fill(pickR(wrap)), e: 'happy' }, L(lead, 'button', { g: 'cheer' }), L(oth, 'button', { g: 'nod' })); }
   const lines = out.filter(Boolean);
@@ -2275,10 +2368,18 @@ async function performLine(L) {
   FLOW.lines++; FLOW.recent.push(Date.now()); FLOW.recent = FLOW.recent.filter(t => Date.now() - t < 5 * 60e3);
   caption(L); SHOW.inLine = true; SHOW.lastLine = L;
   rememberLine(L);
+  LAUGH.duck();
   await speak(L.say, L.who, p, famIdx >= 0 ? famIdx : null);
   SHOW.inLine = false; SHOW.lastLineEnd = performance.now();
   setTimeout(() => { if (!SHOW.inLine) $('#cap').classList.remove('on'); }, 900);
-  await sleep(220 + Math.random() * 380 + (L.joke ? 500 : 0));
+  // the studio audience: laugh after a punchline, then hold for it before the next line
+  let hold = 0;
+  if (SHOW.mode === 'day' && !L.toViewer && Math.random() < LAUGH.chance(L)) {
+    await sleep(120 + Math.random() * 180);
+    hold = LAUGH.play(L.joke && Math.random() < .12);
+    if (hold && listener && p && Math.random() < .5) setTimeout(() => (Math.random() < .5 ? p : listener).play(Math.random() < .5 ? 'shrug' : 'nod', 1), 300);
+  }
+  await sleep(hold ? hold * 620 : 220 + Math.random() * 380 + (L.joke ? 500 : 0));
 }
 
 // ============================================================================
@@ -2503,6 +2604,8 @@ function wireUI() {
   $('#viewer').value = store.get('viewer', ''); $('#viewer').onchange = e => store.set('viewer', e.target.value.trim());
   $('#vW').onchange = e => store.set('voice_Wendell', e.target.value); $('#vG').onchange = e => store.set('voice_Gus', e.target.value);
   $('#volM').value = store.get('volM', .35); $('#volM').oninput = e => { store.set('volM', +e.target.value); if (musicGain) musicGain.gain.value = +e.target.value; };
+  $('#volL').value = store.get('volL', .5); $('#volL').oninput = e => { store.set('volL', +e.target.value); };
+  $('#lTest').onclick = () => { initAudio(); LAUGH.lastT = 0; if (LAUGH.mode === 'none') { LAUGH.load().then(() => LAUGH.play(false)); } else LAUGH.play(false); };
   $('#volS').value = store.get('volS', .6); $('#volS').oninput = e => { store.set('volS', +e.target.value); if (sfxGain) sfxGain.gain.value = +e.target.value; };
   $('#mExport').onclick = () => { const blob = new Blob([JSON.stringify({ app: 'wendell-and-gus', v: 1, mem: MEM }, null, 1)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'wendell-and-gus-memory.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
   $('#mImport').onclick = () => $('#mFile').click();
