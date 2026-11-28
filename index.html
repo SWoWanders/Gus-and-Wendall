@@ -105,7 +105,7 @@
   <select id="camMode"><option value="director">Director (TV style)</option><option value="free">Free (drag to look around)</option></select>
   <label for="caps">Captions</label>
   <select id="caps"><option value="on">On</option><option value="off">Off</option></select>
-  <label for="free">Free time (chess or ukuleles) after every 3 stories</label>
+  <label for="free">Puttering Time (chess, ukuleles, art) after every 3 episodes</label>
   <select id="free"><option value="on">On</option><option value="off">Off</option></select>
   <label for="song">Recap song after each story</label>
   <select id="song"><option value="on">On</option><option value="off">Off</option></select>
@@ -1087,15 +1087,26 @@ function buildTwinBed(name, loc, rotZ) {
   const mt = new Part(name + '_Mattress', .05);
   mt.box([0, 0, .43], [bw - .05, 1.95, .22], M.Mattress); mt.sphere([0, .72, .6], .3, M.Pillow, { scale: [1.15, .55, .28] });
   mt.build('bedroom', { loc, rotZ });
-  const q = new Part(name + '_Quilt', .008), cols = 4, rows = 6, qw = bw - .01, ql = 1.53, qx0 = -qw / 2, qy0 = -.98;
-  for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) q.box([qx0 + qw / cols * (i + .5), qy0 + ql / rows * (j + .5), .555], [qw / cols - .004, ql / rows - .004, .03], pick(M.quilt));
-  const edge = pick(M.quilt);
-  for (const sx of [-1, 1]) q.box([sx * (qw / 2 + .01), qy0 + ql / 2, .43], [.03, ql, .25], edge);
-  q.box([0, -.99, .43], [qw + .05, .03, .25], edge); q.box([0, -.7, .585], [qw - .1, .3, .05], pick(M.quilt));
+  // the quilt: one soft, bendable sheet (patchwork on top, a white turned-down sheet at the head end)
+  // that drapes over whoever is in bed and hangs down over the sides
+  const qw = bw - .01, ql = 1.53, yFoot = -.98, side = .2, cols = 30, rows = 44;
+  const { ctx: qc, tex: qtex } = canvasTex(256, 512), qcols = M.quilt.map(m => '#' + m.color.getHexString());
+  const Wt = 256, Ht = 512, sideFrac = side / (qw + 2 * side);
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 7; j++) { qc.fillStyle = qcols[(i * 3 + j * 5 + name.length) % qcols.length]; qc.fillRect(Wt * (sideFrac + (1 - 2 * sideFrac) * i / 4), Ht * .14 + Ht * j / 7 * .86, Wt * (1 - 2 * sideFrac) / 4 + 1, Ht / 7 * .86 + 1); }
+  qc.fillStyle = qcols[name.length % qcols.length]; qc.fillRect(0, Ht * .14, Wt * sideFrac, Ht * .86); qc.fillRect(Wt * (1 - sideFrac), Ht * .14, Wt * sideFrac, Ht * .86);
+  qc.strokeStyle = 'rgba(255,255,255,.55)'; qc.setLineDash([4, 4]); qc.lineWidth = 2;
+  for (let i = 0; i <= 4; i++) { const x = Wt * (sideFrac + (1 - 2 * sideFrac) * i / 4); qc.beginPath(); qc.moveTo(x, Ht * .14); qc.lineTo(x, Ht); qc.stroke(); }
+  for (let j = 0; j <= 7; j++) { const y = Ht * .14 + Ht * j / 7 * .86; qc.beginPath(); qc.moveTo(0, y); qc.lineTo(Wt, y); qc.stroke(); }
+  qc.setLineDash([]); qc.fillStyle = '#F6F3EC'; qc.fillRect(0, 0, Wt, Ht * .14); qc.fillStyle = 'rgba(150,170,200,.4)'; qc.fillRect(0, Ht * .14 - 9, Wt, 3); qtex.needsUpdate = true;
+  const geo = new THREE.PlaneGeometry(qw + 2 * side, ql, cols, rows); geo.translate(0, yFoot + ql / 2, 0);
+  const pa = geo.attributes.position.array, n = pa.length / 3, x0 = new Float32Array(n), y0 = new Float32Array(n), base = .575;
+  for (let i = 0; i < n; i++) { x0[i] = pa[i * 3]; y0[i] = pa[i * 3 + 1]; const over = Math.abs(x0[i]) - qw / 2; pa[i * 3 + 2] = over > 0 ? Math.max(.33, base - over * 3.2) : base; }
+  // the flat UVs above put the turned-down sheet at the head end (v near 1 = +y)
+  geo.computeVertexNormals();
   const pivot = new THREE.Group(); pivot.position.set(...loc); pivot.rotation.z = rotZ * DEG; COLL.bedroom.add(pivot);
-  q.transform(new THREE.Matrix4().makeTranslation(0, .99, 0));
-  const qg = q.build('bedroom', { parent: pivot, loc: [0, -.99, 0] });
-  (REF.quilts = REF.quilts || {})[name] = { g: qg, k: 1, target: 1, lift: 0, liftT: 0 };
+  const qg = new THREE.Group(); qg.position.set(0, .99, 0); pivot.add(qg);
+  const qm = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: qtex, roughness: .95, side: THREE.DoubleSide })); qm.position.set(0, -.99, 0); qm.castShadow = qm.receiveShadow = true; qg.add(qm);
+  (REF.quilts = REF.quilts || {})[name] = { g: qg, k: 1, target: 1, lift: 0, liftT: 0, geo, x0, y0, n, base, halfW: qw / 2, pivot, pivotY: .99, loc, cols, rows };
 }
 
 function buildBathroom() {
@@ -3184,8 +3195,8 @@ async function artTime() {
   const cam = (pos, look) => { S.camLock = true; DIRECTOR.set(V(...pos), V(...look), false); };
   const wideCam = () => cam([6.75, 2.95, 1.6], [4.85, 1.4, 1.05]), frameCam = () => cam([5.75, 1.55, 1.42], [4.57, 1.0, 1.5]), easelCam = () => { const [ex, ey] = ART.easel; cam([5.65, 1.1, 1.3], [ex, ey, 1.0]); };
   const walkTo = async (p, xy) => { await goTo(p, 'bMid'); await p.walkPath([xy]); };
-  diag('Free time: the Art Corner');
-  await say('Gus', pickR(['Art time! Can we go to the Art Corner?', "Wendell! I want to make something. Art Corner?", 'Let\'s make some art!']), { e: 'excited' });
+  diag('Puttering Time: the Art Corner');
+  await say('Gus', pickR(['Puttering at the Art Corner? Please?', "Wendell! I want to make something. Art Corner?", 'Let\'s make some art!']), { e: 'excited' });
   await say('Wendell', pickR(['Splendid. Aprons on, imaginations ready.', 'The Art Corner is open.', 'Yes. I love a quiet afternoon of art.']), { e: 'happy' });
   await Promise.all([walkTo(GUS, ART.helper), walkTo(WEN, ART.frameSpot)]);
   wideCam();
@@ -3264,7 +3275,7 @@ async function artTime() {
     MEM.gallery = [{ ...piece, filed: Date.now() }, ...(MEM.gallery || [])].slice(0, 60);
   }
   saveMem();
-  MEM.log.push({ t: Date.now(), title: 'Free time: the Art Corner', premise: `They looked at "${a.title}" in the Magic Frame and ${pname} made a ${medium === 'paint' ? 'painting' : 'marker drawing'} of ${subj.name}` }); saveMem();
+  MEM.log.push({ t: Date.now(), title: 'Puttering Time: the Art Corner', premise: `They looked at "${a.title}" in the Magic Frame and ${pname} made a ${medium === 'paint' ? 'painting' : 'marker drawing'} of ${subj.name}` }); saveMem();
   S.camLock = false;
 }
 function cloneCanvasTex(cv) { const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; c.getContext('2d').drawImage(cv, 0, 0); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
@@ -3284,10 +3295,10 @@ const SHEET = {
   family: `THE THIMBLEWHISTLES: a thumb-sized seed-folk family living under the flowers in the planter outside the living-room window, in an upturned plastic yogurt cup that Gus gave them (he cut a little door flap in it), with a crude hand-painted popsicle-stick sign that says "The Thimble-whistles". Their pet worm SALLY pops out of her hole now and then to drink from her bowl, which has SALLY printed on it. FENNEL the dad (worrier and tinkerer, always fixing the house), CLOVER the mum (practical and brave, decides when it is safe), SPRIG the older child (curious and daring, keeps trying to climb to the windowsill), HAZEL the younger child (shy and giggly, Gus's favourite), NUB the baby (mostly squeaks). High, squeaky voices; they call him "Big Gus" and the flat "the Great Indoors". Gus looks after their flower box with his dark green watering can (water_flowers); when he waters, the family pops open tiny paper cocktail umbrellas. Only Gus sees and talks with them; whenever Wendell glances at the flower box they dive underground in a flash, so Wendell doubts they exist and Gus is often left pointing at nothing.`
 };
 const GESTURES = ['wave', 'shrug', 'point', 'facepalm', 'clap', 'arms_crossed', 'hand_on_hip', 'nod', 'head_shake', 'thinking', 'jump', 'hug', 'double_take', 'turn_to_camera', 'air_guitar', 'conduct', 'cheer', 'slow_burn', 'adjust_glasses', 'fidget'];
-const ACTIONS = ['go_<place>', 'sit', 'open_fridge', 'close_fridge', 'take_<item>', 'eat', 'give', 'put_back', 'make_toast', 'tv_plinth', 'tv_kaboom', 'tv_news', 'tv_off', 'play_classical', 'play_jazz', 'play_rock', 'stop_music', 'feed_fish', 'wind_sprocket', 'read', 'bath_fill', 'bath_bubbles', 'bath_drain', 'brush_teeth', 'straighten_portrait', 'visit_planter', 'water_flowers', 'hum', 'nap', 'gag'];
+const ACTIONS = ['go_<place>', 'sit', 'open_fridge', 'close_fridge', 'take_<item>', 'eat', 'give', 'put_back', 'make_toast', 'tv_plinth', 'tv_kaboom', 'tv_news', 'tv_off', 'play_classical', 'play_jazz', 'play_rock', 'stop_music', 'feed_fish', 'wind_sprocket', 'read', 'bath_fill', 'bath_bubbles', 'bath_drain', 'brush_teeth', 'straighten_portrait', 'visit_planter', 'water_flowers', 'magic_frame', 'paint_picture', 'hum', 'nap', 'gag'];
 const PLACE_LIST = ['sofa', 'window', 'kitchen', 'fridge', 'toaster', 'stove', 'sink', 'stools', 'tv', 'bookcase', 'records', 'bedroom', 'bed', 'nightstand', 'dresser', 'bathroom', 'tub', 'closet', 'portrait', 'door'];
-const ITEM_LIST = ['watering_can', 'toast', 'jam', 'milk', 'carrot', 'cheese', 'apple', 'leftovers', 'cookie', 'book', 'sprocket', 'fish_flakes', 'toothbrush'];
-const ELEMENTS = { fridge: 'fridge', toaster: 'toaster', tv: 'TV', records: 'record player', tub: 'bathtub', alarm: 'alarm clock', planter: 'window planter', fish: "Mr. Fennimore's bowl" };
+const ITEM_LIST = ['binder', 'marker', 'palette', 'brush_big', 'pencil', 'art_book', 'watering_can', 'toast', 'jam', 'milk', 'carrot', 'cheese', 'apple', 'leftovers', 'cookie', 'book', 'sprocket', 'fish_flakes', 'toothbrush'];
+const ELEMENTS = { art: 'Art Corner (easel, paints and the Magic Frame)', fridge: 'fridge', toaster: 'toaster', tv: 'TV', records: 'record player', tub: 'bathtub', alarm: 'alarm clock', planter: 'window planter', fish: "Mr. Fennimore's bowl" };
 const LESSON_AREAS = ['sharing and taking turns', 'saying sorry', 'asking first', 'patience', 'trying new things', 'empathy and noticing feelings', 'weather science', 'how plants grow', 'water and bubbles', 'heat and cooking', 'counting and sorting', 'telling time', 'new words and rhymes', 'music: fast and slow, loud and soft', 'places around the world', 'healthy habits', 'caring for pets', 'kindness to small creatures', 'tidying up together', 'being flexible',
   'handling disappointment', 'feeling left out', 'calming down when frustrated', 'keeping a promise', 'surprises versus secrets', 'being a good sport',
   'different is not wrong', "trying a friend's hobby", 'tasting new food', 'practice makes progress', 'mistakes help us learn',
@@ -3343,6 +3354,16 @@ const PREMISES = [
   ['There is exactly one cookie left in the tin', 'fridge', 'cookie', 'sharing the last one'],
   ['Wendell is having a gloomy day and Gus tries everything to cheer him up', 'records', 'sprocket', 'cheering up a friend'],
   ['Baby Nub wants to help Gus with everything, very, very slowly', 'planter', 'apple', 'patience with little ones'],
+  ['Gus presses the Magic Frame button and they each think the painting shows something completely different', 'art', 'art_book', 'everyone can see art in their own way'],
+  ['Wendell wants his painting to be perfect and keeps starting over, until Gus shows him a mistake can become part of the picture', 'art', 'brush_small', 'mistakes can turn into something new'],
+  ['Gus puts a wet painting straight into Wendell\'s labelled binder and the pages stick together', 'art', 'binder', 'waiting until things are ready'],
+  ['They try to paint Mr. Fennimore, but he will not hold still', 'fish', 'palette', 'trying again patiently'],
+  ['Gus mixes every paint colour together and gets muddy brown, so they find out which colours make which', 'art', 'palette', 'learning by experimenting'],
+  ['Wendell is too shy to show his drawing, and Gus helps him feel brave about sharing it', 'art', 'marker', 'being brave about sharing your work'],
+  ['They try painting like the artist in the Magic Frame, and discover how hard it is', 'art', 'brush_big', 'learning from other artists'],
+  ['Gus leaves the marker caps off and the markers start to dry out', 'art', 'marker', 'taking care of your things'],
+  ['They make a get-well card for Hazel Thimblewhistle, who has the sniffles', 'planter', 'marker', 'kindness to someone who feels poorly'],
+  ['They hold a tiny art show of their binder pictures for the Thimblewhistles', 'planter', 'binder', 'celebrating each other'],
   ['Gus forgets to water the flower box and the flowers droop, so he makes a reminder to care for them every day', 'planter', 'watering_can', 'taking care of living things'],
   ['Gus waters the flower box a bit too much and the Thimblewhistles need boats instead of umbrellas', 'planter', 'watering_can', 'just the right amount'],
   ['The power flickers at bedtime and the flat goes dark for a moment', 'alarm', 'sprocket', 'being brave in the dark'],
@@ -3370,6 +3391,7 @@ const MEM = {
   gallery: store.get('gallery', []),
   drying: store.get('drying', null),
   lastArt: store.get('lastArt', ''),
+  epUsed: store.get('epUsed', null),
   log: store.get('log', []),                     // storylines
   liked: store.get('liked', []), disliked: store.get('disliked', []),
   journal: store.get('journal', []),             // the Thimblewhistles' family journal
@@ -3616,6 +3638,19 @@ const COMEDY = `COMEDY CRAFT (from the great visual comedians, puppeteers and si
 - Reactions are funnier than actions: give the listener a reaction line or tag (#double_take, #slow_burn, #facepalm, #adjust_glasses).
 - Keep punchlines short, put the funny word last, and never explain a joke.
 - When something goes wrong, the viewer must SEE it: put @gag on that line (it makes the storyline's thing go funnily wrong on screen) and say exactly what happened ("The toast jumped out of the toaster!"), never a vague "I broke something" or "Oops".`;
+// IMPROV CRAFT: "yes, and" is only the start. These come from the main schools of improvisation (Viola Spolin,
+// Keith Johnstone's "Impro", the Upright Citizens Brigade manual): listening, a clear base reality, active choices,
+// the game of the scene (find the first unusual thing, then repeat and heighten it), status, wants, and generosity.
+const IMPROV_CRAFT = `IMPROV CRAFT (use all of these, not only "yes, and"):
+- LISTEN: every line answers the exact last thing said or done, using its words or details. No line could fit anywhere else.
+- BASE REALITY: keep who, where and what clear: two friends in their Ottawa flat, doing one specific thing. Never deny what is already true in the scene.
+- MAKE ACTIVE CHOICES: statements and actions, not a string of questions. Do something with the room (@actions), don't just talk.
+- FIND THE GAME: notice the first unusual or funny thing, then play it again, a little bigger each time (heighten), and give it a reason that makes sense to the character (justify). Patterns should rhyme, not repeat word for word.
+- STATUS: who is in charge can shift. A tiny shift in who leads (Gus teaching Wendell, Wendell following for once) makes a scene fresh.
+- WANTS: each of them wants something in every beat, even something small. Wants bump into each other gently; that is the story.
+- AGREE ON THE FACTS, DIFFER ON FEELINGS: they may disagree about what to do ("I'd rather...") but never deny what has happened.
+- MAKE YOUR PARTNER LOOK GOOD: set each other up for the funny moment; turn a mistake into an offer and use it.
+- END ON A BUTTON: when the game has been played out, finish with one short, warm or funny line.`;
 const RULES = `HOUSE RULES: nobody is perfect: in every storyline at least one of them has something small to work on (a habit, a worry, a blind spot) and gets a little better by the end, never all the way, so there is always room to grow next time; gentle, kind, funny; nobody is ever mean; nothing scary or unsafe; simple words a 5-year-old knows; short lines (3 to 14 words); show the lesson through what happens, never say "today we learned"; stay in character; never mention being puppets, AI, a show or a script; no brand names, no real songs, no real celebrities.`;
 const FORMAT = (fam) => `FORMAT: one line per row, nothing else (no narration, no stage directions, no blank lines):\nW: what Wendell says #gesture @action\nG: what Gus says #gesture @action\n${fam ? 'For the family use F: Fennel, C: Clover, S: Sprig, H: Hazel, N: Nub (they have no #gesture or @action).\n' : ''}#gesture is optional, one of: ${GESTURES.join(', ')}.\n@action is optional, one of: ${ACTIONS.join(', ')}. Places: ${PLACE_LIST.join(', ')}. Items: ${ITEM_LIST.join(', ')}.\nPut +laugh at the very end of a line that is a real punchline (at most 2 per beat, never on a sorry or a kind moment).`;
 async function planStoryline() {
@@ -3626,7 +3661,18 @@ async function planStoryline() {
   return (aiReady() && await aiPlan('')) || scriptPlan() || templatePlan();
 }
 // every storyline keeps room for improv: one or two open beats with no plot goal, where they riff
-const IMPROV_GOAL = 'IMPROV: no plot goal here. Take the very last thing that happened and "yes, and" it: one of them offers a silly related idea, the other adds to it, and they build it three steps further, trading quick lines, then drift back toward the story. Do not resolve anything.';
+const IMPROV_GOAL = 'IMPROV: no plot goal here. Listen to the very last thing that happened. Find what is funny or unusual about it (the game), and play it again, one step bigger each line, with a reason that makes sense to the character. Both make active choices (do something, not only talk). Then drift back toward the story. Do not resolve anything.';
+// extra beats that grow an episode to its full length, all tied to the same storyline
+const EXTRA_BEATS = [
+  { goal: 'GAME: find the funniest pattern so far in this storyline (the first unusual thing) and play it again, one step bigger, with a reason that makes sense to the character.' },
+  { goal: 'B-STORY: Gus goes to the window to check on the Thimblewhistles (and maybe Sally the worm); they have their own small version of the same problem, and Gus brings back a new idea. Wendell must not see them.', planter: true, lead: 'Gus' },
+  { goal: 'STATUS FLIP: whoever has been in charge lets the other one lead for a moment, and the other tries it their own way, using something in the room (@action).' },
+  { goal: 'WANTS: each of them shows what they really want right now in this storyline, and one small, funny thing gets in the way.' },
+  { goal: 'CALLBACK: bring back something from the couch chat at the start of the episode or an earlier line, and give it a new twist.' },
+  { goal: 'PHYSICAL BUSINESS: they do something with their hands or the room (use @actions) to get closer to what they want, and it does not go quite to plan. Show it on screen.' },
+  { goal: 'ART CORNER: they go to the Art Corner in the bedroom (the easel, the paints, or the Magic Frame with its red button) and use it to try to help with the storyline. Use @magic_frame or @paint_picture.' },
+  { goal: 'LITTLE STEP: one of them takes a small step forward on the thing they need to work on, but not all the way. Keep the story going.' }
+];
 function addImprov(st) {
   const n = st.beats.length; if (n < 3) return st;
   const count = n >= 6 && Math.random() < .5 ? 2 : 1, spots = new Set();
@@ -3646,10 +3692,10 @@ function scriptPlan(id, force) {
   const beats = []; for (let i = 0; i < sc.lines.length; i += 4) beats.push({ goal: '', lines: sc.lines.slice(i, i + 4), planter: sc.lines.slice(i, i + 4).some(l => FAMILY.find(f => f.key === l.who) || l.a === 'visit_planter') });
   return addImprov({ growth: `room to improve at ${sc.lesson}`, title: sc.title, premise: sc.title, lesson: sc.lesson, element: sc.element, prop: sc.prop, phrase: '', beats, src: 'script', script: sc.id });
 }
-function templatePlan() {
+function templatePlan(entry) {
   const recent = [...MEM.log.filter(x => Date.now() - x.t < 24 * 3600e3).map(x => x.premise), SHOW.story && SHOW.story.premise];
   let pool = PREMISES.filter(p => !recent.includes(p[0])); if (!pool.length) pool = PREMISES.filter(p => !SHOW.story || p[0] !== SHOW.story.premise);
-  const [premise, element, prop, lesson] = pickR(pool);
+  const [premise, element, prop, lesson] = entry || pickR(pool);
   const lead = Math.random() < .5 ? 'Gus' : 'Wendell', other = lead === 'Gus' ? 'Wendell' : 'Gus';
   return addImprov({ title: premise, premise, lesson, element, prop, phrase: '', src: 'template', growth: `${lead} has room to improve at ${lesson}, and takes one small step forward by the end.`, beats: [
     { goal: `Set up: ${premise}. ${lead} wants something.`, lead }, { goal: `${lead} tries it their own way, using the ${ELEMENTS[element] || element}.`, lead },
@@ -3693,8 +3739,8 @@ async function writeBeat(st, bi, prev) {
   const lead = beat.lead || (bi % 2 ? 'Wendell' : 'Gus');
   const avoid = [...(MEM.said.Wendell || []).slice(-6), ...(MEM.said.Gus || []).slice(-6), ...MEM.disliked.slice(-5)].map(x => `"${x}"`).join(' ');
   const liked = MEM.liked.slice(-4).map(x => `"${x}"`).join(' ');
-  const sys = `You write one short beat of "Wendell & Gus", a gentle, funny puppet show for children aged 4 to 9.\n${SHEET.Wendell}\n${SHEET.Gus}\n${fam ? SHEET.family + '\nIn this beat Gus is at the window talking with the Thimblewhistles (start with @visit_planter on Gus\'s first line if he is not there yet). Wendell must not see them.' : 'The Thimblewhistles only appear when Gus visits the window.'}\n${RULES}\n${KIND_TRAITS}\n${COMEDY}\n${FORMAT(fam)}`;
-  const user = `${stateLine()}\nSTORYLINE: "${st.title}": ${st.premise}\nLesson to show (never say it outright): ${st.lesson}.${st.growth ? ` Growth: ${st.growth}` : ''}${st.phrase ? ` Coping phrase they may say once: "${st.phrase}".` : ''}\nThis storyline must use the ${ELEMENTS[st.element] || st.element} and the ${st.prop}${st.usedElement ? ' (the ' + (ELEMENTS[st.element] || st.element) + ' has been used)' : ''}.\nBEAT ${bi + 1} of ${n}: ${beat.goal}${beat.improv ? ' Keep it about the same storyline, the same things in the room and the same feelings; the riff should feel related, not random. No +laugh needed unless it truly lands.' : ''}${last ? ` This is the last beat: resolve it kindly (a sorry and a thank you if there was a conflict) and end on this small joke: ${st.button || 'a warm little joke'}.` : ''}\nEARLIER TODAY: ${MEM.log.slice(-3).map(x => x.title).join('; ') || 'a quiet start'}\nLAST LINES:\n${prev.slice(-8).join('\n') || '(the beat starts the storyline)'}\nDON'T REPEAT: ${avoid || 'nothing yet'}\n${liked ? 'Lines the viewer loved (for tone, do not copy): ' + liked + '\n' : ''}Write 5 to 8 lines now. ${lead} speaks first. Improvise like a comedy duo: at least once, one of them says \"yes, and...\"-style builds on what the other just said, with a quick related riff, before the beat moves forward. Make this storyline feel different from the earlier ones. Give the beat one or two real laughs (a surprise, a silly literal answer, a callback, a double-take) and mark them +laugh; leave a beat of silence after a joke instead of explaining it.`;
+  const sys = `You write one short beat of "Wendell & Gus", a gentle, funny puppet show for children aged 4 to 9.\n${SHEET.Wendell}\n${SHEET.Gus}\n${fam ? SHEET.family + '\nIn this beat Gus is at the window talking with the Thimblewhistles (start with @visit_planter on Gus\'s first line if he is not there yet). Wendell must not see them.' : 'The Thimblewhistles only appear when Gus visits the window.'}\n${RULES}\n${KIND_TRAITS}\n${COMEDY}\n${IMPROV_CRAFT}\n${FORMAT(fam)}`;
+  const user = `${stateLine()}\n${SHOW.couchChat ? 'The episode opened with this couch chat: ' + SHOW.couchChat.join(' / ') + '\n' : ''}STORYLINE: "${st.title}": ${st.premise}\nLesson to show (never say it outright): ${st.lesson}.${st.growth ? ` Growth: ${st.growth}` : ''}${st.phrase ? ` Coping phrase they may say once: "${st.phrase}".` : ''}\nThis storyline must use the ${ELEMENTS[st.element] || st.element} and the ${st.prop}${st.usedElement ? ' (the ' + (ELEMENTS[st.element] || st.element) + ' has been used)' : ''}.\nBEAT ${bi + 1} of ${n}: ${beat.goal}${beat.improv ? ' Keep it about the same storyline, the same things in the room and the same feelings; the riff should feel related, not random. No +laugh needed unless it truly lands.' : ''}${last ? ` This is the last beat: resolve it kindly (a sorry and a thank you if there was a conflict) and end on this small joke: ${st.button || 'a warm little joke'}.` : ''}\nEARLIER TODAY: ${MEM.log.slice(-3).map(x => x.title).join('; ') || 'a quiet start'}\nLAST LINES:\n${prev.slice(-8).join('\n') || '(the beat starts the storyline)'}\nDON'T REPEAT: ${avoid || 'nothing yet'}\n${liked ? 'Lines the viewer loved (for tone, do not copy): ' + liked + '\n' : ''}Write 5 to 8 lines now. ${lead} speaks first. Improvise like a comedy duo: at least once, one of them says \"yes, and...\"-style builds on what the other just said, with a quick related riff, before the beat moves forward. Make this storyline feel different from the earlier ones. Give the beat one or two real laughs (a surprise, a silly literal answer, a callback, a double-take) and mark them +laugh; leave a beat of silence after a joke instead of explaining it.`;
   const leadMind = MIND[lead];
   let text = await ai(leadMind, [{ role: 'system', content: sys }, { role: 'user', content: user }], 280, .9);
   let lines = parseLines(text);
@@ -4013,6 +4059,9 @@ async function doAction(p, act) {
       else { MEM.gags.nearMiss++; saveMem(); }
       await sleep(500); return;
     }
+    case 'magic': { await goTo(p, 'bMid'); await p.walkPath([[5.3, 1.15]]); await pressMagicButton(p); used('art'); WEN.look = GUS.look = V(...ART.frame); await sleep(800); return; }
+    case 'paint': { await goTo(p, 'bMid'); await p.walkPath([ART.painter]); p.faceToward(...ART.easel); used('art'); const S = ART_SUBJECTS(), k = pickR(Object.keys(S).filter(x => x !== 'frame')), st2 = S[k].make(mulberry32(Date.now() % 9999), p === WEN ? 4 : 14, null, p === WEN ? 'Wendell' : 'Gus');
+      blankPaper(); p.take('marker', 1); await drawOut(p, st2.filter(s => s.t !== 'dab'), .3, p === WEN); signArt(p === WEN ? 'Wendell' : 'Gus'); p.putBack('marker'); return; }
     case 'water': if (p === GUS) await waterFlowers(); else { await goTo(p, 'window'); p.faceToward(0, 3.5); p.play('point'); } return;
     case 'hum': p.play('nod'); return;
   }
@@ -4392,14 +4441,21 @@ async function runStoryline(st) {
   await maybeJazz();
   await maybeWater();
   let next = writeBeat(st, 0, SHOW.history.slice());
+  let extras = 0;
   for (let b = 0; b < st.beats.length; b++) {
     if (SHOW.mode !== 'day') break;
+    // grow the episode toward 22 minutes: before the ending beats, insert related improvised beats while there is time
+    const ending = st.roles ? ['turn', 'resolution', 'button'].includes(st.roles[b]) : b >= st.beats.length - 2;
+    if (ending && st.epStart && Date.now() - st.epStart < EP_MS * .74 && extras < 30) {
+      const xb = { ...EXTRA_BEATS[(extras + (st.title || '').length) % EXTRA_BEATS.length], improv: true }; xb.lead = xb.lead || (extras % 2 ? 'Wendell' : 'Gus');
+      st.beats.splice(b, 0, xb); if (st.roles) st.roles.splice(b, 0, 'extra'); extras++;
+      next = writeBeat(st, b, SHOW.history.slice()).catch(() => null);
+    }
     let lines = await waitWithBusiness(next.catch ? next.catch(() => null) : next, aiReady() ? 25000 : 80000);
     if (!lines || !lines.length) lines = fallbackBeat(st, b);
     const prevForNext = SHOW.history.concat(lines.map(l => `${l.who}: ${l.say}`));
     if (b + 1 < st.beats.length) next = writeBeat(st, b + 1, prevForNext).catch(() => null);
     if (b === st.beats.length - 1 && !st.songP) st.songP = writeSong(st).catch(() => templateSong(st));
-    else if (!nextPlan) nextPlan = planStoryline().catch(() => null);         // seed the next thread before this one ends
     for (const raw of lines) {
       await handleChat();
       if (REF.fridgeTarget === 1 && REF.fridgeAt && performance.now() - REF.fridgeAt > 14000 && SHOW.mode === 'day') await fridgeReminder();
@@ -4413,7 +4469,7 @@ async function runStoryline(st) {
   // every storyline must use its interactive thing and its prop
   if (SHOW.mode === 'day') {
     const p = Math.random() < .5 ? WEN : GUS;
-    if (!st.usedElement) { const a = { fridge: 'open_fridge', toaster: 'make_toast', tv: 'tv_news', records: 'play_classical', tub: 'bath_bubbles', fish: 'feed_fish', planter: 'visit_planter', alarm: 'go_nightstand' }[st.element]; if (a) await withTimeout(doAction(p, a), 20000); }
+    if (!st.usedElement) { const a = { art: 'magic_frame', fridge: 'open_fridge', toaster: 'make_toast', tv: 'tv_news', records: 'play_classical', tub: 'bath_bubbles', fish: 'feed_fish', planter: 'visit_planter', alarm: 'go_nightstand' }[st.element]; if (a) await withTimeout(doAction(p, a), 20000); }
     if (!st.usedProp && ITEMS[st.prop] && !ITEMS[st.prop].gone) await withTimeout(doAction(p, 'take_' + st.prop), 20000);
     if (SHOW.planter) await leavePlanter();
   }
@@ -4576,9 +4632,9 @@ async function chessChat(S, say = performLine) {
 }
 function freshFrom(list, who) { const said = MEM.said[who] || [], ok = list.filter(x => timesSaid(x, said) < 1); return pickR(ok.length ? ok : list); }
 async function playChess() {
-  diag('Free time: a game of chess');
+  diag('Puttering Time: a game of chess');
   resetChess();
-  await performLine({ who: 'Gus', say: pickR(["Free time! Chess? Please, chess?", "Wendell, want to play chess?", "Chess time! I call black!"]), e: 'excited' });
+  await performLine({ who: 'Gus', say: pickR(["Puttering Time! Chess? Please, chess?", "Wendell, want to play chess?", "Chess time! I call black!"]), e: 'excited' });
   await performLine({ who: 'Wendell', say: pickR(["I'd be delighted. I'll set up the board.", "Very well. One game. A proper one.", "Chess it is. Mind the bishops."]), e: 'happy' });
   await Promise.all([(async () => { await goTo(WEN, 'sofa2'); await WEN.walkPath([[1.62, 2.0]]); WEN.sit(1.62, 2.0, Math.PI / 2, .55); })(),
     (async () => { await sleep(600); await goTo(GUS, 'tvFront'); await GUS.walkPath([[3.6, 2.0]]); GUS.sit(3.38, 2.0, -Math.PI / 2, .42); })()]);
@@ -4616,7 +4672,7 @@ async function playChess() {
     await say({ who: 'Wendell', say: result === 'stalemate' ? "Stalemate. Nobody can move, so nobody wins." : "Shall we call it a draw? It's been a long, lovely game.", e: 'thinking' });
     await say({ who: 'Gus', say: result === 'stalemate' ? 'A tie! Everybody wins a little.' : 'A draw! We both win a little bit.', e: 'happy' });
   }
-  MEM.log.push({ t: Date.now(), title: 'Free time: chess', premise: 'They played a game of chess', lesson: 'being a good sport', element: 'none', prop: 'none', script: 'chess', score: 0, src: 'free' }); saveMem();
+  MEM.log.push({ t: Date.now(), title: 'Puttering Time: chess', premise: 'They played a game of chess', lesson: 'being a good sport', element: 'none', prop: 'none', script: 'chess', score: 0, src: 'free' }); saveMem();
   await sleep(1500); SHOW.camLock = false; WEN.stand(); GUS.stand();
 }
 // ---- free time, option two: the ukuleles from the star trunk ----
@@ -4777,12 +4833,12 @@ async function ukuleleTime() {
   // the two songs on the sheet music take turns
   const songN = +store.get('ukeSongN', 0); store.set('ukeSongN', songN + 1); const song = ['early', 'own', 'twinkle', 'own'][songN % 4];
   if (REF.sheet && song !== 'own') { REF.sheet.mat.map = REF.sheet.tex[song]; REF.sheet.mat.needsUpdate = true; }
-  diag('Free time: ukuleles from the star trunk (' + (song === 'early' ? 'Early One Morning' : song === 'own' ? 'making up their own song' : 'Twinkle, Twinkle') + ')');
+  diag('Puttering Time: ukuleles from the star trunk (' + (song === 'early' ? 'Early One Morning' : song === 'own' ? 'making up their own song' : 'Twinkle, Twinkle') + ')');
   const S = SHOW; SHOW.camLock = false;
   // a little out of tune after a week in the trunk
   for (const u of ['uke_w', 'uke_g']) UKE.tune[u] = [0, 1, 2, 3].map(() => (Math.random() - .5) * 60);
   const say = async (who, text, extra = {}) => { const L = guardLine({ who, say: text, ...extra }, null); if (L) await performLine(L); };
-  await say('Gus', pickR(["Free time! Can we get the star trunk out?", "Wendell! The star trunk! Ukuleles!"]), { e: 'excited' });
+  await say('Gus', pickR(["Puttering Time! Can we get the star trunk out?", "Wendell! The star trunk! Ukuleles!"]), { e: 'excited' });
   await say('Wendell', "Yes, let's. Carefully, please.", { e: 'happy' });
   // to the closet: open the lid, one thing in each hand
   await Promise.all([goTo(WEN, 'closet'), sleep(700).then(() => goTo(GUS, 'closetIn'))]);
@@ -4880,7 +4936,7 @@ async function ukuleleTime() {
   for (const k of ['uke_g', 'sheet_music']) { GUS.play('reach'); await sleep(450); GUS.putBack(k); }
   WEN.play('reach'); await trunkLid(false);
   await say('Gus', 'Goodnight, ukuleles. See you next practice!', { e: 'happy', g: 'wave' });
-  MEM.log.push({ t: Date.now(), title: 'Free time: ukuleles', premise: made ? `They made up their own song on the ukuleles, "${made.title}"` : 'They learned to play ' + (song === 'early' ? 'Early One Morning' : 'Twinkle, Twinkle, Little Star') + ' on the ukuleles from the star trunk', lesson: 'practice makes progress', element: 'none', prop: 'none', script: 'ukulele', score: 0, src: 'free' }); saveMem();
+  MEM.log.push({ t: Date.now(), title: 'Puttering Time: ukuleles', premise: made ? `They made up their own song on the ukuleles, "${made.title}"` : 'They learned to play ' + (song === 'early' ? 'Early One Morning' : 'Twinkle, Twinkle, Little Star') + ' on the ukuleles from the star trunk', lesson: 'practice makes progress', element: 'none', prop: 'none', script: 'ukulele', score: 0, src: 'free' }); saveMem();
 }
 async function freeTime() {
   FREE.since = 0;
@@ -4898,6 +4954,47 @@ async function freeTime() {
 // ============================================================================
 const BEDS = { Gus: { name: 'Bed_Gus', y: 1.05, edgeY: 1.45, sitX: 6.95, standY: 1.78, face: Math.PI }, Wendell: { name: 'Bed_Wendell', y: 2.75, edgeY: 2.35, sitX: 7.55, standY: 2.02, face: 0 } };
 const LIE_X = 7.02, LIE_Z = .72;
+
+// ---- covers that drape over whoever is in bed: the quilt follows the shape of the body underneath ----
+// Every part of a lying puppet (not the head) is measured as a box; the quilt sits just above every box and
+// slopes down around it, so nothing can poke through, then hangs down over the sides of the mattress.
+const _qbox = new THREE.Box3(), _qinv = new THREE.Matrix4(), _qv = new THREE.Vector3();
+function bodyBoxesIn(q, p) {
+  const out = []; q.pivot.updateMatrixWorld(true); _qinv.copy(q.pivot.matrixWorld).invert();
+  p.root.updateMatrixWorld(true);
+  p.root.traverse(o => {
+    if (!o.isMesh || !o.visible) return; let n = o; while (n && n !== p.root) { if (n === p.neck) return; n = n.parent; }
+    _qbox.setFromObject(o); if (_qbox.isEmpty()) return;
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z1 = -1e9;
+    for (const cx of [_qbox.min.x, _qbox.max.x]) for (const cy of [_qbox.min.y, _qbox.max.y]) for (const cz of [_qbox.min.z, _qbox.max.z]) {
+      _qv.set(cx, cy, cz).applyMatrix4(_qinv); x0 = Math.min(x0, _qv.x); x1 = Math.max(x1, _qv.x); y0 = Math.min(y0, _qv.y); y1 = Math.max(y1, _qv.y); z1 = Math.max(z1, _qv.z); }
+    out.push([x0, x1, y0, y1, z1]);
+  });
+  return out;
+}
+function drapeQuilt(q, dt) {
+  if (!q.geo) return;
+  q.t = (q.t || 0) - dt;
+  if (q.t <= 0) {
+    q.t = .15; const boxes = [];
+    for (const p of [WEN, GUS]) { const pp = p.pos(); if (Math.abs(pp.y - q.loc[1]) < .55 && pp.x > q.loc[0] - 1.1 && pp.x < q.loc[0] + 1.1 && (p.posture === 'lie' || p.trans)) boxes.push(...bodyBoxesIn(q, p)); }
+    // heights: the body's own top where it is, a soft slope around it, then smoothed so it looks like cloth
+    const n = q.n, base = q.base, k = Math.max(.05, q.k), drape = .17, raw = q.raw || (q.raw = new Float32Array(n)), core = q.core || (q.core = new Float32Array(n));
+    for (let i = 0; i < n; i++) {
+      const x = q.x0[i], y = q.y0[i] * k + q.pivotY * (1 - k); let h = base, c = base;
+      for (const [bx0, bx1, by0, by1, bz] of boxes) { const dx = Math.max(bx0 - x, 0, x - bx1), dy = Math.max(by0 - y, 0, y - by1), d = Math.hypot(dx, dy), top = bz + .035;
+        if (d === 0) c = Math.max(c, top); if (d < drape) { const f = d / drape; h = Math.max(h, top - (top - base) * f * f * (3 - 2 * f)); } }
+      raw[i] = h; core[i] = c;
+    }
+    const W = q.cols + 1, H = q.rows + 1, tg = q.tg || (q.tg = new Float32Array(n)), tmp = new Float32Array(n); tg.set(raw);
+    for (let pass = 0; pass < 2; pass++) { for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { let s = 0, m = 0; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const ii = i + a, jj = j + b; if (ii >= 0 && ii < W && jj >= 0 && jj < H) { s += tg[jj * W + ii]; m++; } } tmp[j * W + i] = s / m; } tg.set(tmp); }
+    for (let i = 0; i < n; i++) { let h = Math.max(tg[i], core[i]); const over = Math.abs(q.x0[i]) - q.halfW; if (over > 0) h = Math.max(.33, h - over * 3.2); tg[i] = h; }
+  }
+  if (!q.tg) return;
+  const pos = q.geo.attributes.position.array, a = Math.min(1, dt * 8); let changed = false;
+  for (let i = 0; i < q.n; i++) { const z = pos[i * 3 + 2], t = q.tg[i]; if (Math.abs(t - z) > 1e-5) { pos[i * 3 + 2] = t > z ? Math.max(z + (t - z) * a, t - .004) : z + (t - z) * a; changed = true; } }
+  if (changed) { q.geo.attributes.position.needsUpdate = true; q.geo.computeVertexNormals(); }
+}
 function quilt(who, target, lift) { const q = REF.quilts && REF.quilts[BEDS[who].name]; if (q) { q.target = target; if (lift != null) q.liftT = lift; } }
 function capsOn(p, on) {
   p.cap.visible = on;
@@ -5166,6 +5263,109 @@ async function morningWake() {
 async function speakQuick(who, say) { const p = who === 'Wendell' ? WEN : GUS; caption({ who, say }); rememberLine({ who, say }); await speak(say, who, p, null, { rateMul: .9 }); await sleep(500); $('#cap').classList.remove('on'); }
 const isNightTime = () => { const h = ottawaNow().hf; return h >= 21.5 || h < 7; };      // opened this late: they're already asleep
 const isWakeTime = () => { const h = ottawaNow().hf; return h >= 7 && h < 20.75; };       // the only time the morning routine may run
+
+// ============================================================================
+// EPISODES: every episode is about 22 minutes. It opens on the couch with a chat they make up themselves,
+// plays one storyline or sketch picked at random from the roster (never repeated in the same Ottawa day),
+// grows with improvised beats, and ends back on the couch, ready for the next one (or off to bed).
+// Every 3 episodes comes Puttering Time (chess, ukuleles, the Art Corner), also about 22 minutes.
+// ============================================================================
+const EP_MS = 22 * 60e3;
+const ottawaDay = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Toronto' });
+function rosterAll() { return [...PREMISES.map(p => ({ id: 'p:' + p[0], kind: 'premise', entry: p, title: p[0] })), ...SCRIPTS.filter(s => s.id !== 'bedtime').map(s => ({ id: 's:' + s.id, kind: 'script', script: s.id, title: s.title }))]; }
+function pickFromRoster() {
+  const day = ottawaDay(); if (!MEM.epUsed || MEM.epUsed.day !== day) MEM.epUsed = { day, ids: [] };
+  let pool = rosterAll().filter(r => !MEM.epUsed.ids.includes(r.id));
+  if (!pool.length) { MEM.epUsed.ids = []; pool = rosterAll(); }
+  const r = pickR(pool); MEM.epUsed.ids.push(r.id); saveMem(); return r;
+}
+async function planFromRoster(r) {
+  if (r.kind === 'script') return scriptPlan(r.script, true);
+  const [premise, element, prop, lesson] = r.entry;
+  let st = null;
+  if (aiReady()) { try { st = await aiPlan(`This episode MUST be based on this idea from our roster: "${premise}" (lesson: ${lesson}). Use the ${ELEMENTS[element] || element} and the ${prop}. Give it 6 or 7 beats with a clear want, a complication, a turn and a kind ending.`, element); } catch (e) { st = null; } }
+  if (st) { st.premise = premise; st.lesson = st.lesson || lesson; if (ITEM_LIST.includes(prop)) st.prop = prop; st.element = element; }
+  return st || templatePlan(r.entry);
+}
+async function couchSit() {
+  for (const p of [WEN, GUS]) { if (SHOW.planter && p === GUS) await leavePlanter(); }
+  await Promise.all([(async () => { await goTo(WEN, 'sofa1'); await WEN.walkPath([[1.62, 1.6]]); WEN.sit(1.62, 1.6, Math.PI / 2, .55); })(),
+    (async () => { await sleep(700); await goTo(GUS, 'sofa2'); await GUS.walkPath([[1.62, 2.4]]); GUS.sit(1.62, 2.4, Math.PI / 2, .55); })()]);
+  WEN.look = GUS; GUS.look = WEN;
+}
+function couchStand() { for (const p of [WEN, GUS]) if (p.posture === 'sit') p.stand(); }
+const COUCH_OPENERS = [
+  [['Gus', 'Wendell, do clouds ever get tired?'], ['Wendell', "I don't think so. They just float about."], ['Gus', 'Lucky clouds.'], ['Wendell', 'Very lucky clouds.']],
+  [['Wendell', 'Do you hear that? The kettle next door.'], ['Gus', 'It sounds like a tiny train!'], ['Wendell', 'A tiny train that makes tea.'], ['Gus', 'Best kind of train.']],
+  [['Gus', 'I had a dream I was a pancake.'], ['Wendell', 'Were you a good pancake?'], ['Gus', 'Fluffy. Very fluffy.'], ['Wendell', 'Of course you were.']],
+  [['Wendell', 'I counted the books on our shelf this morning.'], ['Gus', 'How many?'], ['Wendell', 'Forty-two. And one bookmark.'], ['Gus', 'The bookmark counts double.']],
+  [['Gus', 'If you could be any vegetable, what would you be?'], ['Wendell', 'A carrot. Orderly. Pointy. Reliable.'], ['Gus', "I'd be a pea. A happy little pea."], ['Wendell', 'Hmm. That suits you.']]
+];
+async function openingChat(r) {
+  const S = SHOW; S.camLock = false;
+  let lines = null;
+  if (aiReady()) {
+    try {
+      const t = await ai(MIND.writers, [{ role: 'system', content: `You write the opening couch chat of an episode of "Wendell & Gus", a gentle, funny puppet show for children aged 4 to 9. Wendell and Gus are sitting together on their orange couch in their Ottawa flat, chatting about whatever they like: something they noticed today, the weather, a funny thought, a question, something from a past day. It is their own idea, natural and relaxed, like two best friends.\n${SHEET.Wendell}\n${SHEET.Gus}\n${RULES}\n${IMPROV_CRAFT}\nFORMAT: one line per row, nothing else:\nW: what Wendell says\nG: what Gus says` },
+        { role: 'user', content: `${stateLine()}\nIt is ${timeWords()}. Weather: ${weatherWords()}.\nThings from past days they might remember: ${MEM.log.slice(-4).map(x => x.title).join('; ') || 'nothing yet'}.\nWrite 6 to 8 short lines of their couch chat. The last line should gently lead into this episode's idea: "${r.title}" (without naming it like a title).` }], 240, .95);
+      lines = parseLines(t);
+    } catch (e) { lines = null; }
+  }
+  if ((!lines || lines.length < 3) && localReady('Gus')) { try { lines = parseLines(await localChat('Gus', [{ role: 'system', content: 'You write a relaxed couch chat between two gentle puppet best friends, Wendell (tidy) and Gus (playful). Lines like W: ... and G: ...' }, { role: 'user', content: `6 short lines of chat on the couch, leading into: ${r.title}` }], 140, .9)); } catch (e) { } }
+  if (!lines || lines.length < 3) lines = pickR(COUCH_OPENERS).map(([who, say]) => ({ who, say }));
+  for (const raw of lines.slice(0, 9)) { if (SHOW.mode !== 'day') break; const L = guardLine(raw, null); if (L) await performLine(L); }
+  S.couchChat = lines.map(l => `${l.who}: ${l.say}`).slice(0, 8);
+}
+async function closingChat(st, untilMs) {
+  const base = [['Wendell', pickR(['Well. That was quite a day.', 'What an adventure, without even leaving the flat.', 'I think we did rather well.'])], ['Gus', pickR(['The best kind of day!', 'Can we do it again tomorrow?', 'I learned something. I think.'])]];
+  let lines = null;
+  if (aiReady()) { try { lines = parseLines(await ai(MIND.writers, [{ role: 'system', content: `Wendell and Gus are back on their couch after an episode of their gentle puppet show. They sum up how it went in their own way, warmly and briefly, maybe with a callback.\n${SHEET.Wendell}\n${SHEET.Gus}\n${RULES}\nFORMAT:\nW: ...\nG: ...` }, { role: 'user', content: `The episode was: "${st.title}" (${st.lesson}). Recent lines:\n${SHOW.history.slice(-6).join('\n')}\nWrite 3 to 5 short lines.` }], 160, .9)); } catch (e) { } }
+  if (!lines || lines.length < 2) lines = base.map(([who, say]) => ({ who, say }));
+  for (const raw of lines.slice(0, 6)) { const L = guardLine(raw, null); if (L) await performLine(L); }
+  // if there is time left, a little more relaxed couch talk (improvised) until the 22 minutes are up
+  let n = 0;
+  while (Date.now() < untilMs - 20000 && SHOW.mode === 'day' && n++ < 6) {
+    const beat = { goal: 'COUCH: a relaxed little couch chat after the episode. Listen and build on the last line; one small, funny observation; keep it calm.', lead: n % 2 ? 'Gus' : 'Wendell', improv: true };
+    const tmp = { ...st, beats: [beat] }; let ls = null; try { ls = await withTimeout(writeBeat(tmp, 0, SHOW.history.slice()), 25000); } catch (e) { ls = null; }
+    if (!ls || !ls.length) { await sleep(Math.min(20000, untilMs - Date.now())); break; }
+    for (const raw of ls.slice(0, 4)) { const L = guardLine(raw, null); if (L) await performLine(L); }
+  }
+}
+async function runEpisode() {
+  const t0 = Date.now(), r = pickFromRoster(); SHOW.epStart = t0; SHOW.epEnd = t0 + EP_MS;
+  diag(`Episode: "${r.title}" (${r.kind}), ${MEM.epUsed.ids.length} of ${rosterAll().length} used today`);
+  const planP = planFromRoster(r).catch(() => null);
+  await couchSit();
+  await openingChat(r);
+  let st = await waitWithBusiness(planP, 30000); if (!st) st = r.kind === 'script' ? scriptPlan(r.script, true) : templatePlan(r.entry);
+  st.rosterId = r.id; st.epStart = t0;
+  couchStand();
+  await runStoryline(st);
+  // back to the couch to finish (unless it's time for bed: then they head straight to bed)
+  if (SHOW.mode === 'day' && ottawaNow().hf < 20.75) { await couchSit(); await closingChat(st, t0 + EP_MS); }
+  diag(`Episode finished after ${Math.round((Date.now() - t0) / 60000)} min`);
+}
+// ---- Puttering Time: their own time to potter about, about 22 minutes ----
+function putterCleanup() {
+  for (const p of [WEN, GUS]) { p.ukePlay = null; for (const k of ['uke_w', 'uke_g', 'uke_book', 'sheet_music', 'pencil', 'marker', 'brush_big', 'brush_small', 'palette', 'art_book', 'binder']) if (ITEMS[k] && ITEMS[k].holder === p) p.putBack(k); }
+  if (REF.trunk) REF.trunk.target = 0; SHOW.camLock = false;
+  for (const p of [WEN, GUS]) if (p.posture === 'sit') p.stand();
+}
+async function putteringTime() {
+  const t0 = Date.now(), end = t0 + EP_MS; FREE.since = 0; FREE.count = (FREE.count || 0) + 1;
+  diag('Puttering Time');
+  await couchSit();
+  await performLine({ who: 'Gus', say: pickR(['Puttering Time!', "It's Puttering Time, Wendell!", 'Ahh. Puttering Time.']), e: 'excited' });
+  await performLine({ who: 'Wendell', say: pickR(['My favourite time for pottering about.', 'Time to putter. Splendid.', 'What shall we putter at first?']), e: 'happy' });
+  couchStand();
+  const acts = [playChess, ukuleleTime, artTime], start = FREE.count % 3, order = [0, 1, 2].map(i => acts[(start + i) % 3]);
+  for (const act of order) {
+    if (Date.now() > end - 5 * 60e3 || SHOW.mode !== 'day') break;
+    try { await act(); } catch (e) { diag('Puttering: ' + e.message); }
+    putterCleanup();
+  }
+  if (SHOW.mode === 'day' && ottawaNow().hf < 20.75) { await couchSit(); await closingChat({ title: 'Puttering Time', lesson: 'enjoying a quiet time together', premise: 'Puttering Time', beats: [] }, end); }
+}
 async function showLoop() {
   if (isNightTime()) tuckIn();
   while (true) {
@@ -5174,11 +5374,9 @@ async function showLoop() {
       if (SHOW.mode === 'night') { if (isWakeTime()) { await morningWake(); await sleep(1500); continue; } await nightLoop(); continue; }
       if (isNightTime()) { tuckIn(); continue; }
       if (ottawaNow().hf >= 20.75) { if (!doneToday('bedtime')) await bedtime(); else tuckIn(); continue; }
-      const st = nextPlan ? await waitWithBusiness(nextPlan, 30000) : await waitWithBusiness(planStoryline(), 30000);
-      nextPlan = null;
-      await runStoryline(st || scriptPlan() || templatePlan());
+      await runEpisode();
       FREE.since++;
-      if (FREE.since >= 3 && SHOW.mode === 'day' && ottawaNow().hf < 20.25 && store.get('free', 'on') === 'on') await freeTime();
+      if (FREE.since >= 3 && SHOW.mode === 'day' && ottawaNow().hf < 20.75 && store.get('free', 'on') === 'on') { await putteringTime(); putterCleanup(); }
     } catch (e) { diag('Show loop recovered from: ' + (e && e.message)); await sleep(1500); }
   }
 }
@@ -5364,7 +5562,7 @@ addEventListener('resize', resize);
 let tvT = 0, lightT = 0;
 function frame() {
   const dt = Math.min(.05, clock.getDelta()), t = clock.elapsedTime;
-  if (REF.quilts) for (const k in REF.quilts) { const q = REF.quilts[k], a = 1 - Math.exp(-dt * 3); q.k += (q.target - q.k) * a; q.lift += (q.liftT - q.lift) * a; q.g.scale.y = q.k; q.g.scale.z = 1 + (1 - q.k) * 1.1; q.g.position.z = q.lift; }
+  if (REF.quilts) for (const k in REF.quilts) { const q = REF.quilts[k], a = 1 - Math.exp(-dt * 3); q.k += (q.target - q.k) * a; q.lift += (q.liftT - q.lift) * a; q.g.scale.y = q.k; q.g.scale.z = 1; q.g.position.z = 0; drapeQuilt(q, dt); }
   if (REF.trunk) { const T = REF.trunk; T.open += (T.target - T.open) * (1 - Math.exp(-dt * 3)); T.pivot.rotation.x = -T.open * 1.75; }
   if (REF.sky) { const sk = REF.sky; sk.k += (sk.target - sk.k) * (1 - Math.exp(-dt * 1.2)); sk.mat.opacity = sk.k * (.85 + Math.sin(t * .4) * .08); for (const m of sk.meshes) m.visible = sk.k > .01; SKY.update(dt, t, sk.k); }
   if (GUS.snoreT && performance.now() - GUS.snoreT < 1400) GUS.punch = Math.sin((performance.now() - GUS.snoreT) / 1400 * Math.PI) * .9;
@@ -5452,7 +5650,7 @@ function init() {
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
