@@ -929,7 +929,7 @@ function buildKitchen() {
   // props you can carry
   const plate = new Part('Toast_Plate').cyl([0, 0, .006], .1, .012, M.CeramicWhite, { segs: 28, r2: .105 });
   for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) plate.box([a * .028, b * .028, .018], [.05, .05, .01], M.Toast);
-  const pl = plate.build('props', { loc: [1.45, 4.55, .8] }); regItem('toast', pl, "Wendell's plate of toast");
+  const pl = plate.build('props', { loc: [1.1, 4.68, .8] }); regItem('toast', pl, "Wendell's plate of toast");
   REF.toastSquares = pl;
   const jam = new Part('Jam_Jar').cyl([0, 0, .05], .036, .1, M.Jam, { segs: 24 }).cyl([0, 0, .048], .0372, .05, M.JamLbl, { segs: 24, caps: false }).cyl([0, 0, .108], .039, .018, M.Gingham, { segs: 24 }).build('props', { loc: [1.75, 4.5, .8] });
   regItem('jam', jam, 'the jam jar');
@@ -989,7 +989,7 @@ function buildBedroom() {
   cl.box([7.75, 6.2, 2.1], [.6, .4, .22], M.RugBrown);
   for (const bx of [7.3, 7.65, 8.0]) cl.box([bx, 6.15, .08], [.3, .18, .16], pick(M.quilt));
   cl.build('bedroom');
-  buildMusicTrunk(); buildWateringCan(); buildArtCorner();
+  buildMusicTrunk(); buildWateringCan(); buildArtCorner(); buildLaptop();
   // Sprocket: the soft felt robot Gus's mum sewed for him, with button eyes, a patched tummy and a wind-up key
   const sp = new Part('Sprocket', .014), T = M.Thread;
   for (const sx of [-1, 1]) { sp.box([sx * .032, 0, .028], [.036, .042, .056], M.Rob_teal); sp.box([sx * .032, -.008, .012], [.042, .06, .024], M.Rob_red); stitches(sp, [sx * .032, -.0215, .03], [sx * .032, -.0215, .055], 3, T); }
@@ -3281,6 +3281,108 @@ async function artTime() {
 function cloneCanvasTex(cv) { const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; c.getContext('2d').drawImage(cv, 0, 0); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
 
 // ============================================================================
+// THE LAPTOP on the kitchen counter, between the two stools. It opens toward the stool side, so Wendell and
+// Gus can sit side by side and look at it together. The screen shows a few simple, true "pages".
+// ============================================================================
+const LAPTOP = { x: 1.5, y: 4.36, z: .8, k: 0, target: 0, page: null };
+const OTTAWA_FACTS = [
+  ['The Rideau Canal', 'It opened in 1832, and it is a UNESCO World Heritage Site.'],
+  ['The Skateway', 'In winter, the Rideau Canal becomes a skating rink almost 8 kilometres long.'],
+  ['The Peace Tower', 'Its carillon has 53 bells, and they play music over Parliament Hill.'],
+  ['Our city\'s name', 'Ottawa comes from the Algonquin word "adawe", which means "to trade".'],
+  ['Tulip time', 'Every May, the Canadian Tulip Festival fills Ottawa with tulips, a tradition that began with a gift from the Netherlands.'],
+  ['Capital city', 'Queen Victoria chose Ottawa to be the capital in 1857.'],
+  ['Three rivers', 'Ottawa is where three rivers meet: the Ottawa, the Rideau and the Gatineau.']
+];
+const PLANT_TIPS = ['Water the soil, not the leaves.', 'Check the soil with a finger: dry means water.', 'Morning is a good time to water.', 'Too much water is as bad as too little.', 'Pull off dead flowers so new ones grow.'];
+function buildLaptop() {
+  const { x, y, z } = LAPTOP, silver = mat('LaptopSilver', '#B9BEC6', .35, .6), dark = mat('LaptopDark', '#2A2D33', .5, .2);
+  const g = new THREE.Group(); g.position.set(x, y, z); COLL.kitchen.add(g); LAPTOP.g = g;
+  // base, with a keyboard and a trackpad drawn on top
+  const base = new THREE.Mesh(new THREE.BoxGeometry(.32, .22, .016), silver); base.position.z = .008; g.add(base);
+  const { ctx: kc, tex: ktex } = canvasTex(256, 176); kc.fillStyle = '#AEB3BB'; kc.fillRect(0, 0, 256, 176);
+  for (let r = 0; r < 5; r++) for (let c = 0; c < 13; c++) { const w = r === 4 && c > 3 && c < 9 ? 0 : 1; if (!w) continue; kc.fillStyle = '#2E3138'; kc.fillRect(10 + c * 18.2, 12 + r * 17, 15, 14); }
+  kc.fillStyle = '#2E3138'; kc.fillRect(10 + 4 * 18.2, 12 + 4 * 17, 5 * 18.2 - 3, 14);                       // space bar
+  kc.fillStyle = '#C3C8CF'; kc.fillRect(88, 112, 80, 52); kc.strokeStyle = '#9AA0A8'; kc.strokeRect(88, 112, 80, 52); ktex.needsUpdate = true;
+  const kb = new THREE.Mesh(new THREE.PlaneGeometry(.3, .2), new THREE.MeshStandardMaterial({ map: ktex, roughness: .6 })); kb.position.z = .0165; g.add(kb);
+  // the lid, hinged at the back edge; closed it lies flat on the base, open it faces the stools
+  const lid = new THREE.Group(); lid.position.set(0, .11, .016); g.add(lid); LAPTOP.lid = lid;
+  const shell = new THREE.Mesh(new THREE.BoxGeometry(.32, .22, .008), silver); shell.position.set(0, -.11, .006); lid.add(shell);
+  const bezel = new THREE.Mesh(new THREE.PlaneGeometry(.31, .21), dark); bezel.rotation.x = Math.PI; bezel.position.set(0, -.11, .0015); lid.add(bezel);
+  const { cv, ctx, tex } = canvasTex(512, 320); LAPTOP.ctx = ctx; LAPTOP.tex = tex;
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(.285, .178), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })); scr.rotation.x = Math.PI; scr.position.set(0, -.115, .001); lid.add(scr); LAPTOP.screen = scr;
+  // a SWoW Music sticker on the back of the lid, slightly askew
+  { const st = new THREE.TextureLoader().load(SWOW_STICKER); st.colorSpace = THREE.SRGBColorSpace;
+    const s = new THREE.Mesh(new THREE.CircleGeometry(.03, 32), new THREE.MeshStandardMaterial({ map: st, transparent: true, roughness: .45 })); s.position.set(.07, -.08, .0105); s.rotation.z = .3; lid.add(s); }
+  drawLaptopPage('home'); setLid(0, true);
+}
+function setLid(k, now) { LAPTOP.target = k; if (now) LAPTOP.k = k; }
+function updateLaptop(dt) {
+  if (!LAPTOP.lid) return;
+  LAPTOP.k += (LAPTOP.target - LAPTOP.k) * (1 - Math.exp(-dt * 4));
+  LAPTOP.lid.rotation.x = -1.86 * LAPTOP.k;                    // 0 = closed flat, about 107 degrees = open toward the stools
+  LAPTOP.screen.visible = LAPTOP.k > .3;
+}
+function drawLaptopPage(kind) {
+  const c = LAPTOP.ctx, W = 512, H = 320; LAPTOP.page = kind;
+  const head = (title, col) => { c.fillStyle = '#F4F6FA'; c.fillRect(0, 0, W, H); c.fillStyle = col; c.fillRect(0, 0, W, 54); c.fillStyle = '#fff'; c.font = '700 26px system-ui'; c.textAlign = 'left'; c.fillText(title, 18, 36); c.fillStyle = '#DDE2EA'; c.fillRect(0, 54, W, 3); };
+  const wrap = (t, x, y, w, lh, font, col) => { c.font = font; c.fillStyle = col; c.textAlign = 'left'; let line = ''; for (const word of t.split(' ')) { const tt = line ? line + ' ' + word : word; if (c.measureText(tt).width > w) { c.fillText(line, x, y); y += lh; line = word; } else line = tt; } if (line) c.fillText(line, x, y); return y + lh; };
+  if (kind === 'weather') {
+    head('Ottawa Weather', '#2E6FD8');
+    const t = WX.temp == null ? '--' : Math.round(WX.temp) + '°C', k = WX.kind || 'clear';
+    c.fillStyle = '#1B2A44'; c.font = '700 84px system-ui'; c.fillText(t, 30, 160);
+    c.font = '28px system-ui'; c.fillText((WX.words || k).replace(/^./, s => s.toUpperCase()), 30, 205);
+    // a little icon
+    if (/rain|drizzle|storm/.test(k)) { c.fillStyle = '#9AA7B8'; c.beginPath(); c.arc(380, 120, 42, 0, 7); c.arc(430, 130, 34, 0, 7); c.fill(); c.strokeStyle = '#2E6FD8'; c.lineWidth = 4; for (let i = 0; i < 4; i++) { c.beginPath(); c.moveTo(360 + i * 22, 175); c.lineTo(352 + i * 22, 200); c.stroke(); } }
+    else if (/snow/.test(k)) { c.fillStyle = '#B8C4D4'; c.beginPath(); c.arc(380, 120, 42, 0, 7); c.arc(430, 130, 34, 0, 7); c.fill(); c.fillStyle = '#fff'; for (let i = 0; i < 6; i++) { c.beginPath(); c.arc(355 + i * 18, 190 + (i % 2) * 10, 5, 0, 7); c.fill(); } }
+    else if (/cloud|overcast|fog/.test(k)) { c.fillStyle = '#B8C2CF'; c.beginPath(); c.arc(380, 130, 44, 0, 7); c.arc(432, 140, 36, 0, 7); c.arc(340, 145, 30, 0, 7); c.fill(); }
+    else { c.fillStyle = '#FFC93C'; c.beginPath(); c.arc(400, 130, 46, 0, 7); c.fill(); c.strokeStyle = '#FFC93C'; c.lineWidth = 6; for (let i = 0; i < 8; i++) { const a = i / 8 * 6.28; c.beginPath(); c.moveTo(400 + Math.cos(a) * 58, 130 + Math.sin(a) * 58); c.lineTo(400 + Math.cos(a) * 76, 130 + Math.sin(a) * 76); c.stroke(); } }
+    const hm = h => { const hh = Math.floor(h), mm = Math.round((h - hh) * 60); return `${(hh + 11) % 12 + 1}:${String(mm).padStart(2, '0')} ${hh < 12 ? 'a.m.' : 'p.m.'}`; };
+    c.fillStyle = '#4A5568'; c.font = '22px system-ui'; c.fillText(`Sunrise ${hm(WX.sunrise)}   ·   Sunset ${hm(WX.sunset)}`, 30, 270);
+  } else if (kind === 'fact') {
+    const [t, f] = pickR(OTTAWA_FACTS); LAPTOP.fact = [t, f];
+    head('Ottawa Facts', '#C8262E');
+    c.fillStyle = '#C8262E'; c.font = '700 34px Georgia, serif'; c.fillText(t, 30, 110);
+    wrap(f, 30, 160, 450, 36, '28px Georgia, serif', '#1B2A44');
+    // a tiny maple leaf
+    c.fillStyle = '#C8262E'; c.beginPath(); c.moveTo(470, 270); for (let i = 0; i <= 10; i++) { const a = -Math.PI / 2 + i / 10 * Math.PI * 2, r = i % 2 ? 12 : 26; c.lineTo(470 + Math.cos(a) * r, 262 + Math.sin(a) * r); } c.fill();
+  } else if (kind === 'plants') {
+    head('Looking After a Flower Box', '#3E8F55');
+    let y = 100; for (const tip of PLANT_TIPS) { c.fillStyle = '#3E8F55'; c.beginPath(); c.arc(38, y - 8, 6, 0, 7); c.fill(); y = wrap(tip, 56, y, 430, 32, '24px system-ui', '#1B2A44') + 6; }
+  } else if (kind === 'art') {
+    const a = ART.cur; head('Art of the Day', '#7B4FD6');
+    if (a) { c.fillStyle = '#7B4FD6'; c.font = 'italic 700 30px Georgia, serif'; let t = a.title; while (c.measureText(t).width > 460 && t.length > 6) t = t.slice(0, -2); c.fillText(t, 30, 110); wrap([a.artist, a.date].filter(Boolean).join(', '), 30, 155, 450, 32, '26px Georgia, serif', '#1B2A44'); if (a.medium) wrap(a.medium, 30, 215, 450, 30, '22px system-ui', '#4A5568'); }
+    else wrap('Press the red button on the Magic Frame to see today\'s artwork!', 30, 120, 450, 36, '28px Georgia, serif', '#1B2A44');
+  } else if (kind === 'binder') {
+    head('Our Art Binder', '#2E5FA8'); const g = (MEM.gallery || []).slice(0, 6);
+    if (!g.length) wrap('No pictures yet. Time to make some art!', 30, 120, 450, 34, '26px system-ui', '#1B2A44');
+    let y = 100; for (const it of g) { c.fillStyle = '#2E5FA8'; c.fillRect(30, y - 20, 14, 14); y = wrap(`${it.subject}, by ${it.by} (${it.medium})`, 54, y - 6, 430, 30, '22px system-ui', '#1B2A44') + 4; }
+  } else {
+    // the home screen: a calm picture and the time
+    const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#7FB8E6'); g.addColorStop(1, '#F4D9A8'); c.fillStyle = g; c.fillRect(0, 0, W, H);
+    c.fillStyle = '#3E8F55'; c.beginPath(); c.moveTo(0, 250); c.quadraticCurveTo(200, 200, 512, 240); c.lineTo(512, 320); c.lineTo(0, 320); c.fill();
+    c.fillStyle = '#fff'; c.font = '700 56px system-ui'; c.textAlign = 'center'; const o = ottawaNow(); c.fillText(`${(Math.floor(o.hf) + 11) % 12 + 1}:${String(Math.floor((o.hf % 1) * 60)).padStart(2, '0')}`, 256, 140); c.textAlign = 'left';
+  }
+  LAPTOP.tex.needsUpdate = true;
+}
+// sit at the counter and use the laptop together
+async function useLaptop(p, page) {
+  const sp = sitSpots.stool[p === WEN ? 0 : 1];
+  await goTo(p, 'stoolsBack'); await p.walkPath([sp]); p.sit(sp[0], sp[1], Math.PI, .53);
+  p.look = V(LAPTOP.x, LAPTOP.y + .05, LAPTOP.z + .12);
+  if (LAPTOP.target < 1) { p.play('reach'); await sleep(400); setLid(1); SFX.click(); await sleep(700); }
+  if (!page || page !== LAPTOP.page) drawLaptopPage(page || pickR(['weather', 'fact', 'plants', 'art', 'binder']));
+  for (let i = 0; i < 5; i++) setTimeout(() => SFX.click(), i * 110 + Math.random() * 60);
+  return LAPTOP.page;
+}
+function closeLaptop() { drawLaptopPage('home'); setLid(0); SFX.click(); }
+function laptopWords() {
+  if (LAPTOP.target < .5) return 'the laptop on the kitchen counter is closed';
+  const p = LAPTOP.page, f = LAPTOP.fact;
+  return 'the laptop on the kitchen counter is open, showing ' + ({ weather: `the Ottawa weather (${WX.temp == null ? 'unknown' : Math.round(WX.temp) + ' degrees'}, ${WX.words})`, fact: f ? `an Ottawa fact: "${f[0]}: ${f[1]}"` : 'an Ottawa fact', plants: 'tips for looking after a flower box: ' + PLANT_TIPS.slice(0, 3).join(' '), art: ART.cur ? `"${ART.cur.title}" by ${ART.cur.artist}` : 'the art page', binder: 'their art binder' }[p] || 'its home screen');
+}
+
+// ============================================================================
 // THE SHOW — characters, writers' room, guardrails, director
 // ============================================================================
 const clock = new THREE.Clock();
@@ -3295,10 +3397,10 @@ const SHEET = {
   family: `THE THIMBLEWHISTLES: a thumb-sized seed-folk family living under the flowers in the planter outside the living-room window, in an upturned plastic yogurt cup that Gus gave them (he cut a little door flap in it), with a crude hand-painted popsicle-stick sign that says "The Thimble-whistles". Their pet worm SALLY pops out of her hole now and then to drink from her bowl, which has SALLY printed on it. FENNEL the dad (worrier and tinkerer, always fixing the house), CLOVER the mum (practical and brave, decides when it is safe), SPRIG the older child (curious and daring, keeps trying to climb to the windowsill), HAZEL the younger child (shy and giggly, Gus's favourite), NUB the baby (mostly squeaks). High, squeaky voices; they call him "Big Gus" and the flat "the Great Indoors". Gus looks after their flower box with his dark green watering can (water_flowers); when he waters, the family pops open tiny paper cocktail umbrellas. Only Gus sees and talks with them; whenever Wendell glances at the flower box they dive underground in a flash, so Wendell doubts they exist and Gus is often left pointing at nothing.`
 };
 const GESTURES = ['wave', 'shrug', 'point', 'facepalm', 'clap', 'arms_crossed', 'hand_on_hip', 'nod', 'head_shake', 'thinking', 'jump', 'hug', 'double_take', 'turn_to_camera', 'air_guitar', 'conduct', 'cheer', 'slow_burn', 'adjust_glasses', 'fidget'];
-const ACTIONS = ['go_<place>', 'sit', 'open_fridge', 'close_fridge', 'take_<item>', 'eat', 'give', 'put_back', 'make_toast', 'tv_plinth', 'tv_kaboom', 'tv_news', 'tv_off', 'play_classical', 'play_jazz', 'play_rock', 'stop_music', 'feed_fish', 'wind_sprocket', 'read', 'bath_fill', 'bath_bubbles', 'bath_drain', 'brush_teeth', 'straighten_portrait', 'visit_planter', 'water_flowers', 'magic_frame', 'paint_picture', 'hum', 'nap', 'gag'];
+const ACTIONS = ['go_<place>', 'sit', 'open_fridge', 'close_fridge', 'take_<item>', 'eat', 'give', 'put_back', 'make_toast', 'tv_plinth', 'tv_kaboom', 'tv_news', 'tv_off', 'play_classical', 'play_jazz', 'play_rock', 'stop_music', 'feed_fish', 'wind_sprocket', 'read', 'bath_fill', 'bath_bubbles', 'bath_drain', 'brush_teeth', 'straighten_portrait', 'visit_planter', 'water_flowers', 'magic_frame', 'paint_picture', 'use_laptop', 'close_laptop', 'hum', 'nap', 'gag'];
 const PLACE_LIST = ['sofa', 'window', 'kitchen', 'fridge', 'toaster', 'stove', 'sink', 'stools', 'tv', 'bookcase', 'records', 'bedroom', 'bed', 'nightstand', 'dresser', 'bathroom', 'tub', 'closet', 'portrait', 'door'];
 const ITEM_LIST = ['binder', 'marker', 'palette', 'brush_big', 'pencil', 'art_book', 'watering_can', 'toast', 'jam', 'milk', 'carrot', 'cheese', 'apple', 'leftovers', 'cookie', 'book', 'sprocket', 'fish_flakes', 'toothbrush'];
-const ELEMENTS = { art: 'Art Corner (easel, paints and the Magic Frame)', fridge: 'fridge', toaster: 'toaster', tv: 'TV', records: 'record player', tub: 'bathtub', alarm: 'alarm clock', planter: 'window planter', fish: "Mr. Fennimore's bowl" };
+const ELEMENTS = { art: 'Art Corner (easel, paints and the Magic Frame)', fridge: 'fridge', toaster: 'toaster', tv: 'TV', records: 'record player', tub: 'bathtub', alarm: 'alarm clock', planter: 'window planter', fish: "Mr. Fennimore's bowl", laptop: 'laptop on the kitchen counter' };
 const LESSON_AREAS = ['sharing and taking turns', 'saying sorry', 'asking first', 'patience', 'trying new things', 'empathy and noticing feelings', 'weather science', 'how plants grow', 'water and bubbles', 'heat and cooking', 'counting and sorting', 'telling time', 'new words and rhymes', 'music: fast and slow, loud and soft', 'places around the world', 'healthy habits', 'caring for pets', 'kindness to small creatures', 'tidying up together', 'being flexible',
   'handling disappointment', 'feeling left out', 'calming down when frustrated', 'keeping a promise', 'surprises versus secrets', 'being a good sport',
   'different is not wrong', "trying a friend's hobby", 'tasting new food', 'practice makes progress', 'mistakes help us learn',
@@ -3306,6 +3408,8 @@ const LESSON_AREAS = ['sharing and taking turns', 'saying sorry', 'asking first'
   'our neighbourhood helpers', 'Canadian celebrations', 'sharing the last one', 'cheering up a friend', 'patience with little ones',
   'being brave in the dark', 'missing someone', 'saving energy at home', 'different minds, same team', 'tricks that help us focus', 'it is okay when things are a little messy'];
 const PREMISES = [
+  ['They look up a true Ottawa fact together on the laptop, and Gus wants to tell everyone', 'laptop', 'book', 'curiosity and checking facts'],
+  ['They check the real Ottawa weather on the laptop before planning their day', 'laptop', 'watering_can', 'planning ahead'],
   ['Gus "improves" Wendell\'s toast with jam art', 'toaster', 'jam', 'asking first'],
   ['Mr. Fennimore seems bored; they try to cheer him up', 'fish', 'fish_flakes', 'caring for pets'],
   ['A Mozart record ends up in a Gravel Kings sleeve', 'records', 'book', 'counting and sorting'],
@@ -3629,7 +3733,7 @@ function desc(p) {
 function stateLine() {
   const tv = TVS.show === 'off' ? 'off' : { plinth: 'showing The Quiet Hour with Professor Plinth', kaboom: "showing Captain Kaboom's Rocket Garage", news: 'showing the Ottawa weather' }[TVS.show];
   const music = MUSIC.playing ? (MUSIC.playing.kind === 'classical' ? `${MUSIC.playing.piece.composer}'s "${MUSIC.playing.piece.title}" is playing` : MUSIC.playing.kind === 'jazz' ? `Wendell's jazz record "${MUSIC.playing.piece.title}" by ${MUSIC.playing.piece.band} is playing softly` : `"${MUSIC.playing.piece.title}" by ${MUSIC.playing.piece.band} is playing`) : 'no music playing';
-  return `NOW: ${timeWords()}. Weather: ${weatherWords()}.\nWHERE: Wendell is ${desc(WEN)}. Gus is ${desc(GUS)}.\nTHE FLAT: TV ${tv}; ${music}; fridge ${REF.fridgeOpen > .5 ? 'open' : 'closed'}; bathtub ${REF.tubLevel > .1 ? 'full of water' : 'empty'}; the living-room portrait is ${Math.abs(REF.portraitTilt) > .03 ? 'crooked' : 'straight'}.`;
+  return `NOW: ${timeWords()}. Weather: ${weatherWords()}.\nWHERE: Wendell is ${desc(WEN)}. Gus is ${desc(GUS)}.\nTHE FLAT: TV ${tv}; ${music}; fridge ${REF.fridgeOpen > .5 ? 'open' : 'closed'}; bathtub ${REF.tubLevel > .1 ? 'full of water' : 'empty'}; the living-room portrait is ${Math.abs(REF.portraitTilt) > .03 ? 'crooked' : 'straight'}; ${laptopWords()}.`;
 }
 const KIND_TRAITS = `CHARACTER CARE: Wendell and Gus are very different, and their differences are part of who they are. Never name a condition or a diagnosis, and never make fun of either of them for who they are. Show the everyday moments honestly and kindly. Let each one help the other in a real way (Wendell makes Gus a picture list; Gus helps Wendell laugh when things are messy) and let both show the strengths that come with their ways. The lesson is never 'change who you are' but 'we can understand each other, find tricks that help, and get along with grace and goodwill': patient, forgiving, assuming the best of each other, quick to laugh together and slow to be cross.`;
 const COMEDY = `COMEDY CRAFT (from the great visual comedians, puppeteers and sitcoms):
@@ -3861,7 +3965,7 @@ function playGag(el) {
     case 'alarm': REF.alarmRing = 3; SFX.alarm(); break;
   }
 }
-const ELEMENT_ACT = { fridge: 'open_fridge', toaster: 'make_toast', tv: 'tv_news', records: 'play_classical', tub: 'bath_bubbles', fish: 'feed_fish', planter: 'visit_planter', alarm: 'go_nightstand' };
+const ELEMENT_ACT = { fridge: 'open_fridge', toaster: 'make_toast', tv: 'tv_news', records: 'play_classical', tub: 'bath_bubbles', fish: 'feed_fish', planter: 'visit_planter', alarm: 'go_nightstand', laptop: 'use_laptop' };
 function improvBeat(st, bi) {
   FLOW.fallback++;
   const role = st.beats[bi] && st.beats[bi].improv ? 'improv' : (st.roles || [])[bi] || ['setup', 'try', 'complication', 'turn', 'resolution', 'button'][Math.min(bi, 5)];
@@ -3980,7 +4084,8 @@ async function doAction(p, act) {
     case 'sit': await sitDown(p); return;
     case 'nap': await sitDown(p); p.emotion = 'sleepy'; return;
     case 'open': if (arg === 'fridge') { await goTo(p, 'fridge'); p.play('reach'); REF.fridgeTarget = 1; REF.fridgeOpener = p; REF.fridgeAt = performance.now(); SFX.fridge(); used('fridge'); await sleep(600); } return;
-    case 'close': if (arg === 'fridge') { REF.fridgeAt = 0; await goTo(p, 'fridge'); p.play('reach'); REF.fridgeTarget = 0; SFX.fridge(); await sleep(400); } return;
+    case 'close': if (arg === 'laptop') { await goTo(p, 'stoolsBack'); p.faceToward(LAPTOP.x, LAPTOP.y); p.play('reach'); await sleep(400); closeLaptop(); await sleep(400); return; }
+      if (arg === 'fridge') { REF.fridgeAt = 0; await goTo(p, 'fridge'); p.play('reach'); REF.fridgeTarget = 0; SFX.fridge(); await sleep(400); } return;
     case 'take': {
       const key = ITEM_LIST.includes(arg) ? arg : arg === 'flakes' ? 'fish_flakes' : arg === 'cookies' ? 'cookie' : null; if (!key) return;
       const it = ITEMS[key]; if (!it || it.gone) return;
@@ -4063,6 +4168,7 @@ async function doAction(p, act) {
       else { MEM.gags.nearMiss++; saveMem(); }
       await sleep(500); return;
     }
+    case 'use': if (arg === 'laptop') { await useLaptop(p); used('laptop'); const o = other(p); if (o && o.posture !== 'sit') useLaptop(o, LAPTOP.page); await sleep(600); } return;
     case 'magic': { await goTo(p, 'bMid'); await p.walkPath([[5.3, 1.15]]); await pressMagicButton(p); used('art'); WEN.look = GUS.look = V(...ART.frame); await sleep(800); return; }
     case 'paint': { await goTo(p, 'bMid'); await p.walkPath([ART.painter]); p.faceToward(...ART.easel); used('art'); const S = ART_SUBJECTS(), k = pickR(Object.keys(S).filter(x => x !== 'frame')), st2 = S[k].make(mulberry32(Date.now() % 9999), p === WEN ? 4 : 14, null, p === WEN ? 'Wendell' : 'Gus');
       blankPaper(); p.take('marker', 1); await drawOut(p, st2.filter(s => s.t !== 'dab'), .3, p === WEN); signArt(p === WEN ? 'Wendell' : 'Gus'); p.putBack('marker'); return; }
@@ -4473,7 +4579,7 @@ async function runStoryline(st) {
   // every storyline must use its interactive thing and its prop
   if (SHOW.mode === 'day') {
     const p = Math.random() < .5 ? WEN : GUS;
-    if (!st.usedElement) { const a = { art: 'magic_frame', fridge: 'open_fridge', toaster: 'make_toast', tv: 'tv_news', records: 'play_classical', tub: 'bath_bubbles', fish: 'feed_fish', planter: 'visit_planter', alarm: 'go_nightstand' }[st.element]; if (a) await withTimeout(doAction(p, a), 20000); }
+    if (!st.usedElement) { const a = { art: 'magic_frame', fridge: 'open_fridge', toaster: 'make_toast', tv: 'tv_news', records: 'play_classical', tub: 'bath_bubbles', fish: 'feed_fish', planter: 'visit_planter', alarm: 'go_nightstand', laptop: 'use_laptop' }[st.element]; if (a) await withTimeout(doAction(p, a), 20000); }
     if (!st.usedProp && ITEMS[st.prop] && !ITEMS[st.prop].gone) await withTimeout(doAction(p, 'take_' + st.prop), 20000);
     if (SHOW.planter) await leavePlanter();
   }
@@ -5592,7 +5698,7 @@ function frame() {
   if (REF.trunk) { const T = REF.trunk; T.open += (T.target - T.open) * (1 - Math.exp(-dt * 3)); T.pivot.rotation.x = -T.open * 1.75; }
   if (REF.sky) { const sk = REF.sky; sk.k += (sk.target - sk.k) * (1 - Math.exp(-dt * 1.2)); sk.mat.opacity = sk.k * (.85 + Math.sin(t * .4) * .08); for (const m of sk.meshes) m.visible = sk.k > .01; SKY.update(dt, t, sk.k); }
   if (GUS.snoreT && performance.now() - GUS.snoreT < 1400) GUS.punch = Math.sin((performance.now() - GUS.snoreT) / 1400 * Math.PI) * .9;
-  WEN.update(dt, t); GUS.update(dt, t); keepApart(); WEN.syncHeld(); GUS.syncHeld(); updateWater(dt); updateArt(dt); updateTalk(dt);
+  WEN.update(dt, t); GUS.update(dt, t); keepApart(); WEN.syncHeld(); GUS.syncHeld(); updateWater(dt); updateArt(dt); updateLaptop(dt); updateTalk(dt);
   // seed-folk: idle bob; the moment Wendell looks toward the flower box (or comes near), they dive underground
   const wNear = Math.hypot(WEN.pos().x - NODES.window[0], WEN.pos().y - NODES.window[1]) < 1.5;
   let wLooks = false;
@@ -5676,7 +5782,7 @@ function init() {
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
