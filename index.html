@@ -419,13 +419,17 @@ function buildWindow(name, axis, fixed, u0, u1, z0, z1, thick, s) {
   B(u0 - cw / 2, thick / 2 + .008, z0 + h / 2, cw, .016, h + cw, wm); B(u1 + cw / 2, thick / 2 + .008, z0 + h / 2, cw, .016, h + cw, wm);
   B(uc, thick / 2 + .008, z1 + cw / 2, w + 2 * cw, .016, cw, wm);
   const iu0 = u0 + fw, iu1 = u1 - fw, iz0 = z0 + fw, iz1 = z1 - fw, sw = .035, half = (iz1 - iz0) / 2, su = iu1 - iu0;
+  // the living-room window's lower sash is its own piece, so Gus can slide it up to water the flower box
+  const slide = name === 'Window_Living' ? new Part(name + '_LowerSash') : null;
   for (const [zb, nn] of [[iz0, .014], [iz0 + half, -.014]]) {
-    const zt = zb + half, zc = zb + half / 2;
-    B(uc, nn, zb + sw / 2, su, .028, sw, wm); B(uc, nn, zt - sw / 2, su, .028, sw, wm);
-    B(iu0 + sw / 2, nn, zc, sw, .028, half, wm); B(iu1 - sw / 2, nn, zc, sw, .028, half, wm);
-    B(uc, nn, zc, su - 2 * sw, .006, half - 2 * sw, M.Glass);
-    B(uc, nn, zc, .014, .022, half - 2 * sw, wm);
+    const zt = zb + half, zc = zb + half / 2, q = slide && zb === iz0 ? slide : p;
+    const Bq = (u, n, z, su_, sn, sz, m) => q.box(wpos(axis, fixed, u, n * s, z), wsize(axis, su_, sn, sz), m);
+    Bq(uc, nn, zb + sw / 2, su, .028, sw, wm); Bq(uc, nn, zt - sw / 2, su, .028, sw, wm);
+    Bq(iu0 + sw / 2, nn, zc, sw, .028, half, wm); Bq(iu1 - sw / 2, nn, zc, sw, .028, half, wm);
+    Bq(uc, nn, zc, su - 2 * sw, .006, half - 2 * sw, M.Glass);
+    Bq(uc, nn, zc, .014, .022, half - 2 * sw, wm);
   }
+  if (slide) { REF.sash = { g: slide.build('arch'), k: 0, target: 0, lift: half * .92 }; }
   const drop = Math.min(.3, h * .35);
   p.cyl(wpos(axis, fixed, uc, (thick / 2 + .05) * s, z1 - .01), .025, w - .02, M.Shade, { segs: 16, rot: urot(axis) });
   B(uc, thick / 2 + .05, z1 - .03 - drop / 2, w - .04, .004, drop, M.Shade);
@@ -986,7 +990,7 @@ function buildBedroom() {
   cl.box([7.75, 6.2, 2.1], [.6, .4, .22], M.RugBrown);
   for (const bx of [7.3, 7.65, 8.0]) cl.box([bx, 6.15, .08], [.3, .18, .16], pick(M.quilt));
   cl.build('bedroom');
-  buildMusicTrunk();
+  buildMusicTrunk(); buildWateringCan();
   // Sprocket: the soft felt robot Gus's mum sewed for him, with button eyes, a patched tummy and a wind-up key
   const sp = new Part('Sprocket', .014), T = M.Thread;
   for (const sx of [-1, 1]) { sp.box([sx * .032, 0, .028], [.036, .042, .056], M.Rob_teal); sp.box([sx * .032, -.008, .012], [.042, .06, .024], M.Rob_red); stitches(sp, [sx * .032, -.0215, .03], [sx * .032, -.0215, .055], 3, T); }
@@ -1179,6 +1183,16 @@ function buildFamily() {
     f.g = p.build('ext', { loc: [xc + .04, f.y, zs] });      // eyes on the -x side: they face the garden, three-quarters to the window
     f.g.rotation.z = (Math.random() - .5) * .6;
     f.base = f.g.position.clone(); f.hop = 0; f.hide = 0;
+    // a paper cocktail umbrella, folded away until it rains (or Big Gus waters the flowers)
+    const u = new THREE.Group(); u.position.set(-h * .02, h * .16, 0); f.g.add(u);
+    const stick = new THREE.Mesh(new THREE.CylinderGeometry(h * .018, h * .018, h * 1.05, 5), mat('Toothpick', '#E9D3A0', .8)); stick.rotation.x = Math.PI / 2; stick.position.z = h * .85; u.add(stick);
+    const cg = new THREE.Group(); cg.position.z = h * 1.36; u.add(cg);
+    const { ctx, tex } = canvasTex(256, 64); const col = f.umbCol || ['#FF8C1A', '#1FB5A8', '#FF4F9A', '#FFD23F', '#8BD346'][FAMILY.indexOf(f)];
+    for (let k = 0; k < 8; k++) { ctx.fillStyle = k % 2 ? col : '#FFF6E8'; ctx.fillRect(k * 32, 0, 32, 64); ctx.fillStyle = k % 2 ? 'rgba(255,255,255,.45)' : col; ctx.beginPath(); ctx.arc(k * 32 + 16, 44, 4, 0, 7); ctx.fill(); }
+    ctx.fillStyle = col; ctx.fillRect(0, 58, 256, 6); tex.needsUpdate = true;
+    const can = new THREE.Mesh(new THREE.ConeGeometry(h * .62, h * .24, 16, 1, true), new THREE.MeshStandardMaterial({ map: tex, side: THREE.DoubleSide, roughness: .8 }));
+    can.rotation.x = Math.PI / 2; cg.add(can);
+    u.visible = false; f.umb = { u, cg, k: 0, spin: Math.random() * 6 };
   }
   const home = new Part('Pebble_House');
   for (const [dx, dy, dz, r] of [[0, 0, .02, .03], [.02, .03, .02, .025], [-.02, .03, .02, .025], [0, .015, .05, .028]]) home.sphere([xc + dx, 3.02 + dy, zs + dz], r, M.Pebble, { segs: 10, rings: 6 });
@@ -1376,6 +1390,19 @@ function sheetTexture(song = 'twinkle') {
     ns.forEach((n, i) => { const x = 28 + i * (210 / ns.length), y = y0 + 44 - n * 4; c.beginPath(); c.ellipse(x, y, 4.5, 3.4, -.4, 0, 7); c.fill(); c.fillRect(x + 3.5, y - 22, 1.2, 22); });
     if (S.words) { c.font = 'italic 10px Georgia,serif'; c.fillText(S.words[row], 128, y0 + 62); } }
   tex.needsUpdate = true; return tex;
+}
+// Gus's watering can: dark green plastic, lives on the kitchen counter by the sink
+function buildWateringCan() {
+  const g = mat('CanGreen', '#1E4A2C', .42, 0), gd = mat('CanGreenDark', '#163A22', .5, 0), c = new Part('Watering_Can', .006);
+  c.cyl([0, 0, .055], .055, .11, g, { segs: 20 }); c.cyl([0, 0, .112], .052, .006, gd, { segs: 20 }); c.cyl([0, 0, .004], .057, .008, gd, { segs: 20 });
+  c.path([[0, .05, .05], [0, .068, .13], [0, .035, .175], [0, -.02, .17], [0, -.04, .125]], .008, g);        // handle over the top
+  c.rod([0, -.045, .025], [0, -.165, .12], .009, g, 10);                                                    // spout, angled up
+  c.sphere([0, -.172, .126], .02, gd, { scale: [1, .45, 1], segs: 12, rings: 6 });                         // the rose, with its holes
+  c.cyl([0, .02, .113], .022, .004, mat('CanCap', '#2E6B3E', .4), { segs: 12 });
+  const can = c.build('kitchen', { loc: [2.3, 6.12, .92] }); can.rotation.z = Math.PI * .85;
+  regItem('watering_can', can, "Gus's watering can");
+  // the kitchen tap's own little stream of water
+  REF.kTap = new Part('Kitchen_Tap_Stream').cyl([0, 0, 0], .005, .3, M.Water, { segs: 8 }).build('kitchen', { loc: [1.75, 6.2, .91], shadow: false }); REF.kTap.visible = false;
 }
 function buildMusicTrunk() {
   const tx = 7.75, ty = 5.62, w = .82, d = .46, hb = .36, lidH = .1;
@@ -1795,7 +1822,7 @@ function grp(parent, x = 0, y = 0, z = 0) { const g = new THREE.Group(); g.posit
 
 const _hq2m = new THREE.Matrix4(), _hv1 = new THREE.Vector3(), _hv2 = new THREE.Vector3(), _hv3 = new THREE.Vector3(), _hz = new THREE.Vector3(0, 0, 1), _hq = new THREE.Quaternion(), _hq2 = new THREE.Quaternion();
 const UKE_POSE = [-1.0, -.15, -.85, -.3, -.8, -1.0];   // fretting arm reaches along the neck, strumming hand rests over the soundhole
-const GRIP_AT = { toast: .3, book: .5, toothbrush: .3, carrot: .5, sprocket: .5, leftovers: .5 };   // where on the thing the hand closes (0 bottom, 1 top)
+const GRIP_AT = { watering_can: .88, toast: .3, book: .5, toothbrush: .3, carrot: .5, sprocket: .5, leftovers: .5 };   // where on the thing the hand closes (0 bottom, 1 top)
 const GRIP_YAW = { book: Math.PI / 2, carrot: Math.PI / 2 };
 class Puppet {
   constructor(name) {
@@ -2754,12 +2781,12 @@ const vname = () => (store.get('viewer', '') || '').trim() || 'friend';
 const SHEET = {
   Wendell: `WENDELL: a tall, lanky plum-purple felt puppet with a white puff of hair, round wire glasses and a mustard cardigan with elbow patches. Tidy, precise and easily flustered; secretly the softest heart in the flat. Loves his classical records (kept alphabetical) and his jazz records; his favourite record of all is "Rainy Typewriter" by The Teaspoon Trio, a soft, rainy-day jazz album he often puts on quietly in the background while he reads or tidies (@play_jazz), his postcard albums from faraway places, reading, plain dry toast cut into four perfect squares, his dignified goldfish Mr. Fennimore (fed at exactly 8:00), routines and labels. His favourite TV show is "The Quiet Hour with Professor Plinth", a very slow show about one interesting rock. Speaks in complete, slightly formal sentences, sighs before bad news, and says just "Gus." when exasperated. He is careful, reliable and notices details everyone else misses. He is learning, little by little, that things can be a bit messy and still be okay, and he has his own calming tricks (a deep breath, straightening one small thing, 'one square at a time'). Never mean, never shouts in anger. He has never once seen the tiny family in the window planter (they dive underground the instant he looks, which isn't often) and he politely doubts they exist; he thinks Gus has a lively imagination.`,
   Gus: `GUS: a short, round sky-blue fleece puppet with a mop of rust-coloured yarn hair, a crooked green knit beanie, freckles and a red-and-cream striped scarf. Cheerful, bouncy and impulsive; always halfway through a scheme; hums constantly; loves terrible puns and jam on everything. Loves his rock and roll albums by made-up bands (The Gravel Kings, Danny Dynamo & the Sparkplugs, Lightning Biscuit), Sprocket (a soft, hand-stitched felt robot his mum sewed for him when he was little, with button eyes, a patched tummy and a little wind-up key in his back that makes him waddle; Gus's most treasured thing), and the loud cartoon "Captain Kaboom's Rocket Garage". Talks in quick bursts and trails off when a new idea arrives. He is creative, brave, full of energy, quick to notice feelings and amazing at fun ideas. He has his own helping tricks (Sprocket's wind-up timer, doing one thing at a time, a list Wendell draws with pictures). His catchphrase, when something wonderfully ridiculous happens, is "That's so silly. I love it!" (no more than once in a while). Notices when Wendell is sad before Wendell does. Never mean on purpose.`,
-  family: `THE THIMBLEWHISTLES: a thumb-sized seed-folk family living under the flowers in the planter outside the living-room window, in a pebble house with a bottle-cap roof. FENNEL the dad (worrier and tinkerer, always fixing the house), CLOVER the mum (practical and brave, decides when it is safe), SPRIG the older child (curious and daring, keeps trying to climb to the windowsill), HAZEL the younger child (shy and giggly, Gus's favourite), NUB the baby (mostly squeaks). High, squeaky voices; they call him "Big Gus" and the flat "the Great Indoors". Only Gus sees and talks with them; whenever Wendell glances at the flower box they dive underground in a flash, so Wendell doubts they exist and Gus is often left pointing at nothing.`
+  family: `THE THIMBLEWHISTLES: a thumb-sized seed-folk family living under the flowers in the planter outside the living-room window, in a pebble house with a bottle-cap roof. FENNEL the dad (worrier and tinkerer, always fixing the house), CLOVER the mum (practical and brave, decides when it is safe), SPRIG the older child (curious and daring, keeps trying to climb to the windowsill), HAZEL the younger child (shy and giggly, Gus's favourite), NUB the baby (mostly squeaks). High, squeaky voices; they call him "Big Gus" and the flat "the Great Indoors". Gus looks after their flower box with his dark green watering can (water_flowers); when he waters, the family pops open tiny paper cocktail umbrellas. Only Gus sees and talks with them; whenever Wendell glances at the flower box they dive underground in a flash, so Wendell doubts they exist and Gus is often left pointing at nothing.`
 };
 const GESTURES = ['wave', 'shrug', 'point', 'facepalm', 'clap', 'arms_crossed', 'hand_on_hip', 'nod', 'head_shake', 'thinking', 'jump', 'hug', 'double_take', 'turn_to_camera', 'air_guitar', 'conduct', 'cheer', 'slow_burn', 'adjust_glasses', 'fidget'];
-const ACTIONS = ['go_<place>', 'sit', 'open_fridge', 'close_fridge', 'take_<item>', 'eat', 'give', 'put_back', 'make_toast', 'tv_plinth', 'tv_kaboom', 'tv_news', 'tv_off', 'play_classical', 'play_jazz', 'play_rock', 'stop_music', 'feed_fish', 'wind_sprocket', 'read', 'bath_fill', 'bath_bubbles', 'bath_drain', 'brush_teeth', 'straighten_portrait', 'visit_planter', 'hum', 'nap', 'gag'];
+const ACTIONS = ['go_<place>', 'sit', 'open_fridge', 'close_fridge', 'take_<item>', 'eat', 'give', 'put_back', 'make_toast', 'tv_plinth', 'tv_kaboom', 'tv_news', 'tv_off', 'play_classical', 'play_jazz', 'play_rock', 'stop_music', 'feed_fish', 'wind_sprocket', 'read', 'bath_fill', 'bath_bubbles', 'bath_drain', 'brush_teeth', 'straighten_portrait', 'visit_planter', 'water_flowers', 'hum', 'nap', 'gag'];
 const PLACE_LIST = ['sofa', 'window', 'kitchen', 'fridge', 'toaster', 'stove', 'sink', 'stools', 'tv', 'bookcase', 'records', 'bedroom', 'bed', 'nightstand', 'dresser', 'bathroom', 'tub', 'closet', 'portrait', 'door'];
-const ITEM_LIST = ['toast', 'jam', 'milk', 'carrot', 'cheese', 'apple', 'leftovers', 'cookie', 'book', 'sprocket', 'fish_flakes', 'toothbrush'];
+const ITEM_LIST = ['watering_can', 'toast', 'jam', 'milk', 'carrot', 'cheese', 'apple', 'leftovers', 'cookie', 'book', 'sprocket', 'fish_flakes', 'toothbrush'];
 const ELEMENTS = { fridge: 'fridge', toaster: 'toaster', tv: 'TV', records: 'record player', tub: 'bathtub', alarm: 'alarm clock', planter: 'window planter', fish: "Mr. Fennimore's bowl" };
 const LESSON_AREAS = ['sharing and taking turns', 'saying sorry', 'asking first', 'patience', 'trying new things', 'empathy and noticing feelings', 'weather science', 'how plants grow', 'water and bubbles', 'heat and cooking', 'counting and sorting', 'telling time', 'new words and rhymes', 'music: fast and slow, loud and soft', 'places around the world', 'healthy habits', 'caring for pets', 'kindness to small creatures', 'tidying up together', 'being flexible',
   'handling disappointment', 'feeling left out', 'calming down when frustrated', 'keeping a promise', 'surprises versus secrets', 'being a good sport',
@@ -2816,6 +2843,8 @@ const PREMISES = [
   ['There is exactly one cookie left in the tin', 'fridge', 'cookie', 'sharing the last one'],
   ['Wendell is having a gloomy day and Gus tries everything to cheer him up', 'records', 'sprocket', 'cheering up a friend'],
   ['Baby Nub wants to help Gus with everything, very, very slowly', 'planter', 'apple', 'patience with little ones'],
+  ['Gus forgets to water the flower box and the flowers droop, so he makes a reminder to care for them every day', 'planter', 'watering_can', 'taking care of living things'],
+  ['Gus waters the flower box a bit too much and the Thimblewhistles need boats instead of umbrellas', 'planter', 'watering_can', 'just the right amount'],
   ['The power flickers at bedtime and the flat goes dark for a moment', 'alarm', 'sprocket', 'being brave in the dark'],
   ['Gus misses his mum, so he and Wendell think of ways to feel close to her', 'alarm', 'sprocket', 'missing someone'],
   ['Wendell keeps forgetting to close the fridge, and the milk gets warm', 'fridge', 'milk', 'saving energy at home'],
@@ -2837,6 +2866,7 @@ const MEM = {
   said: store.get('said', { Wendell: [], Gus: [], family: [] }),
   lastStars: store.get('lastStars', []),
   songbook: store.get('songbook', []),
+  lastWatered: store.get('lastWatered', 0),
   log: store.get('log', []),                     // storylines
   liked: store.get('liked', []), disliked: store.get('disliked', []),
   journal: store.get('journal', []),             // the Thimblewhistles' family journal
@@ -3480,8 +3510,106 @@ async function doAction(p, act) {
       else { MEM.gags.nearMiss++; saveMem(); }
       await sleep(500); return;
     }
+    case 'water': if (p === GUS) await waterFlowers(); else { await goTo(p, 'window'); p.faceToward(0, 3.5); p.play('point'); } return;
     case 'hum': p.play('nod'); return;
   }
+}
+
+// ============================================================================
+// WATERING THE FLOWER BOX — Gus fills his green watering can at the kitchen sink, climbs the stepladder,
+// slides the window up and waters the flowers. The Thimblewhistles pop open their cocktail umbrellas.
+// ============================================================================
+const WATER = { pour: 0, sill: false, tilt: 0, drops: null, umb: 0, umbUntil: 0, sloshT: 0 };
+const isRainy = () => /rain|drizzle|storm/.test(WX.kind || '');
+function flowerHealth() { if (isRainy()) return 1; const hrs = (Date.now() - (MEM.lastWatered || 0)) / 36e5; return Math.max(.55, Math.min(1, 1 - (hrs - 30) / 60)); }
+function initWater() {
+  const n = 160, g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3));
+  const pts = new THREE.Points(g, new THREE.PointsMaterial({ color: '#cfe9ff', size: .022, transparent: true, opacity: .9, depthWrite: false }));
+  pts.frustumCulled = false; root.add(pts);
+  WATER.drops = { pts, n, d: Array.from({ length: n }, () => ({ on: false, p: V(), v: V(), life: 0 })), next: 0 };
+}
+function canTip() { const it = ITEMS.watering_can; if (!it) return null; it.obj.updateWorldMatrix(true, false); return { tip: root.worldToLocal(it.obj.localToWorld(V(0, -.18, .126))), base: root.worldToLocal(it.obj.localToWorld(V(0, -.06, .04))) }; }
+function updateWater(dt) {
+  if (!WATER.drops) initWater();
+  const it = ITEMS.watering_can;
+  // at the window, Gus lifts the can up onto the sill so the spout pokes out over the flower box, then tips it
+  if (it && it.holder === GUS && WATER.sill) { WATER.tilt += ((WATER.pour > .01 ? .5 : 0) - WATER.tilt) * (1 - Math.exp(-dt * 6)); it.obj.position.set(.04, 3.44, 1.66 + WATER.tilt * .06); it.obj.quaternion.setFromAxisAngle(V(0, 0, 1), -Math.PI / 2); it.obj.rotateOnAxis(V(1, 0, 0), WATER.tilt); }
+  else if (it && it.holder && WATER.pour > .01) it.obj.rotateOnAxis(V(1, 0, 0), WATER.pour * .75);      // tip the can forward
+  const D = WATER.drops, pa = D.pts.geometry.attributes.position.array, soil = PLANTER.zt - .03;
+  if (WATER.pour > .5 && it && it.holder) {
+    const T = canTip(), dir = T.tip.clone().sub(T.base).normalize();
+    for (let k = 0; k < 4; k++) { const d = D.d[D.next]; D.next = (D.next + 1) % D.n; d.on = true; d.life = 1.4; d.p.copy(T.tip).add(V((Math.random() - .5) * .02, (Math.random() - .5) * .02, 0)); d.v.copy(dir).multiplyScalar(1.1 + Math.random() * .4).add(V((Math.random() - .5) * .15, (Math.random() - .5) * .25, 0)); }
+  }
+  let any = false;
+  D.d.forEach((d, i) => {
+    if (d.on) { d.v.z -= 9.8 * dt; d.p.addScaledVector(d.v, dt); d.life -= dt; if (d.life <= 0 || d.p.z < (d.p.x < -.06 ? soil : .02)) d.on = false; }
+    if (d.on) { any = true; pa[i * 3] = d.p.x; pa[i * 3 + 1] = d.p.y; pa[i * 3 + 2] = d.p.z; } else { pa[i * 3 + 2] = -50; }
+  });
+  D.pts.visible = any; D.pts.geometry.attributes.position.needsUpdate = true;
+  // the sash slides up and down
+  if (REF.sash) { const S = REF.sash; S.k += (S.target - S.k) * (1 - Math.exp(-dt * 3)); S.g.position.z = S.k * S.lift; }
+  // the flowers droop a little when they're thirsty, and perk up when watered
+  if (REF.flowers) { const h = flowerHealth(); REF.flowers.scale.z += ((.82 + .18 * h) - REF.flowers.scale.z) * (1 - Math.exp(-dt * .8)); }
+  // cocktail umbrellas: up when it rains, or when Big Gus waters
+  const want = (performance.now() < WATER.umbUntil || (isRainy() && SHOW.mode === 'day')) ? 1 : 0;
+  for (const f of FAMILY) { const U = f.umb; if (!U) continue; const lag = FAMILY.indexOf(f) * .12;
+    U.k += ((want ? 1 : 0) - U.k) * (1 - Math.exp(-dt * (want ? 5 - lag * 8 : 3)));
+    U.u.visible = U.k > .02; const o = .12 + .88 * U.k; U.cg.scale.set(o, o, .6 + .4 * U.k); U.u.position.z = -U.k * 0 ; U.spin += dt * (.4 + U.k); U.cg.rotation.z = U.spin; U.u.rotation.x = Math.sin(U.spin * .7) * .08 * U.k; }
+  if (REF.kTap) { REF.kTap.visible = (REF.kTapOn || 0) > 0; REF.kTapOn = Math.max(0, (REF.kTapOn || 0) - dt); }
+}
+async function famSay(who, say) { const i = FAMILY.findIndex(f => f.key === who), L = guardLine({ who, say }, null); if (!L || i < 0) return; caption(L); rememberLine(L); TALK.active = null; await speak(L.say, who, null, i); }
+const WATER_LINES = {
+  start: ["The flowers look thirsty! Time for my watering can.", "Flower time! I'm the gardener today.", "Plants need water, sunshine and someone who remembers them. That's me!", "Watering time! The flower box is counting on me."],
+  wendell: ["Fill it at the kitchen sink, please. Not the bathtub.", "Remember, Gus: a gentle sprinkle, not a flood.", "Mind the floor. Water and socks do not mix."],
+  sink: ["Not too full, or it sloshes on my feet.", "Glug, glug, glug... that's enough!", "Halfway is plenty. Plants don't like puddles."],
+  fam: [['Hazel', 'Rain from Big Gus! Umbrellas up!'], ['Fennel', 'Not on the roof, Big Gus! Not on the roof!'], ['Clover', 'Lovely and fresh. Thank you, Big Gus.'], ['Nub', 'Wheee! Splishy!'], ['Sprig', 'Do it again! Do it again!']],
+  gus: ["Just the soil, everybody. Not your hats.", "Little sprinkle for the roots. That's where flowers drink.", "Ooh, look at your umbrellas! So fancy!"],
+  after: ["See? They're standing up taller already.", "Happy flowers, happy Thimblewhistles.", "All done! Same time tomorrow, flowers."]
+};
+async function waterFlowers() {
+  const S = SHOW, L = (who, say, e = 'happy', extra = {}) => performLine({ who, say, e, ...extra });
+  try {
+    if (S.planter) await leavePlanter();
+    await L('Gus', pickR(WATER_LINES.start), 'excited');
+    if (Math.random() < .6) await L('Wendell', pickR(WATER_LINES.wendell), 'prim');
+    // fetch the can from the counter and fill it at the sink
+    await goTo(GUS, 'sink'); GUS.faceToward(2.3, 6.12); GUS.play('reach'); await sleep(450); GUS.take('watering_can', 1); GUS.toRight('watering_can');
+    GUS.faceToward(1.75, 6.15); GUS.play('reach'); REF.kTapOn = 2.8; SFX.splash && SFX.splash(); await sleep(1400);
+    await L('Gus', pickR(WATER_LINES.sink), 'thinking'); await sleep(600);
+    // up the stepladder, window up
+    await goTo(GUS, 'window'); await GUS.walkPath([NODES.windowStool]);
+    GUS.heading = GUS.headingTarget = -Math.PI / 2; GUS.root.position.z = .47; await sleep(260); GUS.root.position.z = .98; S.planter = true; if (S.story && S.story.element === 'planter') S.story.usedElement = true;
+    if (store.get('cam', 'director') === 'director') DIRECTOR.shot('planter');
+    GUS.play('reach'); if (REF.sash) REF.sash.target = 1; SFX.creak && SFX.creak(); await sleep(900); WATER.sill = true; GUS.play('reach');
+    // pour: the Thimblewhistles pop their umbrellas open
+    WATER.pour = 1; GUS.play('reach', 4); WATER.umbUntil = performance.now() + 9000; SFX.pour ? SFX.pour() : SFX.splash && SFX.splash();
+    await sleep(700);
+    const fam = [...WATER_LINES.fam].sort(() => Math.random() - .5).slice(0, 2 + (Math.random() < .5 ? 1 : 0));
+    await famSay(...fam[0]); WATER.pour = 0; await sleep(300);
+    await L('Gus', pickR(WATER_LINES.gus), 'happy'); WATER.pour = 1; GUS.play('reach', 4); WATER.umbUntil = performance.now() + 8000; SFX.splash && SFX.splash();
+    for (const f of fam.slice(1)) await famSay(...f);
+    WATER.pour = 0; MEM.lastWatered = Date.now(); saveMem();
+    // Wendell's doubt: he turns to look, and they are gone (umbrellas and all)
+    if (Math.random() < .5) {
+      await L('Wendell', pickR(['Who are you talking to over there, Gus?', 'Gus, are you chatting with the petunias again?']), 'thinking');
+      await L('Gus', 'The Thimblewhistles! They have little umbrellas! Look!', 'excited', { g: 'point' });
+      const lk = WEN.look; WEN.look = V(-.25, 3.5, 1.9); await sleep(1500);
+      await L('Wendell', pickR(['I see flowers. Wet flowers.', 'Hmm. Very realistic flowers. No umbrellas.', 'Nothing there but a damp flower box, Gus.']), 'prim'); WEN.look = lk;
+    }
+    await L('Gus', pickR(WATER_LINES.after), 'happy');
+    WATER.sill = false; if (REF.sash) REF.sash.target = 0; await sleep(700);
+    // the can goes back where it lives
+    await leavePlanter(); await goTo(GUS, 'sink'); GUS.faceToward(2.3, 6.12); GUS.play('reach'); await sleep(450); GUS.putBack('watering_can');
+    MEM.journal.push({ t: Date.now(), note: 'Big Gus watered the flowers. We put our umbrellas up.' }); saveMem();
+  } catch (e) { diag('Watering: ' + e.message); }
+  WATER.pour = 0; WATER.sill = false; if (REF.sash) REF.sash.target = 0; if (GUS.held() === 'watering_can' || GUS.holding[-1] === 'watering_can') GUS.putBack('watering_can');
+}
+// once a day or so, between stories, Gus remembers the flowers (the rain does it for him on rainy days)
+async function maybeWater() {
+  const hf = ottawaNow().hf; if (SHOW.mode !== 'day' || hf < 8.5 || hf > 19.5) return;
+  if (isRainy()) { MEM.lastWatered = Date.now(); return; }
+  const hrs = (Date.now() - (MEM.lastWatered || 0)) / 36e5; if (hrs < 20 || Math.random() > .6) return;
+  diag('Gus waters the flower box'); await waterFlowers();
 }
 function withTimeout(promise, ms) { return Promise.race([promise, sleep(ms)]); }
 
@@ -3739,6 +3867,7 @@ async function runStoryline(st) {
   if (MEM.log.length > 200) MEM.log.splice(0, MEM.log.length - 200); saveMem();
   diag(`Storyline: "${st.title}" (${st.src}; ${st.lesson})`);
   await maybeJazz();
+  await maybeWater();
   let next = writeBeat(st, 0, SHOW.history.slice());
   for (let b = 0; b < st.beats.length; b++) {
     if (SHOW.mode !== 'day') break;
@@ -4716,7 +4845,7 @@ function frame() {
   if (REF.trunk) { const T = REF.trunk; T.open += (T.target - T.open) * (1 - Math.exp(-dt * 3)); T.pivot.rotation.x = -T.open * 1.75; }
   if (REF.sky) { const sk = REF.sky; sk.k += (sk.target - sk.k) * (1 - Math.exp(-dt * 1.2)); sk.mat.opacity = sk.k * (.85 + Math.sin(t * .4) * .08); for (const m of sk.meshes) m.visible = sk.k > .01; SKY.update(dt, t, sk.k); }
   if (GUS.snoreT && performance.now() - GUS.snoreT < 1400) GUS.punch = Math.sin((performance.now() - GUS.snoreT) / 1400 * Math.PI) * .9;
-  WEN.update(dt, t); GUS.update(dt, t); keepApart(); WEN.syncHeld(); GUS.syncHeld(); updateTalk(dt);
+  WEN.update(dt, t); GUS.update(dt, t); keepApart(); WEN.syncHeld(); GUS.syncHeld(); updateWater(dt); updateTalk(dt);
   // seed-folk: idle bob; the moment Wendell looks toward the flower box (or comes near), they dive underground
   const wNear = Math.hypot(WEN.pos().x - NODES.window[0], WEN.pos().y - NODES.window[1]) < 1.5;
   let wLooks = false;
@@ -4798,7 +4927,7 @@ function init() {
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
