@@ -1228,6 +1228,74 @@ function cocktailUmbrella(R, S, seed) {
   canopy.add(new THREE.Mesh(mergeGeometries(parts, false), white));
   return { g, canopy };
 }
+
+// ---- the Thimblewhistles' house: an upturned plastic yogurt cup Gus gave them, with a door flap he cut ----
+function buildYogurtHouse(x, y, zs) {
+  const W = 512, H = 128, { ctx: c, tex } = canvasTex(W, H);
+  c.fillStyle = '#FBF8F2'; c.fillRect(0, 0, W, H);
+  // the old label (upside down now, since the cup is upturned): a pink band with little strawberries
+  c.save(); c.translate(W, H); c.rotate(Math.PI);
+  c.fillStyle = '#F39AB4'; c.fillRect(0, 34, W, 44); c.fillStyle = '#E2577F'; c.fillRect(0, 34, W, 4); c.fillRect(0, 74, W, 4);
+  for (let i = 0; i < 8; i++) { const sx = 30 + i * 64; c.fillStyle = '#D8323F'; c.beginPath(); c.moveTo(sx - 9, 50); c.quadraticCurveTo(sx, 74, sx + 9, 50); c.quadraticCurveTo(sx, 42, sx - 9, 50); c.fill(); c.fillStyle = '#3E9A3A'; c.fillRect(sx - 6, 45, 12, 4); c.fillStyle = '#FFE48A'; for (const [a, b] of [[-3, 54], [3, 56], [0, 61]]) c.fillRect(sx + a, b, 2, 2); }
+  c.fillStyle = '#fff'; c.font = 'bold 15px system-ui'; c.textAlign = 'center'; c.fillText('Sunny Spoon · STRAWBERRY', W * .25, 62); c.restore();
+  // the door hole, cut with scissors (a bit wobbly), and a round window
+  const dx = W * .75;
+  c.fillStyle = '#2A1D14'; c.beginPath(); c.moveTo(dx - 22, H); c.lineTo(dx - 21, H - 70); c.quadraticCurveTo(dx - 20, H - 102, dx + 1, H - 103); c.quadraticCurveTo(dx + 22, H - 101, dx + 21, H - 70); c.lineTo(dx + 23, H); c.fill();
+  c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = 1.5; c.stroke();
+  c.fillStyle = '#2A1D14'; c.beginPath(); c.arc(dx + 62, H - 70, 11, 0, 7); c.fill(); c.strokeStyle = '#E9B44C'; c.lineWidth = 2; c.beginPath(); c.moveTo(dx + 62, H - 81); c.lineTo(dx + 62, H - 59); c.moveTo(dx + 51, H - 70); c.lineTo(dx + 73, H - 70); c.stroke();
+  tex.needsUpdate = true;
+  const rB = .056, rT = .043, hh = .1, cupM = new THREE.MeshStandardMaterial({ map: tex, roughness: .35, metalness: 0 });
+  const cg = new THREE.CylinderGeometry(rT, rB, hh, 40, 1, false); cg.rotateX(Math.PI / 2);
+  const cup = new THREE.Mesh(cg, cupM); cup.position.set(x, y, zs + hh / 2 - .002); cup.castShadow = cup.receiveShadow = true; COLL.ext.add(cup);
+  const lip = new THREE.Mesh(new THREE.TorusGeometry(rB + .002, .003, 6, 40), mat('YogurtLip', '#F3EFE6', .35)); lip.position.set(x, y, zs + .002); COLL.ext.add(lip);
+  // the flap Gus cut, hinged on one side and left a little open
+  const dw = .036, dh = .066, r = rB - (rB - rT) * (dh * .5 / hh), fg = new THREE.BufferGeometry();
+  fg.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, -dw, 0, 0, -dw, dh, 0, 0, dh], 3)); fg.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)); fg.setIndex([0, 1, 2, 0, 2, 3]); fg.computeVertexNormals();
+  const flap = new THREE.Mesh(fg, new THREE.MeshStandardMaterial({ color: '#F7F3EA', roughness: .35, side: THREE.DoubleSide }));
+  const hinge = new THREE.Group(); hinge.position.set(x - r - .001, y + dw / 2, zs); hinge.rotation.z = -.85; hinge.add(flap); COLL.ext.add(hinge);
+  // a flat pebble doorstep
+  const step = new THREE.Mesh(new THREE.CylinderGeometry(.02, .022, .006, 10), M.Pebble); step.rotation.x = Math.PI / 2; step.scale.set(1, .7, 1); step.position.set(x - rB - .012, y, zs + .002); COLL.ext.add(step);
+  REF.yogurtHouse = { cup, hinge };
+}
+// ---- their sign: two popsicle sticks glued side by side on a popsicle-stick post, crudely painted ----
+function buildFamilySign(x, y, zs) {
+  const W = 512, H = 96, { ctx: c, tex } = canvasTex(W, H), R = mulberry32(77);
+  c.fillStyle = '#E8CFA0'; c.fillRect(0, 0, W, H);
+  c.strokeStyle = 'rgba(150,110,60,.35)'; c.lineWidth = 1; for (let i = 0; i < 12; i++) { c.beginPath(); c.moveTo(0, R() * H); c.bezierCurveTo(W * .3, R() * H, W * .6, R() * H, W, R() * H); c.stroke(); }
+  c.fillStyle = 'rgba(120,80,40,.5)'; c.fillRect(0, H / 2 - 1, W, 2);                          // the seam between the two sticks
+  // splashes and drips
+  for (let i = 0; i < 26; i++) { c.fillStyle = ['#E8343B', '#1FB5A8', '#FFD23F', '#7B4FD6', '#FF8C1A', '#3E8F55'][i % 6]; c.globalAlpha = .7; c.beginPath(); c.arc(R() * W, R() * H, 2 + R() * 7, 0, 7); c.fill(); }
+  c.globalAlpha = 1;
+  // the words, painted with a big brush by tiny hands: wobbly, uneven letters in mixed colours
+  const words = [['The', 20, 34, 30], ['Thimble-whistles', 18, 80, 40]];
+  for (const [txt, x0, y0, sz] of words) { let cx = x0;
+    for (const ch of txt) { c.save(); c.translate(cx, y0 + (R() - .5) * 6); c.rotate((R() - .5) * .3); c.font = `900 ${sz + (R() - .5) * 8}px "Comic Sans MS", "Chalkboard SE", system-ui`; c.fillStyle = ['#C8262E', '#1B6FB8', '#2E8B3E', '#E86A10', '#7B2FBF'][Math.floor(R() * 5)];
+      c.lineWidth = 1.5; c.lineJoin = 'round'; c.strokeStyle = c.fillStyle; c.strokeText(ch, 0, 0); c.fillText(ch, 0, 0); if (R() < .25) c.fillRect(2, 2, 3, 6 + R() * 12); const w = c.measureText(ch).width; c.restore(); cx += w * .94; } }
+  tex.needsUpdate = true;
+  const wood = mat('PopsicleWood', '#E3C996', .8), bw = .13, bh = .024;
+  const board = new THREE.Mesh(new THREE.BoxGeometry(.003, bh, bw), [wood, new THREE.MeshStandardMaterial({ map: tex, roughness: .8 }), wood, wood, wood, wood]);
+  board.position.set(x, y, zs + .085); board.rotation.x = Math.PI / 2 + .05; COLL.ext.add(board);
+  const post = new THREE.Mesh(new THREE.BoxGeometry(.002, .01, .11), wood); post.position.set(x + .003, y, zs + .045); COLL.ext.add(post);
+  for (const s of [-1, 1]) { const end = new THREE.Mesh(new THREE.CylinderGeometry(bh / 4, bh / 4, .003, 10, 1, false, 0, Math.PI), wood); end.rotation.set(0, 0, s > 0 ? 0 : Math.PI); end.position.set(x, y + s * bw / 2, zs + .085 + bh / 4); COLL.ext.add(end); const end2 = end.clone(); end2.position.z -= bh / 2; COLL.ext.add(end2); }
+}
+// ---- Sally, the family's pet worm, and her drinking bowl ----
+function buildSally(hx, hy, bx, by, zs) {
+  // her hole: a little dark opening with a crumbly ring of dirt
+  const hole = new THREE.Mesh(new THREE.CircleGeometry(.009, 14), mat('WormHole', '#1A120C', .95)); hole.position.set(hx, hy, zs + .0008); COLL.ext.add(hole);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(.011, .003, 6, 14), M.Soil); ring.position.set(hx, hy, zs + .001); ring.scale.z = .45; COLL.ext.add(ring);
+  // her bowl, with SALLY printed round the side
+  const W = 256, H = 48, { ctx: c, tex } = canvasTex(W, H); c.fillStyle = '#D63A3A'; c.fillRect(0, 0, W, H); c.fillStyle = '#fff'; c.font = '900 26px system-ui'; c.textAlign = 'center'; c.fillText('SALLY', W * .75, 34); c.fillText('SALLY', W * .25, 34);
+  c.fillStyle = '#fff'; c.beginPath(); c.arc(W * .75 - 52, 24, 4, 0, 7); c.arc(W * .75 + 52, 24, 4, 0, 7); c.fill(); tex.needsUpdate = true;
+  const bg = new THREE.CylinderGeometry(.014, .019, .011, 24, 1, true); bg.rotateX(Math.PI / 2);
+  const bowl = new THREE.Mesh(bg, new THREE.MeshStandardMaterial({ map: tex, roughness: .3, side: THREE.DoubleSide })); bowl.position.set(bx, by, zs + .0055); COLL.ext.add(bowl);
+  const inner = new THREE.Mesh(new THREE.CircleGeometry(.0135, 20), mat('WormWater', '#7FC4E8', .1)); inner.position.set(bx, by, zs + .008); COLL.ext.add(inner);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(.014, .0012, 5, 24), mat('BowlRim', '#B82E2E', .3)); rim.position.set(bx, by, zs + .011); COLL.ext.add(rim);
+  // Sally herself: a chain of soft pink segments, two tiny eyes on her head
+  const pink = mat('WormPink', '#E8909A', .55), band = mat('WormBand', '#D9737F', .55), sg = new THREE.SphereGeometry(1, 10, 8), segs = [];
+  for (let i = 0; i < 24; i++) { const m = new THREE.Mesh(sg, i === 15 || i === 16 ? band : pink); m.visible = false; COLL.ext.add(m); segs.push(m); }
+  const eyes = [0, 1].map(() => { const e = new THREE.Mesh(sg, M.Pupil); e.scale.setScalar(.0012); e.visible = false; COLL.ext.add(e); return e; });
+  REF.sally = { segs, eyes, hole: [hx, hy, zs], bowl: [bx, by, zs + .011], k: 0, phase: 'idle', t: 0, next: 12 + Math.random() * 20 };
+}
 function buildFamily() {
   const zs = PLANTER.zt - .03, xc = PLANTER.xIn - PLANTER.dep / 2;
   for (const f of FAMILY) {
@@ -1248,13 +1316,14 @@ function buildFamily() {
     const cg = parts.canopy;
     u.visible = false; f.umb = { u, cg, k: 0, spin: Math.random() * 6 };
   }
-  const home = new Part('Pebble_House');
-  for (const [dx, dy, dz, r] of [[0, 0, .02, .03], [.02, .03, .02, .025], [-.02, .03, .02, .025], [0, .015, .05, .028]]) home.sphere([xc + dx, 3.02 + dy, zs + dz], r, M.Pebble, { segs: 10, rings: 6 });
-  home.cyl([xc, 3.03, zs + .085], .05, .012, M.TinRed, { segs: 18 }); home.box([xc + .03, 3.03, zs + .02], [.004, .02, .03], M.Black);
+  const home = new Part('Planter_Bits');
   home.rod([xc + .01, 3.7, zs], [xc - .01, 3.72, zs + .2], .002, M.Walnut, 4); home.rod([xc + .03, 3.7, zs], [xc + .01, 3.72, zs + .2], .002, M.Walnut, 4);
   for (let i = 1; i < 6; i++) home.rod([xc + .01 - i * .004 + .0, 3.7 + i * .004, zs + i * .033], [xc + .03 - i * .004, 3.7 + i * .004, zs + i * .033], .0015, M.Walnut, 4);
   home.cyl([xc + .06, 3.3, zs + .013], .012, .025, M.Chrome, { segs: 12 });
   home.build('ext');
+  buildYogurtHouse(xc - .02, 3.02, zs);
+  buildFamilySign(xc - .075, 3.13, zs);
+  buildSally(xc - .1, 2.935, xc - .135, 2.985, zs);
 }
 
 // ============================================================================
@@ -2835,7 +2904,7 @@ const vname = () => (store.get('viewer', '') || '').trim() || 'friend';
 const SHEET = {
   Wendell: `WENDELL: a tall, lanky plum-purple felt puppet with a white puff of hair, round wire glasses and a mustard cardigan with elbow patches. Tidy, precise and easily flustered; secretly the softest heart in the flat. Loves his classical records (kept alphabetical) and his jazz records; his favourite record of all is "Rainy Typewriter" by The Teaspoon Trio, a soft, rainy-day jazz album he often puts on quietly in the background while he reads or tidies (@play_jazz), his postcard albums from faraway places, reading, plain dry toast cut into four perfect squares, his dignified goldfish Mr. Fennimore (fed at exactly 8:00), routines and labels. His favourite TV show is "The Quiet Hour with Professor Plinth", a very slow show about one interesting rock. Speaks in complete, slightly formal sentences, sighs before bad news, and says just "Gus." when exasperated. He is careful, reliable and notices details everyone else misses. He is learning, little by little, that things can be a bit messy and still be okay, and he has his own calming tricks (a deep breath, straightening one small thing, 'one square at a time'). Never mean, never shouts in anger. He has never once seen the tiny family in the window planter (they dive underground the instant he looks, which isn't often) and he politely doubts they exist; he thinks Gus has a lively imagination.`,
   Gus: `GUS: a short, round sky-blue fleece puppet with a mop of rust-coloured yarn hair, a crooked green knit beanie, freckles and a red-and-cream striped scarf. Cheerful, bouncy and impulsive; always halfway through a scheme; hums constantly; loves terrible puns and jam on everything. Loves his rock and roll albums by made-up bands (The Gravel Kings, Danny Dynamo & the Sparkplugs, Lightning Biscuit), Sprocket (a soft, hand-stitched felt robot his mum sewed for him when he was little, with button eyes, a patched tummy and a little wind-up key in his back that makes him waddle; Gus's most treasured thing), and the loud cartoon "Captain Kaboom's Rocket Garage". Talks in quick bursts and trails off when a new idea arrives. He is creative, brave, full of energy, quick to notice feelings and amazing at fun ideas. He has his own helping tricks (Sprocket's wind-up timer, doing one thing at a time, a list Wendell draws with pictures). His catchphrase, when something wonderfully ridiculous happens, is "That's so silly. I love it!" (no more than once in a while). Notices when Wendell is sad before Wendell does. Never mean on purpose.`,
-  family: `THE THIMBLEWHISTLES: a thumb-sized seed-folk family living under the flowers in the planter outside the living-room window, in a pebble house with a bottle-cap roof. FENNEL the dad (worrier and tinkerer, always fixing the house), CLOVER the mum (practical and brave, decides when it is safe), SPRIG the older child (curious and daring, keeps trying to climb to the windowsill), HAZEL the younger child (shy and giggly, Gus's favourite), NUB the baby (mostly squeaks). High, squeaky voices; they call him "Big Gus" and the flat "the Great Indoors". Gus looks after their flower box with his dark green watering can (water_flowers); when he waters, the family pops open tiny paper cocktail umbrellas. Only Gus sees and talks with them; whenever Wendell glances at the flower box they dive underground in a flash, so Wendell doubts they exist and Gus is often left pointing at nothing.`
+  family: `THE THIMBLEWHISTLES: a thumb-sized seed-folk family living under the flowers in the planter outside the living-room window, in an upturned plastic yogurt cup that Gus gave them (he cut a little door flap in it), with a crude hand-painted popsicle-stick sign that says "The Thimble-whistles". Their pet worm SALLY pops out of her hole now and then to drink from her bowl, which has SALLY printed on it. FENNEL the dad (worrier and tinkerer, always fixing the house), CLOVER the mum (practical and brave, decides when it is safe), SPRIG the older child (curious and daring, keeps trying to climb to the windowsill), HAZEL the younger child (shy and giggly, Gus's favourite), NUB the baby (mostly squeaks). High, squeaky voices; they call him "Big Gus" and the flat "the Great Indoors". Gus looks after their flower box with his dark green watering can (water_flowers); when he waters, the family pops open tiny paper cocktail umbrellas. Only Gus sees and talks with them; whenever Wendell glances at the flower box they dive underground in a flash, so Wendell doubts they exist and Gus is often left pointing at nothing.`
 };
 const GESTURES = ['wave', 'shrug', 'point', 'facepalm', 'clap', 'arms_crossed', 'hand_on_hip', 'nod', 'head_shake', 'thinking', 'jump', 'hug', 'double_take', 'turn_to_camera', 'air_guitar', 'conduct', 'cheer', 'slow_burn', 'adjust_glasses', 'fidget'];
 const ACTIONS = ['go_<place>', 'sit', 'open_fridge', 'close_fridge', 'take_<item>', 'eat', 'give', 'put_back', 'make_toast', 'tv_plinth', 'tv_kaboom', 'tv_news', 'tv_off', 'play_classical', 'play_jazz', 'play_rock', 'stop_music', 'feed_fish', 'wind_sprocket', 'read', 'bath_fill', 'bath_bubbles', 'bath_drain', 'brush_teeth', 'straighten_portrait', 'visit_planter', 'water_flowers', 'hum', 'nap', 'gag'];
@@ -3649,7 +3718,7 @@ async function waterFlowers() {
       await L('Wendell', pickR(['Who are you talking to over there, Gus?', 'Gus, are you chatting with the petunias again?']), 'thinking');
       await L('Gus', 'The Thimblewhistles! They have little umbrellas! Look!', 'excited', { g: 'point' });
       const lk = WEN.look; WEN.look = V(-.25, 3.5, 1.9); await sleep(1500);
-      await L('Wendell', pickR(['I see flowers. Wet flowers.', 'Hmm. Very realistic flowers. No umbrellas.', 'Nothing there but a damp flower box, Gus.']), 'prim'); WEN.look = lk;
+      await L('Wendell', pickR(['I see flowers. Wet flowers.', 'Hmm. Very realistic flowers. No umbrellas.', 'Nothing there but a damp flower box, Gus.', 'Just wet flowers. And, for some reason, an old yogurt cup.']), 'prim'); WEN.look = lk;
     }
     await L('Gus', pickR(WATER_LINES.after), 'happy');
     WATER.sill = false; if (REF.sash) REF.sash.target = 0; await sleep(700);
@@ -3665,6 +3734,25 @@ async function maybeWater() {
   if (isRainy()) { MEM.lastWatered = Date.now(); return; }
   const hrs = (Date.now() - (MEM.lastWatered || 0)) / 36e5; if (hrs < 20 || Math.random() > .6) return;
   diag('Gus waters the flower box'); await waterFlowers();
+}
+
+function updateSally(dt, t, duck) {
+  const S = REF.sally, day = SHOW.mode === 'day';
+  S.t += dt;
+  if (S.phase === 'idle') { S.next -= dt; if (S.next <= 0 && !duck && day) { S.phase = 'out'; S.t = 0; } }
+  else if (duck && S.phase !== 'in') { S.phase = 'in'; S.t = 0; S.fast = true; }
+  if (S.phase === 'out') { S.k = Math.min(1, S.k + dt / 1.6); if (S.k >= 1) { S.phase = 'drink'; S.t = 0; } }
+  else if (S.phase === 'drink') { if (Math.floor(S.t / .55) !== S.sip) { S.sip = Math.floor(S.t / .55); if (S.sip % 2 && (SHOW.planter || DIRECTOR.look.x < .5)) SFX.bubble(); } if (S.t > 3.2) { S.phase = 'in'; S.t = 0; S.fast = false; } }
+  else if (S.phase === 'in') { S.k = Math.max(0, S.k - dt / (S.fast ? .25 : 1.3)); if (S.k <= 0) { S.phase = 'idle'; S.next = 25 + Math.random() * 35; } }
+  const vis = S.k > .01; S.segs.forEach(m => m.visible = vis); S.eyes.forEach(e => e.visible = vis); if (!vis) return;
+  const [hx, hy, zs] = S.hole, [bx, by, bz] = S.bowl, dx = bx - hx, dy = by - hy, dl = Math.hypot(dx, dy);
+  const dip = S.phase === 'drink' ? Math.max(0, Math.sin(S.t * 5.7)) * .006 : 0;
+  const P0 = V(hx, hy, zs - .03), P1 = V(hx + dx * .35, hy + dy * .35, zs + .055), P2 = V(bx - dx / dl * .006, by - dy / dl * .006, bz + .004 - dip);
+  const at = s => { const a = (1 - s) * (1 - s), b = 2 * (1 - s) * s, c = s * s; return V(P0.x * a + P1.x * b + P2.x * c, P0.y * a + P1.y * b + P2.y * c, P0.z * a + P1.z * b + P2.z * c); };
+  const n = S.segs.length;
+  S.segs.forEach((m, i) => { const s = S.k * (i / (n - 1)), p = at(s); p.z += Math.sin(t * 3 + i * .7) * .0008; m.position.copy(p); const r = .0042 * (i === n - 1 ? 1.05 : .75 + .3 * Math.sin(Math.PI * Math.min(1, (i + 1) / n))); m.scale.setScalar(r); });
+  const head = S.segs[n - 1].position, prev = S.segs[n - 2].position, fw = head.clone().sub(prev).normalize(), side = fw.clone().cross(V(0, 0, 1)).normalize();
+  S.eyes.forEach((e, j) => e.position.copy(head).addScaledVector(fw, .0028).addScaledVector(side, (j ? 1 : -1) * .0022).add(V(0, 0, .0025)));
 }
 function withTimeout(promise, ms) { return Promise.race([promise, sleep(ms)]); }
 
@@ -4916,6 +5004,8 @@ function frame() {
     const talking = TALK.active && TALK.active.fam === f;
     if (!talking) { f.g.position.z = f.base.z - f.hide * f.h * 1.35 + (1 - f.hide) * Math.max(0, Math.sin(t * 2 + f.y * 9)) * .004; f.g.rotation.y *= .9; }
   }
+  // Sally the worm: now and then she pops out of her hole for a drink from her bowl (and dives if Wendell looks)
+  if (REF.sally) updateSally(dt, t, duck);
   // fish
   if (REF.fish) {
     const c = REF.fishCenter, surf = c[2] + .022; REF.fishFed = Math.max(0, (REF.fishFed || 0) - dt);
