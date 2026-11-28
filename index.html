@@ -2836,6 +2836,7 @@ const norm = s => String(s).toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/\s
 const MEM = {
   said: store.get('said', { Wendell: [], Gus: [], family: [] }),
   lastStars: store.get('lastStars', []),
+  songbook: store.get('songbook', []),
   log: store.get('log', []),                     // storylines
   liked: store.get('liked', []), disliked: store.get('disliked', []),
   journal: store.get('journal', []),             // the Thimblewhistles' family journal
@@ -3984,6 +3985,130 @@ async function playEarly(slots = EARLY.notes.length, slip = false) {
     await sleep(eighth * 1000);
   }
 }
+// ---- improvising and making up their own songs ----
+const CHORD_TONES = { C: [60, 64, 67, 72, 76], Am: [60, 64, 69, 72, 76], F: [60, 65, 69, 72, 77], G: [62, 67, 71, 74, 79], G7: [62, 65, 67, 71, 74], Dm: [62, 65, 69, 74, 77], Em: [64, 67, 71, 76, 79] };
+const PENTA = [60, 62, 64, 67, 69, 72, 74, 76, 79];
+const PROGS = [['C', 'Am', 'F', 'G'], ['C', 'F', 'G7', 'C'], ['F', 'C', 'G', 'Am'], ['C', 'Em', 'F', 'G'], ['Am', 'F', 'C', 'G'], ['C', 'Dm', 'G7', 'C']];
+// a made-up tune over a chord loop: one slot per eighth note, 8 per bar. 'careful' plays fewer, steadier notes; 'bold' bounces around
+function improvise(prog, bars, style = 'careful', rnd = Math.random) {
+  const out = []; let cur = 67;
+  const near = (list, x) => list.reduce((a, b) => Math.abs(b - x) < Math.abs(a - x) ? b : a);
+  for (let b = 0; b < bars; b++) {
+    const ch = prog[b % prog.length], tones = CHORD_TONES[ch] || CHORD_TONES.C;
+    for (let s = 0; s < 8; s++) {
+      const last = b === bars - 1 && s >= 4;
+      if (last) { out.push(s === 4 ? near([60, 72], cur) : 0); continue; }
+      if (s === 0) { cur = near(tones, cur + (rnd() - .5) * 6); out.push(cur); continue; }
+      const play = style === 'bold' ? rnd() < .75 : (s % 2 === 0 ? rnd() < .8 : rnd() < .2);
+      if (!play) { out.push(0); continue; }
+      let i = PENTA.indexOf(near(PENTA, cur)); i += style === 'bold' ? Math.round((rnd() - .5) * 5) : (rnd() < .5 ? -1 : 1);
+      if (i < 0) i = 1 + Math.floor(rnd() * 2); if (i > PENTA.length - 1) i = PENTA.length - 2 - Math.floor(rnd() * 2); cur = PENTA[i]; if (s % 2 === 0 && rnd() < .5) cur = near(tones, cur); out.push(cur);
+    }
+  }
+  return out;
+}
+// play a tune with chords underneath: melody on one ukulele, chords strummed on the other
+async function playTune(melody, prog, melodyBy = 'Wendell', bpm = 96, oops = -1) {
+  const eighth = 60 / bpm / 2, mel = melodyBy === 'Wendell' ? WEN : GUS, str = melodyBy === 'Wendell' ? GUS : WEN, mu = melodyBy === 'Wendell' ? 'uke_w' : 'uke_g', su = melodyBy === 'Wendell' ? 'uke_g' : 'uke_w';
+  for (let i = 0; i < melody.length; i++) {
+    if (i % 2 === 0) { str.strumK = 1; UKE.strum(su, prog[Math.floor(i / 8) % prog.length], i % 4 === 0, .16); }
+    let n = melody[i]; if (i === oops && n) n += 1;   // one wrong, crunchy note
+    if (n) { mel.strumK = 1; UKE.note(mu, n, .42); }
+    await sleep(eighth * 1000);
+  }
+}
+const SONG_TOPICS = () => [`Mr. Fennimore the goldfish`, `Sprocket, Gus's felt robot`, `jam on toast`, `the Thimblewhistles in the flowerbox`, `today's weather in Ottawa: ${weatherWords()}`, `tidying up together`, `the star projector at bedtime`, `the ukuleles in the star trunk`, `Wendell's jazz records`, `a rainy afternoon`, `the first snow`, `being best friends`, `making mistakes and trying again`];
+const OWN_SONGS = [
+  { title: 'Fennimore Swims', lines: [['Gus', 'Round and round goes Fennimore,'], ['Wendell', 'he swims a lap, then swims some more.'], ['Gus', 'He blows a bubble, pop, pop, pop,'], ['Both', 'and round he goes, he will not stop!']] },
+  { title: 'Jam Jam Toast', lines: [['Gus', 'Jam on toast, jam on toast,'], ['Wendell', 'cut in squares, I like it most.'], ['Gus', 'Strawberry, raspberry, sticky and red,'], ['Both', 'a little bit of jam on a little bit of bread!']] },
+  { title: 'Wobbly Notes', lines: [['Wendell', 'I played a note that went all wrong,'], ['Gus', 'so we just put it in the song!'], ['Wendell', 'A wobbly note can still sound sweet,'], ['Both', 'when friends keep playing to the beat.']] },
+  { title: 'Snowy Window', lines: [['Gus', 'Snow is falling on the street,'], ['Wendell', 'little flakes on little feet.'], ['Gus', 'We will wear our scarves and hats,'], ['Both', 'and build a snowman, fancy that!']] }
+];
+async function writeOwnSong() {
+  const topic = pickR(SONG_TOPICS());
+  const ask = `Wendell and Gus, two felt puppets in a gentle show for children aged 4 to 9, are making up their very own little song on their ukuleles. Topic: ${topic}.
+Give a short, fun title, then exactly 4 lines in two rhyming couplets (lines 1-2 rhyme, lines 3-4 rhyme). 4 to 8 simple words per line, a bouncy beat, completely original words (never an existing song).
+FORMAT: first row TITLE: the title. Then one line per row: W: (Wendell), G: (Gus) or B: (both). Nothing else.`;
+  try {
+    let t = null;
+    if (aiReady()) t = await ai(MIND.writers, [{ role: 'system', content: `${SHEET.Wendell}\n${SHEET.Gus}\nYou write tiny, original, rhyming songs for little kids.` }, { role: 'user', content: ask }], 160, .95);
+    else if (localReady('Gus')) t = await localChat('Gus', [{ role: 'system', content: 'You write tiny, original, rhyming songs for little kids. First row TITLE:, then lines starting with W: or G: or B:.' }, { role: 'user', content: `A 4-line rhyming song about ${topic}. Start with TITLE:` }], 110, .9);
+    if (t) {
+      const title = ((/TITLE\s*[:\-–]\s*(.+)/i.exec(t) || [])[1] || '').replace(/["“”*]/g, '').trim().slice(0, 40);
+      const lines = checkSong(parseSong(t));
+      if (title && !BANNED.test(title) && !NEVER_SAY.test(title) && lines && lines.length >= 4) { diag('Their own song, written by the AI: ' + title); return { title, lines: lines.slice(0, 4).map(l => [l.who, l.say]), topic }; }
+    }
+  } catch (e) { diag('Own song: ' + e.message); }
+  const s = pickR(OWN_SONGS); return { title: s.title, lines: s.lines, topic: null };
+}
+function ownSheet(song) {
+  const { ctx: c, tex } = canvasTex(256, 340);
+  c.fillStyle = '#FBF8EE'; c.fillRect(0, 0, 256, 340); c.fillStyle = '#222'; c.textAlign = 'center'; c.font = '700 18px Georgia,serif'; c.fillText(song.title, 128, 30);
+  c.font = 'italic 12px Georgia,serif'; c.fillText('by Wendell & Gus', 128, 48);
+  const m0 = song.melody.filter(Boolean), mel = [...m0, ...m0, ...m0];
+  for (let row = 0; row < 3; row++) { const y0 = 80 + row * 85; c.strokeStyle = '#444'; c.lineWidth = 1; for (let l = 0; l < 5; l++) { c.beginPath(); c.moveTo(16, y0 + l * 8); c.lineTo(240, y0 + l * 8); c.stroke(); }
+    c.font = '700 12px system-ui'; song.prog.forEach((ch, i) => c.fillText(ch, 40 + i * 56, y0 - 10));
+    const ns = mel.slice(row * 12, row * 12 + 12); ns.forEach((n, i) => { const x = 28 + i * 17.5, y = y0 + 44 - (n - 60) * 2; c.beginPath(); c.ellipse(x, y, 4.5, 3.4, -.4, 0, 7); c.fill(); c.fillRect(x + 3.5, y - 22, 1.2, 22); });
+    // Gus's doodle in the corner, and Wendell's neat lyrics
+    c.font = 'italic 10px Georgia,serif'; const ls = row < 2 ? [song.lines[row]] : song.lines.slice(2); ls.forEach((l, k) => l && c.fillText(l[1].slice(0, 44), 128, y0 + 60 + k * 12)); }
+  c.strokeStyle = '#c33'; c.fillStyle = '#c33'; c.lineWidth = 2; c.beginPath(); c.arc(232, 24, 10, 0, 7); c.stroke(); for (const ex of [228, 236]) { c.beginPath(); c.arc(ex, 21, 1.6, 0, 7); c.fill(); } c.beginPath(); c.arc(232, 25, 5.5, .25, Math.PI - .25); c.stroke();
+  tex.needsUpdate = true; return tex;
+}
+// sing it: each line spoken-sung while the tune plays a bar or two underneath
+async function singOwn(song) {
+  const bars = song.melody.length / 8;
+  for (let i = 0; i < song.lines.length; i++) {
+    const [who, words] = song.lines[i], both = who === 'Both', p = who === 'Wendell' ? WEN : GUS;
+    const seg = song.melody.slice((i * 2 % bars) * 8, (i * 2 % bars) * 8 + 16), prog = [song.prog[(i * 2) % 4], song.prog[(i * 2 + 1) % 4]];
+    caption({ who, say: words }); WEN.emotion = GUS.emotion = 'happy';
+    await Promise.all([playTune(seg, prog, 'Wendell', 104), speak(words, both ? 'Gus' : who, p, null, { pitchMul: i % 2 ? 1.08 : 1.14, rateMul: .88, keepMusic: true })]);
+  }
+  UKE.strum('uke_g', song.prog[0], true, .25); UKE.note('uke_w', 72, .4); await sleep(1500);
+}
+async function jamTogether(sayC, two, short = false) {
+  const prog = pickR(PROGS);
+  await sayC('Gus', pickR(["Let's just make something up! No sheet music.", "Can we play around for a bit? Just make up notes?", "Jam time! I'll pick some chords, you play whatever you feel."]), { e: 'excited' });
+  await sayC('Wendell', pickR(['No sheet music at all? That is a bit... untidy. But all right.', 'Whatever I feel. Hmm. I will try.']), { e: 'thinking' });
+  two(); await playTune(improvise(prog, 4, 'careful'), prog, 'Wendell', 92);
+  await sayC('Gus', 'Ooh, careful and nice! Now me. You do the chords!', { e: 'happy' });
+  two(); const oops = 10 + Math.floor(Math.random() * 12); await playTune(improvise(prog, 4, 'bold'), prog, 'Gus', 108, oops);
+  await sayC('Gus', 'Oops. One note went crunchy.', { e: 'silly', joke: true });
+  await sayC('Wendell', pickR(['Actually... I rather liked that crunchy note.', 'In jazz, a wrong note is just a surprise you meant.', 'Keep it! It sounded brave.']), { e: 'happy' });
+  if (!short) { await sayC('Gus', 'Yes, and! Let\'s both play at once!', { e: 'excited' }); two(); await playTune(improvise(prog, 4, 'careful'), prog, 'Wendell', 100); }
+  return prog;
+}
+async function makeOwnSong(sayC, two) {
+  // sometimes they play an old favourite of their own first
+  const book = MEM.songbook || [];
+  if (book.length && Math.random() < .5) {
+    const old = pickR(book); await sayC('Gus', `Wait! First, let's play our song, ${old.title}!`, { e: 'excited' });
+    await sayC('Wendell', 'Oh yes. I still have it written down.', { e: 'happy' });
+    if (REF.sheet) { REF.sheet.mat.map = ownSheet(old); REF.sheet.mat.needsUpdate = true; }
+    two(); await singOwn(old);
+    await sayC('Gus', 'Still a good one!', { e: 'happy', g: 'cheer' });
+  }
+  const prog = await jamTogether(sayC, two, true);
+  await sayC('Gus', 'Wendell, can we make up our very own song? With words and everything?', { e: 'excited' });
+  await sayC('Wendell', 'Our own song. Well, we do have the chords. Let\'s find a tune first.', { e: 'happy' });
+  // try a few tunes, keep the favourite
+  let pick = null; for (let k = 0; k < 2; k++) { const m = improvise(prog, 4, k ? 'bold' : 'careful'); two(); await playTune(m, prog, 'Wendell', 100); pick = m;
+    if (k === 0) await sayC('Gus', pickR(['Hmm. Nice, but a bit sleepy. Try another!', 'That one is okay. Can it bounce more?']), { e: 'thinking' }); }
+  await sayC('Gus', 'That one! That is our tune!', { e: 'excited', g: 'cheer' });
+  await sayC('Wendell', 'Now some words. What should it be about?', { e: 'thinking' });
+  const s = await writeOwnSong(); const lines = s.lines.map(([who, say]) => { const L = guardLine({ who: who === 'Both' ? 'Gus' : who, say }, null); return L ? [who, L.say] : null; }).filter(Boolean);
+  if (lines.length < 4) lines.splice(0, lines.length, ...pickR(OWN_SONGS).lines);
+  const song = { title: s.title, prog, melody: pick, lines, t: Date.now() };
+  await sayC('Gus', s.topic ? `A song about ${s.topic.split(':')[0]}! And it's called... ${song.title}!` : `I know! It's called... ${song.title}!`, { e: 'excited' });
+  await sayC('Wendell', 'I will write it down neatly, so we never forget it.', { e: 'prim', g: 'read' });
+  if (REF.sheet) { REF.sheet.mat.map = ownSheet(song); REF.sheet.mat.needsUpdate = true; }
+  await sayC('Gus', 'And I will draw a smiley face on it.', { e: 'silly' });
+  await sayC('Wendell', 'Ready? One, two, three...', { e: 'happy' });
+  two(); await singOwn(song);
+  await sayC('Gus', 'We made a real song! Out of nothing!', { e: 'excited', g: 'cheer' });
+  await sayC('Wendell', 'Out of listening to each other. And one crunchy note.', { e: 'happy' });
+  MEM.songbook = [song, ...book].slice(0, 10); saveMem();
+  return song;
+}
 async function trunkLid(open) { REF.trunk.target = open ? 1 : 0; SFX.creak && SFX.creak(); await sleep(900); }
 async function strumBar(p, uke, chord, pattern = 'DDUD', bpm = 92, buzz = false) {
   const beat = 60 / bpm;
@@ -3998,9 +4123,9 @@ async function tuneUke(p, uke, talker) {
 }
 async function ukuleleTime() {
   // the two songs on the sheet music take turns
-  const songN = +store.get('ukeSongN', 0); store.set('ukeSongN', songN + 1); const song = songN % 2 === 0 ? 'early' : 'twinkle';
-  if (REF.sheet) { REF.sheet.mat.map = REF.sheet.tex[song]; REF.sheet.mat.needsUpdate = true; }
-  diag('Free time: ukuleles from the star trunk (' + (song === 'early' ? 'Early One Morning' : 'Twinkle, Twinkle') + ')');
+  const songN = +store.get('ukeSongN', 0); store.set('ukeSongN', songN + 1); const song = ['early', 'own', 'twinkle', 'own'][songN % 4];
+  if (REF.sheet && song !== 'own') { REF.sheet.mat.map = REF.sheet.tex[song]; REF.sheet.mat.needsUpdate = true; }
+  diag('Free time: ukuleles from the star trunk (' + (song === 'early' ? 'Early One Morning' : song === 'own' ? 'making up their own song' : 'Twinkle, Twinkle') + ')');
   const S = SHOW; SHOW.camLock = false;
   // a little out of tune after a week in the trunk
   for (const u of ['uke_w', 'uke_g']) UKE.tune[u] = [0, 1, 2, 3].map(() => (Math.random() - .5) * 60);
@@ -4050,7 +4175,10 @@ async function ukuleleTime() {
   for (const [ch, tries] of [['F', 2], ['G7', 3]]) for (let k = 0; k < tries; k++) { await strumBar(GUS, 'uke_g', ch, 'DDUD', 88, k < tries - 1); if (k === 0) await sayC('Gus', ch === 'G7' ? 'G7 is a finger twister!' : 'Almost...', { e: 'thinking' }); }
   await sayC('Wendell', 'Every try was better than the one before. That is practice.', { e: 'happy' });
   // together: Gus strums the chords, Wendell picks the melody from the sheet music
-  if (song === 'early') {
+  let made = null;
+  if (song === 'own') {
+    made = await makeOwnSong(sayC, two);
+  } else if (song === 'early') {
     await sayC('Gus', 'What song is on the sheet music today?', { e: 'excited' });
     await sayC('Wendell', 'Early One Morning. A very old English folk song. People have been singing it for more than two hundred years.', { e: 'happy', g: 'read' });
     await sayC('Wendell', 'It starts: Early one morning, just as the sun was rising, I heard a maid sing in the valley below.', { e: 'happy', g: 'read' });
@@ -4084,8 +4212,11 @@ async function ukuleleTime() {
     }
     UKE.strum('uke_g', 'C', true, .25); UKE.note('uke_w', 60, .4); await sleep(1600);
   }
-  await sayC('Gus', 'We sounded like ONE big ukulele!', { e: 'excited', g: 'cheer' });
-  await sayC('Wendell', 'Because we listened to each other. That is the secret.', { e: 'happy' });
+  if (!made) {
+    await sayC('Gus', 'We sounded like ONE big ukulele!', { e: 'excited', g: 'cheer' });
+    await sayC('Wendell', 'Because we listened to each other. That is the secret.', { e: 'happy' });
+    if (Math.random() < .6) await jamTogether(sayC, two);
+  }
   // put everything back where it belongs, and close the lid
   WEN.ukePlay = GUS.ukePlay = null; SHOW.camLock = false;
   await say('Wendell', 'Now, everything back in the trunk. Lid closed.', { e: 'prim' });
@@ -4097,7 +4228,7 @@ async function ukuleleTime() {
   for (const k of ['uke_g', 'sheet_music']) { GUS.play('reach'); await sleep(450); GUS.putBack(k); }
   WEN.play('reach'); await trunkLid(false);
   await say('Gus', 'Goodnight, ukuleles. See you next practice!', { e: 'happy', g: 'wave' });
-  MEM.log.push({ t: Date.now(), title: 'Free time: ukuleles', premise: 'They learned to play ' + (song === 'early' ? 'Early One Morning' : 'Twinkle, Twinkle, Little Star') + ' on the ukuleles from the star trunk', lesson: 'practice makes progress', element: 'none', prop: 'none', script: 'ukulele', score: 0, src: 'free' }); saveMem();
+  MEM.log.push({ t: Date.now(), title: 'Free time: ukuleles', premise: made ? `They made up their own song on the ukuleles, "${made.title}"` : 'They learned to play ' + (song === 'early' ? 'Early One Morning' : 'Twinkle, Twinkle, Little Star') + ' on the ukuleles from the star trunk', lesson: 'practice makes progress', element: 'none', prop: 'none', script: 'ukulele', score: 0, src: 'free' }); saveMem();
 }
 async function freeTime() {
   FREE.since = 0;
@@ -4667,7 +4798,7 @@ function init() {
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
