@@ -558,7 +558,7 @@ function buildFlowerbox() {
     fl.sphere([head[0] - .01, head[1], head[2]], r * .4, centre, { scale: [.6, 1, 1], segs: 14, rings: 7 });
     for (let k = 0; k < petals; k++) { const a = 2 * Math.PI * k / petals; fl.sphere([head[0], head[1] + r * .8 * Math.cos(a), head[2] + r * .8 * Math.sin(a)], r * .55, petal, { scale: [.3, 1, .6], rot: [a / DEG, 0, 0], segs: 12, rings: 6 }); }
   }
-  fl.build('ext');
+  REF.flowers = fl.build('ext');
 }
 
 // ============================================================================
@@ -1677,6 +1677,7 @@ const SFX = {
   click() { tone(1200, .03, 'square', .06); },
   ding() { tone(1568, .6, 'sine', .08); tone(2093, .8, 'sine', .05, .05); },
   boom() { noise(.6, .3, 0, 250); tone(80, .5, 'sine', .2, 0, sfxGain, 40); },
+  scratch() { noise(.35, .25, 0, 2500, 'bandpass'); tone(900, .3, 'sawtooth', .05, 0, sfxGain, 200); },
   brush() { for (let i = 0; i < 16; i++) noise(.07, .035, i * .2, 3500, 'highpass'); },
   drum() { for (let i = 0; i < 6; i++) noise(.05, .1, i * .13, 1800, 'bandpass'); }
 };
@@ -2062,7 +2063,7 @@ const SHEET = {
   family: `THE THIMBLEWHISTLES: a thumb-sized seed-folk family living under the flowers in the planter outside the living-room window, in a pebble house with a bottle-cap roof. FENNEL the dad (worrier and tinkerer, always fixing the house), CLOVER the mum (practical and brave, decides when it is safe), SPRIG the older child (curious and daring, keeps trying to climb to the windowsill), HAZEL the younger child (shy and giggly, Gus's favourite), NUB the baby (mostly squeaks). High, squeaky voices; they call him "Big Gus" and the flat "the Great Indoors". Only Gus sees and talks with them; they freeze or hide whenever Wendell looks.`
 };
 const GESTURES = ['wave', 'shrug', 'point', 'facepalm', 'clap', 'arms_crossed', 'hand_on_hip', 'nod', 'head_shake', 'thinking', 'jump', 'hug', 'double_take', 'turn_to_camera', 'air_guitar', 'conduct', 'cheer', 'slow_burn', 'adjust_glasses', 'fidget'];
-const ACTIONS = ['go_<place>', 'sit', 'open_fridge', 'close_fridge', 'take_<item>', 'eat', 'give', 'put_back', 'make_toast', 'tv_plinth', 'tv_kaboom', 'tv_news', 'tv_off', 'play_classical', 'play_jazz', 'play_rock', 'stop_music', 'feed_fish', 'wind_sprocket', 'read', 'bath_fill', 'bath_bubbles', 'bath_drain', 'brush_teeth', 'straighten_portrait', 'visit_planter', 'hum', 'nap'];
+const ACTIONS = ['go_<place>', 'sit', 'open_fridge', 'close_fridge', 'take_<item>', 'eat', 'give', 'put_back', 'make_toast', 'tv_plinth', 'tv_kaboom', 'tv_news', 'tv_off', 'play_classical', 'play_jazz', 'play_rock', 'stop_music', 'feed_fish', 'wind_sprocket', 'read', 'bath_fill', 'bath_bubbles', 'bath_drain', 'brush_teeth', 'straighten_portrait', 'visit_planter', 'hum', 'nap', 'gag'];
 const PLACE_LIST = ['sofa', 'window', 'kitchen', 'fridge', 'toaster', 'stove', 'sink', 'stools', 'tv', 'bookcase', 'records', 'bedroom', 'bed', 'nightstand', 'dresser', 'bathroom', 'tub', 'closet', 'portrait', 'door'];
 const ITEM_LIST = ['toast', 'jam', 'milk', 'carrot', 'cheese', 'apple', 'leftovers', 'cookie', 'book', 'sprocket', 'fish_flakes', 'toothbrush'];
 const ELEMENTS = { fridge: 'fridge', toaster: 'toaster', tv: 'TV', records: 'record player', tub: 'bathtub', alarm: 'alarm clock', planter: 'window planter', fish: "Mr. Fennimore's bowl" };
@@ -2232,7 +2233,7 @@ const MINI = {
 // ============================================================================
 const VOICE = {
   Wendell: ["Hmm. I'm not sure about this, Gus.", "Let's think about it one step at a time.", "That is... unexpected.", "Well. That's not how I'd do it.", "Oh dear. Oh dear, oh dear.", "Mr. Fennimore would not approve.", "I suppose we could try it your way.", "Let me just straighten this first.", "Goodness. Look at the time.", "Gus, could you slow down a little, please?", "That was rather nice, actually.", "Thank you, Gus. Really.", "Shall we sort this out together?", "A sensible plan needs a sensible start.", "I was enjoying a very quiet moment.", "Now, where did I put that?", "Everything has a place, Gus.", "Interesting. Very interesting.", "Did you hear that? I think it's raining."],
-  Gus: ["That's so silly. I love it!", "Ooh! I have an idea!", "Wait, wait, wait. Hear me out.", "Okay, that went a little sideways.", "Hey Wendell, want to see something cool?", "Sprocket thinks it's a great idea.", "Oops. Did I do that?", "We can fix it! Probably!", "That's the best idea I've had all day!", "Okay, okay. Maybe slower. A little.", "You look worried, Wendell. You okay?", "Let's do it together!", "I'm sorry. I should have asked first.", "Thanks, buddy!", "Whoa! Did you see that?", "Can we add jam? Just a little?", "I'll be right back! Don't move!", "That's so silly. I love it.", "Is it snack time? It feels like snack time."],
+  Gus: ["That's so silly. I love it!", "Ooh! I have an idea!", "Wait, wait, wait. Hear me out.", "Okay, that went a little sideways.", "Hey Wendell, want to see something cool?", "Sprocket thinks it's a great idea.", "We can fix it! Probably!", "That's the best idea I've had all day!", "Okay, okay. Maybe slower. A little.", "You look worried, Wendell. You okay?", "Let's do it together!", "I'm sorry. I should have asked first.", "Thanks, buddy!", "Whoa! Did you see that?", "Can we add jam? Just a little?", "I'll be right back! Don't move!", "That's so silly. I love it.", "Is it snack time? It feels like snack time."],
   sleepW: ['Alphabetical... please...', 'Four squares... perfect...', 'Mozart... in the Mozart sleeve...'],
   sleepG: ['Mmm... more jam...', 'Wait for me, Captain...', 'Sprocket... you can drive...'],
   family: [['Clover', 'Big Gus? Are you awake? Never mind.'], ['Sprig', 'The moon is so big tonight!'], ['Fennel', 'Roof is fixed. Mostly.'], ['Hazel', 'Hee hee. The fireflies tickle.'], ['Nub', 'Squeak!'], ['Clover', 'Bedtime, Sprig. Right now.'], ['Sprig', 'One more minute? Please?']]
@@ -2305,7 +2306,7 @@ function parseLines(text) {
   }
   return out;
 }
-const NEVER_SAY = /good feeling about this|fennimore could watch|ta-?da!? sort[ -]of|not humming/i;   // phrases the viewer asked us to retire
+const NEVER_SAY = /good feeling about this|fennimore could watch|ta-?da!? sort[ -]of|not humming|did i do that/i;   // phrases the viewer asked us to retire
 const BANNED = /\b(as an ai|language model|ai model|chatgpt|puppet|puppeteer|script|episode|viewers|audience|camera crew|narrator|scene \d)\b/i;
 function emoFor(t) {
   const s = t.toLowerCase();
@@ -2376,7 +2377,8 @@ const COMEDY = `COMEDY CRAFT (from the great visual comedians, puppeteers and si
 - Rule of three: set a pattern twice, break it the third time. Callbacks to earlier gags land well.
 - Let the viewer know something a character doesn't (the Thimblewhistles Wendell can't see; the jam Gus is hiding).
 - Reactions are funnier than actions: give the listener a reaction line or tag (#double_take, #slow_burn, #facepalm, #adjust_glasses).
-- Keep punchlines short, put the funny word last, and never explain a joke.`;
+- Keep punchlines short, put the funny word last, and never explain a joke.
+- When something goes wrong, the viewer must SEE it: put @gag on that line (it makes the storyline's thing go funnily wrong on screen) and say exactly what happened ("The toast jumped out of the toaster!"), never a vague "I broke something" or "Oops".`;
 const RULES = `HOUSE RULES: nobody is perfect: in every storyline at least one of them has something small to work on (a habit, a worry, a blind spot) and gets a little better by the end, never all the way, so there is always room to grow next time; gentle, kind, funny; nobody is ever mean; nothing scary or unsafe; simple words a 5-year-old knows; short lines (3 to 14 words); show the lesson through what happens, never say "today we learned"; stay in character; never mention being puppets, AI, a show or a script; no brand names, no real songs, no real celebrities.`;
 const FORMAT = (fam) => `FORMAT: one line per row, nothing else (no narration, no stage directions, no blank lines):\nW: what Wendell says #gesture @action\nG: what Gus says #gesture @action\n${fam ? 'For the family use F: Fennel, C: Clover, S: Sprig, H: Hazel, N: Nub (they have no #gesture or @action).\n' : ''}#gesture is optional, one of: ${GESTURES.join(', ')}.\n@action is optional, one of: ${ACTIONS.join(', ')}. Places: ${PLACE_LIST.join(', ')}. Items: ${ITEM_LIST.join(', ')}.\nPut +laugh at the very end of a line that is a real punchline (at most 2 per beat, never on a sorry or a kind moment).`;
 async function planStoryline() {
@@ -2530,8 +2532,8 @@ const IMPROV = {
            Wendell: ["Oh dear. What sort of idea?", "Is it a sensible idea?", "Please tell me it doesn't involve jam.", "Go on. Slowly."] },
   try: { Gus: ["Watch this! Ready?", "Here goes nothing! Or something!", "Step one: {E}!", "Stand back. I'm a professional."],
          Wendell: ["First, we do it properly.", "Step one, carefully.", "Observe. The sensible way.", "Gently does it."] },
-  complication: { Gus: ["Uh oh.", "That's not what I meant to happen.", "Whoa! Why is it doing that?", "Hmm. {P} did something weird."],
-                  Wendell: ["That is not supposed to happen.", "Oh my. Oh my, oh my.", "Gus. What did you do to {E}?", "I'm sure that's fine. Is that fine?"] },
+  complication: { Gus: ["That's not what I meant to happen.", "Whoa! Why is it doing that?"],
+                  Wendell: ["That is not supposed to happen.", "I'm sure that's fine. Is that fine?"] },
   escalate: { Gus: ["Don't worry, I'll fix it!", "I can fix it! I just need {P}!", "Okay, plan B. And maybe plan C."],
               Wendell: ["Please don't fix it.", "Every fix is making it bigger, Gus.", "Let's stop and think for a moment."] },
   growth: { Gus: ["I'm still learning. But I did better today!", "Next time I'll remember. Probably!", "I'm getting better at this, aren't I?"],
@@ -2545,6 +2547,29 @@ const IMPROV = {
   riff: { Gus: ["Yes! And then we could add jam!", "And {P} could help!", "Ooh, and a song! A small one."],
           Wendell: ["Yes, and we'd tidy up after.", "And I would label everything.", "And then a nice cup of tea."] }
 };
+// visible, specific mishaps: what goes wrong is always seen and heard, and named in the line
+const GAGS = {
+  toaster: { Gus: ["Whoa! The toast jumped right out!", "The toaster is launching toast!"], Wendell: ["Gus, the toast is flying.", "The toast should not be airborne."] },
+  fridge: { Gus: ["The fridge door just swung open by itself!", "The fridge is saying hello!"], Wendell: ["Why is the fridge door wide open?", "The fridge door opened all by itself."] },
+  tv: { Gus: ["The TV just went KABOOM!", "Whoa! The TV is all wobbly!"], Wendell: ["The TV is making a terrible racket.", "Why is the TV shouting?"] },
+  records: { Gus: ["The record went scritch-scratch!", "The record is going super fast!"], Wendell: ["My record! It's skipping!", "That is not how Mozart sounds."] },
+  tub: { Gus: ["Bubbles! Bubbles everywhere!", "The bubbles are escaping!"], Wendell: ["The bath is overflowing with bubbles!", "Too many bubbles, Gus."] },
+  fish: { Gus: ["Mr. Fennimore just splashed me!", "Splash! He's making waves!"], Wendell: ["Mr. Fennimore splashed water everywhere.", "Mr. Fennimore is not amused."] },
+  planter: { Gus: ["The flowers are all wobbling!", "Whoa! The flower box is shaking!"], Wendell: ["Why are the flowers wobbling?", "Something is rattling the flower box."] },
+  alarm: { Gus: ["The alarm clock is ringing for no reason!", "Brrring! The clock is going bonkers!"], Wendell: ["The alarm is ringing in the middle of the day!", "Why is my alarm ringing?"] }
+};
+function playGag(el) {
+  switch (el) {
+    case 'toaster': REF.toastSlices.visible = true; REF.toastPop = 1; SFX.pop(); setTimeout(() => { REF.toastSlices.visible = false; }, 1800); break;
+    case 'fridge': REF.fridgeTarget = 1; SFX.fridge(); setTimeout(() => { REF.fridgeTarget = 0; }, 4000); break;
+    case 'tv': TVS.show = 'kaboom'; TVS.t0 = clock.elapsedTime; SFX.boom(); break;
+    case 'records': SFX.scratch(); REF.platterBoost = 3; break;
+    case 'tub': REF.tubTarget = 1; REF.bubbleTarget = 200; REF.tapOn = 3; for (let i = 0; i < 6; i++) setTimeout(SFX.bubble, i * 180); break;
+    case 'fish': SFX.splash(); REF.fishFed = 1.5; break;
+    case 'planter': REF.flowerWobble = 2.5; SFX.drum(); break;
+    case 'alarm': REF.alarmRing = 3; SFX.alarm(); break;
+  }
+}
 const ELEMENT_ACT = { fridge: 'open_fridge', toaster: 'make_toast', tv: 'tv_news', records: 'play_classical', tub: 'bath_bubbles', fish: 'feed_fish', planter: 'visit_planter', alarm: 'go_nightstand' };
 function improvBeat(st, bi) {
   FLOW.fallback++;
@@ -2557,7 +2582,7 @@ function improvBeat(st, bi) {
   const out = [];
   if (role === 'setup') out.push(L(lead, 'setup'), L(oth, 'reply'), L(lead, 'riff'), L(oth, 'riff'));
   else if (role === 'try') out.push(L(lead, 'try', { a: ELEMENT_ACT[st.element] }), L(oth, 'reply'), L(lead, 'riff'), L(oth, 'complication'));
-  else if (role === 'complication') out.push(L(lead, 'complication', { a: ITEMS[st.prop] && !ITEMS[st.prop].gone ? 'take_' + st.prop : null }), L(oth, 'escalate'), L(lead, 'escalate'), L(oth, 'complication'));
+  else if (role === 'complication') { const gl = GAGS[st.element]; const g1 = gl ? { who: lead, say: pickR(gl[lead]), a: 'gag', e: 'surprised', g: 'double_take' } : L(lead, 'complication'); out.push(g1, L(oth, 'escalate'), L(lead, 'escalate'), gl ? { who: oth, say: pickR(gl[oth]), e: 'worried' } : L(oth, 'complication')); }
   else if (role === 'turn') { const [turn] = LESSON_LINES[st.lesson] || LESSON_LINES['helping each other']; const t = turn.filter(s => timesSaid(fill(s), said[oth] || []) < 1); const first = fill(pickR(t.length ? t : turn)), rest = turn.map(fill).filter(x => x !== first); out.push({ who: oth, say: first, e: 'thinking', lesson: true }, L(lead, 'riff'), rest.length ? { who: lead, say: pickR(rest), e: 'happy', lesson: true } : null); }
   else if (role === 'improv') { const a = L(lead, 'yesand'), b = L(oth, 'yesand'), c = L(lead, 'riff'), d = L(oth, 'yesand'); out.push(a, b, c, d); }
   else if (role === 'resolution') out.push(L(lead, 'resolution', { e: 'sorry' }), L(oth, 'resolution', { e: 'happy' }), L(lead, 'growth', { e: 'happy' }));
@@ -2736,6 +2761,7 @@ async function doAction(p, act) {
       await goTo(p, 'aSink'); p.faceToward(4.6, 5.0); p.play('reach'); await sleep(400); if (p.holding[1] && p.holding[-1]) p.putBack(p.holding[1]); p.take(tb, 1); p.toRight(tb); usedProp('toothbrush');
       p.play('brush', 3.4); SFX.brush(); await sleep(3400); p.putBack(tb); return;
     }
+    case 'gag': { playGag((SHOW.story && SHOW.story.element) || pickR(Object.keys(GAGS))); await sleep(500); return; }
     case 'straighten': { await goTo(p, 'portrait'); p.faceToward(4.45, 2.0); p.play('reach'); await sleep(500); REF.portraitTilt = 0; return; }
     case 'visit': {
       await goTo(p, 'window');
@@ -2859,7 +2885,7 @@ async function performLine(L) {
   const now = performance.now(), gap = (now - SHOW.lastLineEnd) / 1000;
   if (SHOW.mode === 'day' && gap > 0) { FLOW.maxGap = Math.max(FLOW.maxGap, gap); if (gap > 6) FLOW.gaps6++; }
   FLOW.lines++; FLOW.recent.push(Date.now()); FLOW.recent = FLOW.recent.filter(t => Date.now() - t < 5 * 60e3);
-  if (L.joke && p) { p.look = listener && roomOf(listener.pos().x, listener.pos().y) === roomOf(p.pos().x, p.pos().y) ? listener : p.look; await sleep(320 + Math.random() * 380); }   // the beat before the punchline
+  if (L.joke && p) { p.look = listener && roomOf(listener.pos().x, listener.pos().y) === roomOf(p.pos().x, p.pos().y) ? listener : p.look; await sleep(120 + Math.random() * 120); }   // a tiny beat before the punchline
   caption(L); SHOW.inLine = true; SHOW.lastLine = L;
   rememberLine(L);
   LAUGH.duck();
@@ -2873,8 +2899,8 @@ async function performLine(L) {
     hold = LAUGH.play(L.joke && Math.random() < .12);
     if (hold && listener && p && Math.random() < .5) setTimeout(() => (Math.random() < .5 ? p : listener).play(Math.random() < .5 ? 'shrug' : 'nod', 1), 300);
   }
-  if ((hold || L.joke) && p && listener && listener !== p && Math.random() < .7) doTake(listener, p);
-  await sleep(hold ? hold * 620 : 220 + Math.random() * 380 + (L.joke ? 500 : 0));
+  if ((hold || L.joke) && p && listener && listener !== p && Math.random() < .35) doTake(listener, p);
+  await sleep(hold ? hold * 420 : 140 + Math.random() * 220 + (L.joke ? 200 : 0));
 }
 // a reaction "take" after a funny line, in each character's own style
 let lastTake = '';
@@ -3242,61 +3268,36 @@ const DIRECTOR = {
   },
   night() { this.shot('stars'); },
   head(p) { return p.headWorld(); },
-  // ---- shot rules: the speaker is always in frame, facing us (never from behind), never blocked ----
+  // ---- the original room-camera style, with two fixes: never too close from above, never from behind ----
   lastCut: 0,
-  fits(P, look, pts) {                      // are these points comfortably inside the frame from P looking at look?
-    const fwd = look.clone().sub(P).normalize(), vh = Math.tan(camera.fov * DEG / 2) * .82, hh = vh * Math.max(.45, camera.aspect);
-    const up = V(0, 0, 1), right = fwd.clone().cross(up).normalize(), up2 = right.clone().cross(fwd).normalize();
-    return pts.every(q => { const d = q.clone().sub(P), z = d.dot(fwd); if (z < .5) return false; return Math.abs(d.dot(right) / z) < hh && Math.abs(d.dot(up2) / z) < vh; });
-  },
-  blocked(P, target, by) {                 // is the other puppet standing between the camera and the target?
-    const h = this.head(by), seg = target.clone().sub(P), L = seg.length(), t = clamp(h.clone().sub(P).dot(seg) / (L * L), 0, 1);
-    return t > .05 && t < .95 && P.clone().addScaledVector(seg, t).distanceTo(h) < .32;
-  },
   facing(p, P) { const h = this.head(p), d = V(P.x - h.x, P.y - h.y, 0).normalize(); return d.dot(p.forward()); },
+  frameFrom(A, target, minFlat, maxUp, k) {
+    const P = A.clone().lerp(target, k);
+    let flat = Math.hypot(P.x - target.x, P.y - target.y);
+    if (flat < minFlat) { const d = V(A.x - target.x, A.y - target.y, 0).normalize(); P.x = target.x + d.x * minFlat; P.y = target.y + d.y * minFlat; flat = minFlat; }
+    P.z = Math.min(P.z, target.z + maxUp + flat * .12);                       // a gentle look down at most, never a steep top-down
+    return P;
+  },
   single(p) {
-    const room = roomOf(p.pos().x, p.pos().y), list = ANCH[room] || ANCH.living, h = this.head(p), o = other(p);
-    const look = h.clone().add(V(0, 0, -.05));
-    let best = null, bs = -9;
-    for (const a of list) {
-      const A = V(...a), dist = A.distanceTo(h);
-      for (const kk of [.6, .45, .3, .15]) {
-        const k = clamp(1 - 1.15 / dist, .15, kk), P = A.clone().lerp(h, k);
-        let sc = this.facing(p, P) * 2 - Math.abs(kk - .45) * .3;
-        if (!this.fits(P, look, [h, h.clone().add(V(0, 0, -.35))])) sc -= 5;
-        if (o && this.blocked(P, h, o)) sc -= 4;
-        if (sc > bs) { bs = sc; best = [P, look]; }
-      }
-    }
-    if (bs < .3) {                          // facing a wall or the counter: come round to the side so the face shows
-      const f = p.forward();
-      for (const sd of [1, -1]) {
-        const d = V(f.x * .55 - f.y * sd, f.y * .55 + f.x * sd, 0).normalize(), P = this.place(h, d, 1.4, .25);
-        if (this.facing(p, P) > .25 && !(o && this.blocked(P, h, o))) { best = [P, look]; break; }
-      }
-    }
-    return best;
+    const room = roomOf(p.pos().x, p.pos().y), list = ANCH[room] || ANCH.living, h = this.head(p), f = p.forward();
+    let best = list[0], bd = -9;
+    for (const a of list) { const d = V(a[0] - h.x, a[1] - h.y, 0).normalize(); const sc = d.dot(f); if (sc > bd) { bd = sc; best = a; } }
+    if (bd < .05) return null;                                                 // no camera in front of this face
+    const A = V(...best), dist = A.distanceTo(h), k = clamp(1 - 1.45 / dist, .1, .5);
+    return [this.frameFrom(A, h, 1.3, .3, k), h.clone().add(V(0, 0, -.06))];
   },
   two(a, b) {
     const ha = this.head(a), hb = this.head(b), mid = ha.clone().add(hb).multiplyScalar(.5), room = roomOf(a.pos().x, a.pos().y), list = ANCH[room] || ANCH.living;
-    const look = mid.clone().add(V(0, 0, -.1));
-    let best = null, bs = -9;
-    for (const an of list) {
-      const A = V(...an), dist = A.distanceTo(mid);
-      for (const kk of [.5, .3, .1, 0]) {
-        const k = clamp(1 - (1.6 + ha.distanceTo(hb)) / dist, 0, kk), P = A.clone().lerp(mid, k);
-        let sc = this.facing(a, P) + this.facing(b, P);
-        if (!this.fits(P, look, [ha, hb])) sc -= 6;
-        if (this.blocked(P, ha, b) || this.blocked(P, hb, a)) sc -= 3;
-        if (sc > bs) { bs = sc; best = [P, look]; }
-      }
-    }
-    return bs > -1 ? best : null;
+    let best = list[0], bd = -9;
+    for (const an of list) { const d = V(an[0] - mid.x, an[1] - mid.y, 0).normalize(); const sc = d.dot(a.forward()) + d.dot(b.forward()); if (sc > bd) { bd = sc; best = an; } }
+    const A = V(...best), dist = A.distanceTo(mid), k = clamp(1 - (1.9 + ha.distanceTo(hb)) / dist, 0, .45);
+    return [this.frameFrom(A, mid, 1.6 + ha.distanceTo(hb) * .6, .45, k), mid.clone().add(V(0, 0, -.1))];
   },
-  place(target, dir, dist, zUp) {
-    dir = dir.clone().setZ(0).normalize();
-    for (let d = dist; d >= .85; d -= .1) { const x = target.x + dir.x * d, y = target.y + dir.y * d; if (!OCC.g || (!occAt(x, y) && roomOf(x, y) === roomOf(target.x, target.y))) return V(x, y, target.z + zUp); }
-    return V(target.x + dir.x * .9, target.y + dir.y * .9, target.z + zUp);
+  wide(p) {
+    const o = other(p), room = roomOf(p.pos().x, p.pos().y), list = ANCH[room] || ANCH.living, same = roomOf(o.pos().x, o.pos().y) === room;
+    const mid = same ? this.head(p).add(this.head(o)).multiplyScalar(.5) : this.head(p);
+    const A = list.map(a => V(...a)).sort((X, Y) => this.facing(p, Y) - this.facing(p, X))[0];
+    return [A, mid];
   },
   onLine(L, p, famIdx) {
     if (store.get('cam', 'director') !== 'director' || SHOW.camLock) return;
@@ -3306,23 +3307,15 @@ const DIRECTOR = {
       return;
     }
     if (!p) return;
-    const o = other(p), same = roomOf(p.pos().x, p.pos().y) === roomOf(o.pos().x, o.pos().y) && p.pos().distanceTo(o.pos()) < 3, now = performance.now();
-    // if the current shot still shows the speaker's face, it can hold a moment longer (calmer for little viewers)
-    const curOk = this.fits(this.pos, this.look, [this.head(p)]) && this.facing(p, this.pos) > .2 && !this.blocked(this.pos, this.head(p), o);
-    if (curOk && now - this.lastCut < 2600 && !L.joke) return;
+    const o = other(p), same = roomOf(p.pos().x, p.pos().y) === roomOf(o.pos().x, o.pos().y) && p.pos().distanceTo(o.pos()) < 3;
     let type = !same ? 'single' : Math.random() < .55 ? 'single' : Math.random() < .7 ? 'two' : 'wide';
     if (this.lastTypes.slice(-3).every(t => t === type) && this.lastTypes.length >= 3) type = type === 'single' ? 'two' : 'single';
     if (p.walking || p.move) type = 'wide';
-    let shot = type === 'two' ? this.two(p, o) : type === 'single' ? this.single(p) : null;
-    if (type === 'wide' || !shot) {
-      const room = roomOf(p.pos().x, p.pos().y), mid = same ? this.head(p).add(this.head(o)).multiplyScalar(.5) : this.head(p);
-      const wides = (ANCH[room] || ANCH.living).map(a => V(...a)).sort((A, B) => this.facing(p, B) - this.facing(p, A));
-      shot = [wides.find(A => this.fits(A, mid, [this.head(p)])) || wides[0], mid];
-      if (!this.fits(shot[0], shot[1], [this.head(p)])) shot = this.single(p) || shot;
-    }
+    let shot = type === 'single' ? this.single(p) : type === 'two' ? this.two(p, o) : null;
+    if (!shot) shot = same && type !== 'wide' ? this.two(p, o) : this.wide(p);
     this.lastTypes.push(type); if (this.lastTypes.length > 6) this.lastTypes.shift();
-    this.set(shot[0], shot[1], true); this.lastCut = now;
-    if (L.joke || /!$/.test(L.say) && Math.random() < .25) { this.reactUntil = now + 2600; this.reactTarget = o; }
+    this.set(shot[0], shot[1], true); this.lastCut = performance.now();
+    if (L.joke || /!$/.test(L.say) && Math.random() < .25) { this.reactUntil = performance.now() + 2600; this.reactTarget = o; }
   },
   update(dt) {
     if (store.get('cam', 'director') !== 'director') return;
@@ -3335,11 +3328,6 @@ const DIRECTOR = {
     this.drift += dt;
     const push = this.look.clone().sub(this.pos).multiplyScalar(Math.min(.06, this.drift * .006));
     const P = this.pos.clone().add(push);
-    if (!SHOW.planter && !SHOW.camLock) for (const q of [WEN, GUS]) {
-      const H = q.headWorld(), d = Math.hypot(P.x - H.x, P.y - H.y);
-      if (d < .95) { const dx = (P.x - H.x) / (d || 1), dy = (P.y - H.y) / (d || 1); const nx = H.x + dx * .95, ny = H.y + dy * .95; if (clearAt(nx, ny, .05)) { P.x = nx; P.y = ny; } }
-      const hd = Math.hypot(P.x - H.x, P.y - H.y); if (hd < 1.4 && P.z > H.z + .35 + hd * .3) P.z = H.z + .35 + hd * .3;
-    }
     camera.position.copy(toW(...P.toArray()));
     camera.lookAt(toW(...this.look.toArray()));
   }
@@ -3461,7 +3449,9 @@ function frame() {
   REF.fridgeOpen += ((REF.fridgeTarget || 0) - REF.fridgeOpen) * (1 - Math.exp(-dt * 4));
   REF.fridgeDoors.forEach((d, i) => d.rotation.z = REF.fridgeOpen * (1.7 - i * .1));
   if (REF.toastPop > 0) { REF.toastPop = Math.max(0, REF.toastPop - dt * 1.5); REF.toastSlices.position.z = REF.toastZ + Math.sin((1 - REF.toastPop) * Math.PI) * .1 + (1 - REF.toastPop) * .02; }
-  if (MUSIC.playing) REF.platter.rotation.z -= dt * 3.5;
+  if (MUSIC.playing || REF.platterBoost > 0) REF.platter.rotation.z -= dt * (REF.platterBoost > 0 ? 14 : 3.5);
+  if (REF.platterBoost > 0) REF.platterBoost -= dt;
+  if (REF.flowers) { if (REF.flowerWobble > 0) { REF.flowerWobble -= dt; REF.flowers.position.y = Math.sin(t * 28) * .012 * Math.min(1, REF.flowerWobble); REF.flowers.position.z = Math.abs(Math.sin(t * 19)) * .008 * Math.min(1, REF.flowerWobble); } else REF.flowers.position.set(0, 0, 0); }
   REF.tubLevel += ((REF.tubTarget || 0) - REF.tubLevel) * dt * .25;
   REF.tubWater.visible = REF.tubLevel > .02; REF.tubWater.position.z = .27 + REF.tubLevel * .26;
   REF.tapStream.visible = (REF.tapOn || 0) > 0; REF.tapOn = Math.max(0, (REF.tapOn || 0) - dt);
