@@ -429,7 +429,7 @@ function buildWindow(name, axis, fixed, u0, u1, z0, z1, thick, s) {
     Bq(uc, nn, zc, su - 2 * sw, .006, half - 2 * sw, M.Glass);
     Bq(uc, nn, zc, .014, .022, half - 2 * sw, wm);
   }
-  if (slide) { REF.sash = { g: slide.build('arch'), k: 0, target: 0, lift: half * .92 }; }
+  if (slide) { REF.sash = { g: slide.build('arch'), k: 0, target: 0, lift: half }; }
   const drop = Math.min(.3, h * .35);
   p.cyl(wpos(axis, fixed, uc, (thick / 2 + .05) * s, z1 - .01), .025, w - .02, M.Shade, { segs: 16, rot: urot(axis) });
   B(uc, thick / 2 + .05, z1 - .03 - drop / 2, w - .04, .004, drop, M.Shade);
@@ -3547,7 +3547,8 @@ function updateWater(dt) {
   });
   D.pts.visible = any; D.pts.geometry.attributes.position.needsUpdate = true;
   // the sash slides up and down
-  if (REF.sash) { const S = REF.sash; S.k += (S.target - S.k) * (1 - Math.exp(-dt * 3)); S.g.position.z = S.k * S.lift; }
+  // the window stays pushed up the whole time Gus is up at the flower box
+  if (REF.sash) { const S = REF.sash, tgt = Math.max(S.target, SHOW.planter && GUS.root.position.z > .5 ? 1 : 0); S.k += (tgt - S.k) * (1 - Math.exp(-dt * 3)); S.g.position.z = S.k * S.lift; }
   // the flowers droop a little when they're thirsty, and perk up when watered
   if (REF.flowers) { const h = flowerHealth(); REF.flowers.scale.z += ((.82 + .18 * h) - REF.flowers.scale.z) * (1 - Math.exp(-dt * .8)); }
   // cocktail umbrellas: up when it rains, or when Big Gus waters
