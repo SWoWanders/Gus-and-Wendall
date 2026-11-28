@@ -1364,14 +1364,18 @@ function bookletTexture() {
   chord(70, 270, 'G7', [0, 2, 1, 2]); chord(150, 270, 'G', [0, 2, 3, 2]);
   return tex;
 }
-function sheetTexture() {
-  const { ctx: c, tex } = canvasTex(256, 340);
-  c.fillStyle = '#FBF8EE'; c.fillRect(0, 0, 256, 340); c.fillStyle = '#222'; c.font = '700 18px Georgia,serif'; c.textAlign = 'center'; c.fillText('Twinkle, Twinkle, Little Star', 128, 30); c.font = 'italic 12px Georgia,serif'; c.fillText('traditional', 128, 48);
-  const notes = [0, 0, 4, 4, 5, 5, 4, 3, 3, 2, 2, 1, 1, 0];
+// sheet music pages: one for each song they can learn (both traditional, public domain)
+function sheetTexture(song = 'twinkle') {
+  const { ctx: c, tex } = canvasTex(256, 340), S = song === 'early'
+    ? { title: 'Early One Morning', sub: 'traditional English folk song', chords: [['F', 'Gm', 'C7', 'F'], ['F', 'Bb', 'C7', 'F'], ['C7', 'F', 'C7', 'F']], notes: [3, 3, 3, 3, 5, 7, 7, 8, 6, 4, 3, 2, 4, 0, 2], words: ['Early one morning,', 'just as the sun was rising,', 'I heard a maid sing...'] }
+    : { title: 'Twinkle, Twinkle, Little Star', sub: 'traditional', chords: [['C', 'F', 'C', 'G7'], ['C', 'F', 'C', 'G7'], ['C', 'F', 'C', 'G7']], notes: [0, 0, 4, 4, 5, 5, 4, 3, 3, 2, 2, 1, 1, 0], words: null };
+  c.fillStyle = '#FBF8EE'; c.fillRect(0, 0, 256, 340); c.fillStyle = '#222'; c.font = '700 18px Georgia,serif'; c.textAlign = 'center'; c.fillText(S.title, 128, 30); c.font = 'italic 12px Georgia,serif'; c.fillText(S.sub, 128, 48);
   for (let row = 0; row < 3; row++) { const y0 = 80 + row * 85; c.strokeStyle = '#444'; c.lineWidth = 1; for (let l = 0; l < 5; l++) { c.beginPath(); c.moveTo(16, y0 + l * 8); c.lineTo(240, y0 + l * 8); c.stroke(); }
-    c.fillStyle = '#222'; c.font = '700 12px system-ui'; ['C', 'F', 'C', 'G7'].forEach((ch, i) => c.fillText(ch, 40 + i * 56, y0 - 10));
-    notes.forEach((n, i) => { const x = 28 + i * 15.5, y = y0 + 44 - n * 4; c.beginPath(); c.ellipse(x, y, 4.5, 3.4, -.4, 0, 7); c.fill(); c.fillRect(x + 3.5, y - 22, 1.2, 22); }); }
-  return tex;
+    c.fillStyle = '#222'; c.font = '700 12px system-ui'; S.chords[row].forEach((ch, i) => c.fillText(ch, 40 + i * 56, y0 - 10));
+    const ns = row === 0 ? S.notes : S.notes.map((n, i) => S.notes[(i + row * 5) % S.notes.length]);
+    ns.forEach((n, i) => { const x = 28 + i * (210 / ns.length), y = y0 + 44 - n * 4; c.beginPath(); c.ellipse(x, y, 4.5, 3.4, -.4, 0, 7); c.fill(); c.fillRect(x + 3.5, y - 22, 1.2, 22); });
+    if (S.words) { c.font = 'italic 10px Georgia,serif'; c.fillText(S.words[row], 128, y0 + 62); } }
+  tex.needsUpdate = true; return tex;
 }
 function buildMusicTrunk() {
   const tx = 7.75, ty = 5.62, w = .82, d = .46, hb = .36, lidH = .1;
@@ -1409,7 +1413,8 @@ function buildMusicTrunk() {
   regItem('uke_book', bookG, 'the ukulele booklet');
   const sh = new Part('Sheet_Music'); sh.box([0, 0, .002], [.15, .2, .003], M.Ivory);
   const shG = sh.build('bedroom', { loc: [tx + .25, ty + .12, .085] });
-  const sc = new THREE.Mesh(new THREE.PlaneGeometry(.148, .198), new THREE.MeshStandardMaterial({ map: sheetTexture(), roughness: .9 })); sc.position.set(0, 0, .0037); shG.add(sc);
+  const sc = new THREE.Mesh(new THREE.PlaneGeometry(.148, .198), new THREE.MeshStandardMaterial({ map: sheetTexture('twinkle'), roughness: .9 })); sc.position.set(0, 0, .0037); shG.add(sc);
+  REF.sheet = { mat: sc.material, tex: { twinkle: sc.material.map, early: sheetTexture('early') } };
   regItem('sheet_music', shG, 'the sheet music');
 }
 
@@ -2590,7 +2595,7 @@ function songBacking(on) {
 // ---- ukuleles: real plucked strings (Karplus-Strong), tuned G C E A ----
 const UKE = {
   OPEN: [67, 60, 64, 69], cache: {},
-  CHORDS: { C: [0, 0, 0, 3], Am: [2, 0, 0, 0], F: [2, 0, 1, 0], G7: [0, 2, 1, 2], G: [0, 2, 3, 2], Dm: [2, 2, 1, 0], Em: [0, 4, 3, 2] },
+  CHORDS: { C: [0, 0, 0, 3], Am: [2, 0, 0, 0], F: [2, 0, 1, 0], G7: [0, 2, 1, 2], G: [0, 2, 3, 2], Dm: [2, 2, 1, 0], Em: [0, 4, 3, 2], Gm: [0, 2, 3, 1], C7: [0, 0, 0, 1], Bb: [3, 2, 1, 1] },
   tune: { uke_w: [0, 0, 0, 0], uke_g: [0, 0, 0, 0] },        // cents off, per string
   buf(midi) {
     if (this.cache[midi]) return this.cache[midi];
@@ -3964,6 +3969,21 @@ async function playChess() {
 // ---- free time, option two: the ukuleles from the star trunk ----
 const TWINKLE = { notes: [60, 60, 67, 67, 69, 69, 67, 0, 65, 65, 64, 64, 62, 62, 60, 0, 67, 67, 65, 65, 64, 64, 62, 0, 67, 67, 65, 65, 64, 64, 62, 0, 60, 60, 67, 67, 69, 69, 67, 0, 65, 65, 64, 64, 62, 62, 60, 0],
   chords: ['C', 'C', 'F', 'C', 'F', 'C', 'G7', 'C', 'C', 'F', 'C', 'G7', 'C', 'F', 'C', 'G7', 'C', 'C', 'F', 'C', 'F', 'C', 'G7', 'C'] };   // traditional, public domain
+// "Early One Morning", traditional English folk song (public domain), in F. One slot = an eighth note, 0 = let it ring.
+const EARLY = {
+  notes: [65, 0, 65, 65, 65, 69, 72, 72, 74, 70, 67, 65, 64, 67, 60, 64, 65, 0, 65, 65, 65, 69, 72, 72, 74, 70, 67, 64, 65, 0, 0, 0,
+          67, 0, 69, 70, 72, 69, 65, 0, 67, 0, 69, 70, 72, 69, 65, 0, 65, 69, 72, 77, 76, 74, 72, 70, 69, 67, 65, 64, 65, 0, 0, 0],
+  // one chord per quarter note
+  chords: ['F', 'F', 'F', 'F', 'Gm', 'Gm', 'C7', 'C7', 'F', 'F', 'F', 'F', 'Bb', 'C7', 'F', 'F', 'C7', 'C7', 'F', 'F', 'C7', 'C7', 'F', 'F', 'F', 'F', 'C7', 'C7', 'C7', 'C7', 'F', 'F'] };
+async function playEarly(slots = EARLY.notes.length, slip = false) {
+  const eighth = 60 / 96 / 2;
+  for (let i = 0; i < slots; i++) {
+    if (i % 2 === 0) { GUS.strumK = 1; UKE.strum('uke_g', EARLY.chords[i / 2], true, .18); }
+    let n = EARLY.notes[i]; if (slip && n === 70) n = 71;   // a B natural where the B-flat should be
+    if (n) { WEN.strumK = 1; UKE.note('uke_w', n, .42); }
+    await sleep(eighth * 1000);
+  }
+}
 async function trunkLid(open) { REF.trunk.target = open ? 1 : 0; SFX.creak && SFX.creak(); await sleep(900); }
 async function strumBar(p, uke, chord, pattern = 'DDUD', bpm = 92, buzz = false) {
   const beat = 60 / bpm;
@@ -3977,7 +3997,10 @@ async function tuneUke(p, uke, talker) {
   }
 }
 async function ukuleleTime() {
-  diag('Free time: ukuleles from the star trunk');
+  // the two songs on the sheet music take turns
+  const songN = +store.get('ukeSongN', 0); store.set('ukeSongN', songN + 1); const song = songN % 2 === 0 ? 'early' : 'twinkle';
+  if (REF.sheet) { REF.sheet.mat.map = REF.sheet.tex[song]; REF.sheet.mat.needsUpdate = true; }
+  diag('Free time: ukuleles from the star trunk (' + (song === 'early' ? 'Early One Morning' : 'Twinkle, Twinkle') + ')');
   const S = SHOW; SHOW.camLock = false;
   // a little out of tune after a week in the trunk
   for (const u of ['uke_w', 'uke_g']) UKE.tune[u] = [0, 1, 2, 3].map(() => (Math.random() - .5) * 60);
@@ -4027,16 +4050,40 @@ async function ukuleleTime() {
   for (const [ch, tries] of [['F', 2], ['G7', 3]]) for (let k = 0; k < tries; k++) { await strumBar(GUS, 'uke_g', ch, 'DDUD', 88, k < tries - 1); if (k === 0) await sayC('Gus', ch === 'G7' ? 'G7 is a finger twister!' : 'Almost...', { e: 'thinking' }); }
   await sayC('Wendell', 'Every try was better than the one before. That is practice.', { e: 'happy' });
   // together: Gus strums the chords, Wendell picks the melody from the sheet music
-  await sayC('Gus', 'Let\'s play the song on the sheet music! I\'ll strum, you play the tune.', { e: 'excited' });
-  await sayC('Wendell', 'Harmony. Two parts that fit together. Ready? One, two, three...', { e: 'happy' });
-  two();
-  const beat = 60 / 100;
-  for (let i = 0; i < TWINKLE.notes.length; i++) {
-    if (i % 2 === 0) { GUS.strumK = 1; UKE.strum('uke_g', TWINKLE.chords[Math.floor(i / 2) % TWINKLE.chords.length], true, .2); }
-    const n = TWINKLE.notes[i]; if (n) { WEN.strumK = 1; UKE.note('uke_w', n, .42); }
-    await sleep(beat * 1000);
+  if (song === 'early') {
+    await sayC('Gus', 'What song is on the sheet music today?', { e: 'excited' });
+    await sayC('Wendell', 'Early One Morning. A very old English folk song. People have been singing it for more than two hundred years.', { e: 'happy', g: 'read' });
+    await sayC('Wendell', 'It starts: Early one morning, just as the sun was rising, I heard a maid sing in the valley below.', { e: 'happy', g: 'read' });
+    await sayC('Gus', 'A morning song! We could play it for the sun tomorrow.', { e: 'excited' });
+    await sayC('Gus', 'It has two new chords for me. G minor, and B flat.', { e: 'thinking' });
+    await strumBar(GUS, 'uke_g', 'Gm', 'DDUD', 84, true);
+    await sayC('Gus', 'G minor sounds a little bit sad. In a nice way.', { e: 'thinking' });
+    await strumBar(GUS, 'uke_g', 'Bb', 'DDUD', 84, true); await strumBar(GUS, 'uke_g', 'Bb', 'DDUD', 84, true);
+    await sayC('Gus', 'B flat is a big stretch! My fingers are doing yoga.', { e: 'silly', joke: true });
+    await sayC('Wendell', 'Flatten your first finger across all four strings. Like a little bridge.', { e: 'happy' });
+    await strumBar(GUS, 'uke_g', 'Bb', 'DDUD', 84);
+    await sayC('Gus', 'There it is!', { e: 'excited', g: 'cheer' });
+    await sayC('Wendell', 'Let\'s try just the first line, slowly. I play the tune, you play the chords.', { e: 'happy' });
+    two(); await playEarly(16, true);
+    await sayC('Gus', 'Ooh. One of your notes sounded surprised.', { e: 'thinking' });
+    await sayC('Wendell', 'You\'re right. There is a little flat sign here. That note is B flat, not B. I missed it.', { e: 'prim', g: 'read' });
+    await sayC('Gus', 'Nobody\'s perfect. Again!', { e: 'happy' });
+    two(); await playEarly(16);
+    await sayC('Wendell', 'Better! Now the whole song. Ready? One, two, three...', { e: 'happy' });
+    two(); await playEarly();
+    UKE.strum('uke_g', 'F', true, .25); UKE.note('uke_w', 65, .4); await sleep(1800);
+  } else {
+    await sayC('Gus', 'Let\'s play the song on the sheet music! I\'ll strum, you play the tune.', { e: 'excited' });
+    await sayC('Wendell', 'Harmony. Two parts that fit together. Ready? One, two, three...', { e: 'happy' });
+    two();
+    const beat = 60 / 100;
+    for (let i = 0; i < TWINKLE.notes.length; i++) {
+      if (i % 2 === 0) { GUS.strumK = 1; UKE.strum('uke_g', TWINKLE.chords[Math.floor(i / 2) % TWINKLE.chords.length], true, .2); }
+      const n = TWINKLE.notes[i]; if (n) { WEN.strumK = 1; UKE.note('uke_w', n, .42); }
+      await sleep(beat * 1000);
+    }
+    UKE.strum('uke_g', 'C', true, .25); UKE.note('uke_w', 60, .4); await sleep(1600);
   }
-  UKE.strum('uke_g', 'C', true, .25); UKE.note('uke_w', 60, .4); await sleep(1600);
   await sayC('Gus', 'We sounded like ONE big ukulele!', { e: 'excited', g: 'cheer' });
   await sayC('Wendell', 'Because we listened to each other. That is the secret.', { e: 'happy' });
   // put everything back where it belongs, and close the lid
@@ -4050,7 +4097,7 @@ async function ukuleleTime() {
   for (const k of ['uke_g', 'sheet_music']) { GUS.play('reach'); await sleep(450); GUS.putBack(k); }
   WEN.play('reach'); await trunkLid(false);
   await say('Gus', 'Goodnight, ukuleles. See you next practice!', { e: 'happy', g: 'wave' });
-  MEM.log.push({ t: Date.now(), title: 'Free time: ukuleles', premise: 'They learned to play the ukuleles from the star trunk', lesson: 'practice makes progress', element: 'none', prop: 'none', script: 'ukulele', score: 0, src: 'free' }); saveMem();
+  MEM.log.push({ t: Date.now(), title: 'Free time: ukuleles', premise: 'They learned to play ' + (song === 'early' ? 'Early One Morning' : 'Twinkle, Twinkle, Little Star') + ' on the ukuleles from the star trunk', lesson: 'practice makes progress', element: 'none', prop: 'none', script: 'ukulele', score: 0, src: 'free' }); saveMem();
 }
 async function freeTime() {
   FREE.since = 0;
