@@ -797,7 +797,12 @@ function buildBookcase() {
   // Mr. Fennimore's bowl
   const bz = comps[1][0], bx = xb - .16, by = iy0 + .25;
   const bowl = new Part('Fish_Bowl');
-  bowl.sphere([bx, by, bz + .1], .1, M.Glass, { segs: 28, rings: 16 });
+  // the glass bowl has a round opening at the top, with a rolled rim
+  { const open = .62, gl = M.Glass.clone(); gl.side = THREE.DoubleSide; gl.name = 'BowlGlass';
+    const g = new THREE.SphereGeometry(.1, 32, 18, 0, Math.PI * 2, open, Math.PI - open); g.rotateX(Math.PI / 2);
+    bowl._add(g, gl, new THREE.Matrix4().makeTranslation(bx, by, bz + .1));
+    const rr = .1 * Math.sin(open), rz = .1 * Math.cos(open), rim = new THREE.TorusGeometry(rr, .0045, 8, 40);
+    bowl._add(rim, gl, new THREE.Matrix4().makeTranslation(bx, by, bz + .1 + rz)); }
   bowl.sphere([bx, by, bz + .1], .093, M.Water, { segs: 28, rings: 14, lower: true });
   bowl.cyl([bx, by, bz + .012], .06, .02, M.Pebble, { segs: 16 });
   bowl.build('props', { shadow: false });
