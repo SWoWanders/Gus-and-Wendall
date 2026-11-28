@@ -1122,6 +1122,7 @@ function buildBathroom() {
   regItem('toothbrush', tb.build('props', { loc: [face + .05, sky + .15, .93] }), "Wendell's toothbrush");
   const tg = new Part('Toothbrush_Gus', .003).box([0, 0, .085], [.014, .01, .17], M.CapBlueW).box([0, -.009, .158], [.012, .01, .03], M.Bristle).box([0, -.0095, .148], [.0125, .011, .008], M.Jam);
   regItem('toothbrush_gus', tg.build('props', { loc: [face + .065, sky + .135, .93] }), "Gus's toothbrush");
+  buildCalendar();
   const mr = new Part('Bath_Mirror'), wf = 4.5 + INT_T / 2;
   mr.ellipseOnWall('y', [wf + .01, sky, 1.6], .26, .34, .02, M.Gold, 40); mr.ellipseOnWall('y', [wf + .022, sky, 1.6], .22, .3, .006, M.Mirror, 40); mr.build('bath');
   // toilet faces -x against the closet partition
@@ -1174,6 +1175,124 @@ function buildFamily() {
   for (let i = 1; i < 6; i++) home.rod([xc + .01 - i * .004 + .0, 3.7 + i * .004, zs + i * .033], [xc + .03 - i * .004, 3.7 + i * .004, zs + i * .033], .0015, M.Walnut, 4);
   home.cyl([xc + .06, 3.3, zs + .013], .012, .025, M.Chrome, { segs: 12 });
   home.build('ext');
+}
+
+// ============================================================================
+// THE BATHROOM CALENDAR — an Ottawa scene for each month (original painted
+// illustrations), and the real month's grid with today circled
+// ============================================================================
+const CAL_MONTHS = [['JANUARY', 'janvier'], ['FEBRUARY', 'février'], ['MARCH', 'mars'], ['APRIL', 'avril'], ['MAY', 'mai'], ['JUNE', 'juin'], ['JULY', 'juillet'], ['AUGUST', 'août'], ['SEPTEMBER', 'septembre'], ['OCTOBER', 'octobre'], ['NOVEMBER', 'novembre'], ['DECEMBER', 'décembre']];
+const CAL_CAPTIONS = ['Skating on the Rideau Canal', 'Ice sculptures at Winterlude', 'Sugar shack season', 'The river ice breaks up', 'Tulips by Dow’s Lake', 'Saturday at the ByWard Market', 'Canada Day fireworks', 'Boats in the Rideau Canal locks', 'Chinatown Royal Gateway at dusk', 'Autumn colours in Gatineau Park', 'Evening at the Dominion Observatory', 'Holiday lights on the Hill'];
+function ottawaYMD() {
+  const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto', year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(new Date());
+  const g = t => +p.find(x => x.type === t).value; return { y: g('year'), m: g('month') - 1, d: g('day') };
+}
+function nthWeekday(y, m, wd, n) { const first = new Date(y, m, 1).getDay(); return 1 + ((wd - first + 7) % 7) + (n - 1) * 7; }
+function lastWeekdayBefore(y, m, day, wd) { for (let d = day - 1; d > day - 8; d--) if (new Date(y, m, d).getDay() === wd) return d; return day - 1; }
+function calHolidays(y, m) {
+  const h = {};
+  if (m === 0) h[1] = "New Year's Day";
+  if (m === 1) { h[nthWeekday(y, 1, 1, 3)] = 'Family Day'; h[14] = "Valentine's Day"; }
+  if (m === 4) h[lastWeekdayBefore(y, 4, 25, 1)] = 'Victoria Day';
+  if (m === 5) h[21] = "Nat'l Indigenous Peoples Day";
+  if (m === 6) h[1] = 'Canada Day';
+  if (m === 7) h[nthWeekday(y, 7, 1, 1)] = 'Civic Holiday';
+  if (m === 8) h[nthWeekday(y, 8, 1, 1)] = 'Labour Day';
+  if (m === 9) { h[nthWeekday(y, 9, 1, 2)] = 'Thanksgiving'; h[31] = 'Halloween'; }
+  if (m === 10) h[11] = 'Remembrance Day';
+  if (m === 11) { h[25] = 'Christmas Day'; h[26] = 'Boxing Day'; }
+  return h;
+}
+// ---- small painting helpers ----
+function gradSky(c, w, h, top, bot) { const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, top); g.addColorStop(1, bot); c.fillStyle = g; c.fillRect(0, 0, w, h); }
+function rect(c, x, y, w, h, col) { c.fillStyle = col; c.fillRect(x, y, w, h); }
+function tri(c, x1, y1, x2, y2, x3, y3, col) { c.fillStyle = col; c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.lineTo(x3, y3); c.closePath(); c.fill(); }
+function dot(c, x, y, r, col) { c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }
+function hills(c, w, base, amp, col, seed) { c.fillStyle = col; c.beginPath(); c.moveTo(0, base + 60); for (let x = 0; x <= w; x += 8) c.lineTo(x, base - amp * (.5 + .5 * Math.sin(x * .013 + seed) * Math.cos(x * .007 + seed * 2))); c.lineTo(w, base + 300); c.lineTo(0, base + 300); c.fill(); }
+function parliament(c, cx, base, s, col, glow) {        // a simple Gothic-revival silhouette with a central clock tower
+  rect(c, cx - 150 * s, base - 50 * s, 300 * s, 50 * s, col);
+  for (let i = -6; i <= 6; i++) tri(c, cx + i * 24 * s - 9 * s, base - 50 * s, cx + i * 24 * s + 9 * s, base - 50 * s, cx + i * 24 * s, base - 64 * s, col);
+  rect(c, cx - 18 * s, base - 150 * s, 36 * s, 100 * s, col); tri(c, cx - 22 * s, base - 150 * s, cx + 22 * s, base - 150 * s, cx, base - 205 * s, col);
+  rect(c, cx - 2 * s, base - 222 * s, 4 * s, 18 * s, col);
+  if (glow) { dot(c, cx, base - 128 * s, 7 * s, glow); for (let i = -5; i <= 5; i++) if (i) rect(c, cx + i * 26 * s - 4 * s, base - 38 * s, 8 * s, 14 * s, glow); }
+}
+function snow(c, w, h, n, R) { for (let i = 0; i < n; i++) dot(c, R() * w, R() * h, 1 + R() * 2.2, 'rgba(255,255,255,.85)'); }
+function tree(c, x, base, hgt, col) { tri(c, x - hgt * .28, base, x + hgt * .28, base, x, base - hgt, col); rect(c, x - 3, base, 6, 8, '#4a3220'); }
+function round(c, x, y, r, col) { dot(c, x, y, r, col); }
+const CAL_SCENES = [
+  (c, w, h, R) => { gradSky(c, w, h, '#2b3f73', '#f2a96e'); parliament(c, w * .7, h * .52, .55, '#1d2440', '#ffd27a'); rect(c, 0, h * .55, w, h * .45, '#dfeef7'); rect(c, 0, h * .62, w, h * .2, '#b8d8ea');
+    for (let i = 0; i < 14; i++) { const x = R() * w, y = h * .64 + R() * h * .16; rect(c, x - 2, y - 14, 4, 12, ['#c8343b', '#3f6fb0', '#2f7f7a', '#e2a33a'][i % 4]); dot(c, x, y - 17, 3, '#f1d4b0'); } snow(c, w, h * .55, 40, R); },
+  (c, w, h, R) => { gradSky(c, w, h, '#0e1838', '#3a4f8a'); rect(c, 0, h * .7, w, h * .3, '#e8f2fb');
+    for (const [x, s] of [[.25, 1], [.55, 1.3], [.8, .9]]) { const X = w * x, B = h * .72; c.fillStyle = 'rgba(170,220,255,.85)'; c.beginPath(); c.moveTo(X - 40 * s, B); c.lineTo(X - 25 * s, B - 90 * s); c.lineTo(X, B - 120 * s); c.lineTo(X + 28 * s, B - 85 * s); c.lineTo(X + 40 * s, B); c.fill(); dot(c, X, B - 70 * s, 14 * s, 'rgba(255,255,255,.6)'); }
+    for (let i = 0; i < 26; i++) dot(c, i * w / 25, h * .2 + Math.sin(i) * 12, 4, ['#ff6fb5', '#7fe0ff', '#ffe066'][i % 3]); snow(c, w, h, 60, R); },
+  (c, w, h, R) => { gradSky(c, w, h, '#9fc7e8', '#e6eef2'); rect(c, 0, h * .65, w, h * .35, '#f2f4f2'); for (let i = 0; i < 12; i++) dot(c, R() * w, h * .7 + R() * h * .25, 10 + R() * 18, '#8a7a5c');
+    for (const x of [.12, .32, .85]) { const X = w * x; rect(c, X - 6, h * .3, 12, h * .38, '#5a4030'); dot(c, X, h * .3, 46, 'rgba(110,90,70,.5)'); rect(c, X + 6, h * .5, 12, 14, '#9aa5ad'); }
+    rect(c, w * .45, h * .42, w * .3, h * .25, '#8b4a2b'); tri(c, w * .42, h * .42, w * .78, h * .42, w * .6, h * .3, '#5a2e1a'); rect(c, w * .56, h * .55, w * .06, h * .12, '#3a2010'); for (let i = 0; i < 4; i++) dot(c, w * .68 + i * 6, h * .26 - i * 18, 10 + i * 4, 'rgba(255,255,255,.7)'); },
+  (c, w, h, R) => { gradSky(c, w, h, '#88b4dc', '#dbe8f0'); hills(c, w, h * .45, 30, '#6b8a73', 1); rect(c, 0, h * .5, w, h * .5, '#4d7da0');
+    for (let i = 0; i < 18; i++) { const x = R() * w, y = h * .55 + R() * h * .4; c.fillStyle = '#eef4f8'; c.beginPath(); c.moveTo(x, y); c.lineTo(x + 30 + R() * 30, y - 4); c.lineTo(x + 40, y + 8); c.lineTo(x + 6, y + 10); c.fill(); }
+    c.strokeStyle = '#3a3a40'; c.lineWidth = 4; c.beginPath(); c.moveTo(0, h * .42); c.lineTo(w, h * .4); c.stroke(); for (let x = 0; x < w; x += 36) { c.beginPath(); c.moveTo(x, h * .42); c.lineTo(x + 18, h * .32); c.lineTo(x + 36, h * .42); c.stroke(); } c.beginPath(); c.moveTo(0, h * .32); c.lineTo(w, h * .31); c.stroke(); },
+  (c, w, h, R) => { gradSky(c, w, h, '#8cc8f0', '#d8f0ff'); rect(c, 0, h * .42, w, h * .12, '#5a9cc8'); rect(c, 0, h * .54, w, h * .46, '#6aa84f');
+    for (let row = 0; row < 7; row++) for (let i = 0; i < 16; i++) { const x = i * w / 15 + (row % 2) * 12, y = h * .6 + row * h * .055, col = ['#e2304a', '#ffd23f', '#ff7eb6', '#ffffff', '#9b59d0'][(row + Math.floor(i / 4)) % 5]; rect(c, x - 1, y, 2, 14, '#2f6a2a'); c.fillStyle = col; c.beginPath(); c.ellipse(x, y - 2, 6 + row * .6, 9 + row * .8, 0, 0, 7); c.fill(); } },
+  (c, w, h, R) => { gradSky(c, w, h, '#a8d8f8', '#f0f6fa'); rect(c, 0, h * .25, w, h * .4, '#c9a27a'); for (let i = 0; i < 9; i++) rect(c, 20 + i * (w - 40) / 9, h * .3, 18, 22, '#5a3a22');
+    for (let i = 0; i < 4; i++) { const x = 10 + i * w / 4; for (let k = 0; k < 6; k++) rect(c, x + k * 20, h * .58, 20, 26, k % 2 ? '#ffffff' : ['#c8343b', '#2f7f7a', '#e2a33a', '#3f6fb0'][i]); rect(c, x + 4, h * .64, 112, 70, '#7a5a3a'); for (let k = 0; k < 9; k++) dot(c, x + 16 + (k % 5) * 22, h * .7 + Math.floor(k / 5) * 20, 9, ['#e2304a', '#ffd23f', '#6aa84f', '#ff8a24'][k % 4]); }
+    rect(c, 0, h * .9, w, h * .1, '#8a8a8a'); },
+  (c, w, h, R) => { gradSky(c, w, h, '#060b24', '#1a2550'); parliament(c, w * .5, h * .82, .7, '#0d1124', '#ffe2a0'); rect(c, 0, h * .82, w, h * .18, '#0b0f1e');
+    for (const [x, y, col] of [[.25, .25, '#ff4d5e'], [.6, .18, '#ffffff'], [.82, .32, '#ff4d5e'], [.42, .38, '#ffd23f']]) for (let k = 0; k < 28; k++) { const a = k / 28 * 6.28, r = 40 + (k % 3) * 8; c.strokeStyle = col; c.lineWidth = 2; c.beginPath(); c.moveTo(w * x + Math.cos(a) * 8, h * y + Math.sin(a) * 8); c.lineTo(w * x + Math.cos(a) * r, h * y + Math.sin(a) * r); c.stroke(); } },
+  (c, w, h, R) => { gradSky(c, w, h, '#7cc0ee', '#eaf6ff'); rect(c, 0, h * .5, w, h * .5, '#3f7fa8'); rect(c, 0, h * .42, w * .3, h * .58, '#9a8a72'); rect(c, w * .7, h * .42, w * .3, h * .58, '#9a8a72');
+    rect(c, w * .3, h * .5, 14, h * .5, '#5a3a22'); rect(c, w * .7 - 14, h * .5, 14, h * .5, '#5a3a22'); for (const [x, y, col] of [[.42, .64, '#ffffff'], [.55, .78, '#c8343b']]) { c.fillStyle = col; c.beginPath(); c.moveTo(w * x - 40, h * y); c.lineTo(w * x + 40, h * y); c.lineTo(w * x + 30, h * y + 16); c.lineTo(w * x - 30, h * y + 16); c.fill(); rect(c, w * x - 12, h * y - 14, 24, 14, '#e8e0d0'); }
+    tree(c, w * .1, h * .42, 70, '#2f6a2a'); tree(c, w * .9, h * .42, 60, '#2f6a2a'); },
+  (c, w, h, R) => { gradSky(c, w, h, '#16306e', '#5a7cc0'); rect(c, 0, h * .78, w, h * .22, '#2a2a33'); for (let i = 0; i < 6; i++) rect(c, R() * w, h * .85 + R() * h * .1, 60 + R() * 60, 3, ['#ff3b30', '#ffe0a0'][i % 2]);
+    const L = w * .14, Rr = w * .86, T = h * .3, col = '#c8343b'; rect(c, L, T, 18, h * .48, col); rect(c, Rr - 18, T, 18, h * .48, col); rect(c, L - 20, T - 8, Rr - L + 40, 36, '#2f7f7a'); rect(c, L - 10, T + 28, Rr - L + 20, 14, '#e2a33a');
+    for (const [x, y, s] of [[.5, .17, 1.2], [.3, .22, .8], [.7, .22, .8], [.15, .26, .6], [.85, .26, .6]]) { const X = w * x, Y = h * y; c.fillStyle = '#7a2a1a'; c.beginPath(); c.moveTo(X - 70 * s, Y + 20 * s); c.quadraticCurveTo(X, Y - 10 * s, X + 70 * s, Y + 20 * s); c.lineTo(X + 50 * s, Y + 26 * s); c.lineTo(X - 50 * s, Y + 26 * s); c.fill(); rect(c, X - 40 * s, Y + 26 * s, 80 * s, 22 * s, '#2f7f7a'); }
+    rect(c, w * .44, h * .24, w * .12, h * .06, '#1f3f8a'); for (let i = 0; i < 6; i++) dot(c, L + 10 + i * (Rr - L) / 5, T + 34, 3, '#ffe28a'); },
+  (c, w, h, R) => { gradSky(c, w, h, '#9fd0f0', '#eef6fa'); hills(c, w, h * .4, 40, '#c8642a', 2); hills(c, w, h * .5, 35, '#e2a33a', 4); hills(c, w, h * .6, 30, '#b8402a', 6); rect(c, 0, h * .66, w, h * .34, '#4f86a8');
+    for (let i = 0; i < 30; i++) dot(c, R() * w, h * .45 + R() * h * .18, 6 + R() * 8, ['#e2304a', '#ff8a24', '#ffd23f', '#8a3a1a'][i % 4]); for (let i = 0; i < 8; i++) rect(c, R() * w, h * .7 + R() * h * .25, 30 + R() * 40, 2, 'rgba(255,255,255,.6)'); },
+  (c, w, h, R) => { gradSky(c, w, h, '#0c1230', '#3a3f6e'); for (let i = 0; i < 90; i++) dot(c, R() * w, R() * h * .55, R() * 1.6 + .3, '#fff'); rect(c, 0, h * .75, w, h * .25, '#3a4a32');
+    const X = w * .5, B = h * .75; rect(c, X - 110, B - 70, 220, 70, '#b9a58a'); for (let i = -4; i <= 4; i++) rect(c, X + i * 22 - 5, B - 58, 10, 20, '#3a3022'); dot(c, X, B - 70, 52, '#7a8a96'); rect(c, X - 6, B - 122, 12, 52, '#2a3036'); rect(c, X - 60, B - 70, 120, 4, '#5a4a38');
+    for (const x of [.12, .86]) { tree(c, w * x, B, 120, '#24342a'); } },
+  (c, w, h, R) => { gradSky(c, w, h, '#0a1436', '#28407a'); parliament(c, w * .5, h * .7, .62, '#121a33', '#ffd27a'); rect(c, 0, h * .7, w, h * .3, '#e8f0f8');
+    for (let i = 0; i < 40; i++) dot(c, w * .1 + i * w * .8 / 39, h * .7 + Math.sin(i * .9) * 4, 3, ['#ff4d5e', '#6fe08a', '#ffd23f', '#7fc8ff'][i % 4]); tree(c, w * .14, h * .7, 90, '#1e5a32'); tree(c, w * .86, h * .7, 80, '#1e5a32'); for (let i = 0; i < 8; i++) dot(c, w * .14 + (R() - .5) * 40, h * .7 - R() * 80, 3, '#ffe08a'); snow(c, w, h, 70, R); }
+];
+function drawCalendar(c, W, H, ymd) {
+  const { y, m, d } = ymd, R = mulberry32(y * 12 + m + 7);
+  c.fillStyle = '#ffffff'; c.fillRect(0, 0, W, H);
+  // the picture (top half)
+  const ph = Math.round(H * .48); c.save(); c.beginPath(); c.rect(0, 0, W, ph); c.clip(); CAL_SCENES[m](c, W, ph, R); c.restore();
+  c.fillStyle = '#222'; c.fillRect(0, ph, W, 2);
+  // the month heading, bilingual
+  const [en, fr] = CAL_MONTHS[m];
+  c.fillStyle = '#d9533a'; c.font = '700 54px system-ui, sans-serif'; c.textAlign = 'left'; c.textBaseline = 'alphabetic'; c.fillText(en, 22, ph + 66);
+  c.font = '600 22px system-ui, sans-serif'; c.fillText(`${y} ${fr}`, 26, ph + 96);
+  // the picture's caption sits on a little strip along the bottom of the picture
+  c.fillStyle = 'rgba(0,0,0,.45)'; c.fillRect(0, ph - 26, W, 26); c.fillStyle = '#fff'; c.font = 'italic 15px system-ui, sans-serif'; c.textAlign = 'right'; c.fillText(CAL_CAPTIONS[m] + ' · Ottawa', W - 12, ph - 8);
+  // the grid
+  const top = ph + 118, gx = 18, gw = W - 36, cw = gw / 7, days = new Date(y, m + 1, 0).getDate(), first = new Date(y, m, 1).getDay(), rows = Math.ceil((first + days) / 7), rh = (H - top - 24 - 26) / rows;
+  c.font = '700 15px system-ui, sans-serif'; c.textAlign = 'center'; c.fillStyle = '#333';
+  ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'].forEach((s, i) => c.fillText(s, gx + cw * i + cw / 2, top + 16));
+  const hol = calHolidays(y, m), gy = top + 26;
+  c.strokeStyle = '#9a9a9a'; c.lineWidth = 1.2;
+  for (let r = 0; r <= rows; r++) { c.beginPath(); c.moveTo(gx, gy + r * rh); c.lineTo(gx + gw, gy + r * rh); c.stroke(); }
+  for (let k = 0; k <= 7; k++) { c.beginPath(); c.moveTo(gx + k * cw, gy); c.lineTo(gx + k * cw, gy + rows * rh); c.stroke(); }
+  for (let dd = 1; dd <= days; dd++) {
+    const idx = first + dd - 1, cx = gx + (idx % 7) * cw, cy = gy + Math.floor(idx / 7) * rh;
+    c.textAlign = 'left'; c.fillStyle = hol[dd] ? '#c8343b' : '#222'; c.font = '700 22px system-ui, sans-serif'; c.fillText(String(dd), cx + 6, cy + 24);
+    if (hol[dd]) { c.font = '600 10px system-ui, sans-serif'; c.fillStyle = '#c8343b'; const words = hol[dd].split(' '); c.fillText(words.slice(0, 2).join(' '), cx + 5, cy + rh - 16); if (words.length > 2) c.fillText(words.slice(2).join(' '), cx + 5, cy + rh - 5); }
+    if (dd === d) { c.strokeStyle = '#d9533a'; c.lineWidth = 4; c.beginPath(); c.ellipse(cx + cw / 2, cy + rh / 2, cw * .42, rh * .42, -.1, 0, 7); c.stroke(); c.strokeStyle = '#9a9a9a'; c.lineWidth = 1.2; }
+    else if (dd < d) { c.strokeStyle = 'rgba(80,80,80,.55)'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(cx + 8, cy + rh - 8); c.lineTo(cx + cw - 8, cy + 8); c.stroke(); c.strokeStyle = '#9a9a9a'; c.lineWidth = 1.2; }   // days gone by, crossed off
+  }
+}
+function buildCalendar() {
+  const W = 512, H = 768, ct = canvasTex(W, H); ct.tex.anisotropy = 8;
+  REF.calendar = { ...ct, W, H, key: '' };
+  updateCalendar();
+  // hung on the bathroom wall by a little nail, on a cardboard back
+  const x = 4.5 + INT_T / 2 + .012, y = 5.78, z = 1.5;
+  new Part('Calendar_Back').box([x, y, z], [.012, .33, .49], M.Ivory).cyl([x + .01, y, z + .27], .006, .02, M.Brass, { segs: 8, rot: [0, 90, 0] }).build('bath');
+  card('bath', .32, .48, ct.tex, [x + .008, y, z], FACE_POS_X, false);
+}
+function updateCalendar() {
+  const C = REF.calendar; if (!C) return; const ymd = ottawaYMD(), key = `${ymd.y}-${ymd.m}-${ymd.d}`;
+  if (key === C.key) return; C.key = key; drawCalendar(C.ctx, C.W, C.H, ymd); C.tex.needsUpdate = true;
 }
 
 // ============================================================================
@@ -3498,7 +3617,7 @@ function frame() {
   REF.portrait.rotation.x = REF.portraitTilt;
   const o = ottawaNow(); REF.minHand.rotation.x = -(o.m / 60) * Math.PI * 2; REF.hourHand.rotation.x = -((o.h % 12) / 12 + o.m / 720) * Math.PI * 2;
   tvT += dt; if (tvT > .1) { tvT = 0; drawTV(t); }
-  lightT += dt; if (lightT > 2) { lightT = 0; applyLight(); }
+  lightT += dt; if (lightT > 2) { lightT = 0; applyLight(); updateCalendar(); }
   updatePrecip(dt);
   if (store.get('cam', 'director') === 'director') DIRECTOR.update(dt); else controls.update();
   renderer.render(scene, camera);
