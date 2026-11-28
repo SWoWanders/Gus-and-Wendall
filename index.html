@@ -2333,9 +2333,9 @@ const FLOW = { lines: 0, aiLines: 0, fallback: 0, blocked: 0, maxGap: 0, gaps6: 
 const vname = () => (store.get('viewer', '') || '').trim() || 'friend';
 
 const SHEET = {
-  Wendell: `WENDELL: a tall, lanky plum-purple felt puppet with a white puff of hair, round wire glasses and a mustard cardigan with elbow patches. Tidy, precise and easily flustered; secretly the softest heart in the flat. Loves his classical records (kept alphabetical) and his jazz records; his favourite record of all is "Rainy Typewriter" by The Teaspoon Trio, a soft, rainy-day jazz album he often puts on quietly in the background while he reads or tidies (@play_jazz), his postcard albums from faraway places, reading, plain dry toast cut into four perfect squares, his dignified goldfish Mr. Fennimore (fed at exactly 8:00), routines and labels. His favourite TV show is "The Quiet Hour with Professor Plinth", a very slow show about one interesting rock. Speaks in complete, slightly formal sentences, sighs before bad news, and says just "Gus." when exasperated. Never mean, never shouts in anger. He cannot see the tiny family in the window planter and thinks Gus imagines them.`,
+  Wendell: `WENDELL: a tall, lanky plum-purple felt puppet with a white puff of hair, round wire glasses and a mustard cardigan with elbow patches. Tidy, precise and easily flustered; secretly the softest heart in the flat. Loves his classical records (kept alphabetical) and his jazz records; his favourite record of all is "Rainy Typewriter" by The Teaspoon Trio, a soft, rainy-day jazz album he often puts on quietly in the background while he reads or tidies (@play_jazz), his postcard albums from faraway places, reading, plain dry toast cut into four perfect squares, his dignified goldfish Mr. Fennimore (fed at exactly 8:00), routines and labels. His favourite TV show is "The Quiet Hour with Professor Plinth", a very slow show about one interesting rock. Speaks in complete, slightly formal sentences, sighs before bad news, and says just "Gus." when exasperated. Never mean, never shouts in anger. He has never once seen the tiny family in the window planter (they dive underground the instant he looks, which isn't often) and he politely doubts they exist; he thinks Gus has a lively imagination.`,
   Gus: `GUS: a short, round sky-blue fleece puppet with a mop of rust-coloured yarn hair, a crooked green knit beanie, freckles and a red-and-cream striped scarf. Cheerful, bouncy and impulsive; always halfway through a scheme; hums constantly; loves terrible puns and jam on everything. Loves his rock and roll albums by made-up bands (The Gravel Kings, Danny Dynamo & the Sparkplugs, Lightning Biscuit), Sprocket (a soft, hand-stitched felt robot his mum sewed for him when he was little, with button eyes, a patched tummy and a little wind-up key in his back that makes him waddle; Gus's most treasured thing), and the loud cartoon "Captain Kaboom's Rocket Garage". Talks in quick bursts and trails off when a new idea arrives. His catchphrase, when something wonderfully ridiculous happens, is "That's so silly. I love it!" (no more than once in a while). Notices when Wendell is sad before Wendell does. Never mean on purpose.`,
-  family: `THE THIMBLEWHISTLES: a thumb-sized seed-folk family living under the flowers in the planter outside the living-room window, in a pebble house with a bottle-cap roof. FENNEL the dad (worrier and tinkerer, always fixing the house), CLOVER the mum (practical and brave, decides when it is safe), SPRIG the older child (curious and daring, keeps trying to climb to the windowsill), HAZEL the younger child (shy and giggly, Gus's favourite), NUB the baby (mostly squeaks). High, squeaky voices; they call him "Big Gus" and the flat "the Great Indoors". Only Gus sees and talks with them; they freeze or hide whenever Wendell looks.`
+  family: `THE THIMBLEWHISTLES: a thumb-sized seed-folk family living under the flowers in the planter outside the living-room window, in a pebble house with a bottle-cap roof. FENNEL the dad (worrier and tinkerer, always fixing the house), CLOVER the mum (practical and brave, decides when it is safe), SPRIG the older child (curious and daring, keeps trying to climb to the windowsill), HAZEL the younger child (shy and giggly, Gus's favourite), NUB the baby (mostly squeaks). High, squeaky voices; they call him "Big Gus" and the flat "the Great Indoors". Only Gus sees and talks with them; whenever Wendell glances at the flower box they dive underground in a flash, so Wendell doubts they exist and Gus is often left pointing at nothing.`
 };
 const GESTURES = ['wave', 'shrug', 'point', 'facepalm', 'clap', 'arms_crossed', 'hand_on_hip', 'nod', 'head_shake', 'thinking', 'jump', 'hug', 'double_take', 'turn_to_camera', 'air_guitar', 'conduct', 'cheer', 'slow_burn', 'adjust_glasses', 'fidget'];
 const ACTIONS = ['go_<place>', 'sit', 'open_fridge', 'close_fridge', 'take_<item>', 'eat', 'give', 'put_back', 'make_toast', 'tv_plinth', 'tv_kaboom', 'tv_news', 'tv_off', 'play_classical', 'play_jazz', 'play_rock', 'stop_music', 'feed_fish', 'wind_sprocket', 'read', 'bath_fill', 'bath_bubbles', 'bath_drain', 'brush_teeth', 'straighten_portrait', 'visit_planter', 'hum', 'nap', 'gag'];
@@ -3103,7 +3103,7 @@ function clearAt(x, y, r = .17) { if (!OCC.g) return true; for (let k = 0; k < 1
 // BUSINESS — believable little things to do while waiting (never stall)
 // ============================================================================
 const BIZ = {
-  Wendell: [p => { p.play(p.holding[1] ? 'thinking' : 'adjust_glasses'); }, p => { p.play('thinking'); }, p => { SFX.sigh(); p.emotion = 'prim'; p.play('nod'); }, p => { p.play('hand_on_hip'); }, p => { p.look = V(4.4, 2.0, 1.8); p.play('thinking'); }],
+  Wendell: [p => { p.play(p.holding[1] ? 'thinking' : 'adjust_glasses'); }, p => { if (Math.random() < .25 && roomOf(p.pos().x, p.pos().y) === 'living') { p.look = V(-.25, 3.5, 1.68); p.play('thinking'); } else p.play('nod'); }, p => { p.play('thinking'); }, p => { SFX.sigh(); p.emotion = 'prim'; p.play('nod'); }, p => { p.play('hand_on_hip'); }, p => { p.look = V(4.4, 2.0, 1.8); p.play('thinking'); }],
   Gus: [p => { p.play('fidget'); }, p => { p.play('thinking'); }, p => { SFX.drum(); p.play('clap'); }, p => { p.play('air_guitar', 2); }, p => { p.look = V(0, 3.5, 1.9); p.play('wave'); }]
 };
 let lastBiz = '';
@@ -4008,12 +4008,20 @@ function frame() {
   if (REF.sky) { const sk = REF.sky; sk.k += (sk.target - sk.k) * (1 - Math.exp(-dt * 1.2)); sk.mat.opacity = sk.k * (.85 + Math.sin(t * .4) * .08); for (const m of sk.meshes) m.visible = sk.k > .01; sk.meshes[0].rotation.z += dt * .01; }
   if (GUS.snoreT && performance.now() - GUS.snoreT < 1400) GUS.punch = Math.sin((performance.now() - GUS.snoreT) / 1400 * Math.PI) * .9;
   WEN.update(dt, t); GUS.update(dt, t); keepApart(); WEN.syncHeld(); GUS.syncHeld(); updateTalk(dt);
-  // seed-folk: idle bob, hide when Wendell comes near the window
+  // seed-folk: idle bob; the moment Wendell looks toward the flower box (or comes near), they dive underground
   const wNear = Math.hypot(WEN.pos().x - NODES.window[0], WEN.pos().y - NODES.window[1]) < 1.5;
+  let wLooks = false;
+  if (WEN.posture !== 'lie' && roomOf(WEN.pos().x, WEN.pos().y) === 'living') {
+    const h = WEN.headWorld(), lt = WEN.look && WEN.look.isVector3 ? WEN.look : null, dir = lt ? V(lt.x - h.x, lt.y - h.y, 0).normalize() : WEN.forward(), toBox = V(-.25 - h.x, 3.5 - h.y, 0);
+    wLooks = toBox.length() < 4.2 && dir.dot(toBox.normalize()) > .9;
+  }
+  const duck = wNear || wLooks;
   for (const f of FAMILY) {
-    f.hide += ((wNear ? 1 : 0) - f.hide) * (1 - Math.exp(-dt * 8));
+    if (duck && f.hide < .5 && !f.dove) { f.dove = true; if (SHOW.planter || DIRECTOR.look.x < .5) SFX.bubble(); }
+    if (!duck && f.hide < .05) f.dove = false;
+    f.hide += ((duck ? 1 : 0) - f.hide) * (1 - Math.exp(-dt * (duck ? 14 : 1.2)));      // down in a flash, back up slowly
     const talking = TALK.active && TALK.active.fam === f;
-    if (!talking) { f.g.position.z = f.base.z - f.hide * .1 + Math.max(0, Math.sin(t * 2 + f.y * 9)) * .004; f.g.rotation.y *= .9; }
+    if (!talking) { f.g.position.z = f.base.z - f.hide * f.h * 1.35 + (1 - f.hide) * Math.max(0, Math.sin(t * 2 + f.y * 9)) * .004; f.g.rotation.y *= .9; }
   }
   // fish
   if (REF.fish) {
