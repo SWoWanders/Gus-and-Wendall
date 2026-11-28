@@ -3533,7 +3533,7 @@ function updateWater(dt) {
   if (!WATER.drops) initWater();
   const it = ITEMS.watering_can;
   // at the window, Gus lifts the can up onto the sill so the spout pokes out over the flower box, then tips it
-  if (it && it.holder === GUS && WATER.sill) { WATER.tilt += ((WATER.pour > .01 ? .5 : 0) - WATER.tilt) * (1 - Math.exp(-dt * 6)); it.obj.position.set(.04, 3.44, 1.66 + WATER.tilt * .06); it.obj.quaternion.setFromAxisAngle(V(0, 0, 1), -Math.PI / 2); it.obj.rotateOnAxis(V(1, 0, 0), WATER.tilt); }
+  if (it && it.holder === GUS && WATER.sill) { WATER.tilt += ((WATER.pour > .01 ? .26 : 0) - WATER.tilt) * (1 - Math.exp(-dt * 6)); it.obj.position.set(.03, 3.44, 1.638); it.obj.quaternion.setFromAxisAngle(V(0, 0, 1), -Math.PI / 2); it.obj.rotateOnAxis(V(1, 0, 0), WATER.tilt); }
   else if (it && it.holder && WATER.pour > .01) it.obj.rotateOnAxis(V(1, 0, 0), WATER.pour * .75);      // tip the can forward
   const D = WATER.drops, pa = D.pts.geometry.attributes.position.array, soil = PLANTER.zt - .03;
   if (WATER.pour > .5 && it && it.holder) {
