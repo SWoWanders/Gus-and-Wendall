@@ -546,9 +546,12 @@ function buildFlowerbox() {
   box.build('ext');
   const fl = new Part('Flowerbox_Flowers'), n = 11;
   for (let i = 0; i < n; i++) {
-    const fy = y0 + .12 + (y1 - y0 - .24) * (i + uni(-.3, .3)) / (n - 1);
-    const fx = xc + uni(-.1, .1), base = [fx, fy, zt - .04];
-    const hgt = uni(.35, .7), head = [fx - uni(.02, .1), fy + uni(-.06, .06), zt + hgt];
+    let fy = y0 + .12 + (y1 - y0 - .24) * (i + uni(-.3, .3)) / (n - 1);
+    const fx = xc + uni(-.1, .1);
+    let hgt = uni(.35, .7);
+    // leave a little gap in front of the stepladder, so Gus's face shows through when he visits
+    if (Math.abs(fy - 3.5) < .24) { fy = 3.5 + Math.sign(fy - 3.5 || 1) * .26; hgt *= .75; }
+    const base = [fx, fy, zt - .04], head = [fx - uni(.02, .1), fy + uni(-.06, .06), zt + hgt];
     fl.rod(base, head, .012, M.Stem, 8);
     for (let k = 0; k < 2; k++) { const lz = zt + hgt * uni(.2, .55), side = k ? 1 : -1; fl.sphere([fx - .01, fy + side * .06, lz], .07, M.Leaf, { scale: [.25, 1, .45], rot: [side * 25, 0, 0], segs: 12, rings: 6 }); }
     const r = uni(.06, .11), petal = pick(M.petals), centre = pick([M.Mustard, M.Black, M.Ebony, M.Orange]), petals = 5 + Math.floor(rand() * 4);
@@ -948,6 +951,7 @@ function buildBedroom() {
   ac.rod([-.005, -.03, .12], [-.005, .03, .12], .003, M.Brass, 6);
   for (const s of [-1, 1]) ac.rod([0, s * .025, .015], [0, s * .035, 0], .004, M.Brass, 6);
   REF.alarm = ac.build('bedroom', { loc: [8.08, 1.75, .6] }); REF.alarm.rotation.z = Math.PI;
+  buildBedtimeThings();
   // dresser + photo strip
   const dloc = [4.81, 1.0, 0];
   const dr = new Part('Dresser', .01); dr.box([0, 0, .475], [1.2, .48, .75], M.Walnut);
@@ -1001,6 +1005,54 @@ function buildBedroom() {
   for (const sx of [-1, 1]) sp.sphere([sx * .012, .06, .11], .011, M.Brass, { segs: 12, rings: 8, scale: [1, .3, .7] });
   regItem('sprocket', sp.build('props', { loc: [6.5, 1.0, .555], rotZ: 0 }), 'Sprocket');
 }
+
+// ---- bedtime things: hat stand with nightcaps, the star projector and its sky ----
+function nightcapPart(name, r, mA, mB, mTip, droop = 1) {
+  const p = new Part(name);
+  p.sphere([0, 0, 0], r, mA, { upper: true, segs: 24, rings: 10, scale: [1.15, 1.1, .95] });
+  p.cyl([0, 0, .006], r * 1.17, .05, mB, { segs: 24, scale: [1.0, .96, 1] });                      // rolled cuff
+  const pts = []; for (let i = 0; i <= 14; i++) { const t = i / 14; pts.push([0, (.12 + .32 * t * t) * r / .2 * droop, (.16 + .2 * Math.sin(t * 2.4)) * r / .2 - t * t * .12 * droop]); }
+  pts.forEach((q, i) => { const t = i / 14; p.sphere([q[0], q[1], q[2] + r * .55 * (1 - t)], r * (.62 - .5 * t), Math.floor(i / 2) % 2 ? mB : mA, { segs: 16, rings: 10 }); });
+  const end = pts[pts.length - 1]; p.sphere([end[0], end[1] + .02, end[2] - .01], r * .2, mTip, { segs: 14, rings: 10 });
+  return p;
+}
+function buildBedtimeThings() {
+  mat('CapCreamW', '#F3EBD6', .9); mat('CapBlueW', '#5B79B8', .9); mat('CapRedG', '#C8343B', .9); mat('CapCreamG', '#F6E7C6', .9);
+  // hat stand by the bedroom wall
+  const hx = 5.0, hy = 2.55;
+  const hs = new Part('Hat_Stand', .004);
+  hs.cyl([0, 0, .02], .17, .04, M.Walnut, { segs: 24 }); hs.rod([0, 0, .03], [0, 0, 1.62], .018, M.Teak, 12); hs.sphere([0, 0, 1.64], .035, M.Teak);
+  for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + .4; hs.rod([0, 0, 1.45], [Math.cos(a) * .17, Math.sin(a) * .17, 1.56], .01, M.Teak, 8); hs.sphere([Math.cos(a) * .17, Math.sin(a) * .17, 1.56], .016, M.Teak); }
+  hs.build('bedroom', { loc: [hx, hy, 0] });
+  REF.hatStand = [hx, hy];
+  const hook = i => { const a = i * Math.PI / 2 + .4; return [hx + Math.cos(a) * .17, hy + Math.sin(a) * .17, 1.5]; };
+  // the nightcaps hang there all day
+  REF.standCapW = nightcapPart('Stand_Cap_W', .11, M.CapCreamW, M.CapBlueW, M.CapCreamW, 1.4).build('bedroom', { loc: hook(1) }); REF.standCapW.rotation.x = 2.2;
+  REF.standCapG = nightcapPart('Stand_Cap_G', .12, M.CapRedG, M.CapCreamG, M.CapCreamG, 1.4).build('bedroom', { loc: hook(3) }); REF.standCapG.rotation.x = -2.2;
+  // ...and Gus's beanie hangs there all night
+  const sb = new Part('Stand_Beanie');
+  sb.sphere([0, 0, 0], .2, M.G_beanie, { upper: true, scale: [1.12, 1.02, .75], segs: 24, rings: 10 }); sb.cyl([0, 0, .01], .22, .045, M.G_beanie, { segs: 24, scale: [1.12, 1.02, 1] }); sb.sphere([0, 0, .17], .04, M.G_scarfC);
+  REF.standBeanie = sb.build('bedroom', { loc: [hx, hy, 1.66] }); REF.standBeanie.rotation.x = .25; REF.standBeanie.visible = false;
+  // a little star projector on the nightstand
+  const pr = new Part('Star_Projector');
+  pr.cyl([0, 0, .02], .06, .04, M.Walnut, { segs: 24 }); pr.sphere([0, 0, .04], .055, M.CapBlueW, { upper: true, segs: 24, rings: 10 });
+  for (let i = 0; i < 14; i++) { const a = i * 2.4, e = .3 + (i % 5) * .22; pr.sphere([Math.cos(a) * Math.cos(e) * .055, Math.sin(a) * Math.cos(e) * .055, .04 + Math.sin(e) * .055], .006, M.Gold, { segs: 6, rings: 4 }); }
+  pr.build('bedroom', { loc: [8.05, 2.08, .6] });
+  // the projected sky: stars and soft nebulae on the ceiling and the wall behind the beds
+  const { cv, ctx, tex } = canvasTex(1024, 1024), R = mulberry32(2026);
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 1024, 1024);
+  for (const [x, y, r, c] of [[300, 320, 260, '120,70,200'], [700, 640, 300, '40,150,190'], [620, 250, 200, '210,80,160'], [260, 760, 220, '60,90,210'], [820, 880, 160, '150,60,200']]) {
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(${c},.55)`); g.addColorStop(.5, `rgba(${c},.18)`); g.addColorStop(1, `rgba(${c},0)`); ctx.fillStyle = g; ctx.fillRect(0, 0, 1024, 1024);
+  }
+  for (let i = 0; i < 700; i++) { const x = R() * 1024, y = R() * 1024, r = R() < .93 ? .6 + R() * 1.4 : 2 + R() * 2.5; ctx.fillStyle = `rgba(255,${235 + R() * 20},${200 + R() * 55},${.5 + R() * .5})`; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); if (r > 2.5) { ctx.fillRect(x - r * 3, y - .6, r * 6, 1.2); ctx.fillRect(x - .6, y - r * 3, 1.2, r * 6); } }
+  tex.needsUpdate = true;
+  const skyMat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(3.7, 3.1), skyMat); ceil.position.set(6.5, 1.65, H - .02); ceil.rotation.x = Math.PI; COLL.bedroom.add(ceil);
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(3.1, 2.0), skyMat); back.position.set(8.42, 1.65, 1.55); back.rotation.y = -Math.PI / 2; back.rotation.z = Math.PI / 2; COLL.bedroom.add(back);
+  REF.sky = { mat: skyMat, k: 0, target: 0, meshes: [ceil, back] };
+  // Gus's toothbrush, next to Wendell's
+  return true;
+}
 function buildTwinBed(name, loc, rotZ) {
   const bw = .95, px = bw / 2 + .065, hw = bw + .15;
   const fr = new Part(name + '_Frame', .01);
@@ -1020,7 +1072,10 @@ function buildTwinBed(name, loc, rotZ) {
   const edge = pick(M.quilt);
   for (const sx of [-1, 1]) q.box([sx * (qw / 2 + .01), qy0 + ql / 2, .43], [.03, ql, .25], edge);
   q.box([0, -.99, .43], [qw + .05, .03, .25], edge); q.box([0, -.7, .585], [qw - .1, .3, .05], pick(M.quilt));
-  q.build('bedroom', { loc, rotZ });
+  const pivot = new THREE.Group(); pivot.position.set(...loc); pivot.rotation.z = rotZ * DEG; COLL.bedroom.add(pivot);
+  q.transform(new THREE.Matrix4().makeTranslation(0, .99, 0));
+  const qg = q.build('bedroom', { parent: pivot, loc: [0, -.99, 0] });
+  (REF.quilts = REF.quilts || {})[name] = { g: qg, k: 1, target: 1, lift: 0, liftT: 0 };
 }
 
 function buildBathroom() {
@@ -1059,7 +1114,9 @@ function buildBathroom() {
   sf.cyl([face + .05, sky + .15, .95], .025, .07, M.Glass, { segs: 14 });
   sf.build('bath');
   const tb = new Part('Toothbrush', .003).box([0, 0, .085], [.014, .01, .17], M.ToothHandle).box([0, -.009, .158], [.012, .01, .03], M.Bristle).box([0, -.0095, .148], [.0125, .011, .008], M.BristleBlue);
-  regItem('toothbrush', tb.build('props', { loc: [face + .05, sky + .15, .93] }), 'a toothbrush');
+  regItem('toothbrush', tb.build('props', { loc: [face + .05, sky + .15, .93] }), "Wendell's toothbrush");
+  const tg = new Part('Toothbrush_Gus', .003).box([0, 0, .085], [.014, .01, .17], M.CapBlueW).box([0, -.009, .158], [.012, .01, .03], M.Bristle).box([0, -.0095, .148], [.0125, .011, .008], M.Jam);
+  regItem('toothbrush_gus', tg.build('props', { loc: [face + .065, sky + .135, .93] }), "Gus's toothbrush");
   const mr = new Part('Bath_Mirror'), wf = 4.5 + INT_T / 2;
   mr.ellipseOnWall('y', [wf + .01, sky, 1.6], .26, .34, .02, M.Gold, 40); mr.ellipseOnWall('y', [wf + .022, sky, 1.6], .22, .3, .006, M.Mirror, 40); mr.build('bath');
   // toilet faces -x against the closet partition
@@ -1211,6 +1268,10 @@ class Puppet {
       this.eyes.push({ g: eg, pupil: pg, lid, brow: brow.parent, side });
     }
     this.extras(name, fy);
+    const capR = s.headR * (name === 'Gus' ? .84 : 1.02);
+    this.cap = (name === 'Gus' ? nightcapPart('cap', capR, M.CapRedG, M.CapCreamG, M.CapCreamG) : nightcapPart('cap', capR, M.CapCreamW, M.CapBlueW, M.CapCreamW))
+      .build('cast', { parent: this.head, loc: [0, .01, s.headR * (name === 'Gus' ? .42 : .55)] });
+    this.cap.scale.set(s.headScale[0] * .95, 1, name === 'Gus' ? .9 : 1); this.cap.rotation.x = -.12; this.cap.visible = false;
     // state
     this.cur = {}; this.tgt = {};
     this.heading = 0; this.posture = 'stand'; this.seatZ = 0; this.walking = false; this.phase = 0;
@@ -1248,7 +1309,7 @@ class Puppet {
       bn.sphere([0, .01, s.headR * .48], s.headR * .92, M.G_beanie, { upper: true, scale: [1.12, 1.02, .75], segs: 24, rings: 10 });
       bn.cyl([0, .01, s.headR * .5], s.headR * 1.04, .05, M.G_beanie, { segs: 24, scale: [1.12, 1.02, 1] });
       bn.sphere([0, .01, s.headR * 1.2], .045, M.G_scarfC, { segs: 12, rings: 8 });
-      const bg = bn.build('cast', { parent: this.head }); bg.rotation.y = .18; bg.rotation.x = -.08;
+      const bg = bn.build('cast', { parent: this.head }); bg.rotation.y = .18; bg.rotation.x = -.08; this.beanie = bg;
       new Part('nose').sphere([0, fy * 1.01, .03], .04, M.G_nose, { scale: [1, .8, .9] }).build('cast', { parent: this.head });
       const fr = new Part('freckles');
       for (const side of [-1, 1]) for (const [dx, dz] of [[0, 0], [.025, .015], [-.02, .015], [.012, -.015]]) fr.sphere([side * (s.eyeSpread + .04 + dx), fy * .86, dz - .01], .006, M.G_freckle, { segs: 6, rings: 4 });
@@ -1268,7 +1329,10 @@ class Puppet {
   // ---- posture ----
   sit(x, y, heading, seatZ) { this.posture = 'sit'; this.root.position.set(x, y, Math.max(0, seatZ - this.s.hipH)); this.heading = this.headingTarget = heading; }
   stand() { if (this.posture === 'stand') return; this.posture = 'stand'; this.root.position.z = this.standZ || 0; }
-  lie(x, y, z) { this.posture = 'lie'; this.root.position.set(x, y, z); }
+  lie(x, y, z) { this.posture = 'lie'; this.trans = null; this.root.position.set(x, y, z); }
+  // sit on the edge -> swing round and lie down (and the reverse), over a couple of seconds
+  toLie(x, y, z, dur = 2.2) { return new Promise(res => { this.trans = { t: 0, dur, fromP: this.root.position.clone(), toP: V(x, y, z), fromQ: this.root.quaternion.clone(), toQ: this.lieQuat.clone(), mid: () => { this.posture = 'lie'; }, done: () => { this.posture = 'lie'; }, res }; }); }
+  fromLie(x, y, heading, seatZ, dur = 2.2) { return new Promise(res => { const q = new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), heading); this.heading = this.headingTarget = heading; this.trans = { t: 0, dur, fromP: this.root.position.clone(), toP: V(x, y, Math.max(0, seatZ - this.s.hipH)), fromQ: this.root.quaternion.clone(), toQ: q, mid: () => { this.posture = 'sit'; this.seatZ = seatZ; }, done: () => { this.posture = 'sit'; }, res }; }); }
   // ---- per-frame ----
   update(dt, t) {
     const s = this.s, T = this.tgt;
@@ -1362,7 +1426,13 @@ class Puppet {
         this.walking = true;
       }
     }
-    if (this.posture === 'lie') this.root.quaternion.copy(this.lieQuat);
+    if (this.trans) {
+      const T = this.trans; T.t += dt; const k0 = Math.min(1, T.t / T.dur), k = k0 * k0 * (3 - 2 * k0);
+      this.root.position.lerpVectors(T.fromP, T.toP, k); this.root.quaternion.slerpQuaternions(T.fromQ, T.toQ, Math.min(1, k * 1.15));
+      if (!T.midDone && k0 > .45) { T.midDone = true; T.mid(); }
+      if (k0 >= 1) { this.trans = null; T.done(); this.root.position.copy(T.toP); T.res(); }
+    }
+    else if (this.posture === 'lie') this.root.quaternion.copy(this.lieQuat);
     else this.root.quaternion.setFromAxisAngle(V(0, 0, 1), this.heading);
     // hop (jump gesture)
     if (this.hop) { this.hop.t += dt; const k = this.hop.t / .45; this.root.position.z = (this.hop.z0) + Math.sin(Math.min(1, k) * Math.PI) * .18; if (k >= 1) { this.root.position.z = this.hop.z0; this.hop = null; } }
@@ -1415,8 +1485,8 @@ const EMO = {
   sad: { brow: -.2, tilt: .8, lid: .3, headX: .15 }, sorry: { brow: -.1, tilt: .7, lid: .2, headX: .18 }, worried: { brow: .4, tilt: .8 },
   surprised: { brow: 1.2, jaw: .25 }, sleepy: { lid: .7, headX: .12 }, thinking: { brow: .3, tilt: -.2, headX: -.1, headY: .1 }
 };
-const GEST_DUR = { wave: 2, shrug: 1.4, point: 1.6, facepalm: 2, clap: 1.6, arms_crossed: 3, hand_on_hip: 3, nod: 1, head_shake: 1.2, thinking: 2.6, jump: .6, hug: 2.4, double_take: 1.2, turn_to_camera: 1.8, air_guitar: 3, conduct: 3, eat: 2.2, read: 4, cheer: 1.8, slow_burn: 2.4, adjust_glasses: 1.5, fidget: 2, wind: 2.2, reach: 1.2, brush: 3, splash: 2 };
-const GEST_USES = { adjust_glasses: [1], wave: [1], point: [1], facepalm: [1], clap: [-1, 1], arms_crossed: [-1, 1], hand_on_hip: [-1, 1], thinking: [1], hug: [-1, 1], air_guitar: [-1, 1], conduct: [1], eat: [1], read: [-1, 1], cheer: [-1, 1], wind: [-1, 1], reach: [1], brush: [1], splash: [-1, 1] };
+const GEST_DUR = { wave: 2, shrug: 1.4, point: 1.6, facepalm: 2, clap: 1.6, arms_crossed: 3, hand_on_hip: 3, nod: 1, head_shake: 1.2, thinking: 2.6, jump: .6, hug: 2.4, double_take: 1.2, turn_to_camera: 1.8, air_guitar: 3, conduct: 3, eat: 2.2, read: 4, cheer: 1.8, hat: 1.4, slow_burn: 2.4, adjust_glasses: 1.5, fidget: 2, wind: 2.2, reach: 1.2, brush: 3, splash: 2 };
+const GEST_USES = { hat: [-1, 1], adjust_glasses: [1], wave: [1], point: [1], facepalm: [1], clap: [-1, 1], arms_crossed: [-1, 1], hand_on_hip: [-1, 1], thinking: [1], hug: [-1, 1], air_guitar: [-1, 1], conduct: [1], eat: [1], read: [-1, 1], cheer: [-1, 1], wind: [-1, 1], reach: [1], brush: [1], splash: [-1, 1] };
 const GEST = {
   wave(b, k, t) { b.shX1 = -.3; b.shY1 = -1.6 * env(k); b.elX1 = -1.2 + Math.sin(t * 12) * .35; b.curl1 = 0; },
   shrug(b, k) { const e = env(k); for (const s of [-1, 1]) { b['shY' + s] = -s * .5 * e; b['elX' + s] = -1.3 * e; b['curl' + s] = 0; } b.headZ += .2 * e; b.headX -= .05 * e; },
@@ -1444,6 +1514,7 @@ const GEST = {
   slow_burn(b, k) { const e = Math.min(1, k * 1.6) * (k > .9 ? (1 - k) * 10 : 1); b.brow = -.5 * e; b.browTilt = -.5 * e; b.lid = .38 * e; b.headX -= .04 * e; },
   adjust_glasses(b, k) { const e = env(k); b.shX1 = -1.65 * e; b.shY1 = .55 * e; b.elX1 = -2.6 * e; b.curl1 = .55; b.headX -= .05 * e; },
   fidget(b, k, t) { const e = env(k); b.hipsZ += Math.abs(Math.sin(t * 9)) * .025 * e; b.torsoY += Math.sin(t * 4.5) * .06 * e; b.headZ += Math.sin(t * 4.5 + 1) * .1 * e; for (const s of [-1, 1]) b['shY' + s] = -s * (.15 + Math.sin(t * 9 + s) * .1) * e; },
+  hat(b, k) { const e = Math.sin(Math.min(1, k) * Math.PI); for (const s of [-1, 1]) { b['shX' + s] = -1.5 * e; b['shY' + s] = -s * -.55 * e; b['elX' + s] = -2.3 * e; b['curl' + s] = .5; } b.headX += .08 * e; },
   splash(b, k, t) { const e = env(k); for (const s of [-1, 1]) { b['shX' + s] = -1.0 * e + Math.sin(t * 15 + s) * .4 * e; b['elX' + s] = -.5; } }
 };
 function env(k) { return k < .15 ? k / .15 : k > .85 ? (1 - k) / .15 : 1; }
@@ -1601,6 +1672,7 @@ const SFX = {
   click() { tone(1200, .03, 'square', .06); },
   ding() { tone(1568, .6, 'sine', .08); tone(2093, .8, 'sine', .05, .05); },
   boom() { noise(.6, .3, 0, 250); tone(80, .5, 'sine', .2, 0, sfxGain, 40); },
+  brush() { for (let i = 0; i < 16; i++) noise(.07, .035, i * .2, 3500, 'highpass'); },
   drum() { for (let i = 0; i < 6; i++) noise(.05, .1, i * .13, 1800, 'bandpass'); }
 };
 // ---- laugh track: real CC0 studio-audience laughter by Kinoton on Freesound ----
@@ -2155,7 +2227,7 @@ const MINI = {
 // ============================================================================
 const VOICE = {
   Wendell: ["Hmm. I'm not sure about this, Gus.", "Let's think about it one step at a time.", "That is... unexpected.", "Well. That's not how I'd do it.", "Oh dear. Oh dear, oh dear.", "Mr. Fennimore would not approve.", "I suppose we could try it your way.", "Let me just straighten this first.", "Goodness. Look at the time.", "Gus, could you slow down a little, please?", "That was rather nice, actually.", "Thank you, Gus. Really.", "Shall we sort this out together?", "A sensible plan needs a sensible start.", "I was enjoying a very quiet moment.", "Now, where did I put that?", "Everything has a place, Gus.", "Interesting. Very interesting.", "Did you hear that? I think it's raining."],
-  Gus: ["That's so silly. I love it!", "Ooh! I have an idea!", "Wait, wait, wait. Hear me out.", "Okay, that went a little sideways.", "Hey Wendell, want to see something cool?", "Sprocket thinks it's a great idea.", "Oops. Did I do that?", "Hmm-hmm-hmmm... what? I'm not humming.", "We can fix it! Probably!", "That's the best idea I've had all day!", "Okay, okay. Maybe slower. A little.", "You look worried, Wendell. You okay?", "Let's do it together!", "Ta-da! Sort of.", "I'm sorry. I should have asked first.", "Thanks, buddy!", "Whoa! Did you see that?", "Can we add jam? Just a little?", "I'll be right back! Don't move!", "That's so silly. I love it.", "Is it snack time? It feels like snack time."],
+  Gus: ["That's so silly. I love it!", "Ooh! I have an idea!", "Wait, wait, wait. Hear me out.", "Okay, that went a little sideways.", "Hey Wendell, want to see something cool?", "Sprocket thinks it's a great idea.", "Oops. Did I do that?", "We can fix it! Probably!", "That's the best idea I've had all day!", "Okay, okay. Maybe slower. A little.", "You look worried, Wendell. You okay?", "Let's do it together!", "I'm sorry. I should have asked first.", "Thanks, buddy!", "Whoa! Did you see that?", "Can we add jam? Just a little?", "I'll be right back! Don't move!", "That's so silly. I love it.", "Is it snack time? It feels like snack time."],
   sleepW: ['Alphabetical... please...', 'Four squares... perfect...', 'Mozart... in the Mozart sleeve...'],
   sleepG: ['Mmm... more jam...', 'Wait for me, Captain...', 'Sprocket... you can drive...'],
   family: [['Clover', 'Big Gus? Are you awake? Never mind.'], ['Sprig', 'The moon is so big tonight!'], ['Fennel', 'Roof is fixed. Mostly.'], ['Hazel', 'Hee hee. The fireflies tickle.'], ['Nub', 'Squeak!'], ['Clover', 'Bedtime, Sprig. Right now.'], ['Sprig', 'One more minute? Please?']]
@@ -2228,7 +2300,7 @@ function parseLines(text) {
   }
   return out;
 }
-const NEVER_SAY = /good feeling about this|fennimore could watch/i;   // phrases the viewer asked us to retire
+const NEVER_SAY = /good feeling about this|fennimore could watch|ta-?da!? sort[ -]of|not humming/i;   // phrases the viewer asked us to retire
 const BANNED = /\b(as an ai|language model|ai model|chatgpt|puppet|puppeteer|script|episode|viewers|audience|camera crew|narrator|scene \d)\b/i;
 function emoFor(t) {
   const s = t.toLowerCase();
@@ -2646,8 +2718,9 @@ async function doAction(p, act) {
       await sleep(900); return;
     }
     case 'brush': {
-      await goTo(p, 'aSink'); p.faceToward(4.6, 5.0); p.play('reach'); await sleep(400); if (p.holding[1] && p.holding[-1]) p.putBack(p.holding[1]); p.take('toothbrush', 1); p.toRight('toothbrush'); usedProp('toothbrush');
-      p.play('brush'); await sleep(3000); p.putBack('toothbrush'); return;
+      const tb = p === GUS ? 'toothbrush_gus' : 'toothbrush';
+      await goTo(p, 'aSink'); p.faceToward(4.6, 5.0); p.play('reach'); await sleep(400); if (p.holding[1] && p.holding[-1]) p.putBack(p.holding[1]); p.take(tb, 1); p.toRight(tb); usedProp('toothbrush');
+      p.play('brush', 3.4); SFX.brush(); await sleep(3400); p.putBack(tb); return;
     }
     case 'straighten': { await goTo(p, 'portrait'); p.faceToward(4.45, 2.0); p.play('reach'); await sleep(500); REF.portraitTilt = 0; return; }
     case 'visit': {
@@ -2756,6 +2829,11 @@ async function performLine(L) {
   const listener = p ? other(p) : GUS;
   if (p) {
     p.emotion = L.e || emoFor(L.say);
+    if (!p.move && p.posture === 'stand' && !L.a && p.root.position.z < .3) {
+      const tgt = roomOf(listener.pos().x, listener.pos().y) === roomOf(p.pos().x, p.pos().y) && listener !== p ? listener.pos() : V(...(ANCH[roomOf(p.pos().x, p.pos().y)] || ANCH.living)[0]);
+      const A = V(...(ANCH[roomOf(p.pos().x, p.pos().y)] || ANCH.living)[0]), tx = tgt.x * .7 + A.x * .3, ty = tgt.y * .7 + A.y * .3;
+      if (Math.hypot(tx - p.pos().x, ty - p.pos().y) > .2) p.faceToward(tx, ty);
+    }
     const camLook = L.toViewer || L.g === 'turn_to_camera';
     p.look = camLook ? root.worldToLocal(camera.position.clone()) : (roomOf(listener.pos().x, listener.pos().y) === roomOf(p.pos().x, p.pos().y) ? listener : null);
     if (p.planterLook && SHOW.planter && p === GUS) p.look = V(-.27, 3.5, 1.66);
@@ -2964,21 +3042,98 @@ async function handleChat() {
   for (const raw of lines.slice(0, 4)) { const L = guardLine({ ...raw, toViewer: true, asked: /again|repeat/i.test(m.text) }, SHOW.story); if (L) { await performLine(L); addChat(L.who, L.say); } }
 }
 // ---- night ----
-async function bedtime() {
-  const sc = SCRIPTS.find(s => s.id === 'bedtime');
-  if (!doneToday('bedtime')) { markDone('bedtime'); await runStoryline({ title: sc.title, premise: sc.title, lesson: sc.lesson, element: sc.element, prop: sc.prop, phrase: '', src: 'script', script: 'bedtime', beats: [{ goal: '', lines: sc.lines.slice(0, 5) }, { goal: '', lines: sc.lines.slice(5) }] }); }
-  tuckIn();
+// ============================================================================
+// BEDTIME AND MORNING RITUALS
+// ============================================================================
+const BEDS = { Gus: { name: 'Bed_Gus', y: 1.05, edgeY: 1.45, sitX: 6.95, standY: 1.78, face: Math.PI }, Wendell: { name: 'Bed_Wendell', y: 2.75, edgeY: 2.35, sitX: 7.55, standY: 2.02, face: 0 } };
+const LIE_X = 7.02, LIE_Z = .72;
+function quilt(who, target, lift) { const q = REF.quilts && REF.quilts[BEDS[who].name]; if (q) { q.target = target; if (lift != null) q.liftT = lift; } }
+function capsOn(p, on) {
+  p.cap.visible = on;
+  if (p === GUS) { p.beanie.visible = !on; REF.standBeanie.visible = on; REF.standCapG.visible = !on; }
+  else REF.standCapW.visible = !on;
 }
-function tuckIn() {
+const camStars = () => DIRECTOR.set(V(6.05, 1.9, 1.8), V(8.0, 1.9, 1.05), false);
+const camBeds = () => DIRECTOR.set(V(5.3, .35, 1.35), V(7.5, 2.0, .75), false);
+async function hatSwap(p, on) {
+  const [hx, hy] = REF.hatStand, spot = freeSpotNear(hx + .55, hy - .05, other(p).move ? null : other(p).pos(), .62, .8) || [hx + .55, hy - .05];
+  await p.walkPath([spot]); p.faceToward(hx, hy);
+  if (p === GUS) { p.play('hat'); await sleep(650); p.beanie.visible = !on; await sleep(500); p.play('reach'); await sleep(550); if (on) REF.standBeanie.visible = true; else REF.standBeanie.visible = false; REF.standCapG.visible = !on; await sleep(300); }
+  else { p.play('reach'); await sleep(550); REF.standCapW.visible = !on; await sleep(300); }
+  p.play('hat'); await sleep(650); p.cap.visible = on; if (p === GUS && !on) p.beanie.visible = true; await sleep(500);
+}
+async function intoBed(p) {
+  const B = BEDS[p.name];
+  await p.walkPath([[B.sitX, B.standY]]); p.faceToward(B.sitX, B.y);
+  p.play('reach'); await sleep(400); quilt(p.name, .32, 0); await sleep(900);                    // pull back the covers
+  p.sit(B.sitX, B.edgeY, B.face, .58); await sleep(1100);                                         // sit on the edge
+  await p.toLie(LIE_X, B.y, LIE_Z, 2.4);                                                          // swing round and lie down
+  quilt(p.name, .82, .2); await sleep(600);                                                       // covers up to the chin
+}
+async function outOfBed(p) {
+  const B = BEDS[p.name];
+  quilt(p.name, .32, 0); await sleep(700);
+  await p.fromLie(B.sitX, B.edgeY, B.face, .58, 2.4); await sleep(700);
+  p.stand(); p.setPlace(B.sitX, B.standY, B.face); p.posture = 'stand';
+}
+const STAR_TALKS = [
+  [['Gus', "Wendell? Let's count the stars."], ['Wendell', 'One... two... three...'], ['Gus', 'That one looks like a sheep.'], ['Wendell', 'Stars are not sheep, Gus.'], ['Gus', 'A sleepy sheep. Four... five...'], ['Wendell', 'Six... seven...'], ['Gus', 'Eight... nine... ten-ish...']],
+  [['Wendell', "Let's count the stars until we're sleepy."], ['Gus', "I'll start! One, two, three, nine!"], ['Wendell', 'Four comes after three, Gus.'], ['Gus', 'Oh. Four... five... six...'], ['Wendell', 'Seven... eight...'], ['Gus', "That purple cloud is my favourite."], ['Wendell', 'Mine too. Nine... ten...']],
+  [['Gus', 'Which star is the brightest?'], ['Wendell', 'That one, I think. Shall we count the rest?'], ['Gus', 'One for every good thing today!'], ['Wendell', 'One... two... three...'], ['Gus', 'Four... five...'], ['Wendell', 'Six...'], ['Gus', 'Sev... en...']],
+  [['Wendell', 'Gus, are you counting the stars?'], ['Gus', "Yep. I'm up to... um... lots."], ['Wendell', "Let's start again. Slowly. One..."], ['Gus', 'Two...'], ['Wendell', 'Three...'], ['Gus', 'Four... the sleepy one...'], ['Wendell', 'Five...']]
+];
+function gratitudeLines() {
+  const today = MEM.log.filter(x => Date.now() - x.t < 16 * 3600e3), last = today.slice(-3);
+  const things = last.map(x => ({ fridge: 'a full fridge', toaster: 'warm toast', tv: 'our funny TV shows', records: 'music', tub: 'bubbles', fish: 'Mr. Fennimore', planter: 'the flowers in our window', alarm: 'a cozy bed' }[x.element])).filter(Boolean);
+  const w = pickR(things.length ? things : ['a sensible day', 'warm toast', 'my books']), g = pickR(things.filter(x => x !== w).concat(['jam', 'Sprocket', 'the stars']));
+  return [{ who: 'Wendell', say: `Thank you for today. For ${w}, and for my good friend Gus.`, e: 'happy' }, { who: 'Gus', say: `And thank you for ${g}, and for Wendell. And Sprocket. Amen.`, e: 'happy' }];
+}
+async function bedtime() {
+  markDone('bedtime'); SHOW.ritual = true;
+  try {
+    stopMusic(); TVS.show = 'off';
+    for (const p of [WEN, GUS]) { for (const sd of [-1, 1]) { const h = p.holding[sd]; if (h) p.putBack(h); } if (p.posture !== 'stand') p.stand(); }
+    await performLine({ who: 'Wendell', say: "Look at the time. Teeth, then bed.", g: 'point', e: 'prim' });
+    await performLine({ who: 'Gus', say: 'Teeth time! Top, bottom, round and round.', g: 'nod', e: 'happy' });
+    await Promise.all([doAction(WEN, 'brush_teeth'), sleep(900).then(() => doAction(GUS, 'brush_teeth'))]);
+    await performLine({ who: 'Gus', say: 'Minty!', e: 'excited' });
+    await performLine({ who: 'Wendell', say: 'Very minty. Now, nightcaps.', g: 'nod' });
+    await goTo(GUS, 'bMid'); await hatSwap(GUS, true);
+    await performLine({ who: 'Gus', say: 'Goodnight, beanie. See you in the morning.', g: 'wave', e: 'happy' });
+    await hatSwap(WEN, true);
+    await performLine({ who: 'Wendell', say: 'And on goes the sensible hat.', g: 'adjust_glasses', e: 'prim' });
+    await goTo(WEN, 'night'); WEN.faceToward(8.05, 2.08); WEN.play('reach'); await sleep(500); REF.sky.target = 1; SFX.ding();
+    SHOW.camLock = true; camStars(); await sleep(900);
+    await performLine({ who: 'Gus', say: 'Ooh. Still amazing. Every single night.', e: 'happy' });
+    SHOW.camLock = true; camBeds();
+    await Promise.all([intoBed(GUS), sleep(1500).then(() => intoBed(WEN))]);
+    SHOW.mode = 'night'; applyLight();                                                              // lamps off, stars on
+    SHOW.camLock = true; camStars();
+    for (const [who, say] of pickR(STAR_TALKS)) { const p = who === 'Wendell' ? WEN : GUS; p.emotion = 'sleepy'; caption({ who, say }); rememberLine({ who, say }); p.look = V(7.0, BEDS[who].y, H); await speak(say, who, p, null, { rateMul: .88 }); await sleep(500 + Math.random() * 500); }
+    for (const L of gratitudeLines()) { caption(L); rememberLine(L); const p = L.who === 'Wendell' ? WEN : GUS; p.emotion = 'happy'; await speak(L.say, L.who, p, null, { rateMul: .88 }); await sleep(700); }
+    await performGoodnight();
+  } catch (e) { diag('Bedtime: ' + e.message); }
+  SHOW.ritual = false; tuckIn(true);
+}
+async function performGoodnight() {
+  for (const [who, say] of [['Wendell', 'Goodnight, Gus.'], ['Gus', 'Night, Wendell...']]) { const p = who === 'Wendell' ? WEN : GUS; caption({ who, say }); await speak(say, who, p, null, { rateMul: .85 }); await sleep(600); }
+  $('#cap').classList.remove('on');
+}
+// put everything straight into the sleeping state (also used when the show is opened at night)
+function tuckIn(already) {
   SHOW.mode = 'night'; stopMusic(); TVS.show = 'off';
   WEN.move = GUS.move = null; WEN.walking = GUS.walking = false;
-  for (const p of [WEN, GUS]) { for (const s of [-1, 1]) { const h = p.holding[s]; if (h) p.putBack(h); } }
-  WEN.lie(6.75, 2.75, .7); GUS.lie(6.8, 1.05, .75); WEN.asleep = GUS.asleep = true; WEN.emotion = GUS.emotion = 'sleepy';
-  REF.fridgeTarget = 0; DIRECTOR.night();
+  for (const p of [WEN, GUS]) { for (const sd of [-1, 1]) { const h = p.holding[sd]; if (h) p.putBack(h); } capsOn(p, true); }
+  if (!already || WEN.posture !== 'lie') WEN.lie(LIE_X, BEDS.Wendell.y, LIE_Z);
+  if (!already || GUS.posture !== 'lie') GUS.lie(LIE_X, BEDS.Gus.y, LIE_Z);
+  quilt('Gus', .82, .2); quilt('Wendell', .82, .2); REF.sky.target = 1;
+  WEN.asleep = GUS.asleep = true; WEN.emotion = GUS.emotion = 'sleepy';
+  REF.fridgeTarget = 0; SHOW.camLock = false; DIRECTOR.night(); applyLight();
 }
+function gusSnore() { SFX.snore(); GUS.snoreT = performance.now(); }
 async function nightLoop() {
   const r = Math.random();
-  if (r < .35) { SFX.snore(); DIRECTOR.shot('bedroomWide'); }
+  if (r < .45) { DIRECTOR.shot(Math.random() < .5 ? 'bedroomWide' : 'stars'); for (let k = 0; k < 4 + Math.floor(Math.random() * 4); k++) { gusSnore(); await sleep(3200 + Math.random() * 1600); if (SHOW.mode !== 'night') break; } }
   else if (r < .55) { const p = Math.random() < .5 ? WEN : GUS, s = pickR(p === WEN ? VOICE.sleepW : VOICE.sleepG); DIRECTOR.shot('bedroomWide'); const sv = SHOW.mode; await speak(s, p.name, p, null); }
   else {
     SHOW.planter = true; DIRECTOR.shot('planter');
@@ -2999,23 +3154,41 @@ async function nightLoop() {
   }
   await sleep(25000 + Math.random() * 40000);
 }
-function morningWake() {
-  SHOW.mode = 'day'; REF.alarmRing = 3; SFX.alarm();
-  for (const k of ['milk', 'carrot', 'cheese', 'apple', 'leftovers']) { const it = ITEMS[k]; it.gone = false; it.obj.visible = true; it.obj.scale.set(1, 1, 1); if (it.holder) it.holder.dropRef(k); it.holder = null; it.home.parent.add(it.obj); it.obj.position.copy(it.home.pos); }
+async function morningWake() {
+  SHOW.ritual = true; REF.alarmRing = 3; SFX.alarm();
+  for (const k of ['milk', 'carrot', 'cheese', 'apple', 'leftovers']) { const it = ITEMS[k]; it.gone = false; it.obj.visible = true; it.obj.scale.set(1, 1, 1); if (it.holder) it.holder.dropRef(k); it.holder = null; it.home.parent.add(it.obj); it.obj.position.copy(it.home.pos); it.obj.quaternion.copy(it.home.quat); }
   for (const k in bites) bites[k] = 0;
   const tm = ITEMS.toast.obj.children.find(m => m.material === M.Toast); if (tm) { tm.visible = true; tm.scale.setScalar(1); }
-  WEN.asleep = GUS.asleep = false; WEN.stand(); GUS.stand();
-  WEN.setPlace(6.1, 2.75, Math.PI / 2); GUS.setPlace(6.1, 1.05, Math.PI / 2); WEN.posture = GUS.posture = 'stand';
+  try {
+    SHOW.camLock = true; camStars();
+    WEN.asleep = false; WEN.emotion = 'sleepy'; await sleep(1500);
+    await speakQuick('Wendell', 'Good morning, Gus.');
+    gusSnore(); await sleep(1500);
+    await speakQuick('Gus', 'Five more minutes...');
+    REF.sky.target = 0; SHOW.mode = 'day'; applyLight();
+    camBeds(); await outOfBed(WEN);
+    GUS.asleep = false; GUS.emotion = 'sleepy'; await sleep(800);
+    await outOfBed(GUS);
+    SHOW.camLock = false;
+    await Promise.all([hatSwap(WEN, false), sleep(1800).then(() => hatSwap(GUS, false))]);
+    await performLine({ who: 'Gus', say: 'Morning, beanie! I missed you.', g: 'hat', e: 'happy' });
+    for (const p of [WEN, GUS]) { await p.walkPath([[BEDS[p.name].sitX, BEDS[p.name].standY]]); p.faceToward(BEDS[p.name].sitX, BEDS[p.name].y); p.play('reach'); quilt(p.name, 1, 0); await sleep(700); }
+  } catch (e) { diag('Morning: ' + e.message); }
+  for (const p of [WEN, GUS]) { if (p.posture !== 'stand') { p.trans = null; p.stand(); p.root.quaternion.identity(); p.setPlace(BEDS[p.name].sitX, BEDS[p.name].standY, BEDS[p.name].face); p.posture = 'stand'; } capsOn(p, false); p.asleep = false; }
+  quilt('Gus', 1, 0); quilt('Wendell', 1, 0); REF.sky.target = 0;
+  SHOW.mode = 'day'; SHOW.camLock = false; SHOW.ritual = false; applyLight();
   WEN.emotion = 'prim'; GUS.emotion = 'sleepy'; REF.portraitTilt = .05 + Math.random() * .05;
 }
-const isNightTime = () => { const h = ottawaNow().hf; return h >= 21.25 || h < 7; };
+async function speakQuick(who, say) { const p = who === 'Wendell' ? WEN : GUS; caption({ who, say }); rememberLine({ who, say }); await speak(say, who, p, null, { rateMul: .9 }); await sleep(500); $('#cap').classList.remove('on'); }
+const isNightTime = () => { const h = ottawaNow().hf; return h >= 21.5 || h < 7; };
 async function showLoop() {
   if (isNightTime()) tuckIn();
   while (true) {
     try {
       if (document.hidden) { await sleep(800); continue; }
-      if (SHOW.mode === 'night') { if (!isNightTime()) { morningWake(); await sleep(2500); continue; } await nightLoop(); continue; }
-      if (isNightTime() || ottawaNow().hf >= 21) { await bedtime(); continue; }
+      if (SHOW.mode === 'night') { if (!isNightTime()) { await morningWake(); await sleep(1500); continue; } await nightLoop(); continue; }
+      if (isNightTime()) { tuckIn(); continue; }
+      if (ottawaNow().hf >= 20.75) { if (!doneToday('bedtime')) await bedtime(); else tuckIn(); continue; }
       const st = nextPlan ? await waitWithBusiness(nextPlan, 30000) : await waitWithBusiness(planStoryline(), 30000);
       nextPlan = null;
       await runStoryline(st || scriptPlan() || templatePlan());
@@ -3037,95 +3210,106 @@ const DIRECTOR = {
   pos: V(2.2, -1.7, 2.0), look: V(2.5, 2, .9), goalPos: V(2.2, -1.7, 2.0), goalLook: V(2.5, 2, .9), drift: 0, lastTypes: [], reactUntil: 0, reactTarget: null,
   set(pos, look, cut = true) { this.goalPos.copy(pos); this.goalLook.copy(look); if (cut) { this.pos.copy(pos); this.look.copy(look); } this.drift = 0; },
   shot(name) {
-    if (name === 'planter') this.set(V(-1.35, 3.5, 1.8), V(.3, 3.5, 1.68));
-    if (name === 'bedroomWide') this.set(V(6.3, -1.4, 2.1), V(7.2, 1.9, .7));
+    if (name === 'planter') this.set(V(-.95, 3.5, 1.72), V(.3, 3.5, 1.9));
+    if (name === 'bedroomWide') this.set(V(5.3, .35, 1.35), V(7.5, 2.0, .75));
+    if (name === 'stars') this.set(V(6.05, 1.9, 1.8), V(8.0, 1.9, 1.05));
   },
-  night() { this.shot('bedroomWide'); },
+  night() { this.shot('stars'); },
   head(p) { return p.headWorld(); },
-  // ---- shot grammar (children's TV + multi-camera sitcom craft) ----
-  // puppets are shot at their own eye level and framed from the waist up; cuts are unhurried;
-  // the camera stays on one side of the line between them; singles leave "look room" toward the listener
-  side: 0, lastCut: 0, lastRoom: '',
-  lineSide(a, b, P) { const ax = a.pos().x, ay = a.pos().y, bx = b.pos().x, by = b.pos().y; return Math.sign((bx - ax) * (P.y - ay) - (by - ay) * (P.x - ax)) || 1; },
-  // from a subject point, back the camera off toward a direction until there is clear room for it
-  place(target, dir, dist, zUp) {
-    dir = dir.clone().setZ(0).normalize();
-    let d = dist, P = null;
-    for (; d >= .85; d -= .1) { const x = target.x + dir.x * d, y = target.y + dir.y * d; if (!OCC.g || (!occAt(x, y) && roomOf(x, y) === roomOf(target.x, target.y))) { P = V(x, y, target.z + zUp); break; } }
-    return P || V(target.x + dir.x * .9, target.y + dir.y * .9, target.z + zUp);
+  // ---- shot rules: the speaker is always in frame, facing us (never from behind), never blocked ----
+  lastCut: 0,
+  fits(P, look, pts) {                      // are these points comfortably inside the frame from P looking at look?
+    const fwd = look.clone().sub(P).normalize(), vh = Math.tan(camera.fov * DEG / 2) * .82, hh = vh * Math.max(.45, camera.aspect);
+    const up = V(0, 0, 1), right = fwd.clone().cross(up).normalize(), up2 = right.clone().cross(fwd).normalize();
+    return pts.every(q => { const d = q.clone().sub(P), z = d.dot(fwd); if (z < .5) return false; return Math.abs(d.dot(right) / z) < hh && Math.abs(d.dot(up2) / z) < vh; });
   },
-  bestDir(center, faceA, faceB, a, b) {
-    const room = roomOf(center.x, center.y), list = ANCH[room] || ANCH.living;
-    let best = null, bd = -9;
-    for (const an of list) {
-      const d = V(an[0] - center.x, an[1] - center.y, 0).normalize(); let sc = d.dot(faceA) + (faceB ? d.dot(faceB) : 0);
-      if (a && b && this.side && this.lineSide(a, b, V(an[0], an[1], 0)) !== this.side) sc -= 1.5;     // don't cross the line
-      if (sc > bd) { bd = sc; best = d; }
-    }
-    return best || faceA.clone();
+  blocked(P, target, by) {                 // is the other puppet standing between the camera and the target?
+    const h = this.head(by), seg = target.clone().sub(P), L = seg.length(), t = clamp(h.clone().sub(P).dot(seg) / (L * L), 0, 1);
+    return t > .05 && t < .95 && P.clone().addScaledVector(seg, t).distanceTo(h) < .32;
   },
+  facing(p, P) { const h = this.head(p), d = V(P.x - h.x, P.y - h.y, 0).normalize(); return d.dot(p.forward()); },
   single(p) {
-    const o = other(p), h = this.head(p), f = p.forward(), sameRoom = roomOf(o.pos().x, o.pos().y) === roomOf(p.pos().x, p.pos().y);
-    let dir = this.bestDir(h, f, null, sameRoom ? p : null, sameRoom ? o : null), cam = null;
-    if (sameRoom) {
-      // a three-quarter "cross" from the listener's side of the line, swung out until the listener isn't blocking
-      const oh = this.head(o), line = oh.clone().sub(h).setZ(0).normalize(), perp = V(-line.y, line.x, 0), sd = this.side || (perp.dot(dir) >= 0 ? 1 : -1);
-      for (const w of [.55, .8, 1.05, 1.35, 1.7]) {
-        const d = line.clone().multiplyScalar(.6).add(perp.clone().multiplyScalar(sd * w)).normalize(), c = this.place(h, d, 1.4, .06);
-        const toS = h.clone().sub(c).normalize(), toO = oh.clone().sub(c), ang = Math.acos(clamp(toS.dot(toO.clone().normalize()), -1, 1));
-        if ((ang > .42 || toO.length() > c.distanceTo(h) + .2) && c.distanceTo(h) > 1.05) { cam = c; break; }
+    const room = roomOf(p.pos().x, p.pos().y), list = ANCH[room] || ANCH.living, h = this.head(p), o = other(p);
+    const look = h.clone().add(V(0, 0, -.05));
+    let best = null, bs = -9;
+    for (const a of list) {
+      const A = V(...a), dist = A.distanceTo(h);
+      for (const kk of [.6, .45, .3, .15]) {
+        const k = clamp(1 - 1.15 / dist, .15, kk), P = A.clone().lerp(h, k);
+        let sc = this.facing(p, P) * 2 - Math.abs(kk - .45) * .3;
+        if (!this.fits(P, look, [h, h.clone().add(V(0, 0, -.35))])) sc -= 5;
+        if (o && this.blocked(P, h, o)) sc -= 4;
+        if (sc > bs) { bs = sc; best = [P, look]; }
       }
     }
-    if (!cam) cam = this.place(h, dir, 1.35, .06);                                    // eye level, waist-up
-    const look = h.clone().add(V(0, 0, -.12));
-    if (sameRoom) { const toO = this.head(o).sub(h).setZ(0); if (toO.length() > .01) look.add(toO.normalize().multiplyScalar(.2)); }   // look room
-    return [cam, look];
+    if (bs < .3) {                          // facing a wall or the counter: come round to the side so the face shows
+      const f = p.forward();
+      for (const sd of [1, -1]) {
+        const d = V(f.x * .55 - f.y * sd, f.y * .55 + f.x * sd, 0).normalize(), P = this.place(h, d, 1.4, .25);
+        if (this.facing(p, P) > .25 && !(o && this.blocked(P, h, o))) { best = [P, look]; break; }
+      }
+    }
+    return best;
   },
   two(a, b) {
-    const ha = this.head(a), hb = this.head(b), mid = ha.clone().add(hb).multiplyScalar(.5), sep = ha.distanceTo(hb);
-    const dir = this.bestDir(mid, a.forward(), b.forward(), a, b);
-    const cam = this.place(mid, dir, 1.75 + sep * .85, .12);
-    if (!this.side) this.side = this.lineSide(a, b, cam);
-    return [cam, mid.clone().add(V(0, 0, -.16))];
+    const ha = this.head(a), hb = this.head(b), mid = ha.clone().add(hb).multiplyScalar(.5), room = roomOf(a.pos().x, a.pos().y), list = ANCH[room] || ANCH.living;
+    const look = mid.clone().add(V(0, 0, -.1));
+    let best = null, bs = -9;
+    for (const an of list) {
+      const A = V(...an), dist = A.distanceTo(mid);
+      for (const kk of [.5, .3, .1, 0]) {
+        const k = clamp(1 - (1.6 + ha.distanceTo(hb)) / dist, 0, kk), P = A.clone().lerp(mid, k);
+        let sc = this.facing(a, P) + this.facing(b, P);
+        if (!this.fits(P, look, [ha, hb])) sc -= 6;
+        if (this.blocked(P, ha, b) || this.blocked(P, hb, a)) sc -= 3;
+        if (sc > bs) { bs = sc; best = [P, look]; }
+      }
+    }
+    return bs > -1 ? best : null;
   },
-  wide(p) {
-    const room = roomOf(p.pos().x, p.pos().y), A = V(...(ANCH[room] || ANCH.living)[0]), o = other(p);
-    const same = roomOf(o.pos().x, o.pos().y) === room, mid = same ? this.head(p).add(this.head(o)).multiplyScalar(.5) : this.head(p);
-    if (same && !this.side) this.side = this.lineSide(p, o, A);
-    return [A, mid.clone().add(V(0, 0, -.2))];
+  place(target, dir, dist, zUp) {
+    dir = dir.clone().setZ(0).normalize();
+    for (let d = dist; d >= .85; d -= .1) { const x = target.x + dir.x * d, y = target.y + dir.y * d; if (!OCC.g || (!occAt(x, y) && roomOf(x, y) === roomOf(target.x, target.y))) return V(x, y, target.z + zUp); }
+    return V(target.x + dir.x * .9, target.y + dir.y * .9, target.z + zUp);
   },
   onLine(L, p, famIdx) {
-    if (store.get('cam', 'director') !== 'director') return;
+    if (store.get('cam', 'director') !== 'director' || SHOW.camLock) return;
     if (SHOW.planter && (famIdx >= 0 || p === GUS)) {
       if (famIdx >= 0 && Math.random() < .6) { const f = FAMILY[famIdx]; this.set(V(-1.0, f.y - .25, 1.78), V(-.25, f.y, 1.68)); }
       else this.shot('planter');
       return;
     }
     if (!p) return;
-    const o = other(p), room = roomOf(p.pos().x, p.pos().y), same = roomOf(o.pos().x, o.pos().y) === room && p.pos().distanceTo(o.pos()) < 3, now = performance.now();
-    if (room !== this.lastRoom) { this.side = 0; this.lastRoom = room; }        // a new space: a fresh master and a fresh line
-    // unhurried pacing for young viewers: hold each shot at least ~5 s unless something needs showing
-    const mustCut = p.walking || p.move || this.lastTypes.length === 0 || L.joke;
-    if (!mustCut && now - this.lastCut < 5000) { if (L.joke || /!$/.test(L.say) && Math.random() < .25) { this.reactUntil = now + 2600; this.reactTarget = o; } return; }
-    let type = !same ? 'single' : p.walking || p.move ? 'wide' : L.joke ? 'single' : Math.random() < .45 ? 'two' : Math.random() < .6 ? 'single' : 'wide';
-    if (this.lastTypes.slice(-2).every(t => t === type) && this.lastTypes.length >= 2) type = type === 'two' ? 'single' : 'two';
+    const o = other(p), same = roomOf(p.pos().x, p.pos().y) === roomOf(o.pos().x, o.pos().y) && p.pos().distanceTo(o.pos()) < 3, now = performance.now();
+    // if the current shot still shows the speaker's face, it can hold a moment longer (calmer for little viewers)
+    const curOk = this.fits(this.pos, this.look, [this.head(p)]) && this.facing(p, this.pos) > .2 && !this.blocked(this.pos, this.head(p), o);
+    if (curOk && now - this.lastCut < 2600 && !L.joke) return;
+    let type = !same ? 'single' : Math.random() < .55 ? 'single' : Math.random() < .7 ? 'two' : 'wide';
+    if (this.lastTypes.slice(-3).every(t => t === type) && this.lastTypes.length >= 3) type = type === 'single' ? 'two' : 'single';
+    if (p.walking || p.move) type = 'wide';
+    let shot = type === 'two' ? this.two(p, o) : type === 'single' ? this.single(p) : null;
+    if (type === 'wide' || !shot) {
+      const room = roomOf(p.pos().x, p.pos().y), mid = same ? this.head(p).add(this.head(o)).multiplyScalar(.5) : this.head(p);
+      const wides = (ANCH[room] || ANCH.living).map(a => V(...a)).sort((A, B) => this.facing(p, B) - this.facing(p, A));
+      shot = [wides.find(A => this.fits(A, mid, [this.head(p)])) || wides[0], mid];
+      if (!this.fits(shot[0], shot[1], [this.head(p)])) shot = this.single(p) || shot;
+    }
     this.lastTypes.push(type); if (this.lastTypes.length > 6) this.lastTypes.shift();
-    const [a, b] = type === 'single' ? this.single(p) : type === 'two' ? this.two(p, o) : this.wide(p);
-    this.set(a, b, true); this.lastCut = now;
-    if (L.joke || /!$/.test(L.say) && Math.random() < .25) { this.reactUntil = now + 2600; this.reactTarget = o; }   // cut to the reaction on the laugh
+    this.set(shot[0], shot[1], true); this.lastCut = now;
+    if (L.joke || /!$/.test(L.say) && Math.random() < .25) { this.reactUntil = now + 2600; this.reactTarget = o; }
   },
   update(dt) {
     if (store.get('cam', 'director') !== 'director') return;
     // follow walkers with a wide shot of their room
     const walker = [WEN, GUS].find(p => p.move);
-    if (walker && !SHOW.planter && !SHOW.inLine) { const room = roomOf(walker.pos().x, walker.pos().y), A = V(...(ANCH[room] || ANCH.living)[0]); this.goalPos.copy(A); this.goalLook.copy(this.head(walker)); }
-    if (this.reactTarget && performance.now() > this.reactUntil - 1200 && performance.now() < this.reactUntil && !SHOW.inLine) { const [a, b] = this.single(this.reactTarget); this.set(a, b, true); this.lastCut = performance.now(); this.reactTarget = null; }
+    if (walker && !SHOW.planter && !SHOW.inLine && !SHOW.camLock) { const room = roomOf(walker.pos().x, walker.pos().y), A = V(...(ANCH[room] || ANCH.living)[0]); this.goalPos.copy(A); this.goalLook.copy(this.head(walker)); }
+    if (this.reactTarget && performance.now() > this.reactUntil - 1200 && performance.now() < this.reactUntil && !SHOW.inLine) { const sh = this.single(this.reactTarget); if (sh) { this.set(sh[0], sh[1], true); this.lastCut = performance.now(); } this.reactTarget = null; }
     const k = 1 - Math.exp(-dt * 2.5);
     this.pos.lerp(this.goalPos, k); this.look.lerp(this.goalLook, k);
     this.drift += dt;
     const push = this.look.clone().sub(this.pos).multiplyScalar(Math.min(.06, this.drift * .006));
     const P = this.pos.clone().add(push);
-    if (!SHOW.planter) for (const q of [WEN, GUS]) {
+    if (!SHOW.planter && !SHOW.camLock) for (const q of [WEN, GUS]) {
       const H = q.headWorld(), d = Math.hypot(P.x - H.x, P.y - H.y);
       if (d < .95) { const dx = (P.x - H.x) / (d || 1), dy = (P.y - H.y) / (d || 1); const nx = H.x + dx * .95, ny = H.y + dy * .95; if (clearAt(nx, ny, .05)) { P.x = nx; P.y = ny; } }
       const hd = Math.hypot(P.x - H.x, P.y - H.y); if (hd < 1.4 && P.z > H.z + .35 + hd * .3) P.z = H.z + .35 + hd * .3;
@@ -3214,6 +3398,9 @@ addEventListener('resize', resize);
 let tvT = 0, lightT = 0;
 function frame() {
   const dt = Math.min(.05, clock.getDelta()), t = clock.elapsedTime;
+  if (REF.quilts) for (const k in REF.quilts) { const q = REF.quilts[k], a = 1 - Math.exp(-dt * 3); q.k += (q.target - q.k) * a; q.lift += (q.liftT - q.lift) * a; q.g.scale.y = q.k; q.g.scale.z = 1 + (1 - q.k) * 1.1; q.g.position.z = q.lift; }
+  if (REF.sky) { const sk = REF.sky; sk.k += (sk.target - sk.k) * (1 - Math.exp(-dt * 1.2)); sk.mat.opacity = sk.k * (.85 + Math.sin(t * .4) * .08); for (const m of sk.meshes) m.visible = sk.k > .01; sk.meshes[0].rotation.z += dt * .01; }
+  if (GUS.snoreT && performance.now() - GUS.snoreT < 1400) GUS.punch = Math.sin((performance.now() - GUS.snoreT) / 1400 * Math.PI) * .9;
   WEN.update(dt, t); GUS.update(dt, t); keepApart(); WEN.syncHeld(); GUS.syncHeld(); updateTalk(dt);
   // seed-folk: idle bob, hide when Wendell comes near the window
   const wNear = Math.hypot(WEN.pos().x - NODES.window[0], WEN.pos().y - NODES.window[1]) < 1.5;
@@ -3267,7 +3454,7 @@ function init() {
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
