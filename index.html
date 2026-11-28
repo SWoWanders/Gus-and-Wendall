@@ -949,7 +949,7 @@ function buildBedroom() {
   for (const a of [-1, 1]) for (const b of [-1, 1]) ns.cyl([a * .2, b * .15, .05], .015, .1, M.Walnut, { segs: 10 });
   ns.build('bedroom', { loc: [8.2, 1.9, 0], rotZ: -90 });
   buildTableLamp('Lamp_Bedroom', 'bedroom', 8.3, 1.92, .6, M.CeramicOrange, .8);
-  new Part('Water_Glass').cyl([8.07, 2.07, .66], .03, .12, M.Glass, { segs: 16 }).build('props', { shadow: false });
+  new Part('Water_Glass').cyl([8.1, 1.76, .66], .03, .12, M.Glass, { segs: 16 }).build('props', { shadow: false });
   // twin-bell alarm clock
   const ac = new Part('Alarm_Clock');
   ac.cyl([0, 0, .05], .045, .025, M.TinRed, { segs: 24, rot: [0, 90, 0] }); ac.cyl([.013, 0, .05], .038, .002, M.Ivory, { segs: 24, rot: [0, 90, 0] });
@@ -1049,14 +1049,19 @@ function buildBedtimeThings() {
   const { cv, ctx, tex } = canvasTex(1024, 1024), R = mulberry32(2026);
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 1024, 1024);
   for (const [x, y, r, c] of [[300, 320, 260, '120,70,200'], [700, 640, 300, '40,150,190'], [620, 250, 200, '210,80,160'], [260, 760, 220, '60,90,210'], [820, 880, 160, '150,60,200']]) {
-    const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(${c},.55)`); g.addColorStop(.5, `rgba(${c},.18)`); g.addColorStop(1, `rgba(${c},0)`); ctx.fillStyle = g; ctx.fillRect(0, 0, 1024, 1024);
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(${c},.32)`); g.addColorStop(.5, `rgba(${c},.1)`); g.addColorStop(1, `rgba(${c},0)`); ctx.fillStyle = g; ctx.fillRect(0, 0, 1024, 1024);
   }
-  for (let i = 0; i < 700; i++) { const x = R() * 1024, y = R() * 1024, r = R() < .93 ? .6 + R() * 1.4 : 2 + R() * 2.5; ctx.fillStyle = `rgba(255,${235 + R() * 20},${200 + R() * 55},${.5 + R() * .5})`; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); if (r > 2.5) { ctx.fillRect(x - r * 3, y - .6, r * 6, 1.2); ctx.fillRect(x - .6, y - r * 3, 1.2, r * 6); } }
+  // (the stars themselves are the real Ottawa sky: see SKY)
   tex.needsUpdate = true;
   const skyMat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
   const ceil = new THREE.Mesh(new THREE.PlaneGeometry(3.7, 3.1), skyMat); ceil.position.set(6.5, 1.65, H - .02); ceil.rotation.x = Math.PI; COLL.bedroom.add(ceil);
   const back = new THREE.Mesh(new THREE.PlaneGeometry(3.1, 2.0), skyMat); back.position.set(8.42, 1.65, 1.55); back.rotation.y = -Math.PI / 2; back.rotation.z = Math.PI / 2; COLL.bedroom.add(back);
   REF.sky = { mat: skyMat, k: 0, target: 0, meshes: [ceil, back] };
+  SKY.build(COLL.bedroom);
+  // Wendell's little laser pointer, standing by his pillow on the nightstand, for pointing out stars
+  const lz = new Part('Laser_Pointer');
+  lz.cyl([0, 0, .055], .009, .11, M.Chrome, { segs: 12 }); lz.cyl([0, 0, .113], .0095, .006, M.TinRed, { segs: 12 }); lz.box([.008, 0, .075], [.004, .006, .012], M.TinRed);
+  regItem('laser', lz.build('props', { loc: [8.2, 2.1, .6] }), "Wendell's laser pointer");
   // Gus's toothbrush, next to Wendell's
   return true;
 }
@@ -1404,6 +1409,355 @@ function buildMusicTrunk() {
 }
 
 const SWOW_STICKER = 'data:image/png;base64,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';
+
+// ============================================================================
+// THE STAR PROJECTOR'S SKY — the real sky over Ottawa, right now
+// Bright stars and constellation figures from real catalogue positions (J2000 right ascension in hours,
+// declination in degrees, visual magnitude). The Moon and the bright planets are worked out from their
+// orbits (Paul Schlyter's low-precision method), so they're in the right place on the right night.
+// The sky is projected from a point in the middle of the bedroom onto the ceiling and the wall behind
+// the beds, the way a real planetarium projector would: +x in the room is south, +y is east, up is up.
+// (The faintest background dots are decorative; everything named is real.)
+// ============================================================================
+const SKY_STARS = {
+  Dubhe: [11.062, 61.75, 1.8], Merak: [11.031, 56.38, 2.4], Phecda: [11.897, 53.69, 2.4], Megrez: [12.257, 57.03, 3.3], Alioth: [12.900, 55.96, 1.8], Mizar: [13.399, 54.93, 2.2], Alkaid: [13.792, 49.31, 1.9], Alcor: [13.420, 54.99, 4.0],
+  Polaris: [2.530, 89.26, 2.0], Yildun: [17.537, 86.59, 4.4], 'eps UMi': [16.766, 82.04, 4.2], 'zet UMi': [15.734, 77.79, 4.3], Kochab: [14.845, 74.16, 2.1], Pherkad: [15.345, 71.83, 3.0], 'eta UMi': [16.292, 75.76, 5.0],
+  Caph: [0.153, 59.15, 2.3], Schedar: [0.675, 56.54, 2.2], 'gam Cas': [0.945, 60.72, 2.4], Ruchbah: [1.430, 60.24, 2.7], Segin: [1.907, 63.67, 3.4],
+  Alderamin: [21.310, 62.59, 2.5], Alfirk: [21.478, 70.56, 3.2], Errai: [23.656, 77.63, 3.2], 'iot Cep': [22.828, 66.20, 3.5], 'zet Cep': [22.181, 58.20, 3.4], 'del Cep': [22.486, 58.42, 4.1],
+  Eltanin: [17.943, 51.49, 2.2], Rastaban: [17.507, 52.30, 2.8], Grumium: [17.892, 56.87, 3.7], Altais: [19.209, 67.66, 3.1], 'zet Dra': [17.146, 65.71, 3.2], Aldibain: [16.400, 61.51, 2.7], 'tht Dra': [16.031, 58.57, 4.0], Edasich: [15.415, 58.97, 3.3], Thuban: [14.073, 64.38, 3.7], 'kap Dra': [12.558, 69.79, 3.9], Giausar: [11.523, 69.33, 3.8],
+  Betelgeuse: [5.919, 7.41, .5], Rigel: [5.242, -8.20, .1], Bellatrix: [5.419, 6.35, 1.6], Saiph: [5.796, -9.67, 2.1], Alnitak: [5.679, -1.94, 1.8], Alnilam: [5.604, -1.20, 1.7], Mintaka: [5.533, -.30, 2.2], Meissa: [5.585, 9.93, 3.4],
+  Aldebaran: [4.599, 16.51, .9], Elnath: [5.438, 28.61, 1.7], 'zet Tau': [5.627, 21.14, 3.0], Ain: [4.477, 19.18, 3.5], 'gam Tau': [4.330, 15.63, 3.6],
+  Alcyone: [3.791, 24.11, 2.9], Atlas: [3.819, 24.05, 3.6], Electra: [3.748, 24.11, 3.7], Maia: [3.763, 24.37, 3.9], Merope: [3.772, 23.95, 4.2], Taygeta: [3.754, 24.47, 4.3], Pleione: [3.819, 24.14, 5.0],
+  Castor: [7.577, 31.89, 1.6], Pollux: [7.755, 28.03, 1.1], Alhena: [6.629, 16.40, 1.9], Mebsuta: [6.732, 25.13, 3.0], Tejat: [6.383, 22.51, 2.9], Wasat: [7.335, 21.98, 3.5],
+  Sirius: [6.752, -16.72, -1.46], Mirzam: [6.378, -17.96, 2.0], Adhara: [6.977, -28.97, 1.5], Wezen: [7.140, -26.39, 1.8], Aludra: [7.402, -29.30, 2.4], Procyon: [7.655, 5.22, .4], Gomeisa: [7.453, 8.29, 2.9],
+  Capella: [5.278, 46.00, .1], Menkalinan: [5.992, 44.95, 1.9], 'tht Aur': [5.995, 37.21, 2.6], Hassaleh: [4.950, 33.17, 2.7], 'eps Aur': [5.032, 43.82, 3.0],
+  Mirfak: [3.405, 49.86, 1.8], Algol: [3.136, 40.96, 2.1], 'del Per': [3.715, 47.79, 3.0], 'gam Per': [3.080, 53.51, 2.9], 'eps Per': [3.964, 40.01, 2.9], 'zet Per': [3.902, 31.88, 2.9],
+  Alpheratz: [.140, 29.09, 2.1], 'del And': [.655, 30.86, 3.3], Mirach: [1.162, 35.62, 2.1], Almach: [2.065, 42.33, 2.1], 'mu And': [.946, 38.50, 3.9], 'nu And': [.830, 41.08, 4.5],
+  Markab: [23.079, 15.21, 2.5], Scheat: [23.063, 28.08, 2.4], Algenib: [.221, 15.18, 2.8], Enif: [21.736, 9.88, 2.4], Homam: [22.691, 10.83, 3.4], 'tht Peg': [22.170, 6.20, 3.5],
+  Hamal: [2.120, 23.46, 2.0], Sheratan: [1.911, 20.81, 2.6], Mesarthim: [1.892, 19.29, 3.9],
+  Vega: [18.616, 38.78, .0], 'eps Lyr': [18.739, 39.67, 4.7], 'zet Lyr': [18.746, 37.61, 4.3], Sheliak: [18.835, 33.36, 3.5], Sulafat: [18.982, 32.69, 3.2], 'del Lyr': [18.908, 36.90, 4.3],
+  Deneb: [20.690, 45.28, 1.25], Sadr: [20.370, 40.26, 2.2], Gienah: [20.770, 33.97, 2.5], 'del Cyg': [19.750, 45.13, 2.9], Albireo: [19.512, 27.96, 3.1],
+  Altair: [19.846, 8.87, .8], Tarazed: [19.771, 10.61, 2.7], Alshain: [19.922, 6.41, 3.7], 'del Aql': [19.425, 3.11, 3.4], 'zet Aql': [19.090, 13.86, 3.0], 'tht Aql': [20.188, -.82, 3.2], 'lam Aql': [19.104, -4.88, 3.4],
+  Arcturus: [14.261, 19.18, -.05], Izar: [14.750, 27.07, 2.4], Seginus: [14.535, 38.31, 3.0], Nekkar: [15.032, 40.39, 3.5], 'del Boo': [15.258, 33.31, 3.5], Muphrid: [13.911, 18.40, 2.7], 'rho Boo': [14.531, 30.37, 3.6],
+  Alphecca: [15.578, 26.71, 2.2], Nusakan: [15.464, 29.11, 3.7], 'tht CrB': [15.549, 31.36, 4.1], 'gam CrB': [15.712, 26.30, 3.8], 'del CrB': [15.827, 26.07, 4.6], 'eps CrB': [15.960, 26.88, 4.2],
+  Regulus: [10.140, 11.97, 1.4], Denebola: [11.818, 14.57, 2.1], Algieba: [10.333, 19.84, 2.0], Zosma: [11.235, 20.52, 2.6], Chertan: [11.237, 15.43, 3.3], 'eta Leo': [10.122, 16.76, 3.5], Adhafera: [10.278, 23.42, 3.4], Rasalas: [9.879, 26.01, 3.9], 'eps Leo': [9.764, 23.77, 3.0],
+  Antares: [16.490, -26.43, 1.0], Dschubba: [16.006, -22.62, 2.3], Acrab: [16.091, -19.81, 2.6], 'pi Sco': [15.981, -26.11, 2.9], 'sig Sco': [16.353, -25.59, 2.9], 'tau Sco': [16.598, -28.22, 2.8], Larawag: [16.836, -34.29, 2.3], 'mu Sco': [16.864, -38.05, 3.0], 'zet Sco': [16.910, -42.36, 3.6], 'eta Sco': [17.203, -43.24, 3.3], Sargas: [17.622, -43.00, 1.9], 'iot Sco': [17.793, -40.13, 3.0], Girtab: [17.708, -39.03, 2.4], Shaula: [17.560, -37.10, 1.6],
+  'Kaus Australis': [18.403, -34.38, 1.8], Nunki: [18.921, -26.30, 2.0], Ascella: [19.043, -29.88, 2.6], 'Kaus Media': [18.350, -29.83, 2.7], 'Kaus Borealis': [18.466, -25.42, 2.8], 'phi Sgr': [18.761, -26.99, 3.2], 'tau Sgr': [19.116, -27.67, 3.3], Alnasl: [18.097, -30.42, 3.0],
+  Spica: [13.420, -11.16, 1.0], Fomalhaut: [22.961, -29.62, 1.2], Rasalhague: [17.582, 12.56, 2.1], Diphda: [.726, -17.99, 2.0], Menkar: [3.038, 4.09, 2.5]
+};
+// star colours, for the ones whose colour you can see
+const SKY_COL = { Betelgeuse: '#ffb07a', Antares: '#ff9866', Aldebaran: '#ffc488', Arcturus: '#ffcd8c', Pollux: '#ffd9a0', Capella: '#fff1c4', Rigel: '#c6daff', Vega: '#d4e3ff', Sirius: '#dce8ff', Spica: '#ccdcff', Regulus: '#d9e5ff', Albireo: '#ffd59a', Mirach: '#ffd0a0', Kochab: '#ffd09a', Enif: '#ffcf96', Scheat: '#ffc896', Hamal: '#ffd8a4', Alphecca: '#e6eeff' };
+// the stick figures: '>' joins stars in a line, '|' starts a new line
+const SKY_CONST = [
+  { k: 'ursamajor', n: 'Big Dipper', l: 'Dubhe>Merak>Phecda>Megrez>Dubhe|Megrez>Alioth>Mizar>Alkaid', ptr: 'Merak>Dubhe>Polaris' },
+  { k: 'ursaminor', n: 'Little Dipper', l: 'Polaris>Yildun>eps UMi>zet UMi>Kochab>Pherkad>eta UMi>zet UMi' },
+  { k: 'cassiopeia', n: 'Cassiopeia', l: 'Caph>Schedar>gam Cas>Ruchbah>Segin' },
+  { k: 'cepheus', n: 'Cepheus', l: 'Alderamin>Alfirk>Errai>iot Cep>zet Cep>Alderamin|Alfirk>iot Cep' },
+  { k: 'draco', n: 'Draco', l: 'Rastaban>Eltanin>Grumium>Rastaban|Grumium>Altais>zet Dra>Aldibain>tht Dra>Edasich>Thuban>kap Dra>Giausar' },
+  { k: 'orion', n: 'Orion', l: 'Meissa>Betelgeuse>Bellatrix>Meissa|Betelgeuse>Alnitak>Alnilam>Mintaka>Bellatrix|Alnitak>Saiph>Rigel>Mintaka' },
+  { k: 'taurus', n: 'Taurus', l: 'zet Tau>Aldebaran>gam Tau>Ain>Elnath' },
+  { k: 'gemini', n: 'Gemini', l: 'Castor>Mebsuta>Tejat|Pollux>Wasat>Alhena|Castor>Pollux' },
+  { k: 'canismajor', n: 'Canis Major', l: 'Mirzam>Sirius>Wezen>Adhara|Wezen>Aludra' },
+  { k: 'canisminor', n: 'Canis Minor', l: 'Procyon>Gomeisa' },
+  { k: 'auriga', n: 'Auriga', l: 'Capella>Menkalinan>tht Aur>Elnath>Hassaleh>eps Aur>Capella' },
+  { k: 'perseus', n: 'Perseus', l: 'gam Per>Mirfak>del Per>eps Per>zet Per|Mirfak>Algol' },
+  { k: 'andromeda', n: 'Andromeda', l: 'Alpheratz>del And>Mirach>Almach|Mirach>mu And>nu And' },
+  { k: 'pegasus', n: 'Pegasus', l: 'Alpheratz>Scheat>Markab>Algenib>Alpheratz|Markab>Homam>tht Peg>Enif' },
+  { k: 'aries', n: 'Aries', l: 'Hamal>Sheratan>Mesarthim' },
+  { k: 'lyra', n: 'Lyra', l: 'Vega>zet Lyr>del Lyr>Sulafat>Sheliak>zet Lyr|Vega>eps Lyr' },
+  { k: 'cygnus', n: 'Cygnus', l: 'Deneb>Sadr>Albireo|del Cyg>Sadr>Gienah' },
+  { k: 'aquila', n: 'Aquila', l: 'zet Aql>Tarazed>Altair>Alshain>tht Aql|Altair>del Aql>lam Aql' },
+  { k: 'bootes', n: 'Boötes', l: 'Arcturus>Izar>del Boo>Nekkar>Seginus>rho Boo>Arcturus|Arcturus>Muphrid' },
+  { k: 'coronaborealis', n: 'Corona Borealis', l: 'tht CrB>Nusakan>Alphecca>gam CrB>del CrB>eps CrB' },
+  { k: 'leo', n: 'Leo', l: 'Regulus>eta Leo>Algieba>Adhafera>Rasalas>eps Leo|Algieba>Zosma>Denebola>Chertan>Regulus|Zosma>Chertan' },
+  { k: 'scorpius', n: 'Scorpius', l: 'Acrab>Dschubba>pi Sco|Dschubba>sig Sco>Antares>tau Sco>Larawag>mu Sco>zet Sco>eta Sco>Sargas>iot Sco>Girtab>Shaula' },
+  { k: 'sagittarius', n: 'Sagittarius', l: 'Alnasl>Kaus Media>Kaus Australis>Alnasl|Kaus Media>Kaus Borealis>phi Sgr>Kaus Media|Kaus Australis>Ascella>phi Sgr>Nunki>tau Sgr>Ascella' }
+];
+// fuzzy things you can see without a telescope
+const SKY_FUZZ = [['Andromeda Galaxy', .712, 41.27, '#d8d0ff'], ['Orion Nebula', 5.588, -5.39, '#c8d8ff']];
+// meteor showers: [name, month, peak day, constellation they seem to come from, how busy]
+const SKY_SHOWERS = [['Quadrantid', 1, 3, 'Boötes', 1], ['Lyrid', 4, 22, 'Lyra', .6], ['Eta Aquariid', 5, 6, 'Aquarius', .5], ['Perseid', 8, 12, 'Perseus', 1], ['Orionid', 10, 21, 'Orion', .6], ['Leonid', 11, 17, 'Leo', .6], ['Geminid', 12, 14, 'Gemini', 1]];
+
+const SKY = {
+  LAT: 45.4215, LON: -75.6972, C: [7.0, 1.65, 1.15],
+  CEIL: { z: 2.574, x0: 4.66, x1: 8.36, y0: .13, y1: 3.17 }, WALL: { x: 8.405, y0: .13, y1: 3.17, z0: .55, z1: 2.56 },
+  k: 0, hl: null, hlK: 0, lastCalc: -1e9, shoots: [], nextShoot: 8, sheep: null, laser: null,
+  // ---- astronomy ----
+  jd(ms = Date.now()) { return ms / 86400000 + 2440587.5; },
+  // direction in the room for a sky position: +x south, +y east, +z up
+  dirRD(raH, decD, lst) {
+    const D = Math.PI / 180, H = (lst - raH * 15) * D, d = decD * D, p = this.LAT * D;
+    const e = -Math.cos(d) * Math.sin(H), n = Math.sin(d) * Math.cos(p) - Math.cos(d) * Math.sin(p) * Math.cos(H), u = Math.sin(d) * Math.sin(p) + Math.cos(d) * Math.cos(p) * Math.cos(H);
+    return [-n, e, u];
+  },
+  lst(jd) { return ((280.46061837 + 360.98564736629 * (jd - 2451545) + this.LON) % 360 + 360) % 360; },
+  // Schlyter's orbital elements; returns the RA (hours) and Dec (degrees) of the Sun, the Moon and the planets
+  bodies(jd) {
+    const d = jd - 2451543.5, D = Math.PI / 180, r = x => ((x % 360) + 360) % 360;
+    const orb = (N, i, w, a, e, M) => {
+      M = r(M) * D; N *= D; i *= D; w *= D; let E = M + e * Math.sin(M) * (1 + e * Math.cos(M));
+      for (let k = 0; k < 6; k++) E = E - (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E));
+      const xv = a * (Math.cos(E) - e), yv = a * Math.sqrt(1 - e * e) * Math.sin(E), v = Math.atan2(yv, xv), rr = Math.hypot(xv, yv);
+      return [rr * (Math.cos(N) * Math.cos(v + w) - Math.sin(N) * Math.sin(v + w) * Math.cos(i)), rr * (Math.sin(N) * Math.cos(v + w) + Math.cos(N) * Math.sin(v + w) * Math.cos(i)), rr * Math.sin(v + w) * Math.sin(i)];
+    };
+    const ecl = (23.4393 - 3.563e-7 * d) * D;
+    const eq = ([x, y, z]) => { const ye = y * Math.cos(ecl) - z * Math.sin(ecl), ze = y * Math.sin(ecl) + z * Math.cos(ecl); return [r(Math.atan2(ye, x) / D) / 15, Math.atan2(ze, Math.hypot(x, ye)) / D]; };
+    const sun = orb(0, 0, 282.9404 + 4.70935e-5 * d, 1, .016709 - 1.151e-9 * d, 356.0470 + .9856002585 * d);
+    const moon = orb(125.1228 - .0529538083 * d, 5.1454, 318.0634 + .1643573223 * d, 60.2666, .0549, 115.3654 + 13.0649929509 * d);
+    const P = {
+      Venus: orb(76.6799 + 2.4659e-5 * d, 3.3946 + 2.75e-8 * d, 54.8910 + 1.38374e-5 * d, .72333, .006773 - 1.302e-9 * d, 48.0052 + 1.6021302244 * d),
+      Mars: orb(49.5574 + 2.11081e-5 * d, 1.8497 - 1.78e-8 * d, 286.5016 + 2.92961e-5 * d, 1.523688, .093405 + 2.516e-9 * d, 18.6021 + .5240207766 * d),
+      Jupiter: orb(100.4542 + 2.76854e-5 * d, 1.3030 - 1.557e-7 * d, 273.8777 + 1.64505e-5 * d, 5.20256, .048498 + 4.469e-9 * d, 19.8950 + .0830853001 * d),
+      Saturn: orb(113.6634 + 2.3898e-5 * d, 2.4886 - 1.081e-7 * d, 339.3939 + 2.97661e-5 * d, 9.55475, .055546 - 9.499e-9 * d, 316.9670 + .0334442282 * d)
+    };
+    const out = { sun: eq(sun), moon: eq(moon), planets: {} };
+    for (const k in P) out.planets[k] = eq([P[k][0] + sun[0], P[k][1] + sun[1], P[k][2] + sun[2]]);
+    const el = r(Math.atan2(moon[1], moon[0]) / D - Math.atan2(sun[1], sun[0]) / D);
+    out.phase = { lit: (1 - Math.cos(el * D)) / 2, waxing: el < 180, el };
+    return out;
+  },
+  // where a direction lands on the ceiling or the back wall (or null if it would hit another wall)
+  project(d) {
+    const [cx, cy, cz] = this.C, Cl = this.CEIL, Wl = this.WALL;
+    const tc = d[2] > 1e-4 ? (Cl.z - cz) / d[2] : Infinity, tw = d[0] > 1e-4 ? (Wl.x - cx) / d[0] : Infinity;
+    if (tc < tw) { const x = cx + d[0] * tc, y = cy + d[1] * tc; return (x > Cl.x0 && x < Cl.x1 && y > Cl.y0 && y < Cl.y1) ? { p: [x, y, Cl.z], s: 'c' } : null; }
+    if (tw < Infinity) { const y = cy + d[1] * tw, z = cz + d[2] * tw; return (y > Wl.y0 && y < Wl.y1 && z > Wl.z0 && z < Wl.z1) ? { p: [Wl.x, y, z], s: 'w' } : null; }
+    return null;
+  },
+  // ---- building the projector's pictures ----
+  sprite(spikes) {
+    const { cv, ctx, tex } = canvasTex(64, 64), g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.18, 'rgba(255,255,255,.9)'); g.addColorStop(.45, 'rgba(255,255,255,.22)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, 64, 64);
+    if (spikes) { ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.fillRect(4, 31, 56, 2); ctx.fillRect(31, 4, 2, 56); }
+    tex.needsUpdate = true; return tex;
+  },
+  quad(mat) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(12), 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)); g.setIndex([0, 1, 2, 0, 2, 3]); const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.renderOrder = 3; return m; },
+  // a flat picture lying on a surface: on the wall, right is -y and up is +z; on the ceiling, right is -y and up is +x (as seen from the beds)
+  placeQuad(m, p, s, w, h, rot = 0, fwd = 0) {
+    const R = [0, -1, 0], U = s === 'w' ? [0, 0, 1] : [-1, 0, 0], c = Math.cos(rot), sn = Math.sin(rot);
+    const r = [R[0] * c + U[0] * sn, R[1] * c + U[1] * sn, R[2] * c + U[2] * sn], u = [U[0] * c - R[0] * sn, U[1] * c - R[1] * sn, U[2] * c - R[2] * sn];
+    const off = s === 'w' ? [-.004 - fwd, 0, 0] : [0, 0, -.004 - fwd], a = m.geometry.attributes.position.array;
+    [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([i, j], q) => { for (let k = 0; k < 3; k++) a[q * 3 + k] = p[k] + off[k] + r[k] * i * w / 2 + u[k] * j * h / 2; });
+    m.geometry.attributes.position.needsUpdate = true;
+  },
+  build(parent) {
+    this.parent = parent; const names = Object.keys(SKY_STARS), R = mulberry32(4515);
+    // stars, in a few size classes so the bright ones are bigger
+    const classes = [[-9, .5, .2, true], [.5, 1.5, .155, true], [1.5, 2.5, .118, false], [2.5, 3.5, .088, false], [3.5, 9, .066, false]];
+    this.groups = classes.map(([lo, hi, size, spk]) => ({ lo, hi, size, items: [], tex: this.sprite(spk) }));
+    const add = (ra, dec, mag, col, tw, name) => { const g = this.groups.find(g => mag >= g.lo && mag < g.hi) || this.groups[4]; g.items.push({ ra, dec, mag, col: new THREE.Color(col || '#fff8ee'), tw, name, ph: R() * 7, f: 1.4 + R() * 2.6, f2: 3 + R() * 4 }); };
+    for (const nm of names) { const [ra, dec, mag] = SKY_STARS[nm]; add(ra, dec, mag, SKY_COL[nm], 1, nm); }
+    for (let i = 0; i < 650; i++) add(R() * 24, Math.asin(R() * 2 - 1) * 180 / Math.PI, 3.6 + R() * 1.6, R() < .2 ? '#ffe6cc' : R() < .3 ? '#dfe8ff' : '#fff8ee', 1, null);   // decorative faint ones
+    for (const g of this.groups) {
+      const n = g.items.length, geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3));
+      g.mat = new THREE.PointsMaterial({ size: g.size, map: g.tex, vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, sizeAttenuation: true });
+      g.pts = new THREE.Points(geo, g.mat); g.pts.frustumCulled = false; g.pts.renderOrder = 4; parent.add(g.pts);
+    }
+    // planets: steady, coloured, no twinkle
+    this.planetDefs = { Venus: ['#ffffff', .23], Jupiter: ['#fff0d2', .2], Saturn: ['#ffe2a6', .16], Mars: ['#ff9a68', .16] };
+    { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(12), 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(12), 3));
+      this.pMat = new THREE.PointsMaterial({ size: .2, map: this.sprite(false), vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+      this.pPts = new THREE.Points(geo, this.pMat); this.pPts.frustumCulled = false; this.pPts.renderOrder = 4; parent.add(this.pPts); }
+    // fuzzy galaxy and nebula
+    this.fuzz = SKY_FUZZ.map(([n, ra, dec, col]) => { const { ctx, tex } = canvasTex(64, 64), g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,.75)'); g.addColorStop(.35, 'rgba(255,255,255,.25)'); g.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, 64, 64); tex.needsUpdate = true;
+      const m = this.quad(new THREE.MeshBasicMaterial({ map: tex, color: col, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide })); parent.add(m); return { n, ra, dec, m }; });
+    // constellation lines, drawn along the sky's curve so they bend round the corner of wall and ceiling
+    this.SUB = 6; this.segs = [];
+    for (const c of SKY_CONST) { c.stars = new Set(); c.seg0 = this.segs.length; for (const chain of c.l.split('|')) { const st = chain.split('>'); st.forEach(s => c.stars.add(s)); for (let i = 0; i + 1 < st.length; i++) this.segs.push({ a: st[i], b: st[i + 1], c: c.k }); } c.seg1 = this.segs.length; }
+    const nv = this.segs.length * this.SUB * 2, lg = new THREE.BufferGeometry();
+    lg.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(nv * 3), 3)); lg.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(nv * 3), 3));
+    this.lMat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+    this.lines = new THREE.LineSegments(lg, this.lMat); this.lines.frustumCulled = false; this.lines.renderOrder = 3; parent.add(this.lines);
+    // the Moon, with its real phase
+    { const { cv, ctx, tex } = canvasTex(128, 128); this.moonCv = { cv, ctx, tex }; this.moonM = this.quad(new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, depthWrite: false, toneMapped: false, side: THREE.DoubleSide })); parent.add(this.moonM); }
+    // a name label for the constellation being talked about
+    { const { cv, ctx, tex } = canvasTex(512, 96); this.lab = { cv, ctx, tex, txt: '' }; this.labM = this.quad(new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide })); parent.add(this.labM); }
+    // shooting stars
+    { const { ctx, tex } = canvasTex(256, 16), g = ctx.createLinearGradient(0, 0, 256, 0); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(.85, 'rgba(230,240,255,.8)'); g.addColorStop(1, 'rgba(255,255,255,1)'); ctx.fillStyle = g; ctx.fillRect(0, 5, 256, 6); ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fillRect(140, 3, 116, 10); tex.needsUpdate = true;
+      this.shootPool = [0, 1, 2].map(() => { const m = this.quad(new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide })); m.visible = false; parent.add(m); return m; }); }
+    // the sheep Gus always sees (an original little cartoon, projected in soft white light)
+    { const { ctx, tex } = canvasTex(256, 192); this.drawSheep(ctx); tex.needsUpdate = true;
+      this.sheepM = this.quad(new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide })); this.sheepM.visible = false; parent.add(this.sheepM); }
+    // Wendell's laser pointer: a little red dot, and a faint beam through the dark
+    { const { ctx, tex } = canvasTex(64, 64), g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,240,240,1)'); g.addColorStop(.15, 'rgba(255,40,40,1)'); g.addColorStop(.45, 'rgba(255,0,0,.35)'); g.addColorStop(1, 'rgba(255,0,0,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, 64, 64); tex.needsUpdate = true;
+      this.dotM = this.quad(new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide })); this.dotM.visible = false; this.dotM.renderOrder = 6; parent.add(this.dotM);
+      const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(6), 3));
+      this.beam = new THREE.Line(bg, new THREE.LineBasicMaterial({ color: '#ff2a2a', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })); this.beam.frustumCulled = false; this.beam.visible = false; parent.add(this.beam); }
+    this.recompute();
+  },
+  drawSheep(c) {
+    c.clearRect(0, 0, 256, 192); c.lineWidth = 5; c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineCap = 'round';
+    // legs
+    for (const x of [92, 116, 150, 172]) { c.beginPath(); c.moveTo(x, 120); c.lineTo(x + (x < 130 ? -6 : 6), 158); c.stroke(); }
+    // fluffy cloud body
+    c.fillStyle = 'rgba(255,255,255,.85)';
+    for (const [x, y, r] of [[96, 96, 30], [128, 80, 34], [162, 92, 30], [176, 114, 24], [140, 120, 30], [104, 120, 26], [124, 104, 34]]) { c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }
+    // face, ear and a happy sleepy eye
+    c.fillStyle = 'rgba(150,150,190,.9)'; c.beginPath(); c.ellipse(208, 92, 22, 17, -.25, 0, 7); c.fill();
+    c.beginPath(); c.ellipse(194, 72, 11, 6, -.9, 0, 7); c.fill();
+    c.strokeStyle = 'rgba(255,255,255,.95)'; c.lineWidth = 3.5; c.beginPath(); c.arc(212, 88, 6, Math.PI * .1, Math.PI * .9); c.stroke();
+    c.beginPath(); c.arc(220, 100, 5, Math.PI * .1, Math.PI * .8); c.stroke();
+    // a little puff of a tail and some motion lines
+    c.fillStyle = 'rgba(255,255,255,.85)'; c.beginPath(); c.arc(62, 92, 12, 0, 7); c.fill();
+    c.strokeStyle = 'rgba(255,255,255,.45)'; c.lineWidth = 4; for (const y of [70, 96, 122]) { c.beginPath(); c.moveTo(8, y); c.lineTo(38, y); c.stroke(); }
+  },
+  drawMoon(ph) {
+    const { ctx: c, tex } = this.moonCv, r = 54, x = 64, y = 64; c.clearRect(0, 0, 128, 128);
+    const glow = c.createRadialGradient(x, y, r * .8, x, y, 64); glow.addColorStop(0, 'rgba(255,250,230,.25)'); glow.addColorStop(1, 'rgba(255,250,230,0)'); c.fillStyle = glow; c.fillRect(0, 0, 128, 128);
+    c.fillStyle = 'rgba(70,75,100,.35)'; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill();
+    c.save(); c.translate(x, y); if (!ph.waxing) c.scale(-1, 1);
+    const k = ph.lit, rx = r * Math.abs(1 - 2 * k);
+    c.fillStyle = '#fbf5df'; c.beginPath(); c.arc(0, 0, r, -Math.PI / 2, Math.PI / 2, false); c.ellipse(0, 0, Math.max(.1, rx), r, 0, Math.PI / 2, -Math.PI / 2, k < .5); c.fill();
+    c.fillStyle = 'rgba(180,175,160,.35)'; for (const [a, b, s] of [[-14, -18, 10], [12, 8, 8], [-4, 22, 6], [20, -20, 5]]) { c.beginPath(); c.arc(a, b, s, 0, 7); c.fill(); }
+    c.restore(); tex.needsUpdate = true;
+  },
+  // ---- the sky right now ----
+  recompute(ms = this.testMs || Date.now()) {
+    const jd = this.jd(ms), lst = this.lst(jd); this.lastCalc = performance.now(); this.lstNow = lst;
+    this.pos = {};
+    for (const g of this.groups) {
+      const pa = g.pts.geometry.attributes.position.array;
+      g.items.forEach((s, i) => { const d = this.dirRD(s.ra, s.dec, lst), pr = d[2] > -.02 ? this.project(d) : null; s.alt = Math.asin(Math.max(-1, Math.min(1, d[2]))) * 180 / Math.PI; s.vis = !!pr;
+        if (pr) { const o = pr.s === 'w' ? [-.006, 0, 0] : [0, 0, -.006]; pa[i * 3] = pr.p[0] + o[0]; pa[i * 3 + 1] = pr.p[1] + o[1]; pa[i * 3 + 2] = pr.p[2] + o[2]; s.p = pr; } else { pa[i * 3] = 6.5; pa[i * 3 + 1] = 1.6; pa[i * 3 + 2] = 2.0; }
+        if (s.name) this.pos[s.name] = { d, pr, alt: s.alt }; });
+      g.pts.geometry.attributes.position.needsUpdate = true;
+    }
+    // constellation lines
+    const la = this.lines.geometry.attributes.position.array; this.lineOn = new Float32Array(this.segs.length * this.SUB);
+    this.segs.forEach((sg, si) => {
+      const A = this.pos[sg.a], B = this.pos[sg.b];
+      for (let k = 0; k < this.SUB; k++) {
+        const vi = (si * this.SUB + k) * 6; let ok = false;
+        if (A && B) { const lerp = t => { const v = [A.d[0] + (B.d[0] - A.d[0]) * t, A.d[1] + (B.d[1] - A.d[1]) * t, A.d[2] + (B.d[2] - A.d[2]) * t], l = Math.hypot(...v); return [v[0] / l, v[1] / l, v[2] / l]; };
+          const p1 = this.project(lerp(k / this.SUB)), p2 = this.project(lerp((k + 1) / this.SUB));
+          if (p1 && p2 && p1.s === p2.s) { const o = p1.s === 'w' ? [-.008, 0, 0] : [0, 0, -.008]; for (let q = 0; q < 3; q++) { la[vi + q] = p1.p[q] + o[q]; la[vi + 3 + q] = p2.p[q] + o[q]; } ok = true; } }
+        if (!ok) for (let q = 0; q < 6; q++) la[vi + q] = 0;
+        this.lineOn[si * this.SUB + k] = ok ? 1 : 0;
+      }
+    });
+    this.lines.geometry.attributes.position.needsUpdate = true;
+    // Moon and planets
+    const B = this.bodies(jd); this.now = B;
+    const pp = this.pPts.geometry.attributes.position.array, pc = this.pPts.geometry.attributes.color.array; this.planetsNow = [];
+    Object.keys(this.planetDefs).forEach((nm, i) => {
+      const [ra, dec] = B.planets[nm], d = this.dirRD(ra, dec, this.lstNow), pr = d[2] > 0 ? this.project(d) : null, alt = Math.asin(d[2]) * 180 / Math.PI;
+      if (pr) { const o = pr.s === 'w' ? [-.006, 0, 0] : [0, 0, -.006]; for (let q = 0; q < 3; q++) pp[i * 3 + q] = pr.p[q] + o[q]; const c = new THREE.Color(this.planetDefs[nm][0]); pc[i * 3] = c.r * 1.3; pc[i * 3 + 1] = c.g * 1.3; pc[i * 3 + 2] = c.b * 1.3; }
+      else { pc[i * 3] = pc[i * 3 + 1] = pc[i * 3 + 2] = 0; }
+      this.planetsNow.push({ name: nm, alt, pr });
+    });
+    this.pPts.geometry.attributes.position.needsUpdate = true; this.pPts.geometry.attributes.color.needsUpdate = true;
+    { const d = this.dirRD(B.moon[0], B.moon[1], this.lstNow), pr = d[2] > 0 ? this.project(d) : null; this.moonNow = { pr, alt: Math.asin(d[2]) * 180 / Math.PI, phase: B.phase };
+      if (!this.moonPh || Math.abs(this.moonPh - B.phase.el) > 1.5) { this.moonPh = B.phase.el; this.drawMoon(B.phase); }
+      this.moonM.visible = !!pr && B.phase.lit > .02; if (pr) this.placeQuad(this.moonM, pr.p, pr.s, .17, .17, 0, .004); }
+    for (const f of this.fuzz) { const d = this.dirRD(f.ra, f.dec, this.lstNow), pr = d[2] > 0 ? this.project(d) : null; f.m.visible = !!pr; if (pr) this.placeQuad(f.m, pr.p, pr.s, f.n.startsWith('Andromeda') ? .2 : .1, f.n.startsWith('Andromeda') ? .08 : .1, .6); }
+    if (this.hl) this.showLabel(this.hl);
+  },
+  // the constellations you can see on the projection now, best placed first
+  visible() {
+    if (performance.now() - this.lastCalc > 15000) this.recompute();
+    const out = [];
+    for (const c of SKY_CONST) {
+      const pts = [...c.stars].map(s => this.pos[s]).filter(Boolean), on = pts.filter(p => p.pr).length;
+      if (on < Math.max(2, pts.length * .75)) continue;
+      const cen = this.centre(c.k); if (!cen) continue;
+      out.push({ k: c.k, n: c.n, s: cen.s, p: cen.p, alt: cen.alt, score: (cen.s === 'w' ? 2 : 1) + cen.alt / 90 });
+    }
+    return out.sort((a, b) => b.score - a.score);
+  },
+  centre(k) {
+    const c = SKY_CONST.find(c => c.k === k); if (!c) return null; let v = [0, 0, 0];
+    for (const s of c.stars) { const P = this.pos[s]; if (P) for (let q = 0; q < 3; q++) v[q] += P.d[q]; }
+    const l = Math.hypot(...v); if (!l) return null; v = v.map(x => x / l); const pr = this.project(v);
+    return pr ? { ...pr, alt: Math.asin(v[2]) * 180 / Math.PI, d: v } : null;
+  },
+  starAt(name) { const P = this.pos[name]; return P && P.pr ? P.pr : null; },
+  // light up one constellation's lines and put its name beside it
+  highlight(k) { this.hl = k; if (k) this.showLabel(k); },
+  showLabel(k) {
+    const c = SKY_CONST.find(c => c.k === k), cen = c && this.centre(k); if (!cen) { this.labM.visible = false; return; }
+    const L = this.lab; if (L.txt !== c.n) { L.txt = c.n; const x = L.ctx; x.clearRect(0, 0, 512, 96); x.font = '600 54px Georgia, serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = 'rgba(190,210,255,.95)'; x.fillText(c.n, 256, 50); L.tex.needsUpdate = true; }
+    // put the name just below the figure
+    let lo = Infinity, best = null; for (const s of c.stars) { const P = this.pos[s]; if (P && P.pr && P.pr.s === cen.s) { const v = cen.s === 'w' ? P.pr.p[2] : P.pr.p[0]; if (v < lo) { lo = v; best = P.pr.p; } } }
+    const p = [...cen.p]; if (best) { if (cen.s === 'w') p[2] = Math.max(this.WALL.z0 + .1, lo - .1); else p[0] = Math.max(this.CEIL.x0 + .1, lo - .1); }
+    this.labM.visible = true; this.placeQuad(this.labM, p, cen.s, .5, .094, 0, .002);
+  },
+  labelPlanet(nm) {
+    const P = this.planetsNow.find(p => p.name === nm); if (!P || !P.pr) return;
+    const L = this.lab; if (L.txt !== nm) { L.txt = nm; const x = L.ctx; x.clearRect(0, 0, 512, 96); x.font = '600 54px Georgia, serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = 'rgba(255,225,190,.95)'; x.fillText(nm, 256, 50); L.tex.needsUpdate = true; }
+    const p = [...P.pr.p]; if (P.pr.s === 'w') p[2] -= .14; else p[0] -= .14; this.labM.visible = true; this.placeQuad(this.labM, p, P.pr.s, .4, .075, 0, .002); this.hl = '@' + nm;
+  },
+  clear() { this.hl = null; this.laserOff(); },
+  // ---- shooting stars ----
+  shoot(wall) {
+    const m = this.shootPool.find(m => !m.visible); if (!m) return;
+    const onWall = wall || Math.random() < .65, W = this.WALL, Cl = this.CEIL;
+    const p = onWall ? [W.x, W.y0 + .4 + Math.random() * (W.y1 - W.y0 - .8), 1.7 + Math.random() * .75] : [6.0 + Math.random() * 2.2, Cl.y0 + .5 + Math.random() * 2, Cl.z];
+    const a = onWall ? (Math.random() < .5 ? -1 : 1) : 0, dir = onWall ? [0, a * (.7 + Math.random() * .4), -(.35 + Math.random() * .5)] : [Math.random() - .5, Math.random() - .5, 0];
+    const l = Math.hypot(...dir); this.shoots.push({ m, s: onWall ? 'w' : 'c', p, dir: dir.map(x => x / l), age: 0, life: .65 + Math.random() * .35 }); m.visible = true;
+  },
+  shower(date = new Date()) {
+    for (const s of SKY_SHOWERS) { const peak = new Date(date.getFullYear(), s[1] - 1, s[2]); const days = Math.abs(date - peak) / 864e5; if (days <= 2) return { name: s[0], from: s[3], busy: s[4], peak: days < 1 }; }
+    return null;
+  },
+  // ---- the cartoon sheep (only ever when Gus sees one) ----
+  flySheep() { this.sheep = { age: 0, life: 6.5, dir: Math.random() < .5 ? 1 : -1 }; this.sheepM.visible = true; },
+  // ---- Wendell's laser pointer: from the tip of the pointer to a moving red dot ----
+  laserTo(targets, from) { this.laser = { targets: targets.filter(Boolean), i: 0, t: 0, from, cur: null }; this.dotM.visible = this.beam.visible = this.laser.targets.length > 0; },
+  laserOff() { this.laser = null; this.dotM.visible = this.beam.visible = false; },
+  // ---- every frame ----
+  update(dt, t, k) {
+    this.k = k; const on = k > .01;
+    for (const g of this.groups) { g.pts.visible = on; g.mat.opacity = k; }
+    this.pPts.visible = on; this.pMat.opacity = k; this.lines.visible = on; this.labM.visible = on && !!this.hl;
+    if (!on) { for (const m of this.shootPool) m.visible = false; this.shoots.length = 0; this.sheepM.visible = false; this.sheep = null; this.dotM.visible = this.beam.visible = false; return; }
+    if (performance.now() - this.lastCalc > 20000) this.recompute();
+    // twinkle: stars shimmer, more so near the horizon
+    for (const g of this.groups) {
+      const ca = g.pts.geometry.attributes.color.array;
+      g.items.forEach((s, i) => {
+        let b = 0; if (s.vis) { const low = 1 - Math.max(0, s.alt) / 90, tw = .16 + .42 * low * low, w = .5 + .25 * Math.sin(t * s.f + s.ph) + .25 * Math.sin(t * s.f2 * 1.7 + s.ph * 2.3); b = (s.name ? Math.max(.42, 1.25 - .17 * s.mag) : .2 + .1 * (5.2 - s.mag)) * (1 - tw * w); }
+        ca[i * 3] = s.col.r * b; ca[i * 3 + 1] = s.col.g * b; ca[i * 3 + 2] = s.col.b * b;
+      });
+      g.pts.geometry.attributes.color.needsUpdate = true;
+    }
+    // lines: faint everywhere, bright for the one being talked about
+    this.hlK += ((this.hl && !this.hl.startsWith('@') ? 1 : 0) - this.hlK) * (1 - Math.exp(-dt * 3)); this.lMat.opacity = k;
+    const lc = this.lines.geometry.attributes.color.array;
+    this.segs.forEach((sg, si) => { const hi = sg.c === this.hl, v = hi ? .2 + .8 * this.hlK : .2 * (1 - .55 * this.hlK); for (let q = 0; q < this.SUB; q++) { const vi = (si * this.SUB + q) * 6, on2 = this.lineOn[si * this.SUB + q]; for (let z = 0; z < 2; z++) { lc[vi + z * 3] = .45 * v * on2; lc[vi + z * 3 + 1] = .62 * v * on2; lc[vi + z * 3 + 2] = 1 * v * on2; } } });
+    this.lines.geometry.attributes.color.needsUpdate = true;
+    this.labM.material.opacity = k * (this.hl ? Math.max(.3, this.hlK) : 0); this.moonM.material.opacity = k; for (const f of this.fuzz) f.m.material.opacity = k * .7;
+    // shooting stars: now and then, and lots during a meteor shower
+    this.nextShoot -= dt;
+    if (this.nextShoot <= 0) { const sh = this.shower(); this.shoot(); this.nextShoot = sh ? (sh.peak ? 4 : 8) / sh.busy * (.6 + Math.random()) : 25 + Math.random() * 40; }
+    for (let i = this.shoots.length - 1; i >= 0; i--) {
+      const s = this.shoots[i]; s.age += dt; const f = s.age / s.life;
+      if (f >= 1) { s.m.visible = false; this.shoots.splice(i, 1); continue; }
+      const len = Math.min(.55, s.age * 2.4), head = s.p.map((v, q) => v + s.dir[q] * s.age * 2.4), mid = head.map((v, q) => v - s.dir[q] * len / 2);
+      const ang = s.s === 'w' ? Math.atan2(s.dir[2], -s.dir[1]) : Math.atan2(-s.dir[0], -s.dir[1]);
+      this.placeQuad(s.m, mid, s.s, Math.max(.02, len), .02, ang, .003); s.m.material.opacity = k * Math.sin(Math.min(1, f * 1.2) * Math.PI);
+    }
+    // the sheep bounds gently across the back wall, as if jumping a fence
+    if (this.sheep) {
+      const S = this.sheep; S.age += dt; const f = S.age / S.life;
+      if (f >= 1) { this.sheep = null; this.sheepM.visible = false; }
+      else { const W = this.WALL, y = S.dir > 0 ? W.y1 - .2 - f * (W.y1 - W.y0 - .4) : W.y0 + .2 + f * (W.y1 - W.y0 - .4), z = 1.75 + Math.abs(Math.sin(f * Math.PI * 3)) * .35;
+        this.placeQuad(this.sheepM, [W.x, y, z], 'w', .44 * S.dir, .33, Math.cos(f * Math.PI * 6) * .12, .005); this.sheepM.material.opacity = k * Math.min(1, f * 6, (1 - f) * 6) * .9; }
+    }
+    // the laser dot hops from star to star, with a tiny wobble from Wendell's hand
+    if (this.laser && this.laser.targets.length) {
+      const L = this.laser; L.t += dt; const T = L.targets, segT = .75;
+      if (L.t > segT) { L.t = 0; L.i = (L.i + 1) % T.length; }
+      const A = T[L.i], B = T[(L.i + 1) % T.length], e = Math.min(1, L.t / (segT * .6)), ee = e * e * (3 - 2 * e);
+      let p, s = A.s; if (A.s === B.s && T.length > 1) p = A.p.map((v, q) => v + (B.p[q] - v) * ee); else p = (ee > .5 && T.length > 1 ? B : A).p, s = (ee > .5 && T.length > 1 ? B : A).s;
+      const wob = [Math.sin(t * 7.3) * .006, Math.sin(t * 5.1 + 1) * .006];
+      const pp = s === 'w' ? [p[0], p[1] + wob[0], p[2] + wob[1]] : [p[0] + wob[1], p[1] + wob[0], p[2]];
+      this.placeQuad(this.dotM, pp, s, .07, .07, 0, .006); this.dotM.material.opacity = 1; this.dotM.visible = true;
+      const from = L.from && L.from(); if (from) { const ba = this.beam.geometry.attributes.position.array; ba.set([from.x, from.y, from.z, pp[0], pp[1], pp[2]]); this.beam.geometry.attributes.position.needsUpdate = true; this.beam.material.opacity = .22 + .06 * Math.sin(t * 9); this.beam.visible = true; }
+    }
+  }
+};
 
 // ============================================================================
 // PUPPETS — rigged felt characters with hinged jaws, fingers and springy limbs
@@ -2471,6 +2825,7 @@ const norm = s => String(s).toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/\s
 // ---- memory ----
 const MEM = {
   said: store.get('said', { Wendell: [], Gus: [], family: [] }),
+  lastStars: store.get('lastStars', []),
   log: store.get('log', []),                     // storylines
   liked: store.get('liked', []), disliked: store.get('disliked', []),
   journal: store.get('journal', []),             // the Thimblewhistles' family journal
@@ -3743,6 +4098,109 @@ const STAR_TALKS = [
   [['Gus', 'Which star is the brightest?'], ['Wendell', 'That one, I think. Shall we count the rest?'], ['Gus', 'One for every good thing today!'], ['Wendell', 'One... two... three...'], ['Gus', 'Four... five...'], ['Wendell', 'Six...'], ['Gus', 'Sev... en...']],
   [['Wendell', 'Gus, are you counting the stars?'], ['Gus', "Yep. I'm up to... um... lots."], ['Wendell', "Let's start again. Slowly. One..."], ['Gus', 'Two...'], ['Wendell', 'Three...'], ['Gus', 'Four... the sleepy one...'], ['Wendell', 'Five...']]
 ];
+// ---- the bedtime star tour: real constellations in tonight's Ottawa sky, pointed out with Wendell's laser ----
+// Each line: [who, words, what happens]. 'L' traces the figure with the laser, 'L:Star' points at one star,
+// 'P' follows the Big Dipper's pointer stars to Polaris. All facts are real and kept simple for kids.
+const CTALK = {
+  ursamajor: [['Wendell', "That's the Big Dipper. Seven stars, like a giant soup ladle.", 'L'], ['Gus', 'Soup! Is it tomato?'], ['Wendell', 'The two stars at the end of the cup point to the North Star. Travellers use them to find north.', 'P'], ['Wendell', 'The Anishinaabe people call these stars Ojiig, the fisher.', 'L'], ['Gus', 'And from Ottawa, it never sets! It just goes round and round all night.']],
+  ursaminor: [['Wendell', "See the star at the end of the Little Dipper's handle? That's Polaris, the North Star.", 'L:Polaris'], ['Gus', 'Is it the brightest star?'], ['Wendell', 'Not even close! But it hardly moves. All the other stars circle around it.', 'L'], ['Gus', 'Like us going round and round the kitchen looking for snacks.']],
+  cassiopeia: [['Wendell', "That's Cassiopeia. Five stars in a W.", 'L'], ['Gus', 'W for Wendell!'], ['Wendell', 'Later tonight she turns over and makes an M. From Ottawa, she never sets.'], ['Gus', 'M for... more jam.']],
+  cepheus: [['Wendell', 'That little house shape is Cepheus, the king.', 'L'], ['Gus', 'A star house! Does it have a kitchen?'], ['Wendell', 'One of its stars slowly brightens and dims, about every five days. Stars like it help scientists measure how far away galaxies are.', 'L:del Cep'], ['Gus', 'A star that breathes in and out. Like me when I sleep.']],
+  draco: [['Wendell', 'That long wiggly line is Draco, the dragon, curling round the Little Dipper.', 'L'], ['Gus', 'A dragon! Is it a friendly one?'], ['Wendell', 'Very. Its star Thuban was the North Star when the pyramids in Egypt were built.', 'L:Thuban'], ['Gus', 'So the North Star can change? Sneaky.']],
+  orion: [['Wendell', "Look, Gus. Three stars in a row. That's Orion's belt.", 'L:Alnilam'], ['Gus', 'Orion wears a belt? Does he have suspenders too?'], ['Wendell', 'Just the belt. The orange star at his shoulder is Betelgeuse. It is so big it could swallow the whole path of Mars around the sun.', 'L:Betelgeuse'], ['Gus', 'And the blue one by his knee?'], ['Wendell', "That's Rigel. Blue stars are hotter than orange ones. A star's colour is like a thermometer.", 'L:Rigel']],
+  taurus: [['Wendell', "That orange star is Aldebaran, the eye of Taurus the bull.", 'L'], ['Gus', 'And look, a tiny fuzzy bunch of stars!', 'L:Alcyone'], ['Wendell', 'The Pleiades. People call them the Seven Sisters. Most eyes see six or seven, but there are more than a thousand stars in there.'], ['Gus', 'A star sleepover!']],
+  gemini: [['Wendell', 'Those two bright stars side by side are Castor and Pollux, the Gemini twins.', 'L'], ['Gus', 'Twins! Which one is older?'], ['Wendell', 'Funny thing. Castor is really six stars together. Pollux is just one big orange star.', 'L:Pollux'], ['Gus', 'Not very twin-like, then.'], ['Wendell', 'In December, shooting stars seem to fly out from here. That is the Geminid meteor shower.']],
+  canismajor: [['Wendell', "That's Sirius, the brightest star in the whole night sky. It's in Canis Major, the big dog.", 'L:Sirius'], ['Gus', 'The dog star! Good boy, Sirius.'], ['Wendell', 'When it is low, it twinkles all different colours, because its light wobbles through our air.', 'L']],
+  auriga: [['Wendell', "That yellow star is Capella, in Auriga.", 'L:Capella'], ['Gus', 'It looks like one star.'], ['Wendell', 'It is really a family of four stars, much too close together for our eyes to split.'], ['Gus', 'A tiny star family. Like the Thimblewhistles!'], ['Wendell', 'Hmm. Well, at least we know Capella is real.']],
+  perseus: [['Wendell', "That's Perseus. And see that star? Algol. It winks.", 'L:Algol'], ['Gus', 'Stars can wink?'], ['Wendell', 'Every few days, a dimmer star passes in front of it, so it fades for a few hours. Then it brightens again.'], ['Gus', 'Wink. Wink. I can do that too.']],
+  andromeda: [['Wendell', 'Follow these stars up from the square. There is a faint smudge there.', 'L'], ['Gus', 'A smudge? Should we wipe it?'], ['Wendell', "It's the Andromeda Galaxy. A whole other galaxy, full of stars, about two and a half million light-years away."], ['Wendell', 'It is the farthest thing you can see with just your eyes.'], ['Gus', 'Its light is even older than your jazz records!']],
+  pegasus: [['Wendell', 'See the four stars making a big square? That is the Great Square of Pegasus, the flying horse.', 'L'], ['Gus', 'A horse with wings! Where is his tail?'], ['Wendell', 'You have to imagine some of him. Constellations are pictures people made by joining up the stars.'], ['Gus', 'Dot to dot! My favourite.']],
+  aries: [['Wendell', 'Those three stars are Aries, the ram.', 'L'], ['Gus', 'Baa. A very small ram.'], ['Wendell', 'Small, but famous. It is one of the twelve zodiac constellations. Every spring, the sun passes in front of it.']],
+  lyra: [['Wendell', 'That bright blue-white star is Vega, in Lyra, the little harp.', 'L:Vega'], ['Gus', 'Can it play a song?'], ['Wendell', 'Not really. But in about twelve thousand years, Vega will be our North Star.', 'L'], ['Gus', "I'll set an alarm."]],
+  cygnus: [['Wendell', "That's Cygnus, the swan, flying along the Milky Way. Some people call it the Northern Cross.", 'L'], ['Gus', 'A swan made of stars. Fancy.'], ['Wendell', 'The star at its beak, Albireo, looks like one star. In a telescope it is two: one gold and one blue.', 'L:Albireo'], ['Gus', 'Gold and blue. Like my beanie and my jam!']],
+  aquila: [['Wendell', 'That bright star is Altair, in Aquila the eagle.', 'L:Altair'], ['Gus', 'Does it fly fast?'], ['Wendell', 'It spins fast! Altair turns all the way around in about nine hours. It spins so fast, it bulges in the middle.'], ['Gus', 'Like me after pancakes.']],
+  bootes: [['Wendell', 'Follow the curve of the Big Dipper handle... arc to Arcturus!', 'L:Arcturus'], ['Gus', 'Arc to Arcturus! That is fun to say.'], ['Wendell', "Arcturus is an orange giant. In 1933, its starlight was used to switch on the lights at the World's Fair in Chicago.", 'L'], ['Gus', 'A star that turned on the lights. Show-off.']],
+  coronaborealis: [['Wendell', 'That little half-circle is Corona Borealis, the northern crown.', 'L'], ['Gus', 'A crown! I would wear it over my beanie.'], ['Wendell', 'Its brightest star is Alphecca. Some call it the pearl of the crown.', 'L:Alphecca']],
+  leo: [['Wendell', 'See the stars like a backwards question mark? That is the mane of Leo, the lion.', 'L'], ['Gus', 'Roar! A very curious lion.'], ['Wendell', "The bright one at the bottom is Regulus, the lion's heart. Every November, the Leonid shooting stars seem to come from here.", 'L:Regulus']],
+  scorpius: [['Wendell', 'Low in the south, that red star is Antares, the heart of Scorpius.', 'L:Antares'], ['Gus', 'It looks a bit like Mars.'], ['Wendell', 'That is what its name means: rival of Mars. It is a huge red star.', 'L']],
+  sagittarius: [['Wendell', 'Those stars make a teapot. It is part of Sagittarius.', 'L'], ['Gus', 'Is the tea ready?'], ['Wendell', 'Above the spout is the middle of our own galaxy, the Milky Way. Like steam coming out of the pot.']]
+};
+const PTALK = {
+  Jupiter: [['Gus', "That bright one isn't twinkling!", 'L'], ['Wendell', 'Good noticing. That is Jupiter, a planet. Planets shine steady. Stars twinkle.'], ['Gus', 'Jupiter is so big, all the other planets could fit inside it.']],
+  Saturn: [['Wendell', 'That steady golden dot is Saturn, a planet.', 'L'], ['Gus', 'The one with rings!'], ['Wendell', 'Yes. Rings made of ice and rock, billions of pieces, all going round and round.']],
+  Mars: [['Wendell', "The reddish one that doesn't twinkle is Mars.", 'L'], ['Gus', 'Why is it red?'], ['Wendell', 'Rusty dust. The whole planet is covered in it.'], ['Gus', 'A rusty planet. Like my bike.']],
+  Venus: [['Gus', 'Whoa, that one is super bright!', 'L'], ['Wendell', 'That is Venus, the brightest planet. People call it the evening star, but it is not a star at all.']]
+};
+function moonTalk(ph) {
+  const k = ph.lit, w = ph.waxing;
+  const name = k > .97 ? 'a full moon' : k < .45 ? (w ? 'a waxing crescent' : 'a waning crescent') : k < .55 ? (w ? 'a first quarter moon' : 'a last quarter moon') : (w ? 'a waxing gibbous moon' : 'a waning gibbous moon');
+  const more = k > .97 ? 'The sun is lighting up the whole side we can see.' : w ? 'Each night, a little more of it gets lit up, until it is full.' : 'Each night a little less is lit, until it is a new moon.';
+  return [['Gus', k > .97 ? 'The moon is all round tonight!' : 'Look, the moon!', 'MOON'], ['Wendell', `That is ${name}. ${more}`], ['Wendell', "The moon doesn't make its own light. It is sunlight, bouncing off it."], ['Gus', 'A giant space mirror. Night, moon.']];
+}
+const SHEEP_BITS = [
+  [['Gus', 'I think I see a sheep.', 'SHEEP'], ['Wendell', 'Gus, there is no sheep constellation.'], ['Gus', 'Then where is that one going?'], ['Wendell', "I didn't see anything. I need to sleep."]],
+  [['Gus', 'I think I see a sheep.', 'SHEEP'], ['Wendell', 'There are no sheep in the sky.'], ['Gus', 'It just jumped over the Milky Way.'], ['Wendell', 'Goodnight, Gus.']],
+  [['Gus', 'I think I see a sheep.', 'SHEEP'], ['Wendell', 'Hmm. Probably a reflection.'], ['Gus', 'A reflection that goes baa?']]
+];
+const LASER_SAFE = [['Gus', 'Can I have a turn with the laser?'], ['Wendell', 'Tomorrow. And remember: only at the stars. Never at anyone, and never at eyes.'], ['Gus', 'Only at the stars. Got it.']];
+const SKY_INTROS = [
+  [['Wendell', "Let's see what's in the real Ottawa sky tonight."], ['Gus', 'Yes! Do the laser!']],
+  [['Gus', 'Wendell, which stars are out tonight?'], ['Wendell', 'Let me show you. These are the real ones, right above our flat.']],
+  [['Wendell', 'The projector shows the real sky over Ottawa, right now.'], ['Gus', 'Even the ones behind the clouds?'], ['Wendell', 'Even those.']]
+];
+function laserTip() { const it = ITEMS.laser; if (!it || it.holder !== WEN) return null; return V(it.obj.position.x, it.obj.position.y, it.obj.position.z + it.box.max.z); }
+function chainTargets(k) { const c = SKY_CONST.find(c => c.k === k); if (!c) return []; const out = []; for (const ch of c.l.split('|')) for (const s of ch.split('>')) { const pr = SKY.starAt(s); if (pr && out[out.length - 1] !== pr) out.push(pr); } return out; }
+function camSky(pr) {
+  if (!pr) return; const [x, y, z] = pr.p;
+  if (pr.s === 'w') DIRECTOR.set(V(6.2, 1.65 + (y - 1.65) * .35, 1.25), V(x, y, z), true);
+  else DIRECTOR.set(V(Math.max(4.95, x - 1.6), 1.65 + (y - 1.65) * .3, 1.12), V(x, y, z), true);
+}
+async function skyLine(L, at) {
+  const [who, say] = L, p = who === 'Wendell' ? WEN : GUS; p.emotion = who === 'Gus' ? 'happy' : 'sleepy';
+  if (at) p.look = V(...at.p); const line = { who, say }; caption(line); rememberLine(line);
+  await speak(say, who, p, null, { rateMul: .9 }); await sleep(380 + Math.random() * 380);
+}
+async function laserGrab() { if (ITEMS.laser && ITEMS.laser.holder === WEN) return; quilt('Wendell', .55); WEN.play('reach'); await sleep(450); WEN.take('laser', 1); SFX.click(); }
+function laserDrop() { SKY.laserOff(); if (ITEMS.laser && ITEMS.laser.holder === WEN) WEN.putBack('laser'); quilt('Wendell', .82); }
+async function starTour() {
+  try {
+    const vis = SKY.visible().filter(c => CTALK[c.k]);
+    if (!vis.length) { for (const L of pickR(STAR_TALKS).slice(0, 4)) await skyLine(L); return; }
+    const recent = MEM.lastStars || [], fresh = vis.filter(c => !recent.includes(c.k)), pool = fresh.length >= 2 ? fresh : vis;
+    const picks = [pool[0]]; const second = pool.slice(1, 5); if (second.length) picks.push(pickR(second));
+    MEM.lastStars = [...picks.map(c => c.k), ...recent].slice(0, 8); saveMem();
+    for (const L of pickR(SKY_INTROS)) await skyLine(L, picks[0]);
+    await laserGrab();
+    let i = 0;
+    for (const c of picks) {
+      SKY.highlight(c.k); const where = SKY.centre(c.k) || c;
+      for (const L of CTALK[c.k]) {
+        const act = L[2] || '';
+        if (act === 'L') SKY.laserTo(chainTargets(c.k), laserTip);
+        else if (act === 'P') SKY.laserTo(['Merak', 'Dubhe', 'Polaris'].map(s => SKY.starAt(s)), laserTip);
+        else if (act.startsWith('L:')) { const pr = SKY.starAt(act.slice(2)); if (pr) SKY.laserTo([pr], laserTip); }
+        if (L === CTALK[c.k][0]) { SHOW.camLock = true; camSky(where); }
+        else if (L === CTALK[c.k][2]) { SHOW.camLock = true; camStars(); }
+        await skyLine(L, where);
+      }
+      SKY.laserOff(); SKY.highlight(null); i++;
+      // a sheep, now and then, between constellations
+      if (i === 1 && Math.random() < .5) { SHOW.camLock = true; camStars(); const bit = pickR(SHEEP_BITS); for (const L of bit) { if (L[2] === 'SHEEP') SKY.flySheep(); await skyLine(L); } }
+    }
+    // a planet, if a bright one is up
+    const pl = ['Jupiter', 'Saturn', 'Venus', 'Mars'].map(n => SKY.planetsNow.find(p => p.name === n)).find(p => p && p.pr && p.alt > 8);
+    if (pl && Math.random() < .8) { SKY.labelPlanet(pl.name); SHOW.camLock = true; camSky(pl.pr); for (const L of PTALK[pl.name]) { if (L[2] === 'L') SKY.laserTo([pl.pr], laserTip); await skyLine(L, pl.pr); } SKY.laserOff(); SKY.highlight(null); SHOW.camLock = true; camStars(); }
+    // the moon, with its real phase
+    const mn = SKY.moonNow; if (mn && mn.pr && mn.phase.lit > .04 && Math.random() < .7) { SHOW.camLock = true; camSky(mn.pr); for (const L of moonTalk(mn.phase)) { if (L[2] === 'MOON') SKY.laserTo([mn.pr], laserTip); await skyLine(L, mn.pr); } SKY.laserOff(); SHOW.camLock = true; camStars(); }
+    if (Math.random() < .25) for (const L of LASER_SAFE) await skyLine(L);
+    laserDrop();
+    // shooting stars: a real meteor shower if there is one, otherwise sometimes just one lucky one
+    const sh = SKY.shower();
+    if (sh) { await skyLine(['Wendell', `Tonight is the ${sh.name} meteor shower. The shooting stars seem to come from ${sh.from}.`]); SKY.shoot(true); await sleep(500); await skyLine(['Gus', 'There goes one! And another!']); SKY.shoot(true); }
+    else if (Math.random() < .45) { SKY.shoot(true); await sleep(400); for (const L of [['Gus', 'A shooting star! Make a wish!'], ['Wendell', 'Shooting stars are tiny bits of space dust burning up, high in the sky. Most are smaller than a grain of sand.'], ['Gus', 'I wished for jam.'], ['Wendell', "You're not supposed to say it out loud."], ['Gus', '...Jam.']]) await skyLine(L); }
+  } catch (e) { diag('Star tour: ' + e.message); }
+  SKY.clear(); laserDrop();
+}
 function gratitudeLines() {
   const today = MEM.log.filter(x => Date.now() - x.t < 16 * 3600e3), last = today.slice(-3);
   const things = last.map(x => ({ fridge: 'a full fridge', toaster: 'warm toast', tv: 'our funny TV shows', records: 'music', tub: 'bubbles', fish: 'Mr. Fennimore', planter: 'the flowers in our window', alarm: 'a cozy bed' }[x.element])).filter(Boolean);
@@ -3770,7 +4228,7 @@ async function bedtime() {
     await Promise.all([intoBed(GUS), sleep(1500).then(() => intoBed(WEN))]);
     SHOW.mode = 'night'; applyLight();                                                              // lamps off, stars on
     SHOW.camLock = true; camStars();
-    for (const [who, say] of pickR(STAR_TALKS)) { const p = who === 'Wendell' ? WEN : GUS; p.emotion = 'sleepy'; caption({ who, say }); rememberLine({ who, say }); p.look = V(7.0, BEDS[who].y, H); await speak(say, who, p, null, { rateMul: .88 }); await sleep(500 + Math.random() * 500); }
+    await starTour(); SHOW.camLock = true; camStars();
     for (const L of gratitudeLines()) { caption(L); rememberLine(L); const p = L.who === 'Wendell' ? WEN : GUS; p.emotion = 'happy'; await speak(L.say, L.who, p, null, { rateMul: .88 }); await sleep(700); }
     await performGoodnight();
   } catch (e) { diag('Bedtime: ' + e.message); }
@@ -4073,7 +4531,7 @@ function frame() {
   const dt = Math.min(.05, clock.getDelta()), t = clock.elapsedTime;
   if (REF.quilts) for (const k in REF.quilts) { const q = REF.quilts[k], a = 1 - Math.exp(-dt * 3); q.k += (q.target - q.k) * a; q.lift += (q.liftT - q.lift) * a; q.g.scale.y = q.k; q.g.scale.z = 1 + (1 - q.k) * 1.1; q.g.position.z = q.lift; }
   if (REF.trunk) { const T = REF.trunk; T.open += (T.target - T.open) * (1 - Math.exp(-dt * 3)); T.pivot.rotation.x = -T.open * 1.75; }
-  if (REF.sky) { const sk = REF.sky; sk.k += (sk.target - sk.k) * (1 - Math.exp(-dt * 1.2)); sk.mat.opacity = sk.k * (.85 + Math.sin(t * .4) * .08); for (const m of sk.meshes) m.visible = sk.k > .01; sk.meshes[0].rotation.z += dt * .01; }
+  if (REF.sky) { const sk = REF.sky; sk.k += (sk.target - sk.k) * (1 - Math.exp(-dt * 1.2)); sk.mat.opacity = sk.k * (.85 + Math.sin(t * .4) * .08); for (const m of sk.meshes) m.visible = sk.k > .01; SKY.update(dt, t, sk.k); }
   if (GUS.snoreT && performance.now() - GUS.snoreT < 1400) GUS.punch = Math.sin((performance.now() - GUS.snoreT) / 1400 * Math.PI) * .9;
   WEN.update(dt, t); GUS.update(dt, t); keepApart(); WEN.syncHeld(); GUS.syncHeld(); updateTalk(dt);
   // seed-folk: idle bob; the moment Wendell looks toward the flower box (or comes near), they dive underground
@@ -4157,7 +4615,7 @@ function init() {
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
