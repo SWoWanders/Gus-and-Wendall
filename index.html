@@ -1496,8 +1496,8 @@ class Puppet {
     for (const side of [-1, 1]) {
       const eg = grp(this.head, side * s.eyeSpread, fy * .78, s.eyeZ);
       const ew = ball(s.eyeR, M.EyeWhite, 16, 10); eg.add(ew);
-      const pg = grp(eg); const pu = ball(s.pupil, M.Pupil, 10, 8); pu.position.y = -s.eyeR * .82; pg.add(pu);
-      const lid = hemiMesh(s.eyeR * 1.06, skin, false); lid.rotation.x = -Math.PI / 2; lid.scale.set(1, 1, 1); eg.add(lid);
+      const pg = grp(eg); const pu = ball(s.pupil, M.Pupil, 12, 8); pu.scale.y = .4; pu.position.y = -(s.eyeR - s.pupil * .25); pg.add(pu);   // a flat painted-on pupil, sitting just on the eye's surface
+      const lid = hemiMesh(s.eyeR * 1.12, skin, false); lid.rotation.x = -Math.PI / 2; lid.scale.set(1, 1, 1); eg.add(lid);
       lid.userData.side = side;
       const brow = new Part('brow', .004).box([0, 0, 0], [s.eyeR * 1.6, .012, .012], M.Brow).build('cast', { parent: grp(this.head, side * s.eyeSpread, fy * .8, s.eyeZ + s.eyeR + .02) });
       this.eyes.push({ g: eg, pupil: pg, lid, brow: brow.parent, side });
@@ -1650,6 +1650,7 @@ class Puppet {
     const lidAmt = this.posture === 'lie' && this.asleep ? 1 : Math.max(C.lid || 0, this.blink > 0 ? 1 : 0);
     for (const e of this.eyes) {
       e.lid.rotation.x = -1.87 + lidAmt * 3.44;
+      e.pupil.visible = lidAmt < .88;                     // fully closed: nothing pokes through
       e.brow.position.z = this.s.eyeZ + this.s.eyeR + .02 + (C.brow || 0) * .02;
       e.brow.rotation.y = -e.side * (C.browTilt || 0) * .5;
     }
