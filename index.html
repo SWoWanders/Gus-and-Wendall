@@ -903,22 +903,22 @@ function buildKitchen() {
   up.build('kitchen');
   // peninsula + stools
   const pn = new Part('Peninsula', .003), px0 = EXT_T / 2, px1 = 2.9, pc = (px0 + px1) / 2;
-  pn.box([pc, 4.6, .53], [px1 - px0, .5, .86], M.Walnut); pn.box([pc, 4.6, .05], [px1 - px0, .42, .1], M.Black);
-  for (let x = px0 + .06; x < px1 - .03; x += .1) pn.box([x, 4.34, .53], [.06, .02, .84], M.Teak);
-  cabinetDoors(pn, px0, px1, 4.85, .1, .94, 5, false, 1); pn.build('kitchen');
-  new Part('Peninsula_Top', .008).box([pc + .05, 4.575, .98], [px1 - px0 + .1, .75, .04], M.Counter).build('kitchen');
+  pn.box([pc, 4.6, .43], [px1 - px0, .5, .66], M.Walnut); pn.box([pc, 4.6, .05], [px1 - px0, .42, .1], M.Black);
+  for (let x = px0 + .06; x < px1 - .03; x += .1) pn.box([x, 4.34, .43], [.06, .02, .64], M.Teak);
+  cabinetDoors(pn, px0, px1, 4.85, .1, .74, 5, false, 1); pn.build('kitchen');
+  new Part('Peninsula_Top', .008).box([pc + .05, 4.575, .78], [px1 - px0 + .1, .75, .04], M.Counter).build('kitchen');
   [1.0, 2.0].forEach((sxp, i) => {
     const s = new Part('Barstool_' + (i + 1)), cx = sxp, cy = 3.95;
-    s.cyl([cx, cy, .7], .19, .06, M.Mustard, { segs: 32 });
-    for (let k = 0; k < 4; k++) { const a = Math.PI / 4 + k * Math.PI / 2; s.rod([cx + .12 * Math.cos(a), cy + .12 * Math.sin(a), .67], [cx + .2 * Math.cos(a), cy + .2 * Math.sin(a), 0], .015, M.Walnut); }
-    s.path(ellipsePts(cx, cy, .28, .172, .172, 16), .008, M.Chrome, { closed: true });
+    s.cyl([cx, cy, .5], .19, .06, M.Mustard, { segs: 32 });
+    for (let k = 0; k < 4; k++) { const a = Math.PI / 4 + k * Math.PI / 2; s.rod([cx + .12 * Math.cos(a), cy + .12 * Math.sin(a), .47], [cx + .2 * Math.cos(a), cy + .2 * Math.sin(a), 0], .015, M.Walnut); }
+    s.path(ellipsePts(cx, cy, .2, .168, .168, 16), .008, M.Chrome, { closed: true });
     s.build('kitchen');
   });
   // counter things
   const kp = new Part('Kitchen_Canisters');
   for (const [cx, r, hgt] of [[.3, .08, .24], [.5, .07, .2], [.68, .06, .16]]) { kp.cyl([cx, 6.22, .92 + hgt / 2], r, hgt, M.CeramicOrange, { segs: 24 }); kp.cyl([cx, 6.22, .92 + hgt + .012], r + .005, .024, M.Teak, { segs: 24 }); }
-  kp.cyl([.75, 4.62, 1.03], .16, .06, M.Teak, { segs: 32, r2: .18 });
-  for (const [dx, dy, m] of [[0, 0, M.Orange], [.07, .05, M.Orange], [-.07, .04, M.Apple]]) kp.sphere([.75 + dx, 4.62 + dy, 1.09], .045, m, { segs: 14, rings: 8 });
+  kp.cyl([.75, 4.62, .83], .16, .06, M.Teak, { segs: 32, r2: .18 });
+  for (const [dx, dy, m] of [[0, 0, M.Orange], [.07, .05, M.Orange], [-.07, .04, M.Apple]]) kp.sphere([.75 + dx, 4.62 + dy, .89], .045, m, { segs: 14, rings: 8 });
   for (let i = 0; i < 5; i++) kp.cyl([2.05, 4.72, 1.007 + i * .014], .12, .012, M.CeramicWhite, { segs: 32, r2: .125 });
   kp.build('props');
   // toaster + bread box
@@ -929,11 +929,11 @@ function buildKitchen() {
   // props you can carry
   const plate = new Part('Toast_Plate').cyl([0, 0, .006], .1, .012, M.CeramicWhite, { segs: 28, r2: .105 });
   for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) plate.box([a * .028, b * .028, .018], [.05, .05, .01], M.Toast);
-  const pl = plate.build('props', { loc: [1.45, 4.55, 1.0] }); regItem('toast', pl, "Wendell's plate of toast");
+  const pl = plate.build('props', { loc: [1.45, 4.55, .8] }); regItem('toast', pl, "Wendell's plate of toast");
   REF.toastSquares = pl;
-  const jam = new Part('Jam_Jar').cyl([0, 0, .05], .036, .1, M.Jam, { segs: 24 }).cyl([0, 0, .048], .0372, .05, M.JamLbl, { segs: 24, caps: false }).cyl([0, 0, .108], .039, .018, M.Gingham, { segs: 24 }).build('props', { loc: [1.75, 4.5, 1.0] });
+  const jam = new Part('Jam_Jar').cyl([0, 0, .05], .036, .1, M.Jam, { segs: 24 }).cyl([0, 0, .048], .0372, .05, M.JamLbl, { segs: 24, caps: false }).cyl([0, 0, .108], .039, .018, M.Gingham, { segs: 24 }).build('props', { loc: [1.75, 4.5, .8] });
   regItem('jam', jam, 'the jam jar');
-  const tin = new Part('Cookie_Tin').cyl([0, 0, .045], .09, .09, M.CookieSide, { segs: 32 }).cyl([0, 0, .095], .093, .014, M.LidBlue, { segs: 32 }).disc([0, 0, .1025], .09, M.CookieLid, { segs: 32 }).build('props', { loc: [2.6, 4.6, 1.0] });
+  const tin = new Part('Cookie_Tin').cyl([0, 0, .045], .09, .09, M.CookieSide, { segs: 32 }).cyl([0, 0, .095], .093, .014, M.LidBlue, { segs: 32 }).disc([0, 0, .1025], .09, M.CookieLid, { segs: 32 }).build('props', { loc: [2.6, 4.6, .8] });
   regItem('cookie', tin, 'the cookie tin');
   // sunburst clock on the kitchen wall
   const sun = new Part('Sunburst_Clock'), cxw = EXT_T / 2 + .03, cy = 5.3, cz = 1.8;
@@ -3951,7 +3951,7 @@ const sitSpots = { sofa: [[1.62, 1.6], [1.62, 2.4]], stool: [[1.0, 3.95], [2.0, 
 async function sitDown(p) {
   const room = roomOf(p.pos().x, p.pos().y);
   if (room === 'kitchen' || (room === 'living' && p.pos().y > 3.2)) {
-    await goTo(p, 'stoolsBack'); const sp = sitSpots.stool[p === WEN ? 0 : 1]; await p.walkPath([sp]); p.sit(sp[0], sp[1], Math.PI, .73);
+    await goTo(p, 'stoolsBack'); const sp = sitSpots.stool[p === WEN ? 0 : 1]; await p.walkPath([sp]); p.sit(sp[0], sp[1], Math.PI, .53);
   } else if (room === 'bedroom') {
     const y = p === GUS ? 1.05 : 2.75; await goTo(p, p === GUS ? 'bFoot1' : 'bFoot2'); p.sit(6.5, y, -Math.PI / 2, .55);
   } else {
