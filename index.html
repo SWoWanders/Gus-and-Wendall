@@ -979,8 +979,7 @@ function buildBedroom() {
   const ps = canvasTex(96, 320); paintPhotoStrip(ps.ctx, 96, 320); ps.tex.needsUpdate = true;
   card('bedroom', .09, .28, ps.tex, [4.877, 1.3, .99], FACE_POS_X, false);
   new Part('Dresser_Plant').cyl([4.85, .6, .92], .06, .12, M.Terracotta, { segs: 16, r2: .07 }).sphere([4.85, .6, 1.02], .08, M.Plant, { scale: [1, 1, .8] }).build('bedroom');
-  const mr = new Part('Bedroom_Mirror'), face = 4.5 + INT_T / 2;
-  mr.ellipseOnWall('y', [face + .01, 1.0, 1.6], .36, .36, .02, M.Teak, 40); mr.ellipseOnWall('y', [face + .022, 1.0, 1.6], .31, .31, .006, M.Mirror, 40); mr.build('bedroom');
+  // (the old round mirror above the dresser made way for the Magic Frame: see the Art Corner)
   const rug = new Part('Rug_Nested'), rcol = [M.RugRust, M.RugCream, M.RugBrown, M.Mustard];
   for (let k = 0; k < 4; k++) { const th = .01 + .001 * k; rug.box([5.85, 1.9, th / 2], [1.3 - .24 * k, 1.6 - .24 * k, th], rcol[k]); }
   rug.build('bedroom');
@@ -990,7 +989,7 @@ function buildBedroom() {
   cl.box([7.75, 6.2, 2.1], [.6, .4, .22], M.RugBrown);
   for (const bx of [7.3, 7.65, 8.0]) cl.box([bx, 6.15, .08], [.3, .18, .16], pick(M.quilt));
   cl.build('bedroom');
-  buildMusicTrunk(); buildWateringCan();
+  buildMusicTrunk(); buildWateringCan(); buildArtCorner();
   // Sprocket: the soft felt robot Gus's mum sewed for him, with button eyes, a patched tummy and a wind-up key
   const sp = new Part('Sprocket', .014), T = M.Thread;
   for (const sx of [-1, 1]) { sp.box([sx * .032, 0, .028], [.036, .042, .056], M.Rob_teal); sp.box([sx * .032, -.008, .012], [.042, .06, .024], M.Rob_red); stitches(sp, [sx * .032, -.0215, .03], [sx * .032, -.0215, .055], 3, T); }
@@ -1035,7 +1034,7 @@ function nightcapPart(name, r, mA, mB, mTip, droop = 1) {
 function buildBedtimeThings() {
   mat('CapCreamW', '#F3EBD6', .9); mat('CapBlueW', '#5B79B8', .9); mat('CapRedG', '#C8343B', .9); mat('CapCreamG', '#F6E7C6', .9);
   // hat stand by the bedroom wall
-  const hx = 5.0, hy = 2.55;
+  const hx = 4.8, hy = 3.56;   // in the corner by the door, out of the way of the Art Corner
   const hs = new Part('Hat_Stand', .004);
   hs.cyl([0, 0, .02], .17, .04, M.Walnut, { segs: 24 }); hs.rod([0, 0, .03], [0, 0, 1.62], .018, M.Teak, 12); hs.sphere([0, 0, 1.64], .035, M.Teak);
   for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + .4; hs.rod([0, 0, 1.45], [Math.cos(a) * .17, Math.sin(a) * .17, 1.56], .01, M.Teak, 8); hs.sphere([Math.cos(a) * .17, Math.sin(a) * .17, 1.56], .016, M.Teak); }
@@ -2893,6 +2892,384 @@ function drawTV(t) {
 }
 
 // ============================================================================
+// THE ART CORNER (bedroom, against the living-room wall, between the dresser and the doorway)
+// An easel with paper held by two bulldog clips, a little art cart (pencils, markers, paint palette, brushes,
+// water jar), a drying line with clothes pegs, Wendell's labelled binder on the dresser, "The Big Book of Art"
+// on the living-room bookcase, and the MAGIC FRAME: dark purple and gold, with a red button that brings up
+// the next real artwork (public domain only).
+// ============================================================================
+const ART = {
+  easel: [4.9, 2.0], easelRot: .93,                // canvas faces into the room, angled toward the front of the flat
+  cart: [4.78, 2.52], frame: [4.565, 1.0, 1.58], line: { y0: 1.72, y1: 2.62, z: 1.98, x: 4.57 },
+  binder: [4.86, .97, .85], painter: [5.24, 1.75], helper: [5.45, 2.3], frameSpot: [5.45, .82],
+  cur: null, queue: [], loading: false, history: [], paper: null, wet: null
+};
+// ---- where the artworks come from (all public domain) ----
+// 1) a curated folder in the repo: art/art.json, a list of { file, title, artist, date, medium, about }
+// 2) the Art Institute of Chicago's open API (only works it marks public domain), some favourites by id plus artist searches
+// 3) Wikimedia Commons, for Canadian paintings that are in the public domain
+const AIC_IDS = [27992, 111442, 90048, 28560, 16568, 20684, 64818];
+const AIC_ARTISTS = ['Claude Monet', 'Vincent van Gogh', 'Georges Seurat', 'Mary Cassatt', 'Katsushika Hokusai', 'Edgar Degas', 'Pierre-Auguste Renoir', 'Paul Cezanne', 'Gustave Caillebotte', 'Winslow Homer', 'Berthe Morisot', 'Utagawa Hiroshige', 'Henri Rousseau', 'Rembrandt', 'Paul Gauguin', 'Thomas Cole'];
+const COMMONS_CANADIAN = ['Tom Thomson The Jack Pine', 'Tom Thomson The West Wind', 'J.E.H. MacDonald The Tangled Garden', 'Cornelius Krieghoff painting winter', 'Tom Thomson Northern River'];
+// kid-sized facts about artists, checked against standard art history (used when the "art book" is looked up)
+const ARTIST_FACTS = [
+  [/monet/i, 'Claude Monet was a French painter. He was a leader of Impressionism, and he painted the same places again and again to catch how the light changed.'],
+  [/van gogh/i, 'Vincent van Gogh was a Dutch painter. He used thick, swirly brushstrokes and bright colours, and he made hundreds of paintings in about ten years.'],
+  [/seurat/i, 'Georges Seurat was a French painter. He painted with tiny dots of colour that mix together in your eyes. That way of painting is called pointillism.'],
+  [/cassatt/i, 'Mary Cassatt was an American painter who lived in France. She showed her work with the Impressionists, and she often painted mothers and children.'],
+  [/hokusai/i, 'Katsushika Hokusai was a Japanese artist. Many of his pictures are woodblock prints, made by carving wooden blocks, one for each colour.'],
+  [/hiroshige/i, 'Utagawa Hiroshige was a Japanese artist famous for woodblock prints of landscapes, rain and snow, and travellers on the road.'],
+  [/degas/i, 'Edgar Degas was a French artist who loved to paint and draw ballet dancers, often from unusual angles.'],
+  [/renoir/i, 'Pierre-Auguste Renoir was a French Impressionist painter. He liked happy scenes of people together, full of soft light.'],
+  [/c[eé]zanne/i, 'Paul Cézanne was a French painter. He looked for simple shapes in nature, like cylinders, spheres and cones.'],
+  [/caillebotte/i, 'Gustave Caillebotte was a French painter who showed everyday life in the streets of Paris.'],
+  [/homer/i, 'Winslow Homer was an American painter, famous for paintings of the sea, boats and stormy weather.'],
+  [/morisot/i, 'Berthe Morisot was a French painter, one of the first women to show her work with the Impressionists.'],
+  [/rousseau/i, 'Henri Rousseau was a French painter who taught himself to paint. He is famous for imaginary jungles full of leaves.'],
+  [/rembrandt/i, 'Rembrandt was a Dutch artist, a master of light and shadow.'],
+  [/gauguin/i, 'Paul Gauguin was a French artist known for bold, flat areas of bright colour.'],
+  [/thomas cole/i, 'Thomas Cole was an American painter of big, wild landscapes. He started a group of painters called the Hudson River School.'],
+  [/thomson/i, 'Tom Thomson was a Canadian painter who loved Algonquin Park in Ontario. His paintings inspired the Group of Seven.'],
+  [/macdonald/i, 'J. E. H. MacDonald was a Canadian painter and a member of the Group of Seven, who painted the Canadian landscape.'],
+  [/krieghoff/i, 'Cornelius Krieghoff painted everyday life in Quebec in the 1800s, especially snowy winter scenes.']
+];
+const stripHtml = s => String(s || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+async function artFetchJSON(url, ms = 9000) { const c = new AbortController(), t = setTimeout(() => c.abort(), ms); try { const r = await fetch(url, { signal: c.signal }); if (!r.ok) throw new Error(r.status); return await r.json(); } finally { clearTimeout(t); } }
+async function refillArtQueue() {
+  if (ART.loading) return; ART.loading = true; const add = [];
+  try {   // curated folder in the repo, if Stephen has added one
+    const j = await artFetchJSON('art/art.json', 4000);
+    for (const a of (j.artworks || j || [])) if (a.file) add.push({ url: 'art/' + a.file, title: a.title || 'Untitled', artist: a.artist || 'Unknown artist', date: a.date || '', medium: a.medium || '', place: a.place || '', about: a.about || '', source: 'our own art folder' });
+  } catch (e) { }
+  const fields = 'id,title,artist_title,artist_display,date_display,image_id,medium_display,place_of_origin,is_public_domain,classification_title,short_description';
+  const fromAIC = d => d.filter(a => a.is_public_domain && a.image_id).map(a => ({ url: `https://www.artic.edu/iiif/2/${a.image_id}/full/843,/0/default.jpg`, title: a.title, artist: a.artist_title || (a.artist_display || '').split('\n')[0] || 'Unknown artist', date: a.date_display || '', medium: a.medium_display || '', place: a.place_of_origin || '', about: stripHtml(a.short_description), source: 'the Art Institute of Chicago' }));
+  try { if (!ART.seenIds) { ART.seenIds = true; const j = await artFetchJSON(`https://api.artic.edu/api/v1/artworks?ids=${AIC_IDS.join(',')}&fields=${fields}`); add.push(...fromAIC(j.data || [])); } } catch (e) { diag('Art (AIC ids): ' + e.message); }
+  try { const who = pickR(AIC_ARTISTS); const j = await artFetchJSON(`https://api.artic.edu/api/v1/artworks/search?q=${encodeURIComponent(who)}&query[term][is_public_domain]=true&fields=${fields}&limit=12`);
+    add.push(...fromAIC((j.data || []).filter(a => /painting|print|drawing/i.test(a.classification_title || 'painting'))).sort(() => Math.random() - .5).slice(0, 4)); } catch (e) { diag('Art (AIC search): ' + e.message); }
+  try { const q = pickR(COMMONS_CANADIAN); const j = await artFetchJSON(`https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(q)}&gsrnamespace=6&gsrlimit=4&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=800&format=json&origin=*`);
+    for (const pg of Object.values((j.query || {}).pages || {})) { const ii = (pg.imageinfo || [])[0]; if (!ii || !/\.(jpe?g|png)$/i.test(ii.url)) continue; const m = ii.extmetadata || {}, lic = stripHtml((m.LicenseShortName || {}).value);
+      if (!/public domain|PD/i.test(lic)) continue;
+      add.push({ url: ii.thumburl || ii.url, title: stripHtml((m.ObjectName || {}).value) || pg.title.replace(/^File:|\.\w+$/g, ''), artist: stripHtml((m.Artist || {}).value).slice(0, 60) || 'Unknown artist', date: stripHtml((m.DateTimeOriginal || {}).value).slice(0, 30), medium: '', place: 'Canada', about: '', source: 'Wikimedia Commons' }); break; }
+  } catch (e) { diag('Art (Commons): ' + e.message); }
+  const seen = new Set(ART.history.map(a => a.url)); ART.queue.push(...add.filter(a => !seen.has(a.url)).sort(() => Math.random() - .5));
+  ART.loading = false;
+}
+// look at the picture itself: its main colours, how warm or cool, how bright
+function colourName(r, g, b) {
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 510, s = mx === mn ? 0 : (mx - mn) / (255 - Math.abs(mx + mn - 255));
+  if (l > .88) return 'white'; if (l < .13) return 'black'; if (s < .16) return 'grey';
+  let h = 0; if (mx === r) h = ((g - b) / (mx - mn) + 6) % 6; else if (mx === g) h = (b - r) / (mx - mn) + 2; else h = (r - g) / (mx - mn) + 4; h *= 60;
+  if (h < 15 || h >= 340) return l < .35 ? 'dark red' : 'red'; if (h < 40) return l < .4 ? 'brown' : 'orange'; if (h < 65) return l < .4 ? 'olive' : 'yellow';
+  if (h < 160) return 'green'; if (h < 200) return 'turquoise'; if (h < 255) return 'blue'; if (h < 290) return 'purple'; return 'pink';
+}
+function analyseArt(img) {
+  try { const c = document.createElement('canvas'); c.width = c.height = 40; const x = c.getContext('2d'); x.drawImage(img, 0, 0, 40, 40); const d = x.getImageData(0, 0, 40, 40).data;
+    const counts = {}; let warm = 0, cool = 0, lum = 0, pal = [];
+    for (let i = 0; i < d.length; i += 4) { const [r, g, b] = [d[i], d[i + 1], d[i + 2]], n = colourName(r, g, b); counts[n] = (counts[n] || 0) + 1; lum += (r + g + b) / 765; if (r > b + 20) warm++; else if (b > r + 20) cool++; if (i % 64 === 0) pal.push(`rgb(${r},${g},${b})`); }
+    const names = Object.entries(counts).sort((a, b) => b[1] - a[1]).map(e => e[0]).slice(0, 3);
+    return { names, warm: warm > cool * 1.3, cool: cool > warm * 1.3, bright: lum / 1600 > .55, dark: lum / 1600 < .32, palette: pal.slice(0, 12) };
+  } catch (e) { return null; }
+}
+async function nextArtwork() {
+  for (let tries = 0; tries < 6; tries++) {
+    if (ART.queue.length < 2) await refillArtQueue();
+    const a = ART.queue.shift(); if (!a) break;
+    const img = await new Promise(res => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => res(im); im.onerror = () => res(null); im.src = a.url; setTimeout(() => res(null), 12000); });
+    if (!img) continue;
+    a.look = analyseArt(img); a.aspect = img.width / img.height;
+    const tex = new THREE.Texture(img); tex.colorSpace = THREE.SRGBColorSpace; tex.needsUpdate = true;
+    ART.swapTo = { a, tex }; ART.history.push(a); if (ART.history.length > 40) ART.history.shift();
+    return a;
+  }
+  // nothing could load (offline): the frame shows Wendell's favourite pattern, and says so
+  const a = { title: 'Colour Study (while the internet naps)', artist: 'the Magic Frame', date: '', medium: 'magic light', place: '', about: '', source: 'the frame itself', look: { names: ['blue', 'yellow', 'pink'], warm: false, cool: false, bright: true, palette: ['#3a6ea5', '#f2c14e', '#e86a92'] }, aspect: .8 };
+  const { ctx, tex } = canvasTex(256, 320); const g = ctx.createLinearGradient(0, 0, 256, 320); g.addColorStop(0, '#3a6ea5'); g.addColorStop(.5, '#f2c14e'); g.addColorStop(1, '#e86a92'); ctx.fillStyle = g; ctx.fillRect(0, 0, 256, 320);
+  for (let i = 0; i < 40; i++) { ctx.fillStyle = `hsla(${i * 37},70%,60%,.5)`; ctx.beginPath(); ctx.arc(Math.random() * 256, Math.random() * 320, 6 + Math.random() * 20, 0, 7); ctx.fill(); } tex.needsUpdate = true;
+  ART.swapTo = { a, tex }; return a;
+}
+// ---- building the corner ----
+function buildArtCorner() {
+  const R = {}; ART.R = R;
+  const wood = mat('EaselWood', '#C8975A', .7), dark = M.Walnut;
+  // the easel: two front legs, a back leg, a ledge, a top bar; built facing +y then turned
+  const [ex, ey] = ART.easel, e = new Part('Easel', .006);
+  for (const s of [-1, 1]) e.rod([s * .26, .02, 0], [s * .06, -.04, 1.62], .016, wood, 8);
+  e.rod([0, .3, 0], [0, -.02, 1.45], .014, wood, 8); e.box([0, -.01, .66], [.62, .07, .025], wood); e.box([0, -.035, .69], [.62, .015, .04], wood);
+  e.box([0, -.03, 1.32], [.2, .05, .04], wood); e.rod([0, -.015, .4], [0, .2, .4], .01, wood, 6);
+  e.build('bedroom', { loc: [ex, ey, 0], rotZ: ART.easelRot * 180 / Math.PI });
+  const easelG = new THREE.Group(); easelG.position.set(ex, ey, 0); easelG.rotation.z = ART.easelRot; COLL.bedroom.add(easelG); R.easelG = easelG;
+  // the paper, held at the top with two bulldog clips
+  const { cv, ctx, tex } = canvasTex(384, 512); R.paperCv = cv; R.paperCtx = ctx; R.paperTex = tex;
+  const paper = new THREE.Mesh(new THREE.PlaneGeometry(.46, .61), new THREE.MeshStandardMaterial({ map: tex, roughness: .9 })); paper.rotation.set(Math.PI / 2, 0, 0);
+  paper.position.set(0, -.068, 1.02); easelG.add(paper); R.paper = paper;
+  const clipM = M.Black;
+  for (const s of [-1, 1]) { const cl = new THREE.Mesh(new THREE.BoxGeometry(.045, .012, .03), clipM); cl.position.set(s * .14, -.078, 1.31); easelG.add(cl);
+    const h = new THREE.Mesh(new THREE.TorusGeometry(.016, .0025, 4, 10, Math.PI), M.Chrome); h.rotation.x = Math.PI / 2; h.position.set(s * .14, -.08, 1.325); easelG.add(h); }
+  // the art cart: two shelves on little wheels
+  const [cx, cy] = ART.cart, c = new Part('Art_Cart', .008), red = mat('CartRed', '#C8423A', .45);
+  c.box([cx, cy, .66], [.42, .32, .025], red); c.box([cx, cy, .3], [.42, .32, .025], red);
+  for (const a of [-1, 1]) for (const b of [-1, 1]) { c.rod([cx + a * .19, cy + b * .14, .06], [cx + a * .19, cy + b * .14, .66], .01, M.Chrome, 6); c.sphere([cx + a * .19, cy + b * .14, .035], .025, M.Black, { segs: 8, rings: 6 }); }
+  for (const [px, py, col] of [[-.1, -.08, '#F7F4EC'], [-.06, -.08, '#F2EEE2'], [-.02, -.08, '#FBF8F0']]) c.box([cx + px + .08, cy + py + .14, .33], [.3, .22, .006], mat('ArtPaper' + col, col, .95));   // a stack of paper below
+  c.cyl([cx - .12, cy + .09, .73], .035, .1, mat('MarkerCup', '#3E7CC9', .5), { segs: 14 });
+  for (let i = 0; i < 6; i++) { const a = i / 6 * 6.28, col = ['#E8343B', '#FF8C1A', '#FFD23F', '#3E8F55', '#2E6FD8', '#7B4FD6'][i]; c.cyl([cx - .12 + Math.cos(a) * .018, cy + .09 + Math.sin(a) * .018, .8], .006, .07, mat('Marker' + i, col, .4), { segs: 6 }); }
+  c.cyl([cx + .13, cy + .09, .725], .04, .09, M.Glass, { segs: 14 }); c.cyl([cx + .13, cy + .09, .71], .037, .055, M.Water, { segs: 14 });       // water jar
+  c.build('bedroom');
+  // tools on the cart, each its own item (one in each hand at most)
+  const pencil = new Part('Pencil'); pencil.cyl([0, 0, .06], .004, .12, mat('PencilYellow', '#F2C14E', .5), { segs: 6 }); pencil.cyl([0, 0, .125], .004, .012, mat('PencilPink', '#E88AA0', .7), { segs: 6 }); pencil.cyl([0, 0, -.004], .0005, .012, M.Black, { segs: 6, r2: .004 });
+  regItem('pencil', pencil.build('props', { loc: [cx + .02, cy - .1, .675] }), 'pencil');
+  const marker = new Part('Marker'); marker.cyl([0, 0, .06], .007, .12, mat('MarkerBody', '#F5F5F0', .4), { segs: 8 }); marker.cyl([0, 0, .13], .0075, .03, mat('MarkerCapBlue', '#2E6FD8', .4), { segs: 8 });
+  regItem('marker', marker.build('props', { loc: [cx + .06, cy - .1, .675] }), 'marker');
+  for (const [k, w, len, y] of [['brush_big', .009, .2, .02], ['brush_small', .004, .17, .06]]) { const b = new Part(k); b.cyl([0, 0, len * .4], .004, len * .8, mat('BrushHandle', '#B5452E', .5), { segs: 6 }); b.cyl([0, 0, len * .82], w * .8, .02, M.Chrome, { segs: 6 }); b.cyl([0, 0, len * .9], w, len * .12, mat('Bristle', '#3A2A1E', .9), { segs: 6, r2: w * .4 });
+    regItem(k, b.build('props', { loc: [cx + .14, cy + .09 + y - .04, .73] }), k === 'brush_big' ? 'big paintbrush' : 'small paintbrush'); }
+  // the paint palette: six round wells of paint on a white tray
+  const pal = new Part('Paint_Palette'); pal.box([0, 0, .006], [.2, .13, .012], mat('PaletteWhite', '#F4F2EC', .4));
+  ['#E8343B', '#FFD23F', '#2E6FD8', '#3E8F55', '#FF8C1A', '#FFFFFF'].forEach((col, i) => pal.cyl([-.065 + (i % 3) * .065, (i < 3 ? -.03 : .03), .014], .022, .006, mat('Paint' + i, col, .2), { segs: 12 }));
+  regItem('palette', pal.build('props', { loc: [cx - .02, cy + .02, .68] }), 'paint palette');
+  // drying line: a string between two little hooks, with two wooden clothes pegs
+  const L = ART.line, dl = new Part('Drying_Line'); dl.rod([L.x + .01, L.y0, L.z], [L.x + .01, L.y1, L.z], .0018, mat('String', '#E8E0D0', .9), 4);
+  for (const y of [L.y0, L.y1]) dl.cyl([L.x + .005, y, L.z], .006, .02, M.Brass, { segs: 6 });
+  for (const y of [L.y0 + .2, L.y0 + .55]) dl.box([L.x + .014, y, L.z - .01], [.008, .012, .05], wood);
+  dl.build('bedroom');
+  const dry = new THREE.Mesh(new THREE.PlaneGeometry(.46, .61), new THREE.MeshStandardMaterial({ roughness: .9, side: THREE.DoubleSide })); dry.rotation.y = Math.PI / 2; dry.rotation.z = 0;
+  dry.rotation.set(Math.PI / 2, Math.PI / 2, 0); dry.position.set(L.x + .02, (L.y0 + L.y1) / 2, L.z - .31); dry.visible = false; COLL.bedroom.add(dry); R.dry = dry;
+  // Wendell's binder, on the dresser
+  const { ctx: bc, tex: btex } = canvasTex(256, 64); bc.fillStyle = '#FFFFFF'; bc.fillRect(0, 0, 256, 64); bc.strokeStyle = '#2E6FD8'; bc.lineWidth = 3; bc.strokeRect(8, 8, 240, 48);
+  bc.fillStyle = '#1B2A44'; bc.font = '700 24px Georgia, serif'; bc.textAlign = 'center'; bc.fillText('OUR ART', 128, 34); bc.font = 'italic 13px Georgia, serif'; bc.fillText('Wendell & Gus  ·  Vol. 1', 128, 51); btex.needsUpdate = true;
+  const bnd = new Part('Art_Binder'); bnd.box([0, 0, .025], [.26, .31, .05], mat('BinderBlue', '#2E5FA8', .5)); bnd.box([0, 0, .0505], [.18, .045, .002], new THREE.MeshStandardMaterial({ map: btex, roughness: .6 }));
+  bnd.box([-.128, 0, .025], [.008, .31, .052], mat('BinderSpine', '#244C88', .5));
+  regItem('binder', bnd.build('props', { loc: ART.binder }), "Wendell's labelled art binder");
+  // "The Big Book of Art" on the living-room bookcase
+  const bk = new Part('Art_Book'); bk.box([0, 0, .15], [.24, .045, .3], mat('ArtBookCover', '#7A2E5E', .55)); bk.box([0, .0235, .15], [.2, .002, .26], mat('ArtBookGold', '#D8B24A', .4, .6));
+  regItem('art_book', bk.build('props', { loc: [4.22, 1.2, .935] }), 'The Big Book of Art');
+  buildMagicFrame(); blankPaper();
+}
+function buildMagicFrame() {
+  const R = ART.R, [fx, fy, fz] = ART.frame, W = .6, Hh = .74, purple = mat('FramePurple', '#3A1747', .45, .1), gold = mat('FrameGold', '#C9A23A', .28, .85), red = mat('FrameButton', '#D2232A', .3, .1);
+  const f = new Part('Magic_Frame', .006), X = fx + .03;
+  // the thick purple moulding, with gold lips inside and out
+  f.box([X, fy, fz + Hh / 2 - .05], [.05, W, .1], purple); f.box([X, fy, fz - Hh / 2 + .05], [.05, W, .1], purple);
+  f.box([X, fy - W / 2 + .05, fz], [.05, .1, Hh], purple); f.box([X, fy + W / 2 - .05, fz], [.05, .1, Hh], purple);
+  for (const [dy, dz, sy, sz] of [[0, Hh / 2 - .004, W, .012], [0, -Hh / 2 + .004, W, .012], [-W / 2 + .004, 0, .012, Hh], [W / 2 - .004, 0, .012, Hh], [0, Hh / 2 - .1, W - .2, .012], [0, -Hh / 2 + .1, W - .2, .012], [-W / 2 + .1, 0, .012, Hh - .2], [W / 2 - .1, 0, .012, Hh - .2]]) f.box([X + .027, fy + dy, fz + dz], [.012, sy, sz], gold);
+  // gold beading along the moulding, and rosettes at the corners
+  for (let i = 0; i <= 10; i++) { const t = i / 10; f.sphere([X + .03, fy - W / 2 + .05 + t * (W - .1), fz + Hh / 2 - .05], .007, gold, { segs: 6, rings: 4 }); f.sphere([X + .03, fy - W / 2 + .05 + t * (W - .1), fz - Hh / 2 + .05], .007, gold, { segs: 6, rings: 4 }); }
+  for (let i = 0; i <= 12; i++) { const t = i / 12; f.sphere([X + .03, fy - W / 2 + .05, fz - Hh / 2 + .05 + t * (Hh - .1)], .007, gold, { segs: 6, rings: 4 }); f.sphere([X + .03, fy + W / 2 - .05, fz - Hh / 2 + .05 + t * (Hh - .1)], .007, gold, { segs: 6, rings: 4 }); }
+  for (const a of [-1, 1]) for (const b of [-1, 1]) { f.sphere([X + .032, fy + a * (W / 2 - .05), fz + b * (Hh / 2 - .05)], .022, gold, { segs: 10, rings: 6, scale: [.6, 1, 1] }); for (let k = 0; k < 6; k++) { const an = k / 6 * 6.28; f.sphere([X + .036, fy + a * (W / 2 - .05) + Math.cos(an) * .028, fz + b * (Hh / 2 - .05) + Math.sin(an) * .028], .009, gold, { segs: 6, rings: 4 }); } }
+  // a crest on top: a gold fan with a purple jewel
+  for (let k = 0; k < 7; k++) { const an = Math.PI * (k / 6); f.rod([X + .02, fy, fz + Hh / 2], [X + .02, fy + Math.cos(an) * .1, fz + Hh / 2 + Math.sin(an) * .07], .006, gold, 6); }
+  f.sphere([X + .03, fy, fz + Hh / 2 + .015], .022, mat('FrameJewel', '#7B2FBF', .15, .2), { segs: 12, rings: 8 });
+  // the red button, on a gold plate at the bottom of the frame
+  f.cyl([X + .03, fy + W / 2 - .12, fz - Hh / 2 + .05], .028, .006, gold, { segs: 16, rot: [0, 90, 0] });
+  f.build('bedroom');
+  const btn = new THREE.Mesh(new THREE.CylinderGeometry(.018, .02, .02, 18), red); btn.rotation.z = Math.PI / 2; btn.position.set(X + .042, fy + W / 2 - .12, fz - Hh / 2 + .05); COLL.bedroom.add(btn); R.button = btn; R.btnX = btn.position.x;
+  // the picture inside, a dark velvet mat around it, and a shimmer for changing pictures
+  const mat2 = new THREE.Mesh(new THREE.PlaneGeometry(W - .2, Hh - .2), mat('FrameVelvet', '#1A0F22', .95)); mat2.rotation.set(Math.PI / 2, Math.PI / 2, 0); mat2.position.set(fx + .012, fy, fz); COLL.bedroom.add(mat2);
+  const art = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false })); art.rotation.set(Math.PI / 2, Math.PI / 2, 0); art.position.set(fx + .015, fy, fz); COLL.bedroom.add(art); R.art = art;
+  const { ctx: sc, tex: stex } = canvasTex(128, 128); for (let i = 0; i < 70; i++) { const x = Math.random() * 128, y = Math.random() * 128, r = 1 + Math.random() * 3; const g = sc.createRadialGradient(x, y, 0, x, y, r * 3); g.addColorStop(0, 'rgba(255,240,200,1)'); g.addColorStop(1, 'rgba(255,200,255,0)'); sc.fillStyle = g; sc.fillRect(x - r * 3, y - r * 3, r * 6, r * 6); } stex.needsUpdate = true;
+  const sh = new THREE.Mesh(new THREE.PlaneGeometry(W - .2, Hh - .2), new THREE.MeshBasicMaterial({ map: stex, color: '#ffffff', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })); sh.rotation.set(Math.PI / 2, Math.PI / 2, 0); sh.position.set(fx + .018, fy, fz); COLL.bedroom.add(sh); R.shimmer = sh;
+  // a little brass plaque underneath, with the title and the artist
+  const { cv: pcv, ctx: pc, tex: ptex } = canvasTex(512, 96); R.plaque = { ctx: pc, tex: ptex };
+  const pl = new THREE.Mesh(new THREE.PlaneGeometry(.34, .064), new THREE.MeshStandardMaterial({ map: ptex, roughness: .35, metalness: .6 })); pl.rotation.set(Math.PI / 2, Math.PI / 2, 0); pl.position.set(fx + .01, fy, fz - Hh / 2 - .07); COLL.bedroom.add(pl);
+  ART.fit = { W: W - .22, H: Hh - .22 }; setPlaque({ title: 'Press the red button', artist: 'for a real work of art', date: '' }); fitArt(.8);
+  art.material.color.set('#2A1B33');
+}
+function setPlaque(a) {
+  const { ctx: c, tex } = ART.R.plaque, g = c.createLinearGradient(0, 0, 0, 96); g.addColorStop(0, '#E8CF7A'); g.addColorStop(.5, '#C9A23A'); g.addColorStop(1, '#A8842A'); c.fillStyle = g; c.fillRect(0, 0, 512, 96);
+  c.strokeStyle = '#6E5418'; c.lineWidth = 3; c.strokeRect(5, 5, 502, 86); c.fillStyle = '#2A1B0A'; c.textAlign = 'center';
+  let t = a.title || ''; c.font = 'italic 700 30px Georgia, serif'; while (c.measureText(t).width > 470 && t.length > 8) t = t.slice(0, -2); if (t !== (a.title || '')) t = t.trim() + '…'; c.fillText(t, 256, 42);
+  c.font = '20px Georgia, serif'; let s = [a.artist, a.date].filter(Boolean).join(', '); while (c.measureText(s).width > 470 && s.length > 8) s = s.slice(0, -2); c.fillText(s, 256, 74); tex.needsUpdate = true;
+}
+function fitArt(aspect) { const F = ART.fit, art = ART.R.art; let w = F.W, h = F.W / aspect; if (h > F.H) { h = F.H; w = h * aspect; } art.scale.set(w, h, 1); }
+// shimmer animation for the frame, and the button press
+function updateArt(dt) {
+  const R = ART.R; if (!R) return;
+  if (ART.flash != null) { ART.flash += dt; const f = ART.flash; R.shimmer.material.opacity = Math.max(0, Math.sin(Math.min(1, f / 1.4) * Math.PI)) * .95; R.shimmer.rotation.x = Math.PI / 2 + f * .4;
+    if (f > .6 && ART.swapTo) { const { a, tex } = ART.swapTo; ART.swapTo = null; const m = R.art.material; if (m.map && m.map !== tex) m.map.dispose(); m.map = tex; m.color.set('#ffffff'); m.needsUpdate = true; fitArt(a.aspect || .8); setPlaque(a); ART.cur = a; }
+    if (f > 1.4) { ART.flash = null; R.shimmer.material.opacity = 0; } }
+  if (R.button) { ART.press = Math.max(0, (ART.press || 0) - dt * 3); R.button.position.x = R.btnX - ART.press * .01; }
+}
+async function pressMagicButton(p) {
+  const [fx, fy, fz] = ART.frame; p.faceToward(fx, fy + .18); p.play('point'); await sleep(450);
+  ART.press = 1; SFX.click(); await sleep(150);
+  const loading = nextArtwork(); [0, .12, .24, .36].forEach((d, i) => setTimeout(() => tone(880 * Math.pow(1.26, i), .35, 'sine', .05), d * 1000));
+  const a = await loading; ART.flash = 0; await sleep(1500); return a;
+}
+// ---- drawing on the easel paper: child-style pictures made of pencil, marker and paint strokes ----
+function blankPaper() { const c = ART.R.paperCtx; c.fillStyle = '#FBF9F3'; c.fillRect(0, 0, 384, 512); c.fillStyle = 'rgba(200,190,170,.15)'; for (let i = 0; i < 300; i++) c.fillRect(Math.random() * 384, Math.random() * 512, 1, 1); ART.R.paperTex.needsUpdate = true; }
+const wob = (R, a) => (R() - .5) * a;
+function circlePts(cx, cy, r, R, mess, n = 18) { const o = []; for (let i = 0; i <= n; i++) { const a = i / n * 6.283 + .2; o.push([cx + Math.cos(a) * (r + wob(R, mess)), cy + Math.sin(a) * (r + wob(R, mess))]); } return o; }
+function ART_SUBJECTS() { return {
+  fish: { name: 'Mr. Fennimore in his bowl', make(R, m, pal) { return [
+    { t: 'pencil', pts: circlePts(192, 280, 130, R, m) }, { t: 'pencil', pts: [[100, 175], [284, 175]] }, { t: 'pencil', pts: circlePts(180, 290, 42, R, m, 12) },
+    { t: 'fill', c: '#9FD3F0', pts: circlePts(192, 285, 122, R, m) }, { t: 'fill', c: '#FF8C1A', pts: circlePts(180, 290, 40, R, m, 12) }, { t: 'fill', c: '#FF8C1A', pts: [[220, 290], [262, 262], [262, 318], [220, 290]] },
+    { t: 'line', c: '#222', w: 5, pts: circlePts(162, 280, 4, R, 0, 6) }, ...[0, 1, 2].map(i => ({ t: 'line', c: '#5FA8D8', w: 3, pts: circlePts(150 - i * 8, 220 - i * 30, 6 + i * 2, R, 0, 8) })),
+    { t: 'line', c: '#3E8F55', w: 8, pts: [[110, 380], [120, 330], [112, 300]] }, { t: 'line', c: '#3E8F55', w: 8, pts: [[270, 385], [262, 340], [272, 310]] }]; } },
+  peace: { name: 'the Peace Tower in Ottawa', make(R, m, pal) { return [
+    { t: 'pencil', pts: [[160, 420], [160, 160], [224, 160], [224, 420]] }, { t: 'pencil', pts: [[150, 160], [192, 80], [234, 160]] }, { t: 'pencil', pts: circlePts(192, 200, 20, R, m, 10) },
+    { t: 'fill', c: '#8FC7F2', pts: [[0, 0], [384, 0], [384, 420], [0, 420]] }, { t: 'fill', c: '#5BAE4E', pts: [[0, 420], [384, 420], [384, 512], [0, 512]] },
+    { t: 'fill', c: '#E8D9B0', pts: [[160, 420], [160, 160], [224, 160], [224, 420]] }, { t: 'fill', c: '#3E8F6E', pts: [[150, 160], [192, 80], [234, 160]] },
+    { t: 'fill', c: '#FFFFFF', pts: circlePts(192, 200, 18, R, m, 10) }, { t: 'line', c: '#222', w: 3, pts: [[192, 200], [192, 188]] }, { t: 'line', c: '#222', w: 3, pts: [[192, 200], [202, 204]] },
+    { t: 'line', c: '#E8343B', w: 4, pts: [[192, 80], [192, 45]] }, { t: 'fill', c: '#E8343B', pts: [[192, 45], [226, 52], [192, 62]] },
+    { t: 'fill', c: '#FFD23F', pts: circlePts(320, 70, 34, R, m, 12) }]; } },
+  flowers: { name: 'the flower box', make(R, m, pal) { const o = [{ t: 'pencil', pts: [[30, 400], [354, 400], [354, 470], [30, 470], [30, 400]] }];
+    o.push({ t: 'fill', c: '#B5713A', pts: [[30, 400], [354, 400], [354, 470], [30, 470]] });
+    for (let i = 0; i < 4; i++) { const x = 70 + i * 82, top = 170 + R() * 120, col = ['#E8343B', '#FFD23F', '#FF6FAE', '#2E6FD8'][i];
+      o.push({ t: 'pencil', pts: [[x, 400], [x + wob(R, 20), top]] }, { t: 'line', c: '#3E8F55', w: 7, pts: [[x, 400], [x + wob(R, m), (400 + top) / 2], [x, top]] });
+      for (let k = 0; k < 5; k++) { const a = k / 5 * 6.28; o.push({ t: 'fill', c: col, pts: circlePts(x + Math.cos(a) * 22, top + Math.sin(a) * 22, 15, R, m, 10) }); } o.push({ t: 'fill', c: '#FFF2A8', pts: circlePts(x, top, 11, R, 0, 8) }); }
+    o.push({ t: 'fill', c: '#FF8C1A', pts: [[180, 398], [192, 360], [204, 398]] }, { t: 'fill', c: '#F4D9B5', pts: circlePts(192, 356, 8, R, 0, 8) }, { t: 'line', c: '#E8343B', w: 3, pts: [[200, 345], [200, 315]] }, { t: 'fill', c: '#FF6FAE', pts: [[176, 318], [200, 300], [224, 318]] });
+    return o; } },
+  sprocket: { name: 'Sprocket the felt robot', make(R, m, pal) { return [
+    { t: 'pencil', pts: [[120, 220], [264, 220], [264, 400], [120, 400], [120, 220]] }, { t: 'pencil', pts: [[145, 110], [240, 110], [240, 210], [145, 210], [145, 110]] },
+    { t: 'fill', c: '#2EA8A0', pts: [[120, 220], [264, 220], [264, 400], [120, 400]] }, { t: 'fill', c: '#E8C45A', pts: [[145, 110], [240, 110], [240, 210], [145, 210]] },
+    { t: 'fill', c: '#E8343B', pts: [[165, 270], [220, 270], [220, 330], [165, 330]] }, { t: 'fill', c: '#222', pts: circlePts(172, 150, 12, R, 0, 8) }, { t: 'fill', c: '#222', pts: circlePts(214, 150, 12, R, 0, 8) },
+    { t: 'line', c: '#222', w: 4, pts: [[170, 185], [192, 195], [214, 185]] }, { t: 'line', c: '#888', w: 5, pts: [[192, 110], [192, 70]] }, { t: 'fill', c: '#E8343B', pts: circlePts(192, 64, 10, R, 0, 8) },
+    { t: 'line', c: '#2EA8A0', w: 14, pts: [[120, 250], [80, 320]] }, { t: 'line', c: '#2EA8A0', w: 14, pts: [[264, 250], [304, 320]] }, { t: 'line', c: '#2E6FD8', w: 16, pts: [[150, 400], [150, 470]] }, { t: 'line', c: '#2E6FD8', w: 16, pts: [[234, 400], [234, 470]] }]; } },
+  rainbow: { name: 'a rainbow over Ottawa', make(R, m, pal) { const o = [{ t: 'pencil', pts: circlePts(192, 360, 170, R, m, 24).filter(p => p[1] <= 362) }];
+    ['#E8343B', '#FF8C1A', '#FFD23F', '#3E8F55', '#2E6FD8', '#7B4FD6'].forEach((col, i) => o.push({ t: 'line', c: col, w: 18, pts: circlePts(192, 360, 170 - i * 17, R, m * .5, 24).filter(p => p[1] <= 362) }));
+    o.push({ t: 'fill', c: '#FFFFFF', pts: circlePts(70, 350, 40, R, m, 12) }, { t: 'fill', c: '#FFFFFF', pts: circlePts(314, 350, 40, R, m, 12) }, { t: 'fill', c: '#5BAE4E', pts: [[0, 420], [384, 420], [384, 512], [0, 512]] }); return o; } },
+  night: { name: 'the night sky from our star projector', make(R, m, pal) { const o = [{ t: 'fill', c: '#1B2350', pts: [[0, 0], [384, 0], [384, 512], [0, 512]] }, { t: 'fill', c: '#FFF2C4', pts: circlePts(290, 100, 40, R, m, 14) }, { t: 'fill', c: '#1B2350', pts: circlePts(306, 90, 36, R, m, 14) }];
+    for (let i = 0; i < 26; i++) { const x = 20 + R() * 340, y = 20 + R() * 460, s = 4 + R() * 6; o.push({ t: 'line', c: '#FFE58A', w: 3, pts: [[x - s, y], [x + s, y]] }, { t: 'line', c: '#FFE58A', w: 3, pts: [[x, y - s], [x, y + s]] }); }
+    o.push({ t: 'line', c: '#FFFFFF', w: 3, pts: [[60, 120], [100, 160], [140, 150], [170, 190]] }); return o; } },
+  frame: { name: 'our own version of the picture in the Magic Frame', make(R, m, pal) { const P = pal && pal.length ? pal : ['#3a6ea5', '#f2c14e', '#5BAE4E', '#e86a92'], o = [{ t: 'pencil', pts: [[0, 250 + wob(R, 30)], [384, 250 + wob(R, 30)]] }];
+    o.push({ t: 'fill', c: P[0], pts: [[0, 0], [384, 0], [384, 260], [0, 260]] }, { t: 'fill', c: P[Math.min(P.length - 1, 6)], pts: [[0, 250], [384, 250], [384, 512], [0, 512]] });
+    for (let i = 0; i < 70; i++) { const x = R() * 384, y = R() * 512, col = P[Math.floor(R() * P.length)]; o.push({ t: 'dab', c: col, pts: [[x, y]], w: 8 + R() * 10 }); } return o; } },
+  portrait: { name: 'a portrait of my best friend', make(R, m, pal, who) { const gus = who === 'Wendell', skin = gus ? '#6BA7E0' : '#9A7BD0'; return [
+    { t: 'pencil', pts: circlePts(192, 230, 110, R, m) }, { t: 'pencil', pts: [[150, 340], [120, 500]] }, { t: 'pencil', pts: [[234, 340], [264, 500]] },
+    { t: 'fill', c: skin, pts: circlePts(192, 232, 106, R, m) }, { t: 'fill', c: gus ? '#2E8B3E' : '#3B2A5A', pts: gus ? [[86, 200], [192, 90], [298, 200], [86, 200]] : [[96, 150], [288, 150], [288, 170], [96, 170]] },
+    { t: 'fill', c: '#FFFFFF', pts: circlePts(155, 230, 20, R, 0, 10) }, { t: 'fill', c: '#FFFFFF', pts: circlePts(229, 230, 20, R, 0, 10) }, { t: 'fill', c: '#222', pts: circlePts(158, 233, 8, R, 0, 8) }, { t: 'fill', c: '#222', pts: circlePts(226, 233, 8, R, 0, 8) },
+    { t: 'line', c: '#5A2230', w: 6, pts: [[150, 290], [192, 315], [234, 290]] }, { t: 'fill', c: gus ? '#2E8B3E' : '#F2C14E', pts: [[130, 340], [254, 340], [290, 512], [94, 512]] }]; } }
+}; }
+function strokeLen(s) { let L = 0; for (let i = 1; i < s.pts.length; i++) L += Math.hypot(s.pts[i][0] - s.pts[i - 1][0], s.pts[i][1] - s.pts[i - 1][1]); return Math.max(L, 30); }
+function drawStroke(c, s, f, neat) {
+  const pts = s.pts, n = pts.length;
+  if (s.t === 'fill') { c.save(); c.globalAlpha = s.marker ? .85 : .9; c.fillStyle = s.c; c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.closePath(); c.clip();
+    // scribble it in, a bit at a time, the way a brush or marker really fills a shape
+    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), w = s.marker ? 10 : 16;
+    c.strokeStyle = s.c; c.lineWidth = w; c.lineCap = 'round'; const rows = Math.ceil((y1 - y0) / (w * .7)) + 1, upto = Math.ceil(rows * f);
+    for (let r = 0; r < upto; r++) { const y = y0 + r * w * .7; c.beginPath(); c.moveTo(r % 2 ? x1 + 10 : x0 - 10, y); c.lineTo(r % 2 ? x0 - 10 : x1 + 10, y + w * .35); c.stroke(); }
+    c.restore(); return; }
+  if (s.t === 'dab') { c.save(); c.globalAlpha = .85 * Math.min(1, f * 2); c.fillStyle = s.c; c.beginPath(); c.ellipse(pts[0][0], pts[0][1], s.w, s.w * .7, .5, 0, 7); c.fill(); c.restore(); return; }
+  c.save(); c.lineCap = c.lineJoin = 'round';
+  if (s.t === 'pencil') { c.strokeStyle = 'rgba(80,80,85,.6)'; c.lineWidth = 1.6; } else { c.strokeStyle = s.c; c.lineWidth = s.w || 6; }
+  const total = strokeLen(s) * f; let acc = 0; c.beginPath(); c.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < n; i++) { const a = pts[i - 1], b = pts[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (acc + l >= total) { const k = (total - acc) / l; c.lineTo(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k); break; } c.lineTo(b[0], b[1]); acc += l; }
+  c.stroke(); c.restore();
+}
+// play the strokes out over time, the artist's arm moving as they go
+async function drawOut(p, strokes, secsPer = .5, neat = true) {
+  const c = ART.R.paperCtx; let k = 0;
+  for (const s of strokes) {
+    const dur = Math.max(.25, secsPer * (s.t === 'fill' ? 2.2 : s.t === 'dab' ? .12 : strokeLen(s) / 220)), t0 = performance.now();
+    if (k++ % 3 === 0) p.play('conduct', 1.4);
+    if (s.t !== 'dab' && Math.random() < .3) SFX.brush && (s.t === 'pencil' ? SFX.scratch() : null);
+    // redraw the finished strokes plus the growing one (keeps the paper texture tidy and cheap)
+    await new Promise(res => { const step = () => { const f = Math.min(1, (performance.now() - t0) / (dur * 1000)); c.save(); drawStroke(c, s, f, neat); c.restore(); ART.R.paperTex.needsUpdate = true; if (f >= 1) res(); else requestAnimationFrame(step); }; step(); });
+  }
+}
+function signArt(who) { const c = ART.R.paperCtx; c.save(); c.font = who === 'Wendell' ? 'italic 20px Georgia, serif' : '900 30px "Comic Sans MS", system-ui'; c.fillStyle = who === 'Wendell' ? '#3B2A5A' : '#2E6FD8'; c.textAlign = 'right'; c.fillText(who === 'Wendell' ? 'W. ' + new Date().getFullYear() : 'GUS!', 368, 498); c.restore(); ART.R.paperTex.needsUpdate = true; }
+// ---- teachable lines ----
+const ART_TIPS = {
+  sketch: ["First, a light pencil sketch. It's a plan, so we know where everything goes.", "Pencil first, lightly. Light lines are easy to change.", "A sketch is like a map for your picture."],
+  bigBrush: ["Big brush for the big parts, like the sky.", "Big areas first, with the big brush. Details come last."],
+  smallBrush: ["Now the little brush, for the little details.", "Tiny brush, tiny bits. Careful..."],
+  marker: ["Markers are bold. You don't need to press hard.", "Put the cap back on every marker, or it dries out!"],
+  mix: ["Did you know? Red and yellow make orange!", "Blue and yellow mix to make green.", "Red and blue make purple. Like Wendell's face!"],
+  warmCool: ["Reds, oranges and yellows are warm colours. Blues and greens are cool colours.", "Warm colours feel like sunshine. Cool colours feel like water and shade."],
+  oops: ["Oops, a drip! ...I'll make it into a little bird.", "That line went wobbly. Now it's a hill!", "A mistake can turn into something new."],
+  dry: ["Paint needs time to dry before it goes in the binder, or the pages stick together.", "It's still wet. We'll hang it on the line to dry.", "Patience. Wet paint and binders do not mix."]
+};
+const LOOK_Q = ["What's going on in this picture?", "What do you see that makes you say that?", "What more can we find?", "How does it make you feel?", "What's your favourite part?"];
+// ---- the art session ----
+async function artTime() {
+  const S = SHOW, say = async (who, text, extra = {}) => { const L = guardLine({ who, say: text, ...extra }, null); if (L) await performLine(L); };
+  const cam = (pos, look) => { S.camLock = true; DIRECTOR.set(V(...pos), V(...look), false); };
+  const wideCam = () => cam([6.75, 2.95, 1.6], [4.85, 1.4, 1.05]), frameCam = () => cam([5.75, 1.55, 1.42], [4.57, 1.0, 1.5]), easelCam = () => { const [ex, ey] = ART.easel; cam([5.65, 1.1, 1.3], [ex, ey, 1.0]); };
+  const walkTo = async (p, xy) => { await goTo(p, 'bMid'); await p.walkPath([xy]); };
+  diag('Free time: the Art Corner');
+  await say('Gus', pickR(['Art time! Can we go to the Art Corner?', "Wendell! I want to make something. Art Corner?", 'Let\'s make some art!']), { e: 'excited' });
+  await say('Wendell', pickR(['Splendid. Aprons on, imaginations ready.', 'The Art Corner is open.', 'Yes. I love a quiet afternoon of art.']), { e: 'happy' });
+  await Promise.all([walkTo(GUS, ART.helper), walkTo(WEN, ART.frameSpot)]);
+  wideCam();
+  // 1) a painting left to dry last time goes into the binder, if it's dry now
+  if (MEM.drying) {
+    const mins = (Date.now() - MEM.drying.t) / 60000;
+    if (mins > 15) { await say('Wendell', 'First things first. Is our painting dry?', { e: 'thinking' }); await walkTo(WEN, [5.15, 2.45]); WEN.faceToward(ART.line.x, 2.2); WEN.play('reach'); await sleep(700);
+      ART.R.dry.visible = false; await say('Wendell', 'Dry as toast. Into the binder it goes.', { e: 'happy' });
+      await walkTo(WEN, [5.3, .97]); WEN.faceToward(ART.binder[0], ART.binder[1]); WEN.play('reach'); SFX.click(); await sleep(600);
+      await say('Wendell', pickR(['A labelled binder, of course!', 'Labelled, dated and filed. A labelled binder, of course!']), { e: 'prim' });
+      MEM.gallery = [{ ...MEM.drying, filed: Date.now() }, ...(MEM.gallery || [])].slice(0, 60); MEM.drying = null; saveMem(); }
+    else { await say('Gus', 'Is our painting dry yet?', { e: 'thinking' }); await say('Wendell', pickR(ART_TIPS.dry), { e: 'prim' }); }
+  }
+  // 2) the Magic Frame
+  await walkTo(GUS, [5.25, 1.25]); frameCam();
+  await say('Gus', pickR(["Can I press the red button? Please please please?", 'Magic Frame time! I get the button!', 'What will the Magic Frame show us today?']), { e: 'excited' });
+  const a = await pressMagicButton(GUS);
+  for (const p of [WEN, GUS]) p.look = V(...ART.frame);
+  await say('Gus', pickR(['Ooooh!', 'Whoa. Look at that!', "It's a real painting!"]), { e: 'surprised' });
+  await say('Wendell', `It says: ${a.title}${a.artist && a.artist !== 'the Magic Frame' ? `, by ${a.artist.split(/[,(]/)[0].trim()}` : ''}${a.date ? `, from ${a.date}` : ''}.`, { e: 'happy', g: 'read' });
+  // looking together (no right answers)
+  await say('Wendell', LOOK_Q[0], { e: 'thinking' });
+  const lk = a.look || {}, cnames = (lk.names || []).filter(n => n !== 'grey' && n !== 'black' && n !== 'white');
+  await say('Gus', cnames.length ? `I see lots of ${cnames.slice(0, 2).join(' and ')}.` : 'I see light parts and dark parts.', { e: 'thinking' });
+  await say('Wendell', LOOK_Q[1], { e: 'happy' });
+  await say('Gus', /water|sea|river|lake|wave|boat|bridge/i.test(a.title) ? 'The title talks about water. Maybe the blue parts are water?' : /night|moon|star/i.test(a.title) ? "The title says it's about night time. Maybe that's why it's dark." : /garden|flower|lil|rose/i.test(a.title) ? "The title says flowers! I think I can find some." : `The name is ${a.title}. Hmm... I wonder what the artist was thinking about.`, { e: 'thinking' });
+  await say('Wendell', LOOK_Q[3], { e: 'happy' });
+  const feel = lk.warm ? 'Warm and cosy, like sunshine.' : lk.cool ? 'Calm and cool, like a quiet morning.' : lk.dark ? 'A bit mysterious. Shadowy.' : lk.bright ? 'Happy and bright!' : 'Kind of thoughtful.';
+  await say('Gus', feel, { e: 'happy' }); await say('Wendell', pickR(['Me too. And there are no wrong answers when we talk about how art makes us feel.', 'Interesting. I feel a little bit of that too.', 'Art can make different people feel different things. That is part of the fun.']), { e: 'happy' });
+  // 3) the art book
+  const fact = (ARTIST_FACTS.find(([re]) => re.test(a.artist || '')) || [])[1];
+  if (fact || a.about || a.medium) {
+    await say('Wendell', 'Let\'s look it up in The Big Book of Art.', { e: 'prim' });
+    await goTo(WEN, 'shelf'); WEN.faceToward(4.3, 1.2); WEN.play('reach'); await sleep(500); WEN.take('art_book', -1); WEN.play('read', 4); cam([3.2, .9, 1.35], [3.95, 1.35, 1.05]);
+    if (fact) await say('Wendell', fact, { e: 'happy', g: 'read' });
+    if (a.medium || a.place) await say('Wendell', `This one is ${a.medium ? a.medium.toLowerCase().replace(/\.$/, '') : 'a work of art'}${a.place ? `, from ${a.place}` : ''}.`, { e: 'happy', g: 'read' });
+    if (a.about && a.about.length < 260 && !BANNED.test(a.about)) await say('Wendell', a.about.split(/(?<=\.)\s/).slice(0, 2).join(' '), { e: 'happy', g: 'read' });
+    WEN.putBack('art_book'); await walkTo(WEN, ART.helper);
+  }
+  // 4) make something
+  const painter = Math.random() < .5 ? GUS : WEN, helper = other(painter), pname = painter === WEN ? 'Wendell' : 'Gus', neat = painter === WEN;
+  const subjects = ART_SUBJECTS(), keys = Object.keys(subjects), sk = (a.look && Math.random() < .3) ? 'frame' : pickR(keys.filter(k => k !== (MEM.lastArt || '')));
+  MEM.lastArt = sk; const subj = subjects[sk], medium = Math.random() < .5 ? 'paint' : 'marker';
+  await say(pname, `I'm going to ${medium === 'paint' ? 'paint' : 'draw'} ${subj.name}!`, { e: 'excited' });
+  if (sk === 'frame') await say(helper === WEN ? 'Wendell' : 'Gus', 'Using the colours from the Magic Frame? Artists learn from other artists all the time.', { e: 'happy' });
+  await walkTo(painter, ART.painter); painter.faceToward(...ART.easel); easelCam();
+  painter.play('reach'); await sleep(600); blankPaper(); SFX.click();
+  await say(pname, 'Fresh paper, clipped on tight.', { e: 'happy' });
+  const R = mulberry32(Date.now() % 100000), strokes = subj.make(R, neat ? 4 : 14, a.look && a.look.palette, pname);
+  // pencil sketch
+  painter.take('pencil', 1); painter.toRight('pencil');
+  await say(pname, pickR(ART_TIPS.sketch), { e: 'thinking' });
+  await drawOut(painter, strokes.filter(s => s.t === 'pencil'), .5, neat);
+  painter.putBack('pencil');
+  // colour: markers, or paint with a big brush then a small one (palette in the other hand)
+  const col = strokes.filter(s => s.t !== 'pencil'), big = col.filter(s => s.t === 'fill' || s.t === 'dab'), small = col.filter(s => s.t === 'line');
+  if (medium === 'marker') { painter.take('marker', 1); painter.toRight('marker'); await say(pname, pickR(ART_TIPS.marker), { e: 'happy' }); big.forEach(s => s.marker = true); await drawOut(painter, [...big, ...small], .45, neat); painter.putBack('marker'); }
+  else { painter.take('palette', -1); painter.take('brush_big', 1); await say(pname, pickR(ART_TIPS.bigBrush), { e: 'happy' }); await drawOut(painter, big, .45, neat);
+    if (Math.random() < .5) await say(helper === WEN ? 'Wendell' : 'Gus', pickR(ART_TIPS.mix), { e: 'happy' });
+    painter.putBack('brush_big'); painter.take('brush_small', 1); await say(pname, pickR(ART_TIPS.smallBrush), { e: 'thinking' }); await drawOut(painter, small, .45, neat);
+    if (!neat && Math.random() < .5) await say(pname, pickR(ART_TIPS.oops), { e: 'silly', joke: true });
+    painter.putBack('brush_small'); painter.putBack('palette'); }
+  signArt(pname); await say(pname, pname === 'Gus' ? 'And I sign it. Big!' : 'And I sign it, neatly, in the corner.', { e: 'proud' });
+  await say(helper === WEN ? 'Wendell' : 'Gus', pickR(['I love the colours you chose.', 'Tell me about your picture.', "That's wonderful. I can tell what it is, too!", 'It looks like you had fun making it.']), { e: 'happy' });
+  // 5) markers go straight in the binder; paint goes on the drying line first
+  const piece = { subject: subj.name, key: sk, by: pname, medium, t: Date.now(), art: a.title };
+  if (medium === 'paint') {
+    await say('Wendell', pickR(ART_TIPS.dry), { e: 'prim' });
+    painter.play('reach'); await sleep(500); ART.R.dry.material.map = cloneCanvasTex(ART.R.paperCv); ART.R.dry.material.needsUpdate = true; blankPaper();
+    await walkTo(painter, [5.15, 2.45]); painter.faceToward(ART.line.x, 2.2); painter.play('reach'); await sleep(600); ART.R.dry.visible = true; SFX.click();
+    await say(pname, 'Hanging on the line. Dry soon, painting!', { e: 'happy' }); MEM.drying = piece;
+  } else {
+    painter.play('reach'); await sleep(500); blankPaper();
+    await walkTo(WEN, [5.3, .97]); WEN.faceToward(ART.binder[0], ART.binder[1]); WEN.play('reach'); SFX.click(); await sleep(500);
+    await say('Wendell', 'Markers dry right away. Straight into the binder. A labelled binder, of course!', { e: 'prim' });
+    MEM.gallery = [{ ...piece, filed: Date.now() }, ...(MEM.gallery || [])].slice(0, 60);
+  }
+  saveMem();
+  MEM.log.push({ t: Date.now(), title: 'Free time: the Art Corner', premise: `They looked at "${a.title}" in the Magic Frame and ${pname} made a ${medium === 'paint' ? 'painting' : 'marker drawing'} of ${subj.name}` }); saveMem();
+  S.camLock = false;
+}
+function cloneCanvasTex(cv) { const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; c.getContext('2d').drawImage(cv, 0, 0); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
+
+// ============================================================================
 // THE SHOW — characters, writers' room, guardrails, director
 // ============================================================================
 const clock = new THREE.Clock();
@@ -2990,6 +3367,9 @@ const MEM = {
   lastStars: store.get('lastStars', []),
   songbook: store.get('songbook', []),
   lastWatered: store.get('lastWatered', 0),
+  gallery: store.get('gallery', []),
+  drying: store.get('drying', null),
+  lastArt: store.get('lastArt', ''),
   log: store.get('log', []),                     // storylines
   liked: store.get('liked', []), disliked: store.get('disliked', []),
   journal: store.get('journal', []),             // the Thimblewhistles' family journal
@@ -4505,10 +4885,10 @@ async function ukuleleTime() {
 async function freeTime() {
   FREE.since = 0;
   FREE.count = (FREE.count || 0) + 1;
-  try { if (FREE.count % 2 === 0) await playChess(); else await ukuleleTime(); }
+  try { const k = FREE.count % 3; if (k === 0) await playChess(); else if (k === 1) await ukuleleTime(); else await artTime(); }
   catch (e) { diag('Free time: ' + e.message); }
   // whatever happens, nothing is left out of the trunk
-  for (const p of [WEN, GUS]) { p.ukePlay = null; for (const k of ['uke_w', 'uke_g', 'uke_book', 'sheet_music']) if (ITEMS[k].holder === p) p.putBack(k); }
+  for (const p of [WEN, GUS]) { p.ukePlay = null; for (const k of ['uke_w', 'uke_g', 'uke_book', 'sheet_music', 'pencil', 'marker', 'brush_big', 'brush_small', 'palette', 'art_book', 'binder']) if (ITEMS[k] && ITEMS[k].holder === p) p.putBack(k); }
   if (REF.trunk) REF.trunk.target = 0;
   SHOW.camLock = false;
   for (const p of [WEN, GUS]) if (p.posture === 'sit') p.stand();
@@ -4988,7 +5368,7 @@ function frame() {
   if (REF.trunk) { const T = REF.trunk; T.open += (T.target - T.open) * (1 - Math.exp(-dt * 3)); T.pivot.rotation.x = -T.open * 1.75; }
   if (REF.sky) { const sk = REF.sky; sk.k += (sk.target - sk.k) * (1 - Math.exp(-dt * 1.2)); sk.mat.opacity = sk.k * (.85 + Math.sin(t * .4) * .08); for (const m of sk.meshes) m.visible = sk.k > .01; SKY.update(dt, t, sk.k); }
   if (GUS.snoreT && performance.now() - GUS.snoreT < 1400) GUS.punch = Math.sin((performance.now() - GUS.snoreT) / 1400 * Math.PI) * .9;
-  WEN.update(dt, t); GUS.update(dt, t); keepApart(); WEN.syncHeld(); GUS.syncHeld(); updateWater(dt); updateTalk(dt);
+  WEN.update(dt, t); GUS.update(dt, t); keepApart(); WEN.syncHeld(); GUS.syncHeld(); updateWater(dt); updateArt(dt); updateTalk(dt);
   // seed-folk: idle bob; the moment Wendell looks toward the flower box (or comes near), they dive underground
   const wNear = Math.hypot(WEN.pos().x - NODES.window[0], WEN.pos().y - NODES.window[1]) < 1.5;
   let wLooks = false;
@@ -5072,7 +5452,7 @@ function init() {
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
