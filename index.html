@@ -3582,6 +3582,8 @@ let lastOpener = '';
 function guardLine(L, st) {
   const key = SPEC[L.who] ? L.who : 'family', list = MEM.said[key] || (MEM.said[key] = []);
   let s = String(L.say || '').replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '').trim();
+  // "yes, and" is an attitude, not a catchphrase: they build on ideas in their own words
+  if (/^yes[,!.]?\s+and\b[,!.]?\s*/i.test(s)) { s = s.replace(/^yes[,!.]?\s+and\b[,!.]?\s*/i, ''); s = s.charAt(0).toUpperCase() + s.slice(1); }
   const why = r => { FLOW.blocked++; diag(`Blocked ${L.who}: ${r} ("${s.slice(0, 50)}")`); return null; };
   if (!s) return why('empty');
   if (BANNED.test(s)) return why('broke character');
@@ -3642,6 +3644,7 @@ const COMEDY = `COMEDY CRAFT (from the great visual comedians, puppeteers and si
 // Keith Johnstone's "Impro", the Upright Citizens Brigade manual): listening, a clear base reality, active choices,
 // the game of the scene (find the first unusual thing, then repeat and heighten it), status, wants, and generosity.
 const IMPROV_CRAFT = `IMPROV CRAFT (use all of these, not only "yes, and"):
+- "YES, AND" IS AN ATTITUDE, NOT WORDS: accept the other's idea and add to it, in natural words ("Ooh, and then...", "Good idea, but bigger!", "That gives me an idea...", or just doing it). Never actually say "yes, and".
 - LISTEN: every line answers the exact last thing said or done, using its words or details. No line could fit anywhere else.
 - BASE REALITY: keep who, where and what clear: two friends in their Ottawa flat, doing one specific thing. Never deny what is already true in the scene.
 - MAKE ACTIVE CHOICES: statements and actions, not a string of questions. Do something with the room (@actions), don't just talk.
@@ -3661,7 +3664,7 @@ async function planStoryline() {
   return (aiReady() && await aiPlan('')) || scriptPlan() || templatePlan();
 }
 // every storyline keeps room for improv: one or two open beats with no plot goal, where they riff
-const IMPROV_GOAL = 'IMPROV: no plot goal here. Listen to the very last thing that happened. Find what is funny or unusual about it (the game), and play it again, one step bigger each line, with a reason that makes sense to the character. Both make active choices (do something, not only talk). Then drift back toward the story. Do not resolve anything.';
+const IMPROV_GOAL = 'IMPROV: no plot goal here. Build on each other\'s ideas in natural words (never literally saying "yes, and"). Listen to the very last thing that happened. Find what is funny or unusual about it (the game), and play it again, one step bigger each line, with a reason that makes sense to the character. Both make active choices (do something, not only talk). Then drift back toward the story. Do not resolve anything.';
 // extra beats that grow an episode to its full length, all tied to the same storyline
 const EXTRA_BEATS = [
   { goal: 'GAME: find the funniest pattern so far in this storyline (the first unusual thing) and play it again, one step bigger, with a reason that makes sense to the character.' },
@@ -3740,7 +3743,7 @@ async function writeBeat(st, bi, prev) {
   const avoid = [...(MEM.said.Wendell || []).slice(-6), ...(MEM.said.Gus || []).slice(-6), ...MEM.disliked.slice(-5)].map(x => `"${x}"`).join(' ');
   const liked = MEM.liked.slice(-4).map(x => `"${x}"`).join(' ');
   const sys = `You write one short beat of "Wendell & Gus", a gentle, funny puppet show for children aged 4 to 9.\n${SHEET.Wendell}\n${SHEET.Gus}\n${fam ? SHEET.family + '\nIn this beat Gus is at the window talking with the Thimblewhistles (start with @visit_planter on Gus\'s first line if he is not there yet). Wendell must not see them.' : 'The Thimblewhistles only appear when Gus visits the window.'}\n${RULES}\n${KIND_TRAITS}\n${COMEDY}\n${IMPROV_CRAFT}\n${FORMAT(fam)}`;
-  const user = `${stateLine()}\n${SHOW.couchChat ? 'The episode opened with this couch chat: ' + SHOW.couchChat.join(' / ') + '\n' : ''}STORYLINE: "${st.title}": ${st.premise}\nLesson to show (never say it outright): ${st.lesson}.${st.growth ? ` Growth: ${st.growth}` : ''}${st.phrase ? ` Coping phrase they may say once: "${st.phrase}".` : ''}\nThis storyline must use the ${ELEMENTS[st.element] || st.element} and the ${st.prop}${st.usedElement ? ' (the ' + (ELEMENTS[st.element] || st.element) + ' has been used)' : ''}.\nBEAT ${bi + 1} of ${n}: ${beat.goal}${beat.improv ? ' Keep it about the same storyline, the same things in the room and the same feelings; the riff should feel related, not random. No +laugh needed unless it truly lands.' : ''}${last ? ` This is the last beat: resolve it kindly (a sorry and a thank you if there was a conflict) and end on this small joke: ${st.button || 'a warm little joke'}.` : ''}\nEARLIER TODAY: ${MEM.log.slice(-3).map(x => x.title).join('; ') || 'a quiet start'}\nLAST LINES:\n${prev.slice(-8).join('\n') || '(the beat starts the storyline)'}\nDON'T REPEAT: ${avoid || 'nothing yet'}\n${liked ? 'Lines the viewer loved (for tone, do not copy): ' + liked + '\n' : ''}Write 5 to 8 lines now. ${lead} speaks first. Improvise like a comedy duo: at least once, one of them says \"yes, and...\"-style builds on what the other just said, with a quick related riff, before the beat moves forward. Make this storyline feel different from the earlier ones. Give the beat one or two real laughs (a surprise, a silly literal answer, a callback, a double-take) and mark them +laugh; leave a beat of silence after a joke instead of explaining it.`;
+  const user = `${stateLine()}\n${SHOW.couchChat ? 'The episode opened with this couch chat: ' + SHOW.couchChat.join(' / ') + '\n' : ''}STORYLINE: "${st.title}": ${st.premise}\nLesson to show (never say it outright): ${st.lesson}.${st.growth ? ` Growth: ${st.growth}` : ''}${st.phrase ? ` Coping phrase they may say once: "${st.phrase}".` : ''}\nThis storyline must use the ${ELEMENTS[st.element] || st.element} and the ${st.prop}${st.usedElement ? ' (the ' + (ELEMENTS[st.element] || st.element) + ' has been used)' : ''}.\nBEAT ${bi + 1} of ${n}: ${beat.goal}${beat.improv ? ' Keep it about the same storyline, the same things in the room and the same feelings; the riff should feel related, not random. No +laugh needed unless it truly lands.' : ''}${last ? ` This is the last beat: resolve it kindly (a sorry and a thank you if there was a conflict) and end on this small joke: ${st.button || 'a warm little joke'}.` : ''}\nEARLIER TODAY: ${MEM.log.slice(-3).map(x => x.title).join('; ') || 'a quiet start'}\nLAST LINES:\n${prev.slice(-8).join('\n') || '(the beat starts the storyline)'}\nDON'T REPEAT: ${avoid || 'nothing yet'}\n${liked ? 'Lines the viewer loved (for tone, do not copy): ' + liked + '\n' : ''}Write 5 to 8 lines now. ${lead} speaks first. Improvise like a comedy duo: at least once, one of them takes the other's idea and builds on it, in their own natural words (never literally saying \"yes, and\") builds on what the other just said, with a quick related riff, before the beat moves forward. Make this storyline feel different from the earlier ones. Give the beat one or two real laughs (a surprise, a silly literal answer, a callback, a double-take) and mark them +laugh; leave a beat of silence after a joke instead of explaining it.`;
   const leadMind = MIND[lead];
   let text = await ai(leadMind, [{ role: 'system', content: sys }, { role: 'user', content: user }], 280, .9);
   let lines = parseLines(text);
@@ -3829,10 +3832,10 @@ const IMPROV = {
                 Wendell: ["Thank you, Gus. Truly.", "I'm sorry I was grumpy about it.", "Shall we do it together this time?"] },
   button: { Gus: ["That's so silly. I love it!", "Can we do it again tomorrow?", "Best day. Top three, easy.", "Sprocket says that was ten out of ten."],
             Wendell: ["Next time, we'll make a list.", "That was... almost fun.", "I'll write this in my diary. In pen."] },
-  yesand: { Gus: ["Yes, and what if {P} could talk?", "Yes! And then we'd need a tiny hat for {P}.", "And what if {E} was a spaceship?", "Ooh, and it could have a theme song!", "Yes, and we'd charge one cookie for tickets.", "And then the Thimblewhistles would want one too!"],
-            Wendell: ["Yes, and it would need a label.", "And a schedule. A very small schedule.", "Yes, and we'd keep the instructions in alphabetical order.", "And I suppose {P} would need a little chair.", "Yes, and a quiet section. For thinking.", "And then we'd write it all down in my notebook."] },
-  riff: { Gus: ["Yes! And then we could add jam!", "And {P} could help!", "Ooh, and a song! A small one."],
-          Wendell: ["Yes, and we'd tidy up after.", "And I would label everything.", "And then a nice cup of tea."] }
+  yesand: { Gus: ["Ooh! What if {P} could talk?", "Then we'd need a tiny hat for {P}.", "Wait, what if {E} was a spaceship?", "It could have a theme song!", "We could charge one cookie for tickets.", "Then the Thimblewhistles would want one too!"],
+            Wendell: ["Well, it would need a label.", "And a schedule. A very small schedule.", "We'd keep the instructions in alphabetical order, naturally.", "I suppose {P} would need a little chair.", "That gives me an idea. A quiet section. For thinking.", "I'll write it all down in my notebook."] },
+  riff: { Gus: ["Ooh, then we could add jam!", "{P} could help!", "A song! A small one."],
+          Wendell: ["We'd tidy up after, of course.", "I would label everything.", "And then a nice cup of tea."] }
 };
 // visible, specific mishaps: what goes wrong is always seen and heard, and named in the line
 const GAGS = {
@@ -4782,7 +4785,7 @@ async function jamTogether(sayC, two, short = false) {
   two(); const oops = 10 + Math.floor(Math.random() * 12); await playTune(improvise(prog, 4, 'bold'), prog, 'Gus', 108, oops);
   await sayC('Gus', 'Oops. One note went crunchy.', { e: 'silly', joke: true });
   await sayC('Wendell', pickR(['Actually... I rather liked that crunchy note.', 'In jazz, a wrong note is just a surprise you meant.', 'Keep it! It sounded brave.']), { e: 'happy' });
-  if (!short) { await sayC('Gus', 'Yes, and! Let\'s both play at once!', { e: 'excited' }); two(); await playTune(improvise(prog, 4, 'careful'), prog, 'Wendell', 100); }
+  if (!short) { await sayC('Gus', 'Ooh, I know! Let\'s both play at once!', { e: 'excited' }); two(); await playTune(improvise(prog, 4, 'careful'), prog, 'Wendell', 100); }
   return prog;
 }
 async function makeOwnSong(sayC, two) {
