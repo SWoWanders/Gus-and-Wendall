@@ -3392,6 +3392,7 @@ const MEM = {
   drying: store.get('drying', null),
   lastArt: store.get('lastArt', ''),
   epUsed: store.get('epUsed', null),
+  lastPutter: store.get('lastPutter', []),
   log: store.get('log', []),                     // storylines
   liked: store.get('liked', []), disliked: store.get('disliked', []),
   journal: store.get('journal', []),             // the Thimblewhistles' family journal
@@ -5354,6 +5355,17 @@ function putterCleanup() {
   if (REF.trunk) REF.trunk.target = 0; SHOW.camLock = false;
   for (const p of [WEN, GUS]) if (p.posture === 'sit') p.stand();
 }
+
+// relaxed chatting during Puttering Time: wherever they are, a few easy lines on something small
+const PUTTER_TOPICS = ['what they liked best about what they just did', 'a funny thing that happened earlier today', 'what they might do tomorrow', 'the weather outside in Ottawa right now', 'something Gus noticed in the flower box', 'a favourite snack, and why', 'a memory from a past day', 'something they are curious about', 'a tiny plan to make the flat cosier'];
+async function putterChat(beats = 1) {
+  for (let b = 0; b < beats && SHOW.mode === 'day'; b++) {
+    const topic = pickR(PUTTER_TOPICS), st = { title: 'Puttering Time', premise: 'relaxed time at home', lesson: 'enjoying time together', element: 'none', prop: 'none', beats: [{ goal: `PUTTERING CHAT: a relaxed, unhurried chat about ${topic}. Listen and build on each other; one small funny moment; no problem to solve.`, lead: Math.random() < .5 ? 'Gus' : 'Wendell', improv: true }] };
+    let ls = null; try { ls = await withTimeout(writeBeat(st, 0, SHOW.history.slice()), 25000); } catch (e) { ls = null; }
+    if (!ls || !ls.length) ls = pickR(COUCH_OPENERS).map(([who, say]) => ({ who, say }));
+    for (const raw of ls.slice(0, 6)) { const L = guardLine(raw, null); if (L) await performLine(L); }
+  }
+}
 async function putteringTime() {
   const t0 = Date.now(), end = t0 + EP_MS; FREE.since = 0; FREE.count = (FREE.count || 0) + 1;
   diag('Puttering Time');
@@ -5361,11 +5373,16 @@ async function putteringTime() {
   await performLine({ who: 'Gus', say: pickR(['Puttering Time!', "It's Puttering Time, Wendell!", 'Ahh. Puttering Time.']), e: 'excited' });
   await performLine({ who: 'Wendell', say: pickR(['My favourite time for pottering about.', 'Time to putter. Splendid.', 'What shall we putter at first?']), e: 'happy' });
   couchStand();
-  const acts = [playChess, ukuleleTime, artTime], start = FREE.count % 3, order = [0, 1, 2].map(i => acts[(start + i) % 3]);
-  for (const act of order) {
+  // one or two things to do (not always everything), with relaxed chatting in between and after
+  const acts = [['chess', playChess], ['ukuleles', ukuleleTime], ['art', artTime]], last = MEM.lastPutter || [];
+  const fresh = acts.filter(a => !last.includes(a[0])).sort(() => Math.random() - .5), rest = acts.filter(a => last.includes(a[0])).sort(() => Math.random() - .5);
+  const pick = [...fresh, ...rest].slice(0, Math.random() < .45 ? 1 : 2); MEM.lastPutter = pick.map(a => a[0]); saveMem();
+  diag('Puttering Time: ' + MEM.lastPutter.join(' and ') + ', with chatting');
+  for (let i = 0; i < pick.length; i++) {
     if (Date.now() > end - 5 * 60e3 || SHOW.mode !== 'day') break;
-    try { await act(); } catch (e) { diag('Puttering: ' + e.message); }
+    try { await pick[i][1](); } catch (e) { diag('Puttering: ' + e.message); }
     putterCleanup();
+    if (i < pick.length - 1 && Date.now() < end - 6 * 60e3) await putterChat(2);
   }
   if (SHOW.mode === 'day' && ottawaNow().hf < 20.75) { await couchSit(); await closingChat({ title: 'Puttering Time', lesson: 'enjoying a quiet time together', premise: 'Puttering Time', beats: [] }, end); }
 }
