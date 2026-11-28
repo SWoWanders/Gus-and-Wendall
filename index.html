@@ -2086,8 +2086,13 @@ class Puppet {
   faceToward(x, y) { const p = this.root.position; this.headingTarget = Math.atan2(x - p.x, -(y - p.y)); }
   setPlace(x, y, heading) { this.root.position.set(x, y, 0); this.heading = this.headingTarget = heading; }
   // ---- posture ----
-  sit(x, y, heading, seatZ) { this.posture = 'sit'; this.root.position.set(x, y, Math.max(0, seatZ - this.s.hipH)); this.heading = this.headingTarget = heading; }
-  stand() { if (this.posture === 'stand') return; this.posture = 'stand'; this.root.position.z = this.standZ || 0; }
+  // standAt: where to stand up (clear of the seat). By default, a step forward off the front of the seat.
+  sit(x, y, heading, seatZ, standAt) { this.posture = 'sit'; this.root.position.set(x, y, Math.max(0, seatZ - this.s.hipH)); this.heading = this.headingTarget = heading;
+    this.standAt = standAt || [x + Math.sin(heading) * .45, y - Math.cos(heading) * .45]; }
+  stand() { if (this.posture === 'stand') return; const wasSit = this.posture === 'sit'; this.posture = 'stand'; this.root.position.z = this.standZ || 0;
+    if (wasSit && this.standAt) { this.root.position.x = this.standAt[0]; this.root.position.y = this.standAt[1]; } this.standAt = null; }
+  // a walk that is replaced or cancelled still finishes, so nothing waits on it forever
+  endMove() { const m = this.move; this.move = null; this.walking = false; if (m) m.resolve(); }
   lie(x, y, z) { this.posture = 'lie'; this.trans = null; this.root.position.set(x, y, z); }
   // sit on the edge -> swing round and lie down (and the reverse), over a couple of seconds
   toLie(x, y, z, dur = 2.2) { return new Promise(res => { this.trans = { t: 0, dur, fromP: this.root.position.clone(), toP: V(x, y, z), fromQ: this.root.quaternion.clone(), toQ: this.lieQuat.clone(), mid: () => { this.posture = 'lie'; }, done: () => { this.posture = 'lie'; }, res }; }); }
@@ -2185,7 +2190,10 @@ class Puppet {
     }
     if (this.move) {
       const m = this.move, tgt = m.pts[m.i], p = this.root.position, dx = tgt[0] - p.x, dy = tgt[1] - p.y, dist = Math.hypot(dx, dy);
-      if (dist < .04) { m.i++; if (m.i >= m.pts.length) { this.move = null; this.walking = false; m.resolve(); } }
+      if (dist < m.best - .02) { m.best = dist; m.t0 = performance.now(); }
+      // stuck (blocked, or pushed about) for 12 seconds without getting closer: step to the point and carry on
+      if (dist >= .04 && performance.now() - m.t0 > 12000 && !(this.waitUntil && performance.now() < this.waitUntil)) { p.x = tgt[0]; p.y = tgt[1]; m.best = 1e9; m.t0 = performance.now(); }
+      else if (dist < .04) { m.i++; m.best = 1e9; m.t0 = performance.now(); if (m.i >= m.pts.length) { this.move = null; this.walking = false; m.resolve(); } }
       else if (this.waitUntil && performance.now() < this.waitUntil) { this.walking = false; }   // letting the other one pass
       else {
         this.headingTarget = Math.atan2(dx, -dy);
@@ -2206,7 +2214,7 @@ class Puppet {
     if (this.hop) { this.hop.t += dt; const k = this.hop.t / .45; this.root.position.z = (this.hop.z0) + Math.sin(Math.min(1, k) * Math.PI) * .18; if (k >= 1) { this.root.position.z = this.hop.z0; this.hop = null; } }
   }
   play(name, dur) { this.gest = { name, t0: clock.elapsedTime, dur: dur || GEST_DUR[name] || 1.6, uses: GEST_USES[name] }; if (name === 'jump') this.hop = { t: 0, z0: this.root.position.z }; }
-  walkPath(pts) { return new Promise(res => { if (!pts.length) return res(); if (this.posture !== 'stand') { this.stand(); } this.move = { pts, i: 0, resolve: res }; }); }
+  walkPath(pts) { return new Promise(res => { if (!pts.length) return res(); if (this.posture !== 'stand') { this.stand(); } this.endMove(); this.move = { pts, i: 0, resolve: res, t0: performance.now(), best: 1e9 }; }); }
   // carrying
   // one thing per hand, like a person: use the free hand; if both are full, the thing in the chosen hand goes back first
   take(item, side = 1) {
@@ -3369,7 +3377,7 @@ function drawLaptopPage(kind) {
 // sit at the counter and use the laptop together
 async function useLaptop(p, page) {
   const sp = sitSpots.stool[p === WEN ? 0 : 1];
-  await goTo(p, 'stoolsBack'); await p.walkPath([sp]); p.sit(sp[0], sp[1], Math.PI, .53);
+  await goTo(p, 'stoolsBack'); await p.walkPath([[sp[0], sp[1] - .45]]); p.faceToward(sp[0], 5); await sleep(350); p.sit(sp[0], sp[1], Math.PI, .53, [sp[0], sp[1] - .45]);
   p.look = V(LAPTOP.x, LAPTOP.y + .05, LAPTOP.z + .12);
   if (LAPTOP.target < 1) { p.play('reach'); await sleep(400); setLid(1); SFX.click(); await sleep(700); }
   if (!page || page !== LAPTOP.page) drawLaptopPage(page || pickR(['weather', 'fact', 'plants', 'art', 'binder']));
@@ -3575,11 +3583,12 @@ async function startLocal() {
   }
 }
 async function stopLocal() { const seen = new Set(); for (const k in LOCAL.eng) { const w = LOCAL.eng[k]; if (!seen.has(w)) { seen.add(w); try { await w.exit(); } catch {} } } LOCAL.eng = {}; LOCAL.state = 'off'; localStatus('Not running.'); }
+const LOCAL_MAX_MS = 75000;   // never wait longer than this for the on-phone mind
 function localChat(who, messages, max = 160, temp = .85) {
   const w = LOCAL.eng[who === 'Gus' ? 'Gus' : 'Wendell']; if (!w) return Promise.reject(new Error('on-phone mind not running'));
   const run = LOCAL.busy.then(async () => {
     const t0 = performance.now();
-    const r = await w.createChatCompletion({ messages, max_tokens: max, temperature: temp, top_p: .9 });
+    const r = await Promise.race([w.createChatCompletion({ messages, max_tokens: max, temperature: temp, top_p: .9 }), sleep(LOCAL_MAX_MS).then(() => { throw new Error('the on-phone mind took too long'); })]);
     diag(`${who}'s on-phone mind wrote in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
     return typeof r === 'string' ? r : (r && r.choices && r.choices[0] && r.choices[0].message && r.choices[0].message.content) || '';
   });
@@ -4056,7 +4065,7 @@ const sitSpots = { sofa: [[1.62, 1.6], [1.62, 2.4]], stool: [[1.0, 3.95], [2.0, 
 async function sitDown(p) {
   const room = roomOf(p.pos().x, p.pos().y);
   if (room === 'kitchen' || (room === 'living' && p.pos().y > 3.2)) {
-    await goTo(p, 'stoolsBack'); const sp = sitSpots.stool[p === WEN ? 0 : 1]; await p.walkPath([sp]); p.sit(sp[0], sp[1], Math.PI, .53);
+    await goTo(p, 'stoolsBack'); const sp = sitSpots.stool[p === WEN ? 0 : 1]; await p.walkPath([[sp[0], sp[1] - .45]]); p.faceToward(sp[0], 5); await sleep(350); p.sit(sp[0], sp[1], Math.PI, .53, [sp[0], sp[1] - .45]);
   } else if (room === 'bedroom') {
     const y = p === GUS ? 1.05 : 2.75; await goTo(p, p === GUS ? 'bFoot1' : 'bFoot2'); p.sit(6.5, y, -Math.PI / 2, .55);
   } else {
@@ -4751,8 +4760,8 @@ async function playChess() {
   resetChess();
   await performLine({ who: 'Gus', say: pickR(["Puttering Time! Chess? Please, chess?", "Wendell, want to play chess?", "Chess time! I call black!"]), e: 'excited' });
   await performLine({ who: 'Wendell', say: pickR(["I'd be delighted. I'll set up the board.", "Very well. One game. A proper one.", "Chess it is. Mind the bishops."]), e: 'happy' });
-  await Promise.all([(async () => { await goTo(WEN, 'sofa2'); await WEN.walkPath([[1.62, 2.0]]); WEN.sit(1.62, 2.0, Math.PI / 2, .55); })(),
-    (async () => { await sleep(600); await goTo(GUS, 'tvFront'); await GUS.walkPath([[3.6, 2.0]]); GUS.sit(3.38, 2.0, -Math.PI / 2, .42); })()]);
+  await Promise.all([(async () => { await goTo(WEN, 'sofa2'); await WEN.walkPath([[2.05, 2.0]]); WEN.faceToward(3, 2.0); await sleep(350); WEN.sit(1.62, 2.0, Math.PI / 2, .55); })(),
+    (async () => { await sleep(600); await goTo(GUS, 'tvFront'); await GUS.walkPath([[3.6, 2.0]]); GUS.sit(3.38, 2.0, -Math.PI / 2, .42, [3.6, 2.0]); })()]);
   WEN.look = V(2.55, 2.0, .5); GUS.look = V(2.55, 2.0, .5);
   let S = CH.start(), result = null; const gusSharp = .45 + Math.random() * .35;   // some days Gus is on fire
   const boardShot = () => { if (store.get('cam', 'director') === 'director') DIRECTOR.set(V(2.55 + (Math.random() < .5 ? -.15 : .15), 1.05, 1.25), V(2.55, 2.0, .45), true); };
@@ -4967,7 +4976,7 @@ async function ukuleleTime() {
   GUS.play('reach'); await sleep(400); GUS.take('uke_g', 1); await sleep(300); GUS.play('reach'); await sleep(400); GUS.take('sheet_music', -1);
   await say('Wendell', 'One ukulele and one book each. Off to the living room.', { e: 'prim' });
   // to the sofa
-  await Promise.all([(async () => { await goTo(WEN, 'sofa1'); await WEN.walkPath([[1.62, 1.6]]); WEN.sit(1.62, 1.6, Math.PI / 2, .55); })(), (async () => { await sleep(900); await goTo(GUS, 'sofa2'); await GUS.walkPath([[1.62, 2.4]]); GUS.sit(1.62, 2.4, Math.PI / 2, .55); })()]);
+  await Promise.all([(async () => { await goTo(WEN, 'sofa1'); WEN.faceToward(3, 1.6); await sleep(350); WEN.sit(1.62, 1.6, Math.PI / 2, .55); })(), (async () => { await sleep(900); await goTo(GUS, 'sofa2'); GUS.faceToward(3, 2.4); await sleep(350); GUS.sit(1.62, 2.4, Math.PI / 2, .55); })()]);
   WEN.ukePlay = 'uke_w'; GUS.ukePlay = 'uke_g';
   SHOW.camLock = true;
   const two = () => { if (store.get('cam', 'director') === 'director') DIRECTOR.set(V(2.95, 2.0, 1.15), V(1.65, 2.0, .9), true); };
@@ -5290,7 +5299,7 @@ async function performGoodnight() {
 // put everything straight into the sleeping state (also used when the show is opened at night)
 function tuckIn(already) {
   SHOW.mode = 'night'; stopMusic(); TVS.show = 'off';
-  WEN.move = GUS.move = null; WEN.walking = GUS.walking = false;
+  WEN.endMove(); GUS.endMove();
   for (const p of [WEN, GUS]) { for (const sd of [-1, 1]) { const h = p.holding[sd]; if (h) p.putBack(h); } capsOn(p, true); }
   if (!already || WEN.posture !== 'lie') WEN.lie(LIE_X, BEDS.Wendell.y, LIE_Z);
   if (!already || GUS.posture !== 'lie') GUS.lie(LIE_X, BEDS.Gus.y, LIE_Z);
@@ -5406,8 +5415,8 @@ async function planFromRoster(r) {
 }
 async function couchSit() {
   for (const p of [WEN, GUS]) { if (SHOW.planter && p === GUS) await leavePlanter(); }
-  await Promise.all([(async () => { await goTo(WEN, 'sofa1'); await WEN.walkPath([[1.62, 1.6]]); WEN.sit(1.62, 1.6, Math.PI / 2, .55); })(),
-    (async () => { await sleep(700); await goTo(GUS, 'sofa2'); await GUS.walkPath([[1.62, 2.4]]); GUS.sit(1.62, 2.4, Math.PI / 2, .55); })()]);
+  await Promise.all([(async () => { await goTo(WEN, 'sofa1'); WEN.faceToward(3, 1.6); await sleep(350); WEN.sit(1.62, 1.6, Math.PI / 2, .55); })(),
+    (async () => { await sleep(700); await goTo(GUS, 'sofa2'); GUS.faceToward(3, 2.4); await sleep(350); GUS.sit(1.62, 2.4, Math.PI / 2, .55); })()]);
   WEN.look = GUS; GUS.look = WEN;
 }
 function couchStand() { for (const p of [WEN, GUS]) if (p.posture === 'sit') p.stand(); }
@@ -5499,6 +5508,26 @@ async function putteringTime() {
   }
   if (SHOW.mode === 'day' && ottawaNow().hf < 20.75) { await couchSit(); await closingChat({ title: 'Puttering Time', lesson: 'enjoying a quiet time together', premise: 'Puttering Time', beats: [] }, end); }
 }
+// WATCHDOG: if nothing happens on screen for a while (no talking, walking or playing), something is waiting on a
+// thing that will never come. First it gives every walk a nudge; if they are still frozen, it drops that episode
+// and starts a fresh one, so the show never sits still for long.
+SHOW.lastAct = performance.now(); SHOW.epoch = 0;
+async function watched(fn) {
+  const my = ++SHOW.epoch; SHOW.lastAct = performance.now(); let nudged = false, stalled = false;
+  const job = fn().catch(e => diag('Show recovered from: ' + (e && e.message)));
+  const dog = (async () => {
+    while (SHOW.epoch === my) {
+      await sleep(3000); const idle = performance.now() - SHOW.lastAct;
+      if (idle > 60000 && !nudged) { nudged = true; diag('Watchdog: nothing has happened for a minute; nudging'); WEN.endMove(); GUS.endMove(); }
+      if (idle < 60000) nudged = false;
+      if (idle > 120000) { stalled = true; return; }
+    }
+  })();
+  await Promise.race([job, dog]);
+  if (SHOW.epoch === my) SHOW.epoch++;          // stop this dog
+  if (stalled) { diag('Watchdog: they were stuck for two minutes, so a fresh episode starts'); SHOW.stale = my; WEN.endMove(); GUS.endMove(); putterCleanup(); SHOW.lastAct = performance.now(); await sleep(1000); }
+  return stalled;
+}
 async function showLoop() {
   if (isNightTime()) tuckIn();
   while (true) {
@@ -5507,9 +5536,9 @@ async function showLoop() {
       if (SHOW.mode === 'night') { if (isWakeTime()) { await morningWake(); await sleep(1500); continue; } await nightLoop(); continue; }
       if (isNightTime()) { tuckIn(); continue; }
       if (ottawaNow().hf >= 20.75) { if (!doneToday('bedtime')) await bedtime(); else tuckIn(); continue; }
-      await runEpisode();
+      if (await watched(runEpisode)) continue;
       FREE.since++;
-      if (FREE.since >= 3 && SHOW.mode === 'day' && ottawaNow().hf < 20.75 && store.get('free', 'on') === 'on') { await putteringTime(); putterCleanup(); }
+      if (FREE.since >= 3 && SHOW.mode === 'day' && ottawaNow().hf < 20.75 && store.get('free', 'on') === 'on') { await watched(putteringTime); putterCleanup(); }
     } catch (e) { diag('Show loop recovered from: ' + (e && e.message)); await sleep(1500); }
   }
 }
@@ -5699,6 +5728,7 @@ function frame() {
   if (REF.trunk) { const T = REF.trunk; T.open += (T.target - T.open) * (1 - Math.exp(-dt * 3)); T.pivot.rotation.x = -T.open * 1.75; }
   if (REF.sky) { const sk = REF.sky; sk.k += (sk.target - sk.k) * (1 - Math.exp(-dt * 1.2)); sk.mat.opacity = sk.k * (.85 + Math.sin(t * .4) * .08); for (const m of sk.meshes) m.visible = sk.k > .01; SKY.update(dt, t, sk.k); }
   if (GUS.snoreT && performance.now() - GUS.snoreT < 1400) GUS.punch = Math.sin((performance.now() - GUS.snoreT) / 1400 * Math.PI) * .9;
+  if (WEN.walking || GUS.walking || TALK.active || WEN.ukePlay || GUS.ukePlay || SHOW.mode !== 'day' || document.hidden) SHOW.lastAct = performance.now();
   WEN.update(dt, t); GUS.update(dt, t); keepApart(); WEN.syncHeld(); GUS.syncHeld(); updateWater(dt); updateArt(dt); updateLaptop(dt); updateTalk(dt);
   // seed-folk: idle bob; the moment Wendell looks toward the flower box (or comes near), they dive underground
   const wNear = Math.hypot(WEN.pos().x - NODES.window[0], WEN.pos().y - NODES.window[1]) < 1.5;
@@ -5783,7 +5813,7 @@ function init() {
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
