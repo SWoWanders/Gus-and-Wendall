@@ -1486,6 +1486,9 @@ function buildChessPieces() {
 // THE STAR TRUNK in the closet: two ukuleles, a method booklet and sheet music
 // ============================================================================
 function starShape(r) { const sh = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * .45 : r; i ? sh.lineTo(Math.cos(a) * rr, Math.sin(a) * rr) : sh.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); } sh.closePath(); return sh; }
+// where each fret wire sits along the neck (x), for a scale of .445 from the bridge (x -.045) to the nut (x .4)
+const UKE_NUT = .4, UKE_SCALE = .445;
+function FRET_X(n) { return UKE_NUT - UKE_SCALE * (1 - Math.pow(2, -n / 12)); }
 function ukePart(name, bodyM, topM, trimM) {
   // a soprano-ish ukulele lying along +x (neck toward +x), face up (+z): body, soundhole, neck, frets, headstock, 4 pegs, 4 strings
   const p = new Part(name);
@@ -1495,7 +1498,9 @@ function ukePart(name, bodyM, topM, trimM) {
   p.cyl([.105, 0, .0302], .03, .0015, trimM, { segs: 24 });
   p.box([-.045, 0, .033], [.012, .06, .007], M.Ebony);                                                  // bridge
   p.box([.3, 0, .022], [.2, .036, .018], M.Teak); p.box([.3, 0, .0315], [.2, .034, .002], M.Ebony);   // neck + fingerboard
-  for (let k = 0; k < 9; k++) { const x = .21 + .022 * k * (1 - k * .03); p.box([x, 0, .0335], [.0015, .034, .0015], M.Chrome); }
+  for (let n = 1; n <= 8; n++) p.box([FRET_X(n), 0, .0335], [.0015, .034, .0015], M.Chrome);       // real fret spacing: wider near the nut
+  p.box([FRET_X(0) - .002, 0, .0345], [.004, .036, .004], M.Ivory);                                   // the nut
+  for (const n of [5, 7]) p.cyl([(FRET_X(n - 1) + FRET_X(n)) / 2, 0, .0326], .0025, .0008, M.Ivory, { segs: 10 });   // position dots
   p.box([.42, 0, .024], [.06, .05, .014], bodyM, [0, -10, 0]);                                        // headstock
   for (const [x, y] of [[.405, -.019], [.435, -.019], [.405, .019], [.435, .019]]) p.cyl([x, y * 1.6, .025], .0045, .02, M.Ivory, { segs: 8, rot: [90, 0, 0] });
   for (let s = 0; s < 4; s++) { const y = -.0105 + s * .007; p.rod([-.045, y, .037], [.4, y * .9, .033], .0007, M.Chrome, 4); }   // the four strings
@@ -1971,6 +1976,10 @@ function hemiMesh(r, m, lower) { const g = lower ? new THREE.SphereGeometry(r, 2
 function grp(parent, x = 0, y = 0, z = 0) { const g = new THREE.Group(); g.position.set(x, y, z); if (parent) parent.add(g); return g; }
 
 const _hq2m = new THREE.Matrix4(), _hv1 = new THREE.Vector3(), _hv2 = new THREE.Vector3(), _hv3 = new THREE.Vector3(), _hz = new THREE.Vector3(0, 0, 1), _hq = new THREE.Quaternion(), _hq2 = new THREE.Quaternion();
+// how to finger each chord: [finger (0 index .. 3 pinky), string (0 G, 1 C, 2 E, 3 A; 2.5 = a barre over E and A), fret]
+const FINGERING = { C: [[2, 3, 3]], Am: [[1, 0, 2]], F: [[0, 2, 1], [1, 0, 2]], G7: [[0, 2, 1], [1, 1, 2], [2, 3, 2]], G: [[0, 1, 2], [1, 3, 2], [2, 2, 3]],
+  Dm: [[0, 2, 1], [1, 0, 2], [2, 1, 2]], Em: [[0, 3, 2], [1, 2, 3], [2, 1, 4]], Gm: [[0, 3, 1], [1, 1, 2], [2, 2, 3]], C7: [[0, 3, 1]], Bb: [[0, 2.5, 1], [1, 1, 2], [2, 0, 3]] };
+const _fk = { m: new THREE.Matrix4(), a: new THREE.Vector3(), b: new THREE.Vector3(), c: new THREE.Vector3(), d: new THREE.Vector3(), q: new THREE.Quaternion(), x: new THREE.Vector3(), y: new THREE.Vector3(), z: new THREE.Vector3() };
 const UKE_POSE = [-1.0, -.15, -.85, -.3, -.8, -1.0];   // fretting arm reaches along the neck, strumming hand rests over the soundhole
 const GRIP_AT = { stand_w: .3, stand_g: .22, watering_can: .88, toast: .3, book: .5, toothbrush: .3, carrot: .5, sprocket: .5, leftovers: .5 };   // where on the thing the hand closes (0 bottom, 1 top)
 const GRIP_YAW = { book: Math.PI / 2, carrot: Math.PI / 2 };
@@ -2232,6 +2241,76 @@ class Puppet {
   }
   play(name, dur) { this.gest = { name, t0: clock.elapsedTime, dur: dur || GEST_DUR[name] || 1.6, uses: GEST_USES[name] }; if (name === 'jump') this.hop = { t: 0, z0: this.root.position.z }; }
   walkPath(pts) { return new Promise(res => { if (!pts.length) return res(); if (this.posture !== 'stand') { this.stand(); } this.endMove(); this.move = { pts, i: 0, resolve: res, t0: performance.now(), best: 1e9 }; }); }
+  // THE FRETTING HAND: put real fingertips on the real frets for the chord (or melody note) being played, so
+  // children can copy it. The arm is solved numerically (a few small steps each frame), then each finger is
+  // aimed and bent so its tip lands just behind the fret wire, on the right string.
+  fretIK() {
+    const it = this.ukePlay && ITEMS[this.ukePlay], shape = this.fretShape, A = this.arm[1], s = this.s;
+    for (const [f1] of A.fingers) { f1.rotation.y = 0; f1.rotation.z = 0; }
+    if (!it) this.fretShape = null;
+    this.fretK = (this.fretK || 0) + (((it && shape) ? 1 : 0) - (this.fretK || 0)) * .15;
+    if (!it || this.fretK < .02) { this.ikAng = null; return; }
+    const u = it.obj; u.updateWorldMatrix(true, false); const UW = u.matrixWorld;
+    const W = (x, y, z, out) => out.set(x, y, z).applyMatrix4(UW);
+    // which edge of the neck is on top right now: that is where the G string goes
+    const gS = W(.3, -.0105, .035, _fk.a).y > W(.3, .0105, .035, _fk.b).y ? -1 : 1;
+    const strY = st => gS * (.0105 - st * .007) * .93;
+    // what to press: [finger, string, fret]
+    let list = [];
+    const chord = typeof shape === 'string' ? shape : shape && shape.chord;
+    if (chord) list = FINGERING[chord] || [];
+    else if (shape && shape.s != null && shape.fr > 0) list = [[Math.min(3, Math.max(0, shape.fr - 1)), shape.s, shape.fr]];
+    const buzz = shape && shape.buzz, seg = s.finger / 2, la = seg, lb = seg * .85 + s.fingerR * .9;
+    const tgts = list.map(([f, st, fr]) => {
+      const x = FRET_X(fr) + (FRET_X(fr - 1) - FRET_X(fr)) * (buzz ? .62 : .28), y = st === 2.5 ? (strY(2) + strY(3)) / 2 : strY(st) + (buzz ? gS * .003 : 0);
+      return { f, p: W(x, y, .036 + s.fingerR * .8, new THREE.Vector3()) };
+    });
+    // where the hand should be: hovering over the pressed spots (or over the second fret, for open strings)
+    const c = _fk.c.set(0, 0, 0);
+    if (tgts.length) { for (const t of tgts) c.add(t.p); c.multiplyScalar(1 / tgts.length); }
+    else W(FRET_X(2), 0, .04, c);
+    const N = W(0, 0, 1, _fk.d).sub(W(0, 0, 0, _fk.x)).normalize();           // out of the fretboard
+    const Gd = W(0, gS, 0, _fk.y).sub(W(0, 0, 0, _fk.z)).normalize();         // toward the top edge
+    // like a real player: the hand sits under the neck, and the fingers curl up over the edge onto the strings,
+    // so they can be seen from the front
+    const knT = c.clone().addScaledVector(Gd, -(.022 + (la + lb) * .3)).addScaledVector(N, (la + lb) * .35);
+    const wrT = knT.clone().addScaledVector(Gd, -s.palm[2] * .85).addScaledVector(N, -.005);
+    // solve the arm: shoulder x/y/z, elbow, wrist
+    const base = [A.sh.rotation.x, A.sh.rotation.y, A.sh.rotation.z, A.el.rotation.x, A.wr.rotation.x];
+    const ang = this.ikAng ? this.ikAng.slice() : base.slice();
+    const apply = a => { A.sh.rotation.set(a[0], a[1], a[2]); A.el.rotation.x = a[3]; A.wr.rotation.x = a[4]; A.wr.updateWorldMatrix(true, false); };
+    const kn = new THREE.Vector3(), wp = new THREE.Vector3();
+    const err = a => { apply(a); wp.setFromMatrixPosition(A.wr.matrixWorld); kn.set(0, 0, -s.palm[2]).applyMatrix4(A.wr.matrixWorld); return wp.distanceToSquared(wrT) + kn.distanceToSquared(knT) * 1.5; };
+    let e0 = err(ang);
+    for (let step = .12; step > .008; step *= .5) for (let i = 0; i < 5; i++) for (const sg of [1, -1]) { ang[i] += sg * step; const e = err(ang); if (e < e0) e0 = e; else ang[i] -= sg * step; }
+    this.ikAng = ang;
+    const k = this.fretK; apply(base.map((b, i) => b + (ang[i] - b) * k));
+    // fingers: pressing ones aim and bend onto their spot; the rest curl gently out of the way
+    const inv = _fk.m.copy(A.wr.matrixWorld).invert(), front = new THREE.Vector3(0, -1, 0);
+    // give each target the nearest finger, so fingers don't cross
+    const free = [0, 1, 2, 3], plan = [];
+    for (const t of tgts.slice().sort((p, q) => p.f - q.f)) {
+      const tl = t.p.clone().applyMatrix4(inv); let best = -1, bd = 1e9;
+      for (const f of free) { const d = A.fingers[f][0].position.distanceTo(tl); if (d < bd) { bd = d; best = f; } }
+      free.splice(free.indexOf(best), 1); plan.push([best, tl]);
+    }
+    for (const [f, tl] of plan) {
+      const [f1, f2] = A.fingers[f], b = f1.position, dv = tl.clone().sub(b); let d = dv.length();
+      d = clamp(d, Math.abs(la - lb) + .001, la + lb - .0005);
+      const uD = dv.normalize(), w = front.clone().addScaledVector(uD, -front.dot(uD)); if (w.lengthSq() < 1e-6) w.set(1, 0, 0); w.normalize();
+      const beta = Math.acos(clamp((la * la + d * d - lb * lb) / (2 * la * d), -1, 1)), gam = Math.acos(clamp((la * la + lb * lb - d * d) / (2 * la * lb), -1, 1));
+      const fdir = uD.clone().multiplyScalar(Math.cos(beta)).addScaledVector(w, -Math.sin(beta));
+      const yA = uD.clone().multiplyScalar(-Math.sin(beta)).addScaledVector(w, -Math.cos(beta));   // f1's local +y points away from the bend
+      const zA = fdir.clone().negate(), xA = new THREE.Vector3().crossVectors(yA, zA).normalize(); yA.crossVectors(zA, xA);
+      const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(xA, yA, zA));
+      const q0 = new THREE.Quaternion().setFromEuler(f1.rotation); f1.quaternion.copy(q0.slerp(q, k));
+      f2.rotation.x = -(Math.PI - gam) * k + f2.rotation.x * (1 - k);
+    }
+    // how close the fingertips got (for testing)
+    this.fretErr = 0; A.wr.updateWorldMatrix(true, true);
+    for (const [f, tl] of plan) { const tip = new THREE.Vector3(0, 0, -lb).applyMatrix4(A.fingers[f][1].matrixWorld), tw = tl.clone().applyMatrix4(A.wr.matrixWorld); this.fretErr = Math.max(this.fretErr, tip.distanceTo(tw)); }
+    for (const f of free) { const [f1, f2] = A.fingers[f]; f1.rotation.x = -.5; f2.rotation.x = -.6; }
+  }
   // carrying
   // one thing per hand, like a person: use the free hand; if both are full, the thing in the chosen hand goes back first
   take(item, side = 1) {
@@ -2802,10 +2881,13 @@ const UKE = {
   // a strum across all four strings (down = G to A, up = A to G); 'buzz' is a fumbled chord
   strum(uke, chord, down = true, vol = .3, buzz = false) {
     const frets = this.CHORDS[chord] || [0, 0, 0, 0], order = down ? [0, 1, 2, 3] : [3, 2, 1, 0], tn = this.tune[uke] || [0, 0, 0, 0];
+    for (const p of [WEN, GUS]) if (p.ukePlay === uke && !(p.fretShape && p.fretShape.buzz && p.fretShape.chord === chord)) p.fretShape = chord;
     order.forEach((s, k) => this.pluck(this.OPEN[s] + frets[s], k * (down ? .018 : .014), vol * (down ? 1 : .75), tn[s], buzz && (s === 1 || s === 2)));
   },
   // the melody: play a note on whichever string reaches it with the smallest fret
-  note(uke, midi, vol = .4) { let best = null; this.OPEN.forEach((o, s) => { const fr = midi - o; if (fr >= 0 && fr <= 12 && (!best || fr < best.fr)) best = { s, fr }; }); if (best) this.pluck(midi, 0, vol, (this.tune[uke] || [])[best.s] || 0); }
+  note(uke, midi, vol = .4) { let best = null; this.OPEN.forEach((o, s) => { const fr = midi - o; if (fr >= 0 && fr <= 12 && (!best || fr < best.fr)) best = { s, fr }; }); if (best) { this.pluck(midi, 0, vol, (this.tune[uke] || [])[best.s] || 0); this.show(uke, best); } },
+  // show it on the player's fretting hand
+  show(uke, shape) { for (const p of [WEN, GUS]) if (p.ukePlay === uke) p.fretShape = shape; }
 };
 // ---- voices ----
 let VOICES = [];
@@ -4961,8 +5043,16 @@ async function makeOwnSong(sayC, two) {
   return song;
 }
 async function trunkLid(open) { REF.trunk.target = open ? 1 : 0; SFX.creak && SFX.creak(); await sleep(900); }
+function fretCam(p, uke) {
+  const it = ITEMS[uke]; if (!it) return; const u = it.obj; u.updateWorldMatrix(true, false);
+  const at = V(.3, 0, .04).applyMatrix4(u.matrixWorld), from = V(.3, 0, .5).applyMatrix4(u.matrixWorld);
+  root.worldToLocal(at); root.worldToLocal(from); from.z += .12; DIRECTOR.set(from, at, true);
+}
 async function strumBar(p, uke, chord, pattern = 'DDUD', bpm = 92, buzz = false) {
-  const beat = 60 / bpm;
+  const beat = 60 / bpm; p.fretShape = buzz ? { chord, buzz: true } : chord;
+  // the first time each chord comes up, the camera looks straight at the fretting hand, so children can copy it
+  p.shown = p.shown || new Set();
+  if (!p.shown.has(chord) && SHOW.camLock && store.get('cam', 'director') === 'director') { p.shown.add(chord); fretCam(p, uke); }
   for (const ch of pattern) { p.strumK = 1; UKE.strum(uke, chord, ch === 'D', ch === 'D' ? .3 : .22, buzz); await sleep(beat * 1000 * (pattern.length === 4 ? 1 : 4 / pattern.length)); }
 }
 async function tuneUke(p, uke, talker) {
@@ -5053,7 +5143,7 @@ async function ukuleleTime() {
   const setUp = async (p, stand, y, node) => { await goTo(p, node); p.faceToward(3, y); await sleep(300); p.play('reach'); await sleep(450); setItemAt(p, stand, 2.27, y, 0, -Math.PI / 2); await sleep(400); p.faceToward(1, y); await sleep(350); p.sit(1.62, y, Math.PI / 2, .55); };
   await Promise.all([setUp(WEN, 'stand_w', 1.6, 'sofa1'), sleep(900).then(() => setUp(GUS, 'stand_g', 2.4, 'sofa2'))]);
   await say('Wendell', 'There. Now we can see the music and keep both hands for playing.', { e: 'happy' });
-  WEN.ukePlay = 'uke_w'; GUS.ukePlay = 'uke_g';
+  WEN.ukePlay = 'uke_w'; GUS.ukePlay = 'uke_g'; WEN.shown = GUS.shown = null;
   SHOW.camLock = true;
   const two = () => { if (store.get('cam', 'director') === 'director') DIRECTOR.set(V(2.95, 2.0, 1.15), V(1.65, 2.0, .9), true); };
   const close = p => { if (store.get('cam', 'director') === 'director') { const h = p.headWorld(); DIRECTOR.set(V(2.45, h.y + (p === WEN ? -.25 : .25), h.z - .05), h.clone().add(V(0, 0, -.25)), true); } };
@@ -5815,7 +5905,7 @@ function frame() {
   if (REF.sky) { const sk = REF.sky; sk.k += (sk.target - sk.k) * (1 - Math.exp(-dt * 1.2)); sk.mat.opacity = sk.k * (.85 + Math.sin(t * .4) * .08); for (const m of sk.meshes) m.visible = sk.k > .01; SKY.update(dt, t, sk.k); }
   if (GUS.snoreT && performance.now() - GUS.snoreT < 1400) GUS.punch = Math.sin((performance.now() - GUS.snoreT) / 1400 * Math.PI) * .9;
   if (WEN.walking || GUS.walking || TALK.active || WEN.ukePlay || GUS.ukePlay || SHOW.mode !== 'day' || document.hidden) SHOW.lastAct = performance.now();
-  WEN.update(dt, t); GUS.update(dt, t); keepApart(); WEN.syncHeld(); GUS.syncHeld(); updateWater(dt); updateArt(dt); updateLaptop(dt); updateTalk(dt);
+  WEN.update(dt, t); GUS.update(dt, t); keepApart(); WEN.syncHeld(); GUS.syncHeld(); WEN.fretIK(); GUS.fretIK(); updateWater(dt); updateArt(dt); updateLaptop(dt); updateTalk(dt);
   // seed-folk: idle bob; the moment Wendell looks toward the flower box (or comes near), they dive underground
   const wNear = Math.hypot(WEN.pos().x - NODES.window[0], WEN.pos().y - NODES.window[1]) < 1.5;
   let wLooks = false;
@@ -5899,7 +5989,7 @@ function init() {
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
