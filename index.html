@@ -4599,15 +4599,19 @@ const CHESS_CHAT = {
   Gus: ["Ooh, my horse is going on an adventure!", "Is the castle allowed to jump? No? Okay.", "I'm going to do a sneaky move. Don't look.", "Sprocket says go left. I'm going right.", "Your turn! Hurry! No, take your time!", "Chess is just very slow tag.", "I love this game. Even when I'm losing.", "Wendell, why does the bishop walk sideways?", "That's so silly. I love it!"]
 };
 const FREE = { since: 0 };
-async function chessMoveAnim(m, S, side) {
+async function chessMoveAnim(m, S, side, close) {
   const P = CHESS3D.pieces, find = (r, f) => P.find(p => p.alive && p.r === r && p.f === f);
   const mover = find(m.fr, m.ff); if (!mover) return;
   // captured piece goes off to the side of the board
   const capR = m.ep ? m.fr : m.tr, cap = m.cap ? find(capR, m.tf) : null;
   if (cap) { cap.alive = false; const n = P.filter(p => !p.alive && p.col === cap.col).length - 1, side2 = cap.col === 'w' ? -1 : 1; const [x, y] = sqWorld(cap.col === 'w' ? 7 - (n % 8) : n % 8, 0); cap.g.position.set(x, 2.0 + side2 * (.24 + Math.floor(n / 8) * .035), CHESS3D.board.z - .016); }
   const [x0, y0, z0] = sqWorld(m.fr, m.ff), [x1, y1] = sqWorld(m.tr, m.tf);
-  const t0 = performance.now(), dur = 650;
-  await new Promise(res => { const step = () => { const k = Math.min(1, (performance.now() - t0) / dur), e = k * k * (3 - 2 * k); mover.g.position.set(x0 + (x1 - x0) * e, y0 + (y1 - y0) * e, z0 + Math.sin(k * Math.PI) * .05); if (k < 1) requestAnimationFrame(step); else res(); }; step(); });
+  // a close-up of the board as the piece moves: low and near, from the front or a front corner, the camera following the piece
+  const cam = close && store.get('cam', 'director') === 'director';
+  if (cam) { const mx = (x0 + x1) / 2, my = (y0 + y1) / 2, o = pickR([[0, -.42, .2], [-.3, -.34, .22], [.3, -.34, .22], [0, -.3, .34], [side === 'w' ? -.36 : .36, -.12, .24]]);
+    DIRECTOR.set(V(mx + o[0], my + o[1], z0 + o[2]), V(x0, y0, z0 + .03), true); }
+  const t0 = performance.now(), dur = cam ? 950 : 650;
+  await new Promise(res => { const step = () => { const k = Math.min(1, (performance.now() - t0) / dur), e = k * k * (3 - 2 * k); mover.g.position.set(x0 + (x1 - x0) * e, y0 + (y1 - y0) * e, z0 + Math.sin(k * Math.PI) * .05); if (cam) DIRECTOR.goalLook.set(x0 + (x1 - x0) * e, y0 + (y1 - y0) * e, z0 + .03); if (k < 1) requestAnimationFrame(step); else res(); }; step(); });
   mover.r = m.tr; mover.f = m.tf; SFX.click();
   if (m.castle) { const home = m.fr, rook = find(home, m.castle === 'K' ? 7 : 0); if (rook) { rook.f = m.castle === 'K' ? 5 : 3; const [rx, ry, rz] = sqWorld(home, rook.f); rook.g.position.set(rx, ry, rz); SFX.click(); } }
   if (m.promo) { mover.g.visible = false; const q = chessPiecePart('q', mover.col === 'w' ? M.Ivory : M.Ebony).build('props', { loc: sqWorld(m.tr, m.tf) }); P.push({ g: q, col: mover.col, t: 'q', r: m.tr, f: m.tf, alive: true, promoted: true }); mover.alive = false; mover.g.position.z = -5; }
@@ -4655,8 +4659,10 @@ async function playChess() {
     const who = S.turn === 'w' ? WEN : GUS, m = CH.choose(S, who === WEN ? (Math.random() < .25 ? 'bold' : 'careful') : (Math.random() < gusSharp ? 'careful' : 'bold'));
     if (!m) { result = CH.inCheck(S, S.turn) ? (S.turn === 'w' ? 'Gus' : 'Wendell') : 'stalemate'; break; }
     who.look = V(2.55, 2.0, .45); who.emotion = 'thinking'; await sleep(700 + Math.random() * (who === WEN ? 1300 : 500));
-    who.play('reach'); if (Math.random() < .3) boardShot();
-    await chessMoveAnim(m, S, S.turn);
+    who.play('reach'); const big = !!(m.cap || m.castle || m.promo || CH.inCheck(CH.apply(S, m), S.turn === 'w' ? 'b' : 'w'));
+    const close = big || Math.random() < .6;
+    await chessMoveAnim(m, S, S.turn, close);
+    if (close) await sleep(big ? 900 : 550);                                   // hold on the piece where it landed
     const words = moveWords(m, S, who.name);
     S = CH.apply(S, m); who.emotion = 'neutral';
     if (words) { const L = guardLine({ who: who.name, say: words, e: /mate|takes|Gotcha|queen/i.test(words) ? 'excited' : 'happy' }, null) || { who: who.name, say: words }; await say(L); }
@@ -5670,7 +5676,7 @@ function init() {
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
