@@ -1913,7 +1913,8 @@ const SFX = {
   alarm() { for (let i = 0; i < 14; i++) tone(i % 2 ? 1900 : 2100, .09, 'square', .07, i * .11); },
   splash() { noise(.5, .25, 0, 1200); },
   bubble() { tone(600 + Math.random() * 600, .08, 'sine', .07, 0, sfxGain, 1400); },
-  snore() { noise(1.2, .12, 0, 300); tone(70, 1.1, 'sawtooth', .02); },
+  // a proper cartoon snore: a long rumbly breath in, then a soft whistle out
+  snore() { noise(1.4, .3, 0, 260, 'lowpass'); tone(62, 1.3, 'sawtooth', .06, 0, sfxGain, 48); tone(55, 1.2, 'square', .025, .05); tone(900, .7, 'sine', .035, 1.6, sfxGain, 1500); noise(.6, .06, 1.6, 2500, 'bandpass'); },
   hum() { const notes = [392, 440, 494, 440, 392, 330]; notes.forEach((f, i) => tone(f, .25, 'sine', .05, i * .26)); },
   wind() { for (let i = 0; i < 10; i++) tone(2200 + Math.random() * 400, .03, 'square', .03, i * .07); },
   sigh() { noise(.7, .07, 0, 700, 'bandpass'); },
@@ -3734,7 +3735,7 @@ function tuckIn(already) {
   if (!already || GUS.posture !== 'lie') GUS.lie(LIE_X, BEDS.Gus.y, LIE_Z);
   quilt('Gus', .82, .2); quilt('Wendell', .82, .2); REF.sky.target = 1;
   WEN.asleep = GUS.asleep = true; WEN.emotion = GUS.emotion = 'sleepy';
-  REF.fridgeTarget = 0; SHOW.camLock = false; DIRECTOR.night(); applyLight();
+  REF.fridgeTarget = 0; SHOW.camLock = false; SHOW.justAsleep = true; DIRECTOR.night(); applyLight();
 }
 // ---- Mr. Fennimore's dinner: flakes drift on the water, he swims up and gulps each one ----
 function feedFish() {
@@ -3766,7 +3767,7 @@ async function fridgeReminder() {
 }
 function gusSnore() { SFX.snore(); GUS.snoreT = performance.now(); }
 async function nightLoop() {
-  const r = Math.random();
+  const r = SHOW.justAsleep ? 0 : Math.random(); SHOW.justAsleep = false;      // the first stretch of the night is always Gus snoring away
   if (r < .45) { DIRECTOR.shot(Math.random() < .5 ? 'bedroomWide' : 'stars'); for (let k = 0; k < 4 + Math.floor(Math.random() * 4); k++) { gusSnore(); await sleep(3200 + Math.random() * 1600); if (SHOW.mode !== 'night') break; } }
   else if (r < .55) { const p = Math.random() < .5 ? WEN : GUS, s = pickR(p === WEN ? VOICE.sleepW : VOICE.sleepG); DIRECTOR.shot('bedroomWide'); const sv = SHOW.mode; await speak(s, p.name, p, null); }
   else {
@@ -3786,7 +3787,9 @@ async function nightLoop() {
     if (lines.length) { MEM.journal.push({ t: Date.now(), note: lines.map(l => l.say).join(' ').slice(0, 160) }); if (MEM.journal.length > 40) MEM.journal.shift(); saveMem(); }
     SHOW.planter = false; $('#cap').classList.remove('on');
   }
-  await sleep(25000 + Math.random() * 40000);
+  // the rest of this stretch of night: Gus snores every few seconds while the camera is in the bedroom
+  const until = performance.now() + 25000 + Math.random() * 30000;
+  while (performance.now() < until && SHOW.mode === 'night' && !isWakeTime()) { if (!SHOW.planter) gusSnore(); await sleep(4200 + Math.random() * 2200); }
 }
 async function morningWake() {
   SHOW.ritual = true; REF.alarmRing = 3; SFX.alarm();
@@ -3814,13 +3817,14 @@ async function morningWake() {
   WEN.emotion = 'prim'; GUS.emotion = 'sleepy'; REF.portraitTilt = .05 + Math.random() * .05;
 }
 async function speakQuick(who, say) { const p = who === 'Wendell' ? WEN : GUS; caption({ who, say }); rememberLine({ who, say }); await speak(say, who, p, null, { rateMul: .9 }); await sleep(500); $('#cap').classList.remove('on'); }
-const isNightTime = () => { const h = ottawaNow().hf; return h >= 21.5 || h < 7; };
+const isNightTime = () => { const h = ottawaNow().hf; return h >= 21.5 || h < 7; };      // opened this late: they're already asleep
+const isWakeTime = () => { const h = ottawaNow().hf; return h >= 7 && h < 20.75; };       // the only time the morning routine may run
 async function showLoop() {
   if (isNightTime()) tuckIn();
   while (true) {
     try {
       if (document.hidden) { await sleep(800); continue; }
-      if (SHOW.mode === 'night') { if (!isNightTime()) { await morningWake(); await sleep(1500); continue; } await nightLoop(); continue; }
+      if (SHOW.mode === 'night') { if (isWakeTime()) { await morningWake(); await sleep(1500); continue; } await nightLoop(); continue; }
       if (isNightTime()) { tuckIn(); continue; }
       if (ottawaNow().hf >= 20.75) { if (!doneToday('bedtime')) await bedtime(); else tuckIn(); continue; }
       const st = nextPlan ? await waitWithBusiness(nextPlan, 30000) : await waitWithBusiness(planStoryline(), 30000);
