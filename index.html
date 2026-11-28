@@ -1894,6 +1894,7 @@ function initAudio() {
   musicGain = AC.createGain(); musicGain.gain.value = store.get('volM', .35); musicGain.connect(master);
   sfxGain = AC.createGain(); sfxGain.gain.value = store.get('volS', .6); sfxGain.connect(master);
   setTimeout(() => LAUGH.load(), 1500);
+  setTimeout(() => SNORE.load(), 2500);
 }
 function tone(freq, dur, type = 'sine', vol = .2, when = 0, dest = sfxGain, glide) {
   if (!AC) return; const t = AC.currentTime + when, o = AC.createOscillator(), g = AC.createGain();
@@ -1915,7 +1916,8 @@ const SFX = {
   splash() { noise(.5, .25, 0, 1200); },
   bubble() { tone(600 + Math.random() * 600, .08, 'sine', .07, 0, sfxGain, 1400); },
   // a proper cartoon snore: a long rumbly breath in, then a soft whistle out
-  snore() { noise(1.4, .3, 0, 260, 'lowpass'); tone(62, 1.3, 'sawtooth', .06, 0, sfxGain, 48); tone(55, 1.2, 'square', .025, .05); tone(900, .7, 'sine', .035, 1.6, sfxGain, 1500); noise(.6, .06, 1.6, 2500, 'bandpass'); },
+  snore() { if (SNORE.play()) return; this.snoreSynth(); },
+  snoreSynth() { noise(1.4, .3, 0, 260, 'lowpass'); tone(62, 1.3, 'sawtooth', .06, 0, sfxGain, 48); tone(55, 1.2, 'square', .025, .05); tone(900, .7, 'sine', .035, 1.6, sfxGain, 1500); noise(.6, .06, 1.6, 2500, 'bandpass'); },
   hum() { const notes = [392, 440, 494, 440, 392, 330]; notes.forEach((f, i) => tone(f, .25, 'sine', .05, i * .26)); },
   wind() { for (let i = 0; i < 10; i++) tone(2200 + Math.random() * 400, .03, 'square', .03, i * .07); },
   sigh() { noise(.7, .07, 0, 700, 'bandpass'); },
@@ -1927,6 +1929,57 @@ const SFX = {
   creak() { tone(140, .5, 'sawtooth', .03, 0, sfxGain, 90); noise(.4, .04, 0, 600, 'bandpass'); },
   brush() { for (let i = 0; i < 16; i++) noise(.07, .035, i * .2, 3500, 'highpass'); },
   drum() { for (let i = 0; i < 6; i++) noise(.05, .1, i * .13, 1800, 'bandpass'); }
+};
+// ---- Gus's snore: a real recording, "Man snoring" by Joseph Sardin, BigSoundBank #0170 (CC0 public domain) ----
+// bigsoundbank.com/man-snoring-s0170.html. A copy in the repo at sounds/snore.mp3 is used first;
+// otherwise it's streamed from BigSoundBank. The clip is cut into single snores, played one at a time,
+// a little faster and higher so it suits a small puppet. If nothing loads, the synthesized snore is used.
+const SNORE = {
+  SRC: ['sounds/snore.mp3', 'https://bigsoundbank.com/UPLOAD/mp3/0170.mp3?v=d', 'https://bigsoundbank.com/UPLOAD/mp3/0170.mp3'],
+  buf: null, segs: [], el: null, mode: 'none', last: -1, pos: 0, loading: false,
+  findSegs(buf) {
+    const d = buf.getChannelData(0), sr = buf.sampleRate, hop = Math.floor(sr * .04), env = [];
+    for (let i = 0; i + hop <= d.length; i += hop) { let s = 0; for (let j = i; j < i + hop; j++) s += d[j] * d[j]; env.push(Math.sqrt(s / hop)); }
+    const sm = env.map((_, i) => { let s = 0, n = 0; for (let k = -4; k <= 4; k++) { const v = env[i + k]; if (v != null) { s += v; n++; } } return s / n; });
+    const srt = [...sm].sort((a, b) => a - b), lo = srt[Math.floor(srt.length * .08)], hi = srt[Math.floor(srt.length * .97)], th = lo + (hi - lo) * .14;
+    const segs = []; let st = -1, q = 0;
+    const close = en => { const len = (en - st) * .04; if (len >= .5 && len <= 6) segs.push([Math.max(0, (st - 4) * .04), Math.min(buf.duration, (en + 6) * .04)]); st = -1; q = 0; };
+    for (let i = 0; i < sm.length; i++) { if (sm[i] > th) { if (st < 0) st = i; q = 0; } else if (st >= 0 && ++q >= 10) close(i - q); }
+    if (st >= 0) close(sm.length);
+    if (segs.length < 4) { segs.length = 0; for (let t = 0; t + 3 < buf.duration; t += 3.8) segs.push([t, t + 3.6]); }
+    return segs;
+  },
+  async load() {
+    if (this.loading || !AC) return; this.loading = true;
+    for (const u of this.SRC) {
+      try { const r = await fetch(u, { mode: 'cors' }); if (!r.ok) continue; const b = await AC.decodeAudioData(await r.arrayBuffer());
+        this.buf = b; this.segs = this.findSegs(b); this.mode = 'buffer';
+        diag(`Snore ready: ${this.segs.length} snores (${u.startsWith('sounds/') ? 'from the repo' : 'from BigSoundBank'})`); return;
+      } catch (e) { /* try the next copy */ }
+    }
+    // the site wouldn't share the raw audio: a plain audio element still works, played in short stretches
+    try { const el = new Audio(this.SRC[1]); el.preload = 'auto'; el.preservesPitch = false; el.mozPreservesPitch = false; el.webkitPreservesPitch = false;
+      el.addEventListener('loadedmetadata', () => { this.mode = 'element'; diag('Snore ready (simple mode)'); }); el.addEventListener('error', () => { this.mode = 'none'; }); this.el = el;
+    } catch (e) { diag('Real snore unavailable, using the made-up one'); }
+  },
+  // plays one snore; returns false if there's no recording (so the made-up snore plays instead)
+  play() {
+    if (!AC) return false;
+    const vol = Math.min(1.2, (+store.get('volS', .6)) * 1.1), rate = 1.12 + Math.random() * .1;
+    if (this.mode === 'buffer' && this.segs.length) {
+      let i = Math.floor(Math.random() * this.segs.length); if (i === this.last && this.segs.length > 1) i = (i + 1) % this.segs.length; this.last = i;
+      const [a, b] = this.segs[i], dur = (b - a) / rate, src = AC.createBufferSource(), g = AC.createGain(), t = AC.currentTime;
+      src.buffer = this.buf; src.playbackRate.value = rate;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .08); g.gain.setValueAtTime(vol, t + Math.max(.1, dur - .25)); g.gain.linearRampToValueAtTime(0, t + dur);
+      src.connect(g); g.connect(master); src.start(t, a, (b - a) + .05); return true;
+    }
+    if (this.mode === 'element' && this.el && this.el.duration) {
+      const el = this.el; if (this.pos + 3.6 > el.duration) this.pos = 0;
+      try { el.pause(); el.currentTime = this.pos; el.playbackRate = rate; el.volume = Math.min(1, vol); el.play().catch(() => {}); } catch (e) { return false; }
+      this.pos += 3.8; clearTimeout(this.stopT); this.stopT = setTimeout(() => el.pause(), 3.4 / rate * 1000); return true;
+    }
+    return false;
+  }
 };
 // ---- laugh track: real CC0 studio-audience laughter by Kinoton on Freesound ----
 // "Sitcom Laughter 9x, Small Audience" (freesound.org/s/383207) and
@@ -4104,7 +4157,7 @@ function init() {
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
