@@ -1171,6 +1171,63 @@ const FAMILY = [
   { key: 'Hazel', cap: '#E8C547', cloak: '#F2B8C6', h: .06, y: 3.82, pitch: 2.0, rate: 1.15 },
   { key: 'Nub', cap: '#F6F2EA', cloak: '#C9B58A', h: .045, y: 3.95, pitch: 2.0, rate: 1.3 }
 ];
+// ---- real-looking paper cocktail umbrellas: a pleated 12-sided canopy printed with tropical flowers,
+// white ribs and struts underneath, rib tips poking out round the edge, a little cap on top, a toothpick handle ----
+const UMBRELLA_STYLES = [
+  { base: '#F26A3D', flower: '#33B8E8', leaf: '#3E8F55', vine: '#8A3A6A' },     // orange with blue hibiscus
+  { base: '#1FB5A8', flower: '#FF6FAE', leaf: '#2D7A4A', vine: '#0E5E66' },     // turquoise with pink
+  { base: '#FF4F9A', flower: '#FFD23F', leaf: '#3E8F55', vine: '#A3245E' },     // hot pink with yellow
+  { base: '#FFD23F', flower: '#E8343B', leaf: '#3E8F55', vine: '#C27A1A' },     // yellow with red
+  { base: '#7B4FD6', flower: '#FFFFFF', leaf: '#5FC46A', vine: '#C8A6FF' }      // purple with white
+];
+const _umbTex = {};
+function umbrellaPrint(S, seed) {
+  const key = S.base + seed; if (_umbTex[key]) return _umbTex[key];
+  const N = 256, { ctx: c, tex } = canvasTex(N, N), R = mulberry32(seed), cx = N / 2;
+  c.fillStyle = S.base; c.fillRect(0, 0, N, N);
+  // the pleats: every other panel catches the light a little differently
+  for (let k = 0; k < 12; k++) { const a0 = k / 12 * Math.PI * 2, a1 = (k + 1) / 12 * Math.PI * 2; c.fillStyle = k % 2 ? 'rgba(255,255,255,.1)' : 'rgba(0,0,0,.07)'; c.beginPath(); c.moveTo(cx, cx); c.arc(cx, cx, N / 2, a0, a1); c.closePath(); c.fill(); }
+  // a ring of vines and fern leaves, then flowers on top
+  c.strokeStyle = S.vine; c.lineWidth = 3; c.beginPath();
+  for (let a = 0; a <= Math.PI * 2 + .01; a += .05) { const r = N * .36 + Math.sin(a * 9) * N * .03, x = cx + Math.cos(a) * r, y = cx + Math.sin(a) * r; a ? c.lineTo(x, y) : c.moveTo(x, y); } c.stroke();
+  for (let i = 0; i < 44; i++) { const a = i / 44 * Math.PI * 2 + R() * .05, r = N * (.33 + R() * .09), x = cx + Math.cos(a) * r, y = cx + Math.sin(a) * r;
+    c.save(); c.translate(x, y); c.rotate(a + (R() - .5) * 1.4); c.fillStyle = S.leaf; for (let j = 0; j < 4; j++) { c.beginPath(); c.ellipse(j * 4 - 6, (j % 2 ? 3 : -3), 4, 1.8, j % 2 ? .6 : -.6, 0, 7); c.fill(); } c.restore(); }
+  const nf = 7; for (let i = 0; i < nf; i++) { const a = i / nf * Math.PI * 2 + R() * .3, r = N * .37, x = cx + Math.cos(a) * r, y = cx + Math.sin(a) * r, s = N * (.065 + R() * .015);
+    c.save(); c.translate(x, y); c.rotate(R() * 6);
+    for (let k = 0; k < 5; k++) { c.rotate(Math.PI * 2 / 5); c.fillStyle = S.flower; c.strokeStyle = 'rgba(0,0,0,.25)'; c.lineWidth = 1; c.beginPath(); c.ellipse(s * .55, 0, s * .58, s * .36, 0, 0, 7); c.fill(); c.stroke(); c.strokeStyle = 'rgba(255,255,255,.35)'; c.beginPath(); c.moveTo(s * .2, 0); c.lineTo(s * .9, 0); c.stroke(); }
+    c.fillStyle = '#E8F27A'; c.beginPath(); c.arc(0, 0, s * .16, 0, 7); c.fill(); c.strokeStyle = '#E8F27A'; c.lineWidth = 2; c.beginPath(); c.moveTo(0, 0); c.lineTo(s * .5, -s * .25); c.stroke(); c.restore(); }
+  // a crisp edge
+  c.strokeStyle = 'rgba(255,255,255,.6)'; c.lineWidth = 2; c.beginPath(); c.arc(cx, cx, N / 2 - 2, 0, 7); c.stroke();
+  tex.needsUpdate = true; return (_umbTex[key] = tex);
+}
+function toothpick(len, r) {
+  const g = new THREE.CylinderGeometry(r, r * .15, len, 6); g.rotateX(Math.PI / 2); g.translate(0, 0, len / 2);
+  return new THREE.Mesh(g, mat('Toothpick', '#E2C48C', .75));
+}
+function cocktailUmbrella(R, S, seed) {
+  const g = new THREE.Group(), canopy = new THREE.Group(); g.add(canopy);
+  const n = 12, hc = R * .42, pos = [], uv = [];
+  // a faceted (pleated) shallow cone: one flat triangle per panel
+  for (let k = 0; k < n; k++) {
+    const a0 = k / n * Math.PI * 2, a1 = (k + 1) / n * Math.PI * 2, p0 = [Math.cos(a0) * R, Math.sin(a0) * R, 0], p1 = [Math.cos(a1) * R, Math.sin(a1) * R, 0];
+    pos.push(0, 0, hc, ...p0, ...p1); uv.push(.5, .5, .5 + p0[0] / R / 2, .5 + p0[1] / R / 2, .5 + p1[0] / R / 2, .5 + p1[1] / R / 2);
+  }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.computeVertexNormals();
+  canopy.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: umbrellaPrint(S, seed), roughness: .85, side: THREE.FrontSide })));
+  { const under = new THREE.MeshStandardMaterial({ color: '#EEEAE0', roughness: .9, side: THREE.BackSide }); canopy.add(new THREE.Mesh(geo, under)); }
+  // ribs (poking out a little past the paper), struts down to the runner on the stick, the top cap
+  const white = mat('UmbRib', '#F4F2EC', .6), parts = [];
+  for (let k = 0; k < n; k++) {
+    const a = k / n * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a), L = Math.hypot(R * 1.08, hc);
+    const rib = new THREE.BoxGeometry(R * .05, R * .028, L); rib.translate(0, 0, L / 2); rib.rotateX(Math.atan2(-R * 1.08, -hc)); rib.rotateZ(a - Math.PI / 2); rib.translate(0, 0, hc - .0002); parts.push(rib);
+    const mx = ca * R * .55, my = sa * R * .55, mz = hc * .45 - R * .01, rz = -hc * .55, Ls = Math.hypot(R * .55, mz - rz);
+    const st = new THREE.BoxGeometry(R * .025, R * .02, Ls); st.translate(0, 0, Ls / 2); st.rotateX(Math.atan2(-R * .55, mz - rz)); st.rotateZ(a - Math.PI / 2); st.translate(0, 0, rz); parts.push(st);
+  }
+  const runner = new THREE.CylinderGeometry(R * .07, R * .07, R * .12, 8); runner.rotateX(Math.PI / 2); runner.translate(0, 0, -hc * .55); parts.push(runner);
+  const cap = new THREE.CylinderGeometry(R * .06, R * .075, R * .09, 8); cap.rotateX(Math.PI / 2); cap.translate(0, 0, hc + R * .03); parts.push(cap);
+  canopy.add(new THREE.Mesh(mergeGeometries(parts, false), white));
+  return { g, canopy };
+}
 function buildFamily() {
   const zs = PLANTER.zt - .03, xc = PLANTER.xIn - PLANTER.dep / 2;
   for (const f of FAMILY) {
@@ -1184,14 +1241,11 @@ function buildFamily() {
     f.g.rotation.z = (Math.random() - .5) * .6;
     f.base = f.g.position.clone(); f.hop = 0; f.hide = 0;
     // a paper cocktail umbrella, folded away until it rains (or Big Gus waters the flowers)
-    const u = new THREE.Group(); u.position.set(-h * .02, h * .16, 0); f.g.add(u);
-    const stick = new THREE.Mesh(new THREE.CylinderGeometry(h * .018, h * .018, h * 1.05, 5), mat('Toothpick', '#E9D3A0', .8)); stick.rotation.x = Math.PI / 2; stick.position.z = h * .85; u.add(stick);
-    const cg = new THREE.Group(); cg.position.z = h * 1.36; u.add(cg);
-    const { ctx, tex } = canvasTex(256, 64); const col = f.umbCol || ['#FF8C1A', '#1FB5A8', '#FF4F9A', '#FFD23F', '#8BD346'][FAMILY.indexOf(f)];
-    for (let k = 0; k < 8; k++) { ctx.fillStyle = k % 2 ? col : '#FFF6E8'; ctx.fillRect(k * 32, 0, 32, 64); ctx.fillStyle = k % 2 ? 'rgba(255,255,255,.45)' : col; ctx.beginPath(); ctx.arc(k * 32 + 16, 44, 4, 0, 7); ctx.fill(); }
-    ctx.fillStyle = col; ctx.fillRect(0, 58, 256, 6); tex.needsUpdate = true;
-    const can = new THREE.Mesh(new THREE.ConeGeometry(h * .62, h * .24, 16, 1, true), new THREE.MeshStandardMaterial({ map: tex, side: THREE.DoubleSide, roughness: .8 }));
-    can.rotation.x = Math.PI / 2; cg.add(can);
+    const U = UMBRELLA_STYLES[FAMILY.indexOf(f) % UMBRELLA_STYLES.length], R = h * .66;
+    const u = new THREE.Group(); u.position.set(-h * .04, h * .3, 0); u.rotation.x = .22; f.g.add(u);
+    const parts = cocktailUmbrella(R, U, FAMILY.indexOf(f) * 7 + 3); parts.g.position.z = h * 1.3; u.add(parts.g);
+    const stick = toothpick(h * 1.12, R * .035); stick.position.z = h * .26; u.add(stick);
+    const cg = parts.canopy;
     u.visible = false; f.umb = { u, cg, k: 0, spin: Math.random() * 6 };
   }
   const home = new Part('Pebble_House');
@@ -3555,7 +3609,7 @@ function updateWater(dt) {
   const want = (performance.now() < WATER.umbUntil || (isRainy() && SHOW.mode === 'day')) ? 1 : 0;
   for (const f of FAMILY) { const U = f.umb; if (!U) continue; const lag = FAMILY.indexOf(f) * .12;
     U.k += ((want ? 1 : 0) - U.k) * (1 - Math.exp(-dt * (want ? 5 - lag * 8 : 3)));
-    U.u.visible = U.k > .02; const o = .12 + .88 * U.k; U.cg.scale.set(o, o, .6 + .4 * U.k); U.u.position.z = -U.k * 0 ; U.spin += dt * (.4 + U.k); U.cg.rotation.z = U.spin; U.u.rotation.x = Math.sin(U.spin * .7) * .08 * U.k; }
+    U.u.visible = U.k > .02; const o = .12 + .88 * U.k; U.cg.scale.set(o, o, 1 + (1 - U.k) * 1.6); U.u.position.z = -U.k * 0 ; U.spin += dt * (.4 + U.k); U.cg.rotation.z = U.spin; U.u.rotation.x = .22 + Math.sin(U.spin * .7) * .06 * U.k; }
   if (REF.kTap) { REF.kTap.visible = (REF.kTapOn || 0) > 0; REF.kTapOn = Math.max(0, (REF.kTapOn || 0) - dt); }
 }
 async function famSay(who, say) { const i = FAMILY.findIndex(f => f.key === who), L = guardLine({ who, say }, null); if (!L || i < 0) return; caption(L); rememberLine(L); TALK.active = null; await speak(L.say, who, null, i); }
