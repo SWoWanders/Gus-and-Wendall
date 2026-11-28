@@ -2072,7 +2072,7 @@ const LESSON_AREAS = ['sharing and taking turns', 'saying sorry', 'asking first'
   'different is not wrong', "trying a friend's hobby", 'tasting new food', 'practice makes progress', 'mistakes help us learn',
   'sticking with a chore', 'fixing what you broke', 'seasons in Ottawa', 'how bread becomes toast', 'patterns and shapes',
   'our neighbourhood helpers', 'Canadian celebrations', 'sharing the last one', 'cheering up a friend', 'patience with little ones',
-  'being brave in the dark', 'missing someone'];
+  'being brave in the dark', 'missing someone', 'saving energy at home'];
 const PREMISES = [
   ['Gus "improves" Wendell\'s toast with jam art', 'toaster', 'jam', 'asking first'],
   ['Mr. Fennimore seems bored; they try to cheer him up', 'fish', 'fish_flakes', 'caring for pets'],
@@ -2123,7 +2123,8 @@ const PREMISES = [
   ['Wendell is having a gloomy day and Gus tries everything to cheer him up', 'records', 'sprocket', 'cheering up a friend'],
   ['Baby Nub wants to help Gus with everything, very, very slowly', 'planter', 'apple', 'patience with little ones'],
   ['The power flickers at bedtime and the flat goes dark for a moment', 'alarm', 'sprocket', 'being brave in the dark'],
-  ['Gus misses his mum, so he and Wendell think of ways to feel close to her', 'alarm', 'sprocket', 'missing someone']
+  ['Gus misses his mum, so he and Wendell think of ways to feel close to her', 'alarm', 'sprocket', 'missing someone'],
+  ['Wendell keeps forgetting to close the fridge, and the milk gets warm', 'fridge', 'milk', 'saving energy at home']
 ];
 const CATCH = { Wendell: [/^gus\.?$/i, /one square at a time/i], Gus: [/wind it up,? slow it down/i, /ask first,? then jam/i, /so silly\.? i love it/i] };
 const STOP = new Set('the a an and or but to of in on at for with is are was were be been it its i you he she we they me my your our this that what so just not no yes do did does have has had can will would oh well um uh okay ok hey hi hmm let lets us all very really too there here now then up out about one some like get got go going'.split(' '));
@@ -2478,6 +2479,7 @@ async function writeBeat(st, bi, prev) {
 }
 // ---- offline improv: storylines built from premise, beat role, lesson and the things in the flat ----
 const LESSON_LINES = {
+  'saving energy at home': [["Close the door quick. Keep the cold inside.", "Open, take, close. Easy as that!", "Lights off when we leave the room."], ["The milk's nice and cold again.", "Saving energy is a team job."]],
   'handling disappointment': [["It's okay to feel sad when plans change.", "Maybe we can make a new plan.", "Rain can't stop a rug picnic."], ["The new plan was pretty good.", "Different from what we wanted. Still lovely."]],
   'feeling left out': [["I felt a bit left out just now.", "Can I join in? Or watch?", "Nobody likes feeling left out."], ["Thanks for including me.", "Everyone fits. Even me."]],
   'calming down when frustrated': [["Let's take three big breaths.", "In through the nose... out through the mouth.", "Let's stop, breathe, then try again."], ["Breathing first. Fixing second.", "I feel much calmer now."]],
@@ -2688,8 +2690,8 @@ async function doAction(p, act) {
     }
     case 'sit': await sitDown(p); return;
     case 'nap': await sitDown(p); p.emotion = 'sleepy'; return;
-    case 'open': if (arg === 'fridge') { await goTo(p, 'fridge'); p.play('reach'); REF.fridgeTarget = 1; SFX.fridge(); used('fridge'); await sleep(600); } return;
-    case 'close': if (arg === 'fridge') { await goTo(p, 'fridge'); p.play('reach'); REF.fridgeTarget = 0; SFX.fridge(); await sleep(400); } return;
+    case 'open': if (arg === 'fridge') { await goTo(p, 'fridge'); p.play('reach'); REF.fridgeTarget = 1; REF.fridgeOpener = p; REF.fridgeAt = performance.now(); SFX.fridge(); used('fridge'); await sleep(600); } return;
+    case 'close': if (arg === 'fridge') { REF.fridgeAt = 0; await goTo(p, 'fridge'); p.play('reach'); REF.fridgeTarget = 0; SFX.fridge(); await sleep(400); } return;
     case 'take': {
       const key = ITEM_LIST.includes(arg) ? arg : arg === 'flakes' ? 'fish_flakes' : arg === 'cookies' ? 'cookie' : null; if (!key) return;
       const it = ITEMS[key]; if (!it || it.gone) return;
@@ -3042,6 +3044,7 @@ async function runStoryline(st) {
     else if (!nextPlan) nextPlan = planStoryline().catch(() => null);         // seed the next thread before this one ends
     for (const raw of lines) {
       await handleChat();
+      if (REF.fridgeTarget === 1 && REF.fridgeAt && performance.now() - REF.fridgeAt > 14000 && SHOW.mode === 'day') await fridgeReminder();
       if (SHOW.mode !== 'day') break;
       const L = guardLine(raw, st);
       if (!L) { const s = freshVoice(raw.who === 'Wendell' ? 'Wendell' : 'Gus'); if (s && Math.random() < .5) await performLine({ who: raw.who === 'Wendell' ? 'Wendell' : 'Gus', say: s, fallback: true }); continue; }
@@ -3182,6 +3185,22 @@ function feedFish() {
   REF.flakes.forEach((m, i) => { m.visible = true; m.userData = { x: c[0] + (Math.random() - .5) * .07, y: c[1] + (Math.random() - .5) * .07, z: c[2] + .14 + Math.random() * .04, vz: 0, eaten: false, spin: Math.random() * 6 }; m.position.set(m.userData.x, m.userData.y, m.userData.z); });
   REF.fishTarget = 0;
 }
+// a fridge left open gets noticed: close it to keep the cold in (and the food fresh)
+const FRIDGE_NOTICE = [
+  [['Gus', 'Wendell! The fridge door! The cold is escaping!'], ['Wendell', 'Oh! Quite right. Close it quickly, keep the cold inside.']],
+  [['Wendell', 'Gus, the fridge is wide open. The milk will get warm.'], ['Gus', 'Oops, sorry, milk! Closing it now.']],
+  [['Gus', 'Brrr. Is the fridge open again?'], ['Wendell', 'Open, close, quick as you can. That keeps the food cold.']]
+];
+async function fridgeReminder() {
+  REF.fridgeAt = 0;
+  const opener = REF.fridgeOpener || (Math.random() < .5 ? WEN : GUS), pair = pickR(FRIDGE_NOTICE);
+  for (const [who, say] of pair) {
+    const L = guardLine({ who, say, e: who === opener.name ? 'sorry' : 'surprised' }, SHOW.story);
+    if (L) await performLine(L);
+  }
+  await withTimeout(doAction(opener, 'close_fridge'), 15000).catch(() => { REF.fridgeTarget = 0; });
+  REF.fridgeTarget = 0;
+}
 function gusSnore() { SFX.snore(); GUS.snoreT = performance.now(); }
 async function nightLoop() {
   const r = Math.random();
@@ -3286,12 +3305,28 @@ const DIRECTOR = {
     const A = V(...best), dist = A.distanceTo(h), k = clamp(1 - 1.45 / dist, .1, .5);
     return [this.frameFrom(A, h, 1.3, .3, k), h.clone().add(V(0, 0, -.06))];
   },
+  inFrame(P, look, pts) {
+    const fwd = look.clone().sub(P).normalize(), vh = Math.tan(camera.fov * DEG / 2) * .85, hh = vh * Math.max(.5, camera.aspect);
+    const right = fwd.clone().cross(V(0, 0, 1)).normalize(), up = right.clone().cross(fwd).normalize();
+    return pts.every(q => { const d = q.clone().sub(P), z = d.dot(fwd); return z > .4 && Math.abs(d.dot(right) / z) < hh && Math.abs(d.dot(up) / z) < vh; });
+  },
+  // a variety of two-shots: any angle that keeps both in frame and shows at least one face
   two(a, b) {
-    const ha = this.head(a), hb = this.head(b), mid = ha.clone().add(hb).multiplyScalar(.5), room = roomOf(a.pos().x, a.pos().y), list = ANCH[room] || ANCH.living;
-    let best = list[0], bd = -9;
-    for (const an of list) { const d = V(an[0] - mid.x, an[1] - mid.y, 0).normalize(); const sc = d.dot(a.forward()) + d.dot(b.forward()); if (sc > bd) { bd = sc; best = an; } }
-    const A = V(...best), dist = A.distanceTo(mid), k = clamp(1 - (1.9 + ha.distanceTo(hb)) / dist, 0, .45);
-    return [this.frameFrom(A, mid, 1.6 + ha.distanceTo(hb) * .6, .45, k), mid.clone().add(V(0, 0, -.1))];
+    const ha = this.head(a), hb = this.head(b), mid = ha.clone().add(hb).multiplyScalar(.5), room = roomOf(a.pos().x, a.pos().y), list = ANCH[room] || ANCH.living, sep = ha.distanceTo(hb);
+    const look = mid.clone().add(V(0, 0, -.1)), good = [];
+    for (const an of list) {
+      const A = V(...an), dist = A.distanceTo(mid);
+      for (const kk of [0, .2, .35, .45]) {
+        const P = this.frameFrom(A, mid, 1.6 + sep * .6, .45, clamp(1 - (1.9 + sep) / dist, 0, kk));
+        const fa = this.facing(a, P), fb = this.facing(b, P);
+        if (Math.max(fa, fb) < .4 || !this.inFrame(P, look, [ha, hb])) continue;
+        good.push({ P, sc: fa + fb + Math.max(fa, fb) });
+      }
+    }
+    if (!good.length) return null;
+    good.sort((x, y) => y.sc - x.sc);
+    const pickFrom = good.slice(0, Math.min(4, good.length)), g = pickFrom[Math.floor(Math.random() * pickFrom.length)];
+    return [g.P, look];
   },
   wide(p) {
     const o = other(p), room = roomOf(p.pos().x, p.pos().y), list = ANCH[room] || ANCH.living, same = roomOf(o.pos().x, o.pos().y) === room;
@@ -3312,7 +3347,7 @@ const DIRECTOR = {
     if (this.lastTypes.slice(-3).every(t => t === type) && this.lastTypes.length >= 3) type = type === 'single' ? 'two' : 'single';
     if (p.walking || p.move) type = 'wide';
     let shot = type === 'single' ? this.single(p) : type === 'two' ? this.two(p, o) : null;
-    if (!shot) shot = same && type !== 'wide' ? this.two(p, o) : this.wide(p);
+    if (!shot) shot = (same && type !== 'wide' && this.two(p, o)) || this.single(p) || (same && this.single(o)) || this.wide(p);
     this.lastTypes.push(type); if (this.lastTypes.length > 6) this.lastTypes.shift();
     this.set(shot[0], shot[1], true); this.lastCut = performance.now();
     if (L.joke || /!$/.test(L.say) && Math.random() < .25) { this.reactUntil = performance.now() + 2600; this.reactTarget = o; }
