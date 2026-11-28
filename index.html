@@ -2234,8 +2234,8 @@ function primeSpeech(report) {
   try {
     if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
     speechSynthesis.resume();
-    const u = new SpeechSynthesisUtterance(report ? 'Hello! Voices are on.' : 'Okay!');
-    u.volume = report ? 1 : .6; u.rate = 1.05;
+    const u = new SpeechSynthesisUtterance(report ? 'Hello! Voices are on.' : '.');      // a silent wake-up for the speech engine
+    u.volume = report ? 1 : 0; u.rate = 1.05;
     u.onstart = () => { SPEECH.fails = 0; SPEECH.warned = false; if (report) toast('🔊 Voices are working'); };
     u.onerror = e => { const err = (e && e.error) || 'unknown'; diag('Voice test error: ' + err); if (report || SPEECH.warned) toast('Voice error: ' + err + '. Check the phone volume, and Settings › Text-to-speech.', 9000); };
     speechSynthesis.speak(u);
