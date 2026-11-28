@@ -100,6 +100,8 @@
   <select id="camMode"><option value="director">Director (TV style)</option><option value="free">Free (drag to look around)</option></select>
   <label for="caps">Captions</label>
   <select id="caps"><option value="on">On</option><option value="off">Off</option></select>
+  <label for="free">Free time (chess) after every 3 stories</label>
+  <select id="free"><option value="on">On</option><option value="off">Off</option></select>
   <label for="song">Recap song after each story</label>
   <select id="song"><option value="on">On</option><option value="off">Off</option></select>
   <label for="viewer">Your name (what they call you)</label>
@@ -698,11 +700,10 @@ function buildLivingRoom() {
   const ch = new Part('Chess_Set'), sq = .045;
   ch.box([0, 0, .4475], [.38, .38, .015], M.Walnut);
   for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) ch.box([-.1575 + i * sq, -.1575 + j * sq, .457], [sq, sq, .004], (i + j) % 2 ? M.Ivory : M.Ebony);
-  for (const [i, j, m] of [[0, 1, M.Ivory], [2, 3, M.Ivory], [5, 1, M.Ivory], [1, 6, M.Ebony], [4, 5, M.Ebony], [6, 6, M.Ebony]]) {
-    const cx = -.1575 + i * sq, cy = -.1575 + j * sq;
-    ch.cyl([cx, cy, .463], .014, .008, m, { segs: 14 }); ch.cyl([cx, cy, .48], .01, .025, m, { segs: 14, r2: .005 }); ch.sphere([cx, cy, .497], .009, m, { segs: 10, rings: 6 });
-  }
   ch.build('props', { loc, rotZ: 90 });
+  buildChessPieces();
+  // a little pouffe on the far side of the coffee table, for Gus at chess time
+  new Part('Pouffe', .04).cyl([3.38, 2.0, .2], .19, .4, M.Mustard, { segs: 28 }).cyl([3.38, 2.0, .405], .17, .02, M.RugCream, { segs: 28 }).build('living');
   const st = new Part('Side_Table_Turned', .006), sx = 1.5, sy = .62;
   st.cyl([sx, sy, .02], .18, .04, M.Teak, { segs: 32 }); st.cyl([sx, sy, .33], .03, .5, M.Teak, { segs: 16 });
   for (const zz of [.2, .42]) st.sphere([sx, sy, zz], .055, M.Teak, { scale: [1, 1, .8] });
@@ -1293,6 +1294,34 @@ function buildCalendar() {
 function updateCalendar() {
   const C = REF.calendar; if (!C) return; const ymd = ottawaYMD(), key = `${ymd.y}-${ymd.m}-${ymd.d}`;
   if (key === C.key) return; C.key = key; drawCalendar(C.ctx, C.W, C.H, ymd); C.tex.needsUpdate = true;
+}
+
+// ============================================================================
+// CHESS PIECES — a real set of 32 that can move (Wendell plays white from the sofa)
+// ============================================================================
+const CHESS3D = { board: { x0: 2.3925, y0: 2.1575, sq: .045, z: .459 } };
+function sqWorld(r, f) { const B = CHESS3D.board; return [B.x0 + r * B.sq, B.y0 - f * B.sq, B.z]; }
+function chessPiecePart(type, m) {
+  const p = new Part('Chess_' + type);
+  p.cyl([0, 0, .004], .0145, .008, m, { segs: 16 });
+  if (type === 'p') { p.cyl([0, 0, .016], .007, .018, m, { segs: 12, r2: .005 }); p.sphere([0, 0, .03], .0085, m, { segs: 12, rings: 8 }); }
+  if (type === 'r') { p.cyl([0, 0, .022], .011, .03, m, { segs: 14, r2: .0095 }); p.cyl([0, 0, .04], .013, .008, m, { segs: 14 }); for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + .4; p.box([Math.cos(a) * .009, Math.sin(a) * .009, .047], [.006, .006, .006], m); } }
+  if (type === 'n') { p.cyl([0, 0, .018], .01, .022, m, { segs: 12, r2: .008 }); p.box([0, .002, .036], [.012, .02, .018], m, [-25, 0, 0]); p.box([0, -.008, .033], [.01, .014, .009], m); p.box([0, .008, .046], [.004, .006, .008], m); }
+  if (type === 'b') { p.cyl([0, 0, .022], .009, .03, m, { segs: 12, r2: .005 }); p.sphere([0, 0, .042], .0085, m, { segs: 12, rings: 8, scale: [1, 1, 1.35] }); p.sphere([0, 0, .055], .003, m, { segs: 6, rings: 4 }); }
+  if (type === 'q') { p.cyl([0, 0, .026], .01, .038, m, { segs: 14, r2: .006 }); p.cyl([0, 0, .047], .009, .006, m, { segs: 14, r2: .011 }); p.sphere([0, 0, .054], .0045, m, { segs: 8, rings: 6 }); }
+  if (type === 'k') { p.cyl([0, 0, .028], .0105, .042, m, { segs: 14, r2: .0065 }); p.cyl([0, 0, .051], .009, .006, m, { segs: 14, r2: .0085 }); p.box([0, 0, .061], [.003, .003, .013], m); p.box([0, 0, .062], [.009, .003, .003], m); }
+  return p;
+}
+function buildChessPieces() {
+  CHESS3D.pieces = [];
+  const back = ['r', 'n', 'b', 'q', 'k', 'b', 'n', 'r'];
+  for (const [col, m, r0, r1] of [['w', M.Ivory, 0, 1], ['b', M.Ebony, 7, 6]]) {
+    for (let f = 0; f < 8; f++) for (const [r, t] of [[r0, back[f]], [r1, 'p']]) {
+      const g = chessPiecePart(t, m).build('props', { loc: sqWorld(r, f) });
+      if (t === 'n') g.rotation.z = col === 'w' ? Math.PI / 2 : -Math.PI / 2;      // knights face the opponent
+      CHESS3D.pieces.push({ g, col, t, r, f, home: [r, f, t], alive: true });
+    }
+  }
 }
 
 // ============================================================================
@@ -3205,6 +3234,188 @@ async function handleChat() {
 }
 // ---- night ----
 // ============================================================================
+// FREE TIME — after every three storylines they get some time to themselves.
+// Usually a real, complete game of chess (legal moves, check, castling, promotion),
+// with chat across the board. Wendell plays white carefully; Gus plays black boldly.
+// ============================================================================
+const CH = {
+  N: { n: [[1, 2], [2, 1], [-1, 2], [-2, 1], [1, -2], [2, -1], [-1, -2], [-2, -1]], k: [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] },
+  VAL: { p: 100, n: 310, b: 320, r: 500, q: 900, k: 0 },
+  NAME: { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' },
+  start() {
+    const B = Array.from({ length: 8 }, () => Array(8).fill(null)), back = ['r', 'n', 'b', 'q', 'k', 'b', 'n', 'r'];
+    for (let f = 0; f < 8; f++) { B[0][f] = { c: 'w', t: back[f] }; B[1][f] = { c: 'w', t: 'p' }; B[7][f] = { c: 'b', t: back[f] }; B[6][f] = { c: 'b', t: 'p' }; }
+    return { B, turn: 'w', castle: { wK: 1, wQ: 1, bK: 1, bQ: 1 }, ep: null, ply: 0, quiet: 0 };
+  },
+  inB: (r, f) => r >= 0 && r < 8 && f >= 0 && f < 8,
+  attacked(S, r, f, by) {
+    const B = S.B, dir = by === 'w' ? 1 : -1;
+    for (const df of [-1, 1]) { const rr = r - dir, ff = f + df; if (this.inB(rr, ff) && B[rr][ff] && B[rr][ff].c === by && B[rr][ff].t === 'p') return true; }
+    for (const [a, b] of this.N.n) { const rr = r + a, ff = f + b; if (this.inB(rr, ff) && B[rr][ff] && B[rr][ff].c === by && B[rr][ff].t === 'n') return true; }
+    for (const [a, b] of this.N.k) { const rr = r + a, ff = f + b; if (this.inB(rr, ff) && B[rr][ff] && B[rr][ff].c === by && B[rr][ff].t === 'k') return true; }
+    for (const [a, b] of this.N.k) {
+      let rr = r + a, ff = f + b;
+      while (this.inB(rr, ff)) { const q = B[rr][ff]; if (q) { if (q.c === by && (q.t === 'q' || (a && b ? q.t === 'b' : q.t === 'r'))) return true; break; } rr += a; ff += b; }
+    }
+    return false;
+  },
+  king(S, c) { for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) { const q = S.B[r][f]; if (q && q.c === c && q.t === 'k') return [r, f]; } return null; },
+  inCheck(S, c) { const k = this.king(S, c); return k ? this.attacked(S, k[0], k[1], c === 'w' ? 'b' : 'w') : false; },
+  pseudo(S) {
+    const out = [], B = S.B, c = S.turn, o = c === 'w' ? 'b' : 'w', dir = c === 'w' ? 1 : -1;
+    for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
+      const q = B[r][f]; if (!q || q.c !== c) continue;
+      const add = (rr, ff, extra = {}) => out.push({ fr: r, ff: f, tr: rr, tf: ff, t: q.t, cap: B[rr][ff] ? B[rr][ff].t : extra.ep ? 'p' : null, ...extra });
+      if (q.t === 'p') {
+        const r1 = r + dir;
+        if (this.inB(r1, f) && !B[r1][f]) { add(r1, f, r1 === 0 || r1 === 7 ? { promo: 'q' } : {}); const r2 = r + 2 * dir; if ((c === 'w' ? r === 1 : r === 6) && !B[r2][f]) add(r2, f, { dbl: true }); }
+        for (const df of [-1, 1]) { const ff = f + df; if (!this.inB(r1, ff)) continue; if (B[r1][ff] && B[r1][ff].c === o) add(r1, ff, r1 === 0 || r1 === 7 ? { promo: 'q' } : {}); else if (S.ep && S.ep[0] === r1 && S.ep[1] === ff) add(r1, ff, { ep: true }); }
+      } else if (q.t === 'n' || q.t === 'k') {
+        for (const [a, b] of this.N[q.t]) { const rr = r + a, ff = f + b; if (this.inB(rr, ff) && (!B[rr][ff] || B[rr][ff].c === o)) add(rr, ff); }
+        if (q.t === 'k') {
+          const home = c === 'w' ? 0 : 7;
+          if (r === home && f === 4 && !this.inCheck(S, c)) {
+            if (S.castle[c + 'K'] && !B[home][5] && !B[home][6] && B[home][7] && B[home][7].t === 'r' && !this.attacked(S, home, 5, o)) add(home, 6, { castle: 'K' });
+            if (S.castle[c + 'Q'] && !B[home][3] && !B[home][2] && !B[home][1] && B[home][0] && B[home][0].t === 'r' && !this.attacked(S, home, 3, o)) add(home, 2, { castle: 'Q' });
+          }
+        }
+      } else {
+        const dirs = q.t === 'b' ? this.N.k.slice(4) : q.t === 'r' ? this.N.k.slice(0, 4) : this.N.k;
+        for (const [a, b] of dirs) { let rr = r + a, ff = f + b; while (this.inB(rr, ff)) { if (B[rr][ff]) { if (B[rr][ff].c === o) add(rr, ff); break; } add(rr, ff); rr += a; ff += b; } }
+      }
+    }
+    return out;
+  },
+  apply(S, m) {
+    const B = S.B.map(row => row.slice()), c = S.turn, q = B[m.fr][m.ff];
+    B[m.tr][m.tf] = m.promo ? { c, t: m.promo } : q; B[m.fr][m.ff] = null;
+    if (m.ep) B[m.fr][m.tf] = null;
+    if (m.castle) { const home = m.fr; if (m.castle === 'K') { B[home][5] = B[home][7]; B[home][7] = null; } else { B[home][3] = B[home][0]; B[home][0] = null; } }
+    const castle = { ...S.castle };
+    if (q.t === 'k') { castle[c + 'K'] = 0; castle[c + 'Q'] = 0; }
+    for (const [r, f, k] of [[0, 0, 'wQ'], [0, 7, 'wK'], [7, 0, 'bQ'], [7, 7, 'bK']]) if ((m.fr === r && m.ff === f) || (m.tr === r && m.tf === f)) castle[k] = 0;
+    return { B, turn: c === 'w' ? 'b' : 'w', castle, ep: m.dbl ? [(m.fr + m.tr) / 2, m.ff] : null, ply: S.ply + 1, quiet: m.cap || q.t === 'p' ? 0 : S.quiet + 1 };
+  },
+  legal(S) { return this.pseudo(S).filter(m => !this.inCheck(this.apply(S, m), S.turn)); },
+  evalFor(S, c) {
+    let s = 0;
+    for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
+      const q = S.B[r][f]; if (!q) continue;
+      let v = this.VAL[q.t]; const adv = q.c === 'w' ? r : 7 - r, centre = 3.5 - Math.max(Math.abs(3.5 - r), Math.abs(3.5 - f));
+      if (q.t === 'p') v += adv * 8 + (f > 1 && f < 6 ? centre * 3 : 0);
+      if (q.t === 'n' || q.t === 'b') v += centre * 10 - (adv === 0 ? 15 : 0);
+      if (q.t === 'q') v += centre * 3;
+      s += q.c === c ? v : -v;
+    }
+    return s;
+  },
+  // Wendell thinks two moves ahead; Gus grabs what looks exciting (with the odd blunder)
+  choose(S, style) {
+    const moves = this.legal(S), c = S.turn; if (!moves.length) return null;
+    const score = m => {
+      const S1 = this.apply(S, m); let v = this.evalFor(S1, c);
+      if (style === 'careful') { const rep = this.legal(S1); if (!rep.length) return this.inCheck(S1, S1.turn) ? 1e5 : 0; let worst = 1e9; for (const r of rep) { const e = this.evalFor(this.apply(S1, r), c); if (e < worst) worst = e; } v = worst; }
+      else { if (m.cap) v += 40; if (this.inCheck(S1, S1.turn)) v += 30; if (!this.legal(S1).length && this.inCheck(S1, S1.turn)) v += 1e5; }
+      return v + Math.random() * (style === 'careful' ? 18 : 70);
+    };
+    let best = null, bs = -1e9; for (const m of moves) { const v = score(m); if (v > bs) { bs = v; best = m; } }
+    return best;
+  }
+};
+const FILES = 'abcdefgh';
+const sqName = (r, f) => FILES[f] + (r + 1);
+const CHESS_CHAT = {
+  Wendell: ["Your move, Gus. Take your time.", "Hmm. A bold choice.", "I'm thinking. Quietly.", "Chess is like toast. Patience makes it better.", "Did you see that coming? I didn't.", "Every piece has a job, you know.", "This is a very sensible game so far.", "I like the clicky sound the pieces make.", "Gus, are you humming? It's helping, actually."],
+  Gus: ["Ooh, my horse is going on an adventure!", "Is the castle allowed to jump? No? Okay.", "I'm going to do a sneaky move. Don't look.", "Sprocket says go left. I'm going right.", "Your turn! Hurry! No, take your time!", "Chess is just very slow tag.", "I love this game. Even when I'm losing.", "Wendell, why does the bishop walk sideways?", "That's so silly. I love it!"]
+};
+const FREE = { since: 0 };
+async function chessMoveAnim(m, S, side) {
+  const P = CHESS3D.pieces, find = (r, f) => P.find(p => p.alive && p.r === r && p.f === f);
+  const mover = find(m.fr, m.ff); if (!mover) return;
+  // captured piece goes off to the side of the board
+  const capR = m.ep ? m.fr : m.tr, cap = m.cap ? find(capR, m.tf) : null;
+  if (cap) { cap.alive = false; const n = P.filter(p => !p.alive && p.col === cap.col).length - 1, side2 = cap.col === 'w' ? -1 : 1; const [x, y] = sqWorld(cap.col === 'w' ? 7 - (n % 8) : n % 8, 0); cap.g.position.set(x, 2.0 + side2 * (.24 + Math.floor(n / 8) * .035), CHESS3D.board.z - .016); }
+  const [x0, y0, z0] = sqWorld(m.fr, m.ff), [x1, y1] = sqWorld(m.tr, m.tf);
+  const t0 = performance.now(), dur = 650;
+  await new Promise(res => { const step = () => { const k = Math.min(1, (performance.now() - t0) / dur), e = k * k * (3 - 2 * k); mover.g.position.set(x0 + (x1 - x0) * e, y0 + (y1 - y0) * e, z0 + Math.sin(k * Math.PI) * .05); if (k < 1) requestAnimationFrame(step); else res(); }; step(); });
+  mover.r = m.tr; mover.f = m.tf; SFX.click();
+  if (m.castle) { const home = m.fr, rook = find(home, m.castle === 'K' ? 7 : 0); if (rook) { rook.f = m.castle === 'K' ? 5 : 3; const [rx, ry, rz] = sqWorld(home, rook.f); rook.g.position.set(rx, ry, rz); SFX.click(); } }
+  if (m.promo) { mover.g.visible = false; const q = chessPiecePart('q', mover.col === 'w' ? M.Ivory : M.Ebony).build('props', { loc: sqWorld(m.tr, m.tf) }); P.push({ g: q, col: mover.col, t: 'q', r: m.tr, f: m.tf, alive: true, promoted: true }); mover.alive = false; mover.g.position.z = -5; }
+}
+function resetChess() {
+  CHESS3D.pieces = CHESS3D.pieces.filter(p => { if (p.promoted) { p.g.parent && p.g.parent.remove(p.g); return false; } return true; });
+  for (const p of CHESS3D.pieces) { [p.r, p.f, p.t] = p.home; p.alive = true; p.g.visible = true; const [x, y, z] = sqWorld(p.r, p.f); p.g.position.set(x, y, z); }
+}
+function moveWords(m, S, who) {
+  const S1 = CH.apply(S, m), chk = CH.inCheck(S1, S1.turn), mate = chk && !CH.legal(S1).length;
+  if (mate) return who === 'Gus' ? 'Checkmate! I did it! Wait, really? Checkmate!' : 'And... I believe that is checkmate. Good game, Gus.';
+  if (m.castle) return who === 'Gus' ? 'I\'m hiding my king in the castle! Castling!' : 'I shall castle. Safety first.';
+  if (m.promo) return who === 'Gus' ? 'My little pawn made it all the way! It\'s a queen now!' : 'The pawn reaches the end, and becomes a queen.';
+  if (m.cap) return who === 'Gus' ? pickR([`Ha! My ${CH.NAME[m.t]} takes your ${CH.NAME[m.cap]}!`, `Gotcha, ${CH.NAME[m.cap]}!`]) : pickR([`My ${CH.NAME[m.t]} takes your ${CH.NAME[m.cap]}. Sorry.`, `I'll take that ${CH.NAME[m.cap]}, thank you.`]);
+  if (chk) return who === 'Gus' ? 'Check! Your king has to run!' : 'Check, Gus.';
+  return null;
+}
+async function chessChat(S, say = performLine) {
+  if (aiReady() && Math.random() < .35) {
+    try {
+      const t = await ai(MIND.writers, [{ role: 'system', content: `${SHEET.Wendell}\n${SHEET.Gus}\n${RULES}\nThey are playing chess on the coffee table in their free time (Wendell has white, Gus black). Write 2 short lines of easy, friendly chat while they play: about the game, their day or something they wonder about. Format: W: ... / G: ... Nothing else.` }, { role: 'user', content: `Move ${Math.ceil(S.ply / 2)}. Earlier today: ${MEM.log.slice(-3).map(x => x.title).join('; ') || 'a quiet day'}.` }], 120, .9);
+      const lines = parseLines(t).slice(0, 2).map(l => guardLine(l, null)).filter(Boolean); if (lines.length) { for (const L of lines) await say(L); return; }
+    } catch {}
+  }
+  const who = Math.random() < .5 ? 'Wendell' : 'Gus', line = freshFrom(CHESS_CHAT[who], who); if (line) { const L = guardLine({ who, say: line }, null); if (L) await say(L); }
+}
+function freshFrom(list, who) { const said = MEM.said[who] || [], ok = list.filter(x => timesSaid(x, said) < 1); return pickR(ok.length ? ok : list); }
+async function playChess() {
+  diag('Free time: a game of chess');
+  resetChess();
+  await performLine({ who: 'Gus', say: pickR(["Free time! Chess? Please, chess?", "Wendell, want to play chess?", "Chess time! I call black!"]), e: 'excited' });
+  await performLine({ who: 'Wendell', say: pickR(["I'd be delighted. I'll set up the board.", "Very well. One game. A proper one.", "Chess it is. Mind the bishops."]), e: 'happy' });
+  await Promise.all([(async () => { await goTo(WEN, 'sofa2'); await WEN.walkPath([[1.62, 2.0]]); WEN.sit(1.62, 2.0, Math.PI / 2, .55); })(),
+    (async () => { await sleep(600); await goTo(GUS, 'tvFront'); await GUS.walkPath([[3.6, 2.0]]); GUS.sit(3.38, 2.0, -Math.PI / 2, .42); })()]);
+  WEN.look = V(2.55, 2.0, .5); GUS.look = V(2.55, 2.0, .5);
+  let S = CH.start(), result = null; const gusSharp = .45 + Math.random() * .35;   // some days Gus is on fire
+  const boardShot = () => { if (store.get('cam', 'director') === 'director') DIRECTOR.set(V(2.55 + (Math.random() < .5 ? -.15 : .15), 1.05, 1.25), V(2.55, 2.0, .45), true); };
+  const tableShot = () => { if (store.get('cam', 'director') === 'director') DIRECTOR.set(V(2.5, .55, 1.3), V(2.5, 2.0, .75), true); };
+  // a speaker is shot from across the table, over the other player's shoulder, so we see their face
+  const faceShot = p => { if (store.get('cam', 'director') !== 'director') return; const h = p.headWorld(), across = p === WEN ? V(3.05, 1.45, h.z + .12) : V(2.05, 1.45, h.z + .12); DIRECTOR.set(across, h.clone().add(V(0, 0, -.05)), true); };
+  const say = async L => { if (!L) return; const p = L.who === 'Wendell' ? WEN : GUS; if (Math.random() < .7) faceShot(p); else tableShot(); await performLine(L); };
+  SHOW.camLock = true; tableShot();
+  while (SHOW.mode === 'day' && !result) {
+    await handleChat();
+    const who = S.turn === 'w' ? WEN : GUS, m = CH.choose(S, who === WEN ? (Math.random() < .25 ? 'bold' : 'careful') : (Math.random() < gusSharp ? 'careful' : 'bold'));
+    if (!m) { result = CH.inCheck(S, S.turn) ? (S.turn === 'w' ? 'Gus' : 'Wendell') : 'stalemate'; break; }
+    who.look = V(2.55, 2.0, .45); who.emotion = 'thinking'; await sleep(700 + Math.random() * (who === WEN ? 1300 : 500));
+    who.play('reach'); if (Math.random() < .3) boardShot();
+    await chessMoveAnim(m, S, S.turn);
+    const words = moveWords(m, S, who.name);
+    S = CH.apply(S, m); who.emotion = 'neutral';
+    if (words) { const L = guardLine({ who: who.name, say: words, e: /mate|takes|Gotcha|queen/i.test(words) ? 'excited' : 'happy' }, null) || { who: who.name, say: words }; await say(L); }
+    else if (S.ply % 6 === 0) await chessChat(S, say);
+    else await sleep(300);
+    if (!CH.legal(S).length) { result = CH.inCheck(S, S.turn) ? who.name : 'stalemate'; break; }
+    const pieces = S.B.flat().filter(Boolean); if (pieces.length === 2) { result = 'draw'; break; }
+    if (S.ply >= 150 || S.quiet >= 60) { result = 'agreed'; break; }
+    if (S.ply % 2 === 0 && Math.random() < .4) tableShot();
+  }
+  tableShot();
+  if (result === 'Wendell' || result === 'Gus') {
+    const loser = result === 'Wendell' ? 'Gus' : 'Wendell';
+    await say({ who: loser, say: loser === 'Gus' ? pickR(["Aww. Good game, Wendell! Rematch tomorrow?", "You got me! That was so fun anyway."]) : pickR(["Well played, Gus. Very well played.", "Goodness. You beat me fair and square."]), e: 'happy' });
+    await say({ who: result, say: result === 'Gus' ? 'Good game! You were really good too.' : 'Thank you for a lovely game, Gus.', e: 'happy' });
+  } else {
+    await say({ who: 'Wendell', say: result === 'stalemate' ? "Stalemate. Nobody can move, so nobody wins." : "Shall we call it a draw? It's been a long, lovely game.", e: 'thinking' });
+    await say({ who: 'Gus', say: result === 'stalemate' ? 'A tie! Everybody wins a little.' : 'A draw! We both win a little bit.', e: 'happy' });
+  }
+  MEM.log.push({ t: Date.now(), title: 'Free time: chess', premise: 'They played a game of chess', lesson: 'being a good sport', element: 'none', prop: 'none', script: 'chess', score: 0, src: 'free' }); saveMem();
+  await sleep(1500); SHOW.camLock = false; WEN.stand(); GUS.stand();
+}
+async function freeTime() {
+  FREE.since = 0;
+  try { await playChess(); } catch (e) { diag('Free time: ' + e.message); }
+  SHOW.camLock = false;
+  for (const p of [WEN, GUS]) if (p.posture === 'sit') p.stand();
+}
+// ============================================================================
 // BEDTIME AND MORNING RITUALS
 // ============================================================================
 const BEDS = { Gus: { name: 'Bed_Gus', y: 1.05, edgeY: 1.45, sitX: 6.95, standY: 1.78, face: Math.PI }, Wendell: { name: 'Bed_Wendell', y: 2.75, edgeY: 2.35, sitX: 7.55, standY: 2.02, face: 0 } };
@@ -3382,6 +3593,8 @@ async function showLoop() {
       const st = nextPlan ? await waitWithBusiness(nextPlan, 30000) : await waitWithBusiness(planStoryline(), 30000);
       nextPlan = null;
       await runStoryline(st || scriptPlan() || templatePlan());
+      FREE.since++;
+      if (FREE.since >= 3 && SHOW.mode === 'day' && ottawaNow().hf < 20.25 && store.get('free', 'on') === 'on') await freeTime();
     } catch (e) { diag('Show loop recovered from: ' + (e && e.message)); await sleep(1500); }
   }
 }
@@ -3525,6 +3738,7 @@ function wireUI() {
   $('#viewer').value = store.get('viewer', ''); $('#viewer').onchange = e => store.set('viewer', e.target.value.trim());
   $('#vW').onchange = e => store.set('voice_Wendell', e.target.value); $('#vG').onchange = e => store.set('voice_Gus', e.target.value);
   $('#volM').value = store.get('volM', .35); $('#volM').oninput = e => { store.set('volM', +e.target.value); if (musicGain) musicGain.gain.value = +e.target.value; };
+  $('#free').value = store.get('free', 'on'); $('#free').onchange = e => store.set('free', e.target.value);
   $('#song').value = store.get('song', 'on'); $('#song').onchange = e => store.set('song', e.target.value);
   $('#volJ').value = store.get('volJ', .5); $('#volJ').oninput = e => { store.set('volJ', +e.target.value); JAZZ.level(+e.target.value); };
   $('#volL').value = store.get('volL', .5); $('#volL').oninput = e => { store.set('volL', +e.target.value); };
@@ -3643,7 +3857,7 @@ function init() {
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
