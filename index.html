@@ -13,6 +13,9 @@
          background:rgba(20,16,12,.72); color:#fff; padding:8px 14px; border-radius:12px; font-size:clamp(15px,2.3vw,20px); line-height:1.3;
          text-align:center; opacity:0; transition:opacity .25s; pointer-events:none; z-index:4; }
   #cap.on { opacity:1; } #cap b { margin-right:6px; }
+  body.rec #hud, body.rec #toast, body.rec #diag, body.rec .panel { display:none !important; }
+  #recHint { position:fixed; left:50%; top:calc(14px + env(safe-area-inset-top)); transform:translateX(-50%); background:rgba(0,0,0,.6); color:#fff; font:15px system-ui,sans-serif; padding:8px 14px; border-radius:18px; z-index:9; opacity:0; pointer-events:none; transition:opacity .5s; max-width:88vw; text-align:center; }
+  #recHint.on { opacity:1; }
   #hud { position:fixed; top:calc(10px + env(safe-area-inset-top)); right:10px; display:flex; gap:6px; z-index:5; }
   .hb { font:inherit; font-size:18px; width:44px; height:44px; border-radius:50%; border:2px solid var(--ink); background:rgba(244,236,216,.9);
         box-shadow:2px 2px 0 var(--ink); cursor:pointer; padding:0; }
@@ -63,7 +66,9 @@
   <button class="hb" id="bDown" title="Not for me">👎</button>
   <button class="hb" id="bChat" title="Talk to them">💬</button>
   <button class="hb" id="bSet" title="Settings">⚙</button>
+  <button class="hb" id="bRec" title="Hide buttons for recording">🎬</button>
 </div>
+<div id="recHint">Buttons hidden for recording. Double-tap (or press H) to bring them back.</div>
 
 <div class="panel hidden" id="chat">
   <h3>Talk to Wendell &amp; Gus</h3>
@@ -4626,6 +4631,13 @@ function init() {
     if (!SHOW.started) { SHOW.started = true; SHOW.lastLineEnd = performance.now(); showLoop(); }
   };
   document.addEventListener('visibilitychange', () => { if (!('speechSynthesis' in window)) return; if (document.hidden) speechSynthesis.cancel(); else { try { speechSynthesis.resume(); } catch {} } });
+  // recording mode: hide the buttons (and any open panel) so the picture is clean; double-tap or H brings them back
+  const recMode = on => { document.body.classList.toggle('rec', on); const h = $('#recHint'); if (on) { h.classList.add('on'); clearTimeout(recMode.t); recMode.t = setTimeout(() => h.classList.remove('on'), 3500); } else h.classList.remove('on'); };
+  $('#bRec').onclick = e => { e.stopPropagation(); recMode(true); };
+  let lastTap = 0;
+  addEventListener('pointerup', e => { if (!document.body.classList.contains('rec')) return; const n = performance.now(); if (n - lastTap < 380) { recMode(false); lastTap = 0; } else lastTap = n; });
+  addEventListener('keydown', e => { if ((e.key === 'h' || e.key === 'H') && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) recMode(!document.body.classList.contains('rec')); });
+  if (/[?&](clean|rec)\b/.test(location.search)) recMode(true);
   $('#voiceFix').onclick = () => { initAudio(); if (AC && AC.state === 'suspended') AC.resume(); primeSpeech(true); };
   // any tap on the page also wakes speech and sound up again (phones can put them to sleep)
   $('#vTest').onclick = () => { SPEECH.noVoice = false; primeSpeech(true); };
