@@ -3524,7 +3524,7 @@ const isRainy = () => /rain|drizzle|storm/.test(WX.kind || '');
 function flowerHealth() { if (isRainy()) return 1; const hrs = (Date.now() - (MEM.lastWatered || 0)) / 36e5; return Math.max(.55, Math.min(1, 1 - (hrs - 30) / 60)); }
 function initWater() {
   const n = 160, g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3));
-  const pts = new THREE.Points(g, new THREE.PointsMaterial({ color: '#cfe9ff', size: .022, transparent: true, opacity: .9, depthWrite: false }));
+  const pts = new THREE.Points(g, new THREE.PointsMaterial({ color: '#cfe9ff', size: .022, map: (() => { const { ctx, tex } = canvasTex(32, 32), g = ctx.createRadialGradient(16, 16, 0, 16, 16, 16); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.5, 'rgba(220,240,255,.8)'); g.addColorStop(1, 'rgba(200,230,255,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, 32, 32); tex.needsUpdate = true; return tex; })(), transparent: true, opacity: .9, depthWrite: false }));
   pts.frustumCulled = false; root.add(pts);
   WATER.drops = { pts, n, d: Array.from({ length: n }, () => ({ on: false, p: V(), v: V(), life: 0 })), next: 0 };
 }
