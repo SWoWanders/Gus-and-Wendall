@@ -2153,7 +2153,6 @@ class Puppet {
         // a crisp white shirt collar standing up round his neck, its two points folded down over the cravat
         const sh = M.Shirt || (M.Shirt = new THREE.MeshStandardMaterial({ color: '#FFFFFF', roughness: .7, side: THREE.DoubleSide }));
         cd.cyl([0, 0, .478], .088, .036, sh, { segs: 28, r2: .094 });
-        for (const sd of [-1, 1]) cd.box([sd * .03, front(.468) - .012, .468], [.042, .006, .03], sh, [-25, sd * -40, sd * 12]);
       }
       cd.build('cast', { parent: this.torso });
       this.torso.add(buildCravat(s));
