@@ -2031,17 +2031,19 @@ class Puppet {
     }
     // neck + head
     this.neck = grp(this.torso, 0, 0, s.torso - .02);
-    const nk = capsule(s.neckR, s.neck, skin); nk.position.z = s.neck / 2; this.neck.add(nk);
+    // the neck stops inside the bottom of the jaw, so it never shows inside an open mouth
+    { const top = s.neck + s.headR * .15 - s.jawR * s.jawScale[2] * .7, bot = -s.neckR, len = Math.max(.001, top - bot - 2 * s.neckR);
+      const nk = capsule(s.neckR, len, skin); nk.position.z = (top + bot) / 2; this.neck.add(nk); }
     this.head = grp(this.neck, 0, 0, s.neck + s.headR * .15);
     const cr = hemiMesh(s.headR, skin, false); cr.scale.set(...s.headScale); this.head.add(cr);
     const plate = meshOf(new THREE.CircleGeometry(s.headR, 28), M.MouthDark); plate.rotation.x = Math.PI; plate.scale.set(s.headScale[0], s.headScale[1], 1); plate.position.z = -.002; this.head.add(plate);
-    // a lip: a skin-coloured edge round the mouth, so there is no see-through gap between the mouth and the head
-    { const lip = meshOf(new THREE.RingGeometry(s.headR * .9, s.headR * 1.002, 40), skin); lip.rotation.x = Math.PI; lip.scale.set(s.headScale[0], s.headScale[1], 1); lip.position.z = -.0035; this.head.add(lip); }
+    // a lip: a red felt edge round the mouth, so there is no see-through gap between the mouth and the head
+    { const lip = meshOf(new THREE.RingGeometry(s.headR * .88, s.headR * 1.025, 56), M.Lip || (M.Lip = new THREE.MeshStandardMaterial({ color: '#C2303A', roughness: .92, side: THREE.DoubleSide }))); lip.rotation.x = Math.PI; lip.scale.set(s.headScale[0], s.headScale[1], 1); lip.position.z = -.0035; this.head.add(lip); }
     const backY = s.headR * s.headScale[1] * .8;
     this.jawPivot = grp(this.head, 0, backY, 0);
     const jaw = hemiMesh(s.jawR, skin, true); jaw.scale.set(...s.jawScale); jaw.position.y = -backY; this.jawPivot.add(jaw);
     const jplate = meshOf(new THREE.CircleGeometry(s.jawR, 28), M.MouthDark); jplate.scale.set(s.jawScale[0], s.jawScale[1], 1); jplate.position.set(0, -backY, .002); this.jawPivot.add(jplate);
-    { const lip = meshOf(new THREE.RingGeometry(s.jawR * .9, s.jawR * 1.002, 40), skin); lip.scale.set(s.jawScale[0], s.jawScale[1], 1); lip.position.set(0, -backY, .0035); this.jawPivot.add(lip); }
+    { const lip = meshOf(new THREE.RingGeometry(s.jawR * .88, s.jawR * 1.025, 56), M.Lip || (M.Lip = new THREE.MeshStandardMaterial({ color: '#C2303A', roughness: .92, side: THREE.DoubleSide }))); lip.scale.set(s.jawScale[0], s.jawScale[1], 1); lip.position.set(0, -backY, .0035); this.jawPivot.add(lip); }
     const tongue = ball(s.jawR * .45, M.Tongue); tongue.scale.set(1, .9, .25); tongue.position.set(0, -backY - s.jawR * .25, .006); this.jawPivot.add(tongue);
     // eyes
     const fy = -s.headR * s.headScale[1];
