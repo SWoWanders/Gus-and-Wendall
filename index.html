@@ -7037,7 +7037,9 @@ function init() {
   buildMaterials(); buildPropMaterials(); rand = mulberry32(1974);
   buildArchitecture(); buildExterior(); buildLivingRoom(); buildKitchen(); buildBedroom(); buildBathroom(); buildFamily(); buildPrecip(); buildLighting();
   rand = Math.random;
-  WEN = new Puppet('Wendell'); GUS = new Puppet('Gus'); try { makeSmock(WEN); makeSmock(GUS); } catch (e) { diag('Smocks: ' + e.message); } try { restoreDrying(); } catch {}
+  WEN = new Puppet('Wendell'); GUS = new Puppet('Gus'); try { makeSmock(WEN); makeSmock(GUS); } catch (e) { diag('Smocks: ' + e.message); } // pages filed before pictures were kept (names only) are cleared out, along with an old picture-less painting on the line
+  { const n = (MEM.gallery || []).length; MEM.gallery = (MEM.gallery || []).filter(g => g.img); if (MEM.drying && !MEM.drying.img) MEM.drying = null; if (MEM.gallery.length !== n) saveMem(); }
+  try { restoreDrying(); } catch {}
   placeStart(); resize(); wireUI(); setCamMode(); applyLight();
   { const t0 = performance.now(); try { buildOccupancy(); settleNodes(); } catch (e) { OCC.g = null; diag('Floor map failed: ' + e.message); } diag(`Floor map built in ${Math.round(performance.now() - t0)} ms`); }
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
