@@ -6547,13 +6547,19 @@ function resetChess() {
   CHESS3D.pieces = CHESS3D.pieces.filter(p => { if (p.promoted) { p.g.parent && p.g.parent.remove(p.g); return false; } return true; });
   for (const p of CHESS3D.pieces) { [p.r, p.f, p.t] = p.home; p.alive = true; p.g.visible = true; const [x, y, z] = sqWorld(p.r, p.f); p.g.position.set(x, y, z); }
 }
+// lots of ways to say "check", so nobody says the same thing twice in a row
+const CHECK_GUS = ['Check! Your king has to run!', 'Check! Watch out, Mr. King!', 'Ooh, check! Your king is in trouble!', 'Check! Better move that king!', 'Check! Run, little king, run!',
+  'Check! I see your king!', 'Ha! Check! Where will he go?', 'Check, Wendell! Your king needs a new spot!', 'Check! Knock knock, king!', 'Check! Your king had better scoot!'];
+const CHECK_WEN = ['Check, Gus.', 'Check. Your king is under attack.', 'Check, I believe.', 'That is check. Your king must move.', 'Check. Mind your king, Gus.', 'Check. Have a good think.'];
+const lastPick = {};
+function pickFresh(list, key) { const recent = lastPick[key] || [], fresh = list.filter(s => !recent.includes(s)), s = pickR(fresh.length ? fresh : list); lastPick[key] = [s, ...recent].slice(0, Math.min(4, list.length - 1)); return s; }
 function moveWords(m, S, who) {
   const S1 = CH.apply(S, m), chk = CH.inCheck(S1, S1.turn), mate = chk && !CH.legal(S1).length;
   if (mate) return who === 'Gus' ? 'Checkmate! I did it! Wait, really? Checkmate!' : 'And... I believe that is checkmate. Good game, Gus.';
   if (m.castle) return who === 'Gus' ? 'I\'m hiding my king in the castle! Castling!' : 'I shall castle. Safety first.';
   if (m.promo) return who === 'Gus' ? 'My little pawn made it all the way! It\'s a queen now!' : 'The pawn reaches the end, and becomes a queen.';
   if (m.cap) return who === 'Gus' ? pickR([`Ha! My ${CH.NAME[m.t]} takes your ${CH.NAME[m.cap]}!`, `Gotcha, ${CH.NAME[m.cap]}!`]) : pickR([`My ${CH.NAME[m.t]} takes your ${CH.NAME[m.cap]}. Sorry.`, `I'll take that ${CH.NAME[m.cap]}, thank you.`]);
-  if (chk) return who === 'Gus' ? 'Check! Your king has to run!' : 'Check, Gus.';
+  if (chk) return pickFresh(who === 'Gus' ? CHECK_GUS : CHECK_WEN, 'check' + who);
   return null;
 }
 async function chessChat(S, say = performLine) {
