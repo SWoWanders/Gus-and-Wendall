@@ -2072,11 +2072,13 @@ class Puppet {
       for (const [x, y, z, r] of [[0, .02, .2, .09], [-.08, .03, .17, .07], [.08, .03, .17, .07], [-.05, .08, .19, .07], [.05, .08, .19, .07], [0, .1, .14, .07], [-.1, -.02, .12, .05], [.1, -.02, .12, .05]]) hair.sphere([x, y, z], r, M.W_hair, { segs: 14, rings: 10 });
       hair.build('cast', { parent: this.head });
       const nose = new Part('nose').sphere([0, fy * .98, .045], .03, M.W_nose, { scale: [.8, 1.6, 1.1] }).build('cast', { parent: this.head });
+      // the rims sit just in front of the face, so the curve of his head never cuts through them
+      const GY = fy * 1.03;
       const gl = new THREE.Group(); this.head.add(gl);
-      for (const side of [-1, 1]) { const t = meshOf(new THREE.TorusGeometry(s.eyeR * 1.35, .004, 6, 24), M.Chrome); t.rotation.x = Math.PI / 2; t.position.set(side * s.eyeSpread, fy * .86, s.eyeZ); gl.add(t); }
-      new Part('bridge').rod([-.02, fy * .86, s.eyeZ + .01], [.02, fy * .86, s.eyeZ + .01], .003, M.Chrome, 6)
-        .rod([-s.eyeSpread - s.eyeR * 1.35, fy * .86, s.eyeZ], [-s.headR * .8, 0, s.eyeZ + .01], .003, M.Chrome, 6)
-        .rod([s.eyeSpread + s.eyeR * 1.35, fy * .86, s.eyeZ], [s.headR * .8, 0, s.eyeZ + .01], .003, M.Chrome, 6).build('cast', { parent: this.head });
+      for (const side of [-1, 1]) { const t = meshOf(new THREE.TorusGeometry(s.eyeR * 1.35, .004, 6, 24), M.Chrome); t.rotation.x = Math.PI / 2; t.position.set(side * s.eyeSpread, GY, s.eyeZ); gl.add(t); }
+      new Part('bridge').rod([-.02, GY, s.eyeZ + .01], [.02, GY, s.eyeZ + .01], .003, M.Chrome, 6)
+        .rod([-s.eyeSpread - s.eyeR * 1.35, GY, s.eyeZ], [-s.headR * .8, 0, s.eyeZ + .01], .003, M.Chrome, 6)
+        .rod([s.eyeSpread + s.eyeR * 1.35, GY, s.eyeZ], [s.headR * .8, 0, s.eyeZ + .01], .003, M.Chrome, 6).build('cast', { parent: this.head });
       // cardigan details: buttons + elbow patches + shirt collar
       const cd = new Part('cardigan');
       for (let i = 0; i < 3; i++) cd.sphere([0, -s.torsoR * .9, .14 + i * .1], .01, M.Walnut, { segs: 8, rings: 6 });
