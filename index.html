@@ -1046,7 +1046,7 @@ function buildBedtimeThings() {
   REF.standCapG = nightcapPart('Stand_Cap_G', .12, M.CapRedG, M.CapCreamG, M.CapCreamG, 1.4).build('bedroom', { loc: hook(3) }); REF.standCapG.rotation.x = -2.2;
   // ...and Gus's beanie hangs there all night
   const sb = new Part('Stand_Beanie');
-  sb.sphere([0, 0, 0], .2, M.G_beanie, { upper: true, scale: [1.12, 1.02, .75], segs: 24, rings: 10 }); sb.cyl([0, 0, .01], .22, .045, M.G_beanie, { segs: 24, scale: [1.12, 1.02, 1] }); sb.sphere([0, 0, .17], .04, M.G_scarfC);
+  sb.sphere([0, 0, 0], .24, M.G_beanie, { upper: true, scale: [1.15, 1.06, .8], segs: 28, rings: 12 }); sb.cyl([0, 0, -.01], .274, .08, M.G_beanie, { segs: 32, scale: [1.12, 1.03, 1] }); sb.sphere([0, 0, .2], .05, M.G_scarfC);
   REF.standBeanie = sb.build('bedroom', { loc: [hx, hy, 1.66] }); REF.standBeanie.rotation.x = .25; REF.standBeanie.visible = false;
   // a little star projector on the nightstand
   const pr = new Part('Star_Projector');
@@ -2090,14 +2090,16 @@ class Puppet {
       const hair = new Part('yarn');
       // yarn hair peeks out under the beanie brim at the sides and back only (never through the hat, never over the eyes)
       const hr = mulberry32(77);
-      for (let i = 0; i < 22; i++) { const a = -Math.PI * .1 + (i / 21) * Math.PI * 1.2, r = s.headR * 1.0;
-        hair.sphere([Math.cos(a) * r * s.headScale[0] * .98, Math.sin(a) * r * .97, s.headR * .3 + hr() * .02], .032, M.G_hair, { scale: [1, 1, 1.25], segs: 8, rings: 6 }); }
+      // tucked low, under the beanie's thick cuff, so only the ends curl out below it
+      for (let i = 0; i < 22; i++) { const a = -Math.PI * .1 + (i / 21) * Math.PI * 1.2, r = s.headR * .95;
+        hair.sphere([Math.cos(a) * r * s.headScale[0] * .98, Math.sin(a) * r * .97, s.headR * .2 + hr() * .012], .032, M.G_hair, { scale: [1, 1, 1.2], segs: 8, rings: 6 }); }
       hair.build('cast', { parent: this.head });
       const bn = new Part('beanie');
-      bn.sphere([0, .01, s.headR * .48], s.headR * .92, M.G_beanie, { upper: true, scale: [1.12, 1.02, .75], segs: 24, rings: 10 });
-      bn.cyl([0, .01, s.headR * .5], s.headR * 1.04, .05, M.G_beanie, { segs: 24, scale: [1.12, 1.02, 1] });
-      bn.sphere([0, .01, s.headR * 1.2], .045, M.G_scarfC, { segs: 12, rings: 8 });
-      const bg = bn.build('cast', { parent: this.head }); bg.rotation.y = .18; bg.rotation.x = -.08; this.beanie = bg;
+      // a snug dome and a thick, wide folded cuff that covers the top of his hair all the way round
+      bn.sphere([0, .01, s.headR * .5], s.headR, M.G_beanie, { upper: true, scale: [1.15, 1.06, .8], segs: 28, rings: 12 });
+      bn.cyl([0, .01, s.headR * .46], s.headR * 1.14, .08, M.G_beanie, { segs: 32, scale: [1.12, 1.03, 1] });
+      bn.sphere([0, .01, s.headR * 1.3], .05, M.G_scarfC, { segs: 12, rings: 8 });
+      const bg = bn.build('cast', { parent: this.head }); bg.rotation.y = .05; bg.rotation.x = -.17; this.beanie = bg;   // pushed back: clear of his eyes in front, low over his hair behind
       new Part('nose').sphere([0, fy * 1.01, .03], .04, M.G_nose, { scale: [1, .8, .9] }).build('cast', { parent: this.head });
       const fr = new Part('freckles');
       for (const side of [-1, 1]) for (const [dx, dz] of [[0, 0], [.025, .015], [-.02, .015], [.012, -.015]]) fr.sphere([side * (s.eyeSpread + .04 + dx), fy * .86, dz - .01], .006, M.G_freckle, { segs: 6, rings: 4 });
