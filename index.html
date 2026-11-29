@@ -2102,7 +2102,12 @@ class Puppet {
       const bg = bn.build('cast', { parent: this.head }); bg.rotation.y = .05; bg.rotation.x = -.42; this.beanie = bg;   // pushed well back: clear of his eyes and eyebrows in front, low over his hair behind
       new Part('nose').sphere([0, fy * 1.01, .03], .04, M.G_nose, { scale: [1, .8, .9] }).build('cast', { parent: this.head });
       const fr = new Part('freckles');
-      for (const side of [-1, 1]) for (const [dx, dz] of [[0, 0], [.025, .015], [-.02, .015], [.012, -.015]]) fr.sphere([side * (s.eyeSpread + .04 + dx), fy * .86, dz - .01], .006, M.G_freckle, { segs: 6, rings: 4 });
+      // up on his cheeks, just outside and below his eyes, sitting on the curve of his face (above the mouth line)
+      const ax = s.headR * s.headScale[0], ay = s.headR * s.headScale[1], az = s.headR * s.headScale[2];
+      for (const side of [-1, 1]) for (const [dx, dz] of [[0, 0], [.022, .012], [-.016, .014], [.014, -.01]]) {
+        const x = s.eyeSpread + .072 + dx, z = .03 + dz, y = -ay * Math.sqrt(Math.max(0, 1 - (x / ax) ** 2 - (z / az) ** 2)) - .002;
+        fr.sphere([side * x, y, z], .006, M.G_freckle, { segs: 6, rings: 4 });
+      }
       fr.build('cast', { parent: this.head });
       const sc = new Part('scarf');
       sc.cyl([0, 0, 0], s.neckR + .05, .07, M.G_scarfR, { segs: 20 });
