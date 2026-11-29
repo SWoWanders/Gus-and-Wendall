@@ -4055,11 +4055,19 @@ async function artTime() {
   const fact = (ARTIST_FACTS.find(([re]) => re.test(a.artist || '')) || [])[1];
   if (fact || a.about || a.medium) {
     await say('Wendell', 'Let\'s look it up in The Big Book of Art.', { e: 'prim' });
-    await goTo(WEN, 'shelf'); WEN.faceToward(4.3, 1.2); WEN.play('reach'); await sleep(500); WEN.take('art_book', -1); WEN.play('read', 4); cam([3.2, .9, 1.35], [3.95, 1.35, 1.05]);
+    // both walk over to the bookcase, and the camera goes with them
+    await say('Gus', pickR(["I'll come too!", 'Ooh, the big book! Wait for me!']), { e: 'excited' });
+    S.camLock = false;
+    await Promise.all([goTo(WEN, 'shelf'), sleep(500).then(async () => { await goTo(GUS, 'portrait'); await GUS.walkPath([[3.85, 1.88]]); })]);
+    WEN.faceToward(4.3, 1.2); GUS.faceToward(3.95, 1.4); WEN.play('reach'); await sleep(500); WEN.take('art_book', -1); WEN.play('read', 4);
+    cam([3.05, .95, 1.3], [3.9, 1.6, 1.0]); GUS.look = V(3.9, 1.45, .95);
     if (fact) await say('Wendell', fact, { e: 'happy', g: 'read' });
     if (a.medium || a.place) await say('Wendell', `This one is ${a.medium ? a.medium.toLowerCase().replace(/\.$/, '') : 'a work of art'}${a.place ? `, from ${a.place}` : ''}.`, { e: 'happy', g: 'read' });
     if (a.about && a.about.length < 260 && !BANNED.test(a.about)) await say('Wendell', a.about.split(/(?<=\.)\s/).slice(0, 2).join(' '), { e: 'happy', g: 'read' });
-    WEN.putBack('art_book'); await walkTo(WEN, ART.helper);
+    await say('Gus', pickR(['I never knew that!', 'That book knows everything.', 'Now I like that picture even more.']), { e: 'happy' });
+    WEN.putBack('art_book'); GUS.look = null;
+    S.camLock = false;                                           // follow them back to the Art Corner
+    await Promise.all([walkTo(WEN, ART.helper), sleep(400).then(() => walkTo(GUS, [5.25, 1.25]))]);
   }
   // 4) make something
   const painter = Math.random() < .5 ? GUS : WEN, helper = other(painter), pname = painter === WEN ? 'Wendell' : 'Gus', neat = painter === WEN;
