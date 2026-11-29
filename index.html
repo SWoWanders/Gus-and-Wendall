@@ -2840,8 +2840,11 @@ function applyLight() {
 let AC, master, musicGain, sfxGain;
 function initAudio() {
   if (AC) return;
-  AC = new (window.AudioContext || window.webkitAudioContext)();
-  master = AC.createGain(); master.connect(AC.destination);
+  // 'balanced' gives the audio a slightly bigger buffer, so the phone's speech voice and the music can run together without crackling
+  try { AC = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'balanced' }); } catch { AC = new (window.AudioContext || window.webkitAudioContext)(); }
+  // a gentle limiter at the very end, so loud moments squash softly instead of clipping
+  const lim = AC.createDynamicsCompressor(); lim.threshold.value = -10; lim.knee.value = 8; lim.ratio.value = 6; lim.attack.value = .004; lim.release.value = .2;
+  master = AC.createGain(); master.connect(lim); lim.connect(AC.destination);
   musicGain = AC.createGain(); musicGain.gain.value = store.get('volM', .35); musicGain.connect(master);
   sfxGain = AC.createGain(); sfxGain.gain.value = store.get('volS', .6); sfxGain.connect(master);
   setTimeout(() => LAUGH.load(), 1500);
@@ -3112,6 +3115,9 @@ const JAZZ = (() => {
     const pk = AC.createBiquadFilter(); pk.type = 'peaking'; pk.frequency.value = 1400; pk.gain.value = 3; pk.Q.value = .7;
     const lp = AC.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 4200; J.lp = lp;   // a little duller: it's coming off a record across the room
     J.bus = AC.createGain(); J.bus.connect(hp); hp.connect(pk); pk.connect(lp); lp.connect(J.out); J.out.connect(musicGain);
+    // one shared vibraphone motor for every note (far fewer sound nodes than one per note, so it runs smoothly on a phone)
+    J.vibBus = AC.createGain(); J.vibBus.gain.value = 1; J.vibBus.connect(J.bus);
+    const lfo = AC.createOscillator(), depth = AC.createGain(); lfo.frequency.value = 5.2; depth.gain.value = .2; lfo.connect(depth); depth.connect(J.vibBus.gain); lfo.start();
   }
   const env = (g, t, atk, peak, dec) => { g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(peak, t + atk); g.gain.setTargetAtTime(.0001, t + atk, dec); };
   function osc(type, f, t, d, peak, atk = .01, dec = .3, dest = J.bus) { const o = AC.createOscillator(), g = AC.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); env(g, t, atk, peak, dec); o.connect(g); g.connect(dest); o.start(t); o.stop(t + d + dec * 5); }
@@ -3122,17 +3128,14 @@ const JAZZ = (() => {
     // partial) that die away much faster than the note itself, a soft mallet tick at the start, a long ringing decay,
     // and the motor's gentle tremolo riding on top of that decay (it never sustains on its own, so no organ drone).
     vib(t, m, d, v) {
-      const f = mtof(m), trem = AC.createGain(), lfo = AC.createOscillator(), depth = AC.createGain();
-      trem.gain.value = 1; lfo.frequency.value = 5.2; depth.gain.value = .2; lfo.connect(depth); depth.connect(trem.gain); trem.connect(J.bus);
-      const ring = Math.max(d, .45), end = t + ring + 1.6;
-      for (const [r, peak, tc] of [[1, .15, .9], [4, .045, .22], [10, .01, .05]]) {
-        const o = AC.createOscillator(), g = AC.createGain(); o.type = 'sine'; o.frequency.value = f * r;
+      const f = mtof(m), ring = Math.max(d, .45), end = t + ring + 1.4, soft = v < .5;   // soft = quiet chord notes under the tune: lighter to play
+      for (const [r, peak, tc] of soft ? [[1, .15, .8], [4, .035, .2]] : [[1, .15, .9], [4, .045, .22], [10, .01, .05]]) {
+        const o = AC.createOscillator(), g = AC.createGain(); o.frequency.value = f * r;
         g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(peak * v, t + .003); g.gain.setTargetAtTime(.0001, t + .003, tc);
         g.gain.setTargetAtTime(.0001, t + ring, Math.min(tc, .35));                           // the player damps the bar at the end of the note
-        o.connect(g); g.connect(trem); o.start(t); o.stop(end);
+        o.connect(g); g.connect(J.vibBus); o.start(t); o.stop(end);
       }
-      hit(t, 'bandpass', Math.min(6000, f * 6), .012, .018 * v, 1.2);                          // the mallet touching the bar
-      lfo.start(t); lfo.stop(end);
+      if (!soft) hit(t, 'bandpass', Math.min(6000, f * 6), .012, .018 * v, 1.2);              // the mallet touching the bar
     },
     bell(t, m, d, v) { osc('sine', mtof(m), t, d, .09 * v, .004, 1.4); osc('sine', mtof(m) * 2.76, t, d, .025 * v, .002, .5); },
     rhodes(t, m, d, v) { osc('sine', mtof(m), t, d, .1 * v, .006, .9); osc('triangle', mtof(m) * 2, t, d, .02 * v, .002, .25); },
@@ -3314,6 +3317,8 @@ function speechTrouble(why) {
     const b = document.getElementById('voiceFix'); if (b) b.classList.remove('hidden');
   }
 }
+// music dips under the voices with a smooth glide (a sudden jump in volume is heard as a click)
+function duckMusic(k) { if (!musicGain || !AC) return; const g = musicGain.gain, t = AC.currentTime; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.setTargetAtTime(store.get('volM', .35) * k, t, .08); }
 function speak(text, who, puppet, famIdx, opts = {}) {
   return new Promise(resolve => {
     const words = text.split(/\s+/).filter(Boolean), syl = words.reduce((a, w) => a + syllables(w), 0);
@@ -3321,12 +3326,12 @@ function speak(text, who, puppet, famIdx, opts = {}) {
     const pitch = (fam ? fam.pitch : SPEC[who] ? SPEC[who].voicePitch : 1) * (opts.pitchMul || 1), rate = (fam ? fam.rate : SPEC[who] ? SPEC[who].voiceRate : 1) * (opts.rateMul || 1);
     const estMs = Math.max(900, syl / (4.2 * rate) * 1000 + 250);
     let done = false, t0 = performance.now(), tries = 0;
-    const finish = () => { if (done) return; done = true; if (puppet) { puppet.speaking = false; puppet.jawOpen = 0; } TALK.active = null; if (musicGain && MUSIC.playing) musicGain.gain.value = store.get('volM', .35); resolve(); };
+    const finish = () => { if (done) return; done = true; if (puppet) { puppet.speaking = false; puppet.jawOpen = 0; } TALK.active = null; if (musicGain && MUSIC.playing) duckMusic(1); resolve(); };
     // never let a line rush by: if the engine ends far too soon, the puppet keeps "talking" for the natural length
     const settle = (why) => { const el = performance.now() - t0; if (el < estMs * .45) { if (why) speechTrouble(why); setTimeout(finish, estMs - el); } else { SPEECH.fails = 0; finish(); } };
     TALK.active = { puppet, fam, syl, rate, t0: performance.now(), est: estMs, emph: 0 };
     if (puppet) puppet.speaking = true;
-    if (musicGain && MUSIC.playing && !opts.keepMusic) musicGain.gain.value = store.get('volM', .35) * .35;
+    if (musicGain && MUSIC.playing && !opts.keepMusic) duckMusic(MUSIC.playing.kind === 'binder' ? .55 : .35);
     const say = (useVoice) => {
       const u = new SpeechSynthesisUtterance(text);
       const v = useVoice && !SPEECH.noVoice ? voiceFor(fam ? 'family' : who) : null; if (v) u.voice = v; else u.lang = 'en-US';
@@ -7329,7 +7334,7 @@ function wireUI() {
   $('#caps').value = store.get('caps', 'on'); $('#caps').onchange = e => { store.set('caps', e.target.value); if (e.target.value !== 'on') $('#cap').classList.remove('on'); };
   $('#viewer').value = store.get('viewer', ''); $('#viewer').onchange = e => store.set('viewer', e.target.value.trim());
   $('#vW').onchange = e => store.set('voice_Wendell', e.target.value); $('#vG').onchange = e => store.set('voice_Gus', e.target.value);
-  $('#volM').value = store.get('volM', .35); $('#volM').oninput = e => { store.set('volM', +e.target.value); if (musicGain) musicGain.gain.value = +e.target.value; };
+  $('#volM').value = store.get('volM', .35); $('#volM').oninput = e => { store.set('volM', +e.target.value); if (musicGain) { musicGain.gain.cancelScheduledValues(0); musicGain.gain.value = +e.target.value; } };
   $('#free').value = store.get('free', 'on'); $('#free').onchange = e => store.set('free', e.target.value);
   $('#song').value = store.get('song', 'on'); $('#song').onchange = e => store.set('song', e.target.value);
   $('#volJ').value = store.get('volJ', .5); $('#volJ').oninput = e => { store.set('volJ', +e.target.value); JAZZ.level(+e.target.value); };
