@@ -1026,7 +1026,7 @@ function buildBedroom() {
 function starCloth(bg) {
   const S = 256, cv = document.createElement('canvas'); cv.width = cv.height = S; const c = cv.getContext('2d');
   c.fillStyle = bg; c.fillRect(0, 0, S, S);
-  for (let y = 0; y < S; y += 3) { c.fillStyle = `rgba(255,255,255,${.02 + (y % 9 === 0 ? .03 : 0)})`; c.fillRect(0, y, S, 1); }   // a faint satin weave
+
   const star = (x, y, r, a) => { c.beginPath(); for (let i = 0; i < 12; i++) { const ang = a + i * Math.PI / 6, rr = i % 2 ? r * .45 : r; c.lineTo(x + Math.cos(ang) * rr, y + Math.sin(ang) * rr); } c.closePath(); c.fill(); };
   let k = 7; const rnd = () => (k = (k * 16807) % 2147483647) / 2147483647;
   c.fillStyle = '#EADFA8';
@@ -1034,13 +1034,30 @@ function starCloth(bg) {
     const x = (col + (row % 2) * .5) * S / 5 + rnd() * 10 - 5, y = (row + .5) * S / 5 + rnd() * 10 - 5, r = 14 + rnd() * 5, a = rnd();
     for (const [dx, dy] of [[0, 0], [S, 0], [-S, 0], [0, S], [0, -S]]) star(x + dx, y + dy, r, a);   // seamless
   }
+  clothWeave(c, S);
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t;
+}
+// a soft woven-cotton look: fine crossing threads and a little fuzz, laid over whatever is drawn
+function clothWeave(c, S) {
+  let k = 3; const rnd = () => (k = (k * 16807) % 2147483647) / 2147483647;
+  for (let y = 0; y < S; y += 2) { c.fillStyle = `rgba(0,0,0,${.05 + rnd() * .05})`; c.fillRect(0, y, S, 1); }
+  for (let x = 0; x < S; x += 2) { c.fillStyle = `rgba(255,255,255,${.03 + rnd() * .04})`; c.fillRect(x, 0, 1, S); }
+  for (let i = 0; i < 1800; i++) { c.fillStyle = rnd() < .5 ? 'rgba(0,0,0,.08)' : 'rgba(255,255,255,.07)'; c.fillRect(rnd() * S, rnd() * S, 1 + rnd() * 2, 1); }
+}
+function weaveBump() {
+  if (M._weave) return M._weave;
+  const S = 128, cv = document.createElement('canvas'); cv.width = cv.height = S; const c = cv.getContext('2d');
+  c.fillStyle = '#808080'; c.fillRect(0, 0, S, S);
+  for (let y = 0; y < S; y += 2) for (let x = 0; x < S; x += 2) { c.fillStyle = (x + y) % 4 ? '#9a9a9a' : '#666'; c.fillRect(x, y, 2, 2); }
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(14, 10); return M._weave = t;
 }
 function capMats(col) {
   const key = 'CapStar_' + col;
   if (!M[key]) { const t = starCloth(col === 'blue' ? '#1E4D8C' : '#A3202E'); t.repeat.set(2, 1.4);
-    M[key] = new THREE.MeshStandardMaterial({ map: t, roughness: .5, metalness: .05, side: THREE.DoubleSide }); }
-  if (!M.CapCuff) M.CapCuff = new THREE.MeshStandardMaterial({ color: '#EFE5C0', roughness: .4, metalness: .05, side: THREE.DoubleSide });
+    M[key] = new THREE.MeshStandardMaterial({ map: t, roughness: 1, metalness: 0, bumpMap: weaveBump(), bumpScale: .6, side: THREE.DoubleSide }); }
+  if (!M.CapCuff) { const S = 128, cv = document.createElement('canvas'); cv.width = cv.height = S; const c = cv.getContext('2d'); c.fillStyle = '#EDE3C2'; c.fillRect(0, 0, S, S); clothWeave(c, S);
+    const ct = new THREE.CanvasTexture(cv); ct.colorSpace = THREE.SRGBColorSpace; ct.wrapS = ct.wrapT = THREE.RepeatWrapping; ct.repeat.set(6, 1);
+    M.CapCuff = new THREE.MeshStandardMaterial({ map: ct, roughness: 1, metalness: 0, bumpMap: weaveBump(), bumpScale: .6, side: THREE.DoubleSide }); }
   return [M[key], M.CapCuff];
 }
 // a swept, tapering tube with uvs, so the star print wraps round it
@@ -2149,8 +2166,8 @@ class Puppet {
     this.extras(name, fy);
     const capR = s.headR * (name === 'Gus' ? .84 : 1.02);
     this.cap = nightcapPart('cap', capR, name === 'Gus' ? 'red' : 'blue')
-      .build('cast', { parent: this.head, loc: [0, .01, s.headR * (name === 'Gus' ? .42 : .55)] });
-    this.cap.scale.set(s.headScale[0] * .95, 1, name === 'Gus' ? .9 : 1); this.cap.rotation.x = -.12; this.cap.visible = false;
+      .build('cast', { parent: this.head, loc: [0, .03, s.headR * (name === 'Gus' ? .42 : .74)] });   // Wendell's sits higher and further back, clear of his glasses
+    this.cap.scale.set(s.headScale[0] * .95, 1, name === 'Gus' ? .9 : 1); this.cap.rotation.x = name === 'Gus' ? -.12 : -.3; this.cap.visible = false;
     // state
     this.cur = {}; this.tgt = {};
     this.heading = 0; this.posture = 'stand'; this.seatZ = 0; this.walking = false; this.phase = 0;
