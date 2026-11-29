@@ -2034,22 +2034,14 @@ class Puppet {
     const nk = capsule(s.neckR, s.neck, skin); nk.position.z = s.neck / 2; this.neck.add(nk);
     this.head = grp(this.neck, 0, 0, s.neck + s.headR * .15);
     const cr = hemiMesh(s.headR, skin, false); cr.scale.set(...s.headScale); this.head.add(cr);
-    const plate = meshOf(new THREE.CircleGeometry(s.headR * .96, 28), M.MouthDark); plate.rotation.x = Math.PI; plate.scale.set(s.headScale[0], s.headScale[1], 1); plate.position.z = -.002; this.head.add(plate);
+    const plate = meshOf(new THREE.CircleGeometry(s.headR, 28), M.MouthDark); plate.rotation.x = Math.PI; plate.scale.set(s.headScale[0], s.headScale[1], 1); plate.position.z = -.002; this.head.add(plate);
+    // a lip: a skin-coloured edge round the mouth, so there is no see-through gap between the mouth and the head
+    { const lip = meshOf(new THREE.RingGeometry(s.headR * .9, s.headR * 1.002, 40), skin); lip.rotation.x = Math.PI; lip.scale.set(s.headScale[0], s.headScale[1], 1); lip.position.z = -.0035; this.head.add(lip); }
     const backY = s.headR * s.headScale[1] * .8;
     this.jawPivot = grp(this.head, 0, backY, 0);
     const jaw = hemiMesh(s.jawR, skin, true); jaw.scale.set(...s.jawScale); jaw.position.y = -backY; this.jawPivot.add(jaw);
-    const jplate = meshOf(new THREE.CircleGeometry(s.jawR * .95, 28), M.MouthDark); jplate.scale.set(s.jawScale[0], s.jawScale[1], 1); jplate.position.set(0, -backY, .002); this.jawPivot.add(jplate);
-    // the cheeks: a strip of skin that joins the rim of the head to the rim of the jaw round the sides and back,
-    // so an open mouth shows mouth inside, never a gap to the room behind. Rebuilt each frame as the jaw moves.
-    {
-      const N = 26, g = new THREE.BufferGeometry(), pos = new Float32Array(N * 2 * 3), idx = [];
-      for (let i = 0; i < N - 1; i++) { const a = i * 2, b = a + 1, c = a + 2, d = a + 3; idx.push(a, b, c, b, d, c); }
-      g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx);
-      const outer = new THREE.Mesh(g, skin), inner = new THREE.Mesh(g, M.MouthDarkBack || (M.MouthDarkBack = Object.assign(M.MouthDark.clone(), { side: THREE.BackSide })));
-      outer.material = skin.side === THREE.FrontSide ? skin : skin; outer.frustumCulled = inner.frustumCulled = false; outer.castShadow = true;
-      this.head.add(outer); this.head.add(inner);
-      this.lips = { g, N, hx: s.headR * s.headScale[0] * .995, hy: s.headR * s.headScale[1] * .995, jx: s.jawR * s.jawScale[0] * .997, jy: s.jawR * s.jawScale[1] * .997, backY, last: -1 };
-    }
+    const jplate = meshOf(new THREE.CircleGeometry(s.jawR, 28), M.MouthDark); jplate.scale.set(s.jawScale[0], s.jawScale[1], 1); jplate.position.set(0, -backY, .002); this.jawPivot.add(jplate);
+    { const lip = meshOf(new THREE.RingGeometry(s.jawR * .9, s.jawR * 1.002, 40), skin); lip.scale.set(s.jawScale[0], s.jawScale[1], 1); lip.position.set(0, -backY, .0035); this.jawPivot.add(lip); }
     const tongue = ball(s.jawR * .45, M.Tongue); tongue.scale.set(1, .9, .25); tongue.position.set(0, -backY - s.jawR * .25, .006); this.jawPivot.add(tongue);
     // eyes
     const fy = -s.headR * s.headScale[1];
@@ -2211,7 +2203,6 @@ class Puppet {
     this.torso.rotation.x = C.torsoX; this.torso.rotation.y = C.torsoY;
     this.head.rotation.set(C.headX + (this.speaking ? -talk * .12 : 0), C.headY, C.headZ);
     this.jawPivot.rotation.x = clamp(C.jaw + talk * .55, 0, .7);
-    this.updateLips();
     for (const side of [-1, 1]) {
       const A = this.arm[side], L = this.leg[side];
       A.sh.rotation.set(C['shX' + side], C['shY' + side], C['shZ' + side] || 0);
@@ -2263,17 +2254,6 @@ class Puppet {
   }
   play(name, dur) { this.gest = { name, t0: clock.elapsedTime, dur: dur || GEST_DUR[name] || 1.6, uses: GEST_USES[name] }; if (name === 'jump') this.hop = { t: 0, z0: this.root.position.z }; }
   walkPath(pts) { return new Promise(res => { if (!pts.length) return res(); if (this.posture !== 'stand') { this.stand(); } this.endMove(); this.move = { pts, i: 0, resolve: res, t0: performance.now(), best: 1e9 }; }); }
-  updateLips() {
-    const L = this.lips, r = this.jawPivot.rotation.x; if (!L || Math.abs(r - L.last) < 1e-4) return; L.last = r;
-    const p = L.g.attributes.position.array, cr = Math.cos(r), sr = Math.sin(r), open = .62;   // leave the front of the mouth open
-    for (let i = 0; i < L.N; i++) {
-      const t = -Math.PI / 2 + open + (i / (L.N - 1)) * (Math.PI * 2 - open * 2), c = Math.cos(t), sn = Math.sin(t);
-      p[i * 6] = L.hx * c; p[i * 6 + 1] = L.hy * sn; p[i * 6 + 2] = .001;                            // along the head's rim
-      const jy = L.jy * sn - L.backY;                                                                  // along the jaw's rim, wherever the jaw has swung to
-      p[i * 6 + 3] = L.jx * c; p[i * 6 + 4] = jy * cr + L.backY; p[i * 6 + 5] = jy * sr - .001;
-    }
-    L.g.attributes.position.needsUpdate = true; L.g.computeVertexNormals(); L.g.computeBoundingSphere();
-  }
   // GLASSES: off onto a spot (resting on their rims and arm tips, lenses facing `yaw`), or back on the face
   takeOffGlasses(parent, x, y, z, yaw) {
     const g = this.glasses; if (!g || !this.glassesOn) return; this.glassesOn = false;
