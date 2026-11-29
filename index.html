@@ -1565,6 +1565,67 @@ function bookletTexture() {
   return tex;
 }
 // sheet music pages: one for each song they can learn (both traditional, public domain)
+// ---- the ukulele song book: public domain songs only (traditional, or published long ago) ----
+// notes: one slot per eighth note (MIDI numbers, 0 = hold or rest). chords: one per strum, every `strum` slots.
+// round: how many slots the second player waits before starting the same tune (0 = not a round).
+const SONGBOOK = {
+  row: { title: 'Row, Row, Row Your Boat', sub: 'traditional, a round', time: '6/8', eighth: 60 / 76 / 3, strum: 3, round: 12,
+    fact: 'The words were first printed in 1852, and the tune we know was printed in 1881.',
+    notes: [60, 0, 0, 60, 0, 0,  60, 0, 62, 64, 0, 0,  64, 0, 62, 64, 0, 65,  67, 0, 0, 0, 0, 0,
+            72, 72, 72, 67, 67, 67,  64, 64, 64, 60, 60, 60,  67, 0, 65, 64, 0, 62,  60, 0, 0, 0, 0, 0],
+    chords: ['C', 'C', 'C', 'C', 'C', 'C', 'C', 'C', 'C', 'C', 'C', 'C', 'G7', 'G7', 'C', 'C'],
+    words: ['Row, row, row your boat,', 'gently down the stream.', 'Merrily, merrily, merrily, merrily, life is but a dream.'] },
+  frere: { title: 'Frère Jacques', sub: 'traditional French, a round', time: '4/4', eighth: 60 / 104 / 2, strum: 2, round: 16,
+    fact: 'It is a French song more than two hundred years old. In English we sing it as: Are you sleeping, Brother John?',
+    notes: [65, 0, 67, 0, 69, 0, 65, 0,  65, 0, 67, 0, 69, 0, 65, 0,  69, 0, 70, 0, 72, 0, 0, 0,  69, 0, 70, 0, 72, 0, 0, 0,
+            72, 74, 72, 70, 69, 0, 65, 0,  72, 74, 72, 70, 69, 0, 65, 0,  65, 0, 60, 0, 65, 0, 0, 0,  65, 0, 60, 0, 65, 0, 0, 0],
+    chords: ['F', 'F', 'F', 'F', 'F', 'F', 'F', 'F', 'F', 'F', 'F', 'F', 'F', 'F', 'F', 'F', 'F', 'F', 'F', 'F', 'F', 'F', 'F', 'F', 'F', 'C7', 'F', 'F', 'F', 'C7', 'F', 'F'],
+    words: ['Frère Jacques, frère Jacques,', 'dormez-vous? Dormez-vous?', 'Sonnez les matines! Ding, dang, dong.'] },
+  alouette: { title: 'Alouette', sub: 'traditional French-Canadian', time: '4/4', eighth: 60 / 112 / 2, strum: 2, round: 0,
+    fact: 'It is a French-Canadian folk song. It was printed in Montreal in 1879, in a song book for students at McGill. Alouette means a lark, a little singing bird.',
+    notes: [65, 0, 0, 67, 69, 0, 69, 0,  67, 65, 67, 69, 65, 0, 60, 0,  65, 0, 0, 67, 69, 0, 69, 0,  67, 65, 67, 69, 65, 0, 0, 0,
+            65, 65, 65, 65, 65, 69, 72, 0,  72, 74, 72, 70, 69, 67, 65, 0,  72, 72, 72, 0, 60, 60, 60, 0,  72, 72, 72, 0, 60, 60, 60, 0,
+            72, 0, 70, 0, 69, 0, 67, 0,  65, 0, 0, 67, 69, 0, 69, 0,  67, 65, 67, 69, 65, 0, 60, 0,  65, 0, 0, 67, 69, 0, 69, 0,  67, 65, 67, 69, 65, 0, 0, 0],
+    chords: ['F', 'F', 'F', 'F', 'C7', 'C7', 'F', 'F', 'F', 'F', 'F', 'F', 'C7', 'C7', 'F', 'F', 'F', 'F', 'F', 'F', 'C7', 'C7', 'F', 'F', 'C7', 'C7', 'C7', 'C7', 'C7', 'C7', 'C7', 'C7',
+             'C7', 'C7', 'C7', 'C7', 'F', 'F', 'F', 'F', 'C7', 'C7', 'F', 'F', 'F', 'F', 'F', 'F', 'C7', 'C7', 'F', 'F'],
+    words: ['Alouette, gentille alouette,', 'Alouette, je te plumerai.', 'Je te plumerai la tête...'] },
+  mary: { title: 'Mary Had a Little Lamb', sub: 'words 1830, tune traditional', time: '4/4', eighth: 60 / 108 / 2, strum: 2, round: 0,
+    fact: 'The poem was written in 1830 by Sarah Josepha Hale. It is about a real girl whose pet lamb followed her to school!',
+    notes: [64, 0, 62, 0, 60, 0, 62, 0,  64, 0, 64, 0, 64, 0, 0, 0,  62, 0, 62, 0, 62, 0, 0, 0,  64, 0, 67, 0, 67, 0, 0, 0,
+            64, 0, 62, 0, 60, 0, 62, 0,  64, 0, 64, 0, 64, 0, 64, 0,  62, 0, 62, 0, 64, 0, 62, 0,  60, 0, 0, 0, 0, 0, 0, 0],
+    chords: ['C', 'C', 'C', 'C', 'C', 'C', 'C', 'C', 'G7', 'G7', 'G7', 'G7', 'C', 'C', 'C', 'C', 'C', 'C', 'C', 'C', 'C', 'C', 'C', 'C', 'G7', 'G7', 'G7', 'G7', 'C', 'C', 'C', 'C'],
+    words: ['Mary had a little lamb,', 'little lamb, little lamb,', 'its fleece was white as snow.'] },
+  london: { title: 'London Bridge', sub: 'traditional English', time: '4/4', eighth: 60 / 112 / 2, strum: 2, round: 0,
+    fact: 'This is a very old English singing game. Two people make an arch with their arms, and everyone else walks underneath.',
+    notes: [67, 0, 69, 0, 67, 0, 65, 0,  64, 0, 65, 0, 67, 0, 0, 0,  62, 0, 64, 0, 65, 0, 0, 0,  64, 0, 65, 0, 67, 0, 0, 0,
+            67, 0, 69, 0, 67, 0, 65, 0,  64, 0, 65, 0, 67, 0, 0, 0,  62, 0, 0, 0, 67, 0, 0, 0,  64, 0, 60, 0, 0, 0, 0, 0],
+    chords: ['C', 'C', 'C', 'C', 'C', 'C', 'C', 'C', 'G7', 'G7', 'G7', 'G7', 'C', 'C', 'C', 'C', 'C', 'C', 'C', 'C', 'C', 'C', 'C', 'C', 'G7', 'G7', 'G7', 'G7', 'C', 'C', 'C', 'C'],
+    words: ['London Bridge is falling down,', 'falling down, falling down,', 'London Bridge is falling down, my fair lady.'] },
+  oldmac: { title: 'Old MacDonald Had a Farm', sub: 'traditional', time: '4/4', eighth: 60 / 116 / 2, strum: 2, round: 0,
+    fact: 'A farm song from more than a hundred years ago. Every verse brings a new animal, and a new noise!',
+    notes: [60, 0, 60, 0, 60, 0, 67, 0,  69, 0, 69, 0, 67, 0, 0, 0,  64, 0, 64, 0, 62, 0, 62, 0,  60, 0, 0, 0, 0, 0, 67, 0,
+            60, 0, 60, 0, 60, 0, 67, 0,  69, 0, 69, 0, 67, 0, 0, 0,  64, 0, 64, 0, 62, 0, 62, 0,  60, 0, 0, 0, 0, 0, 0, 0],
+    chords: ['C', 'C', 'C', 'C', 'F', 'F', 'C', 'C', 'C', 'C', 'G7', 'G7', 'C', 'C', 'C', 'C', 'C', 'C', 'C', 'C', 'F', 'F', 'C', 'C', 'C', 'C', 'G7', 'G7', 'C', 'C', 'C', 'C'],
+    words: ['Old MacDonald had a farm,', 'E-I-E-I-O!', 'And on that farm he had a cow...'] },
+  ode: { title: 'Ode to Joy', sub: 'Ludwig van Beethoven, 1824', time: '4/4', eighth: 60 / 100 / 2, strum: 2, round: 0,
+    fact: 'Beethoven wrote this tune for his Ninth Symphony, in 1824. He could not hear any more by then, but he still made music.',
+    notes: [64, 0, 64, 0, 65, 0, 67, 0,  67, 0, 65, 0, 64, 0, 62, 0,  60, 0, 60, 0, 62, 0, 64, 0,  64, 0, 0, 62, 62, 0, 0, 0,
+            64, 0, 64, 0, 65, 0, 67, 0,  67, 0, 65, 0, 64, 0, 62, 0,  60, 0, 60, 0, 62, 0, 64, 0,  62, 0, 0, 60, 60, 0, 0, 0],
+    chords: ['C', 'C', 'C', 'C', 'G7', 'G7', 'G7', 'G7', 'C', 'C', 'C', 'C', 'G7', 'G7', 'G7', 'G7', 'C', 'C', 'C', 'C', 'G7', 'G7', 'G7', 'G7', 'C', 'C', 'C', 'C', 'G7', 'G7', 'C', 'C'],
+    words: null }
+};
+// sheet music for any song in the book: real note heads on the staff, chords above, words below
+function songSheet(key) {
+  const S = SONGBOOK[key], { ctx: c, tex } = canvasTex(256, 340);
+  c.fillStyle = '#FBF8EE'; c.fillRect(0, 0, 256, 340); c.fillStyle = '#222'; c.font = '700 17px Georgia,serif'; c.textAlign = 'center'; c.fillText(S.title, 128, 30); c.font = 'italic 12px Georgia,serif'; c.fillText(S.sub, 128, 48);
+  const notes = S.notes.filter(n => n), per = Math.ceil(notes.length / 3), step = n => { const pc = n % 12, oct = Math.floor(n / 12) - 5; return oct * 7 + [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6][pc]; };
+  for (let row = 0; row < 3; row++) { const y0 = 80 + row * 85; c.strokeStyle = '#444'; c.lineWidth = 1; for (let l = 0; l < 5; l++) { c.beginPath(); c.moveTo(16, y0 + l * 8); c.lineTo(240, y0 + l * 8); c.stroke(); }
+    const ns = notes.slice(row * per, row * per + per), chs = S.chords.filter((_, i) => i % Math.max(1, Math.round(S.chords.length / 12)) === 0).slice(row * 4, row * 4 + 4);
+    c.fillStyle = '#222'; c.font = '700 12px system-ui'; chs.forEach((ch, i) => c.fillText(ch, 40 + i * 56, y0 - 10));
+    ns.forEach((n, i) => { const x = 28 + i * (205 / Math.max(1, ns.length)), y = y0 + 32 - (step(n) - 2) * 4; c.beginPath(); c.ellipse(x, y, 4.2, 3.2, -.4, 0, 7); c.fill(); c.fillRect(x + 3.2, y - 20, 1.2, 20); if (n % 12 === 10) { c.font = '10px serif'; c.fillText('♭', x - 9, y + 3); } });
+    if (S.words && S.words[row]) { c.font = 'italic 10px Georgia,serif'; c.fillText(S.words[row].slice(0, 46), 128, y0 + 62); } }
+  tex.needsUpdate = true; return tex;
+}
 function sheetTexture(song = 'twinkle') {
   const { ctx: c, tex } = canvasTex(256, 340), S = song === 'early'
     ? { title: 'Early One Morning', sub: 'traditional English folk song', chords: [['F', 'Gm', 'C7', 'F'], ['F', 'Bb', 'C7', 'F'], ['C7', 'F', 'C7', 'F']], notes: [3, 3, 3, 3, 5, 7, 7, 8, 6, 4, 3, 2, 4, 0, 2], words: ['Early one morning,', 'just as the sun was rising,', 'I heard a maid sing...'] }
@@ -1628,6 +1689,7 @@ function buildMusicTrunk() {
   const shG = sh.build('bedroom', { loc: [tx + .25, ty + .12, .085] });
   const sc = new THREE.Mesh(new THREE.PlaneGeometry(.148, .198), new THREE.MeshStandardMaterial({ map: sheetTexture('twinkle'), roughness: .9 })); sc.position.set(0, 0, .0037); shG.add(sc);
   REF.sheet = { mat: sc.material, tex: { twinkle: sc.material.map, early: sheetTexture('early') } };
+  for (const k of Object.keys(SONGBOOK)) REF.sheet.tex[k] = songSheet(k);
   regItem('sheet_music', shG, 'the sheet music');
   // a music stand each, folded up in the closet on either side of the trunk
   buildMusicStand('stand_w', "Wendell's music stand", mat('StandBlack', '#26272B', .45, .55), .9, [7.2, 5.66]);
@@ -6345,11 +6407,65 @@ function standsHome() {
   for (const k of ['uke_book', 'sheet_music']) { const b = ITEMS[k]; if (b && b.onStand) { b.onStand = null; if (!b.holder) b.holder = null; WEN.putBack(k); } }
   for (const k of ['stand_w', 'stand_g']) { const it = ITEMS[k]; if (!it) continue; if (it.holder) it.holder.putBack(k); else WEN.putBack(k); }
 }
+const songTitle = k => k === 'own' ? 'making up their own song' : k === 'early' ? 'Early One Morning' : k === 'twinkle' ? 'Twinkle, Twinkle, Little Star' : (SONGBOOK[k] || {}).title || k;
+// play one or more parts at once. Each part: who plays, melody or chords, when they come in, and how many times through
+async function playParts(S, parts) {
+  const len = S.notes.length, total = Math.max(...parts.map(q => q.start + len * q.times));
+  for (let i = 0; i < total; i++) {
+    for (const q of parts) {
+      const k = i - q.start; if (k < 0 || k >= len * q.times) continue; const j = k % len, uk = q.p === WEN ? 'uke_w' : 'uke_g';
+      if (q.mode === 'chords') { if (j % S.strum === 0) { q.p.strumK = 1; UKE.strum(uk, S.chords[Math.floor(j / S.strum)] || 'C', j % (S.strum * 2) === 0, .17); } }
+      else if (S.notes[j]) { q.p.strumK = 1; UKE.note(uk, S.notes[j], .42); }
+    }
+    await sleep(S.eighth * 1000);
+  }
+}
+// a song from the book: what it is, where it comes from, then play it. Rounds get explained, tried together, then played as a round
+async function playBookSong(key, sayC, two, close) {
+  const S = SONGBOOK[key];
+  await sayC('Gus', pickR(['What song is in the book today?', 'Which page are we on today?', 'Ooh, what song is next in the book?']), { e: 'excited' });
+  await sayC('Wendell', `${S.title}! ${S.fact}`, { e: 'happy', g: 'read' });
+  if (S.round) {
+    await sayC('Wendell', 'And this one is special. It is a round.', { e: 'happy' });
+    await sayC('Gus', 'A round? Like a circle?', { e: 'thinking' });
+    await sayC('Wendell', 'A bit like a circle, yes. In a round, everybody plays the very same tune, but we start at different times.', { e: 'happy' });
+    await sayC('Wendell', `I start first. When I finish the first line, ${key === 'row' ? '"Row, row, row your boat,"' : '"Frère Jacques, frère Jacques,"'} you start again from the very beginning.`, { e: 'happy' });
+    await sayC('Gus', "But won't we bump into each other?", { e: 'worried' });
+    await sayC('Wendell', 'That is the clever part. The tune is written so it fits on top of itself, like stacking cups. Two parts at once make harmony.', { e: 'happy' });
+    await sayC('Gus', 'And the song chases its own tail, round and round. That is why it is called a round!', { e: 'excited' });
+    await sayC('Wendell', 'Exactly. First, let us both learn the tune. Together, the same notes.', { e: 'prim' });
+    two(); await playParts(S, [{ p: WEN, mode: 'melody', start: 0, times: 1 }, { p: GUS, mode: 'melody', start: 0, times: 1 }]);
+    await sayC('Gus', 'Got it! I think. Mostly.', { e: 'happy' });
+    await sayC('Wendell', 'Now, as a round. I go first. Listen, and come in when I finish the first line. One, two, three...', { e: 'happy' });
+    close(WEN);
+    const run = playParts(S, [{ p: WEN, mode: 'melody', start: 0, times: 2 }, { p: GUS, mode: 'melody', start: S.round, times: 2 }]);
+    await sleep(S.round * S.eighth * 1000 - 200); two();       // Gus comes in: both in the shot
+    await run;
+    await sleep(600);
+    await sayC('Gus', 'We were playing different parts of the song at the same time, and it still fit together!', { e: 'excited', g: 'cheer' });
+    await sayC('Wendell', 'And did you notice? I finished first, so you got to play the very last line all by yourself.', { e: 'happy' });
+    await sayC('Gus', 'Can we do it with MORE friends? Three parts? Four?', { e: 'excited' });
+    await sayC('Wendell', 'Yes! With more friends, each one starts a line later. Try it at school, or with your family at home.', { e: 'happy' });
+    return;
+  }
+  await sayC('Wendell', pickR(["I'll play the tune, you strum the chords.", 'Tune on my ukulele, chords on yours. Ready?']), { e: 'happy' });
+  await sayC('Gus', pickR(['Ready! One, two, three...', 'Strummy fingers ready!']), { e: 'excited' });
+  two(); await playParts(S, [{ p: WEN, mode: 'melody', start: 0, times: 1 }, { p: GUS, mode: 'chords', start: 0, times: 1 }]);
+  await sleep(400);
+  if (Math.random() < .5) {
+    await sayC('Gus', 'Can I play the tune this time? You do the chords!', { e: 'excited' });
+    await sayC('Wendell', 'A swap! Good idea. Taking turns is how we both learn.', { e: 'happy' });
+    two(); await playParts(S, [{ p: GUS, mode: 'melody', start: 0, times: 1 }, { p: WEN, mode: 'chords', start: 0, times: 1 }]);
+  }
+}
 async function ukuleleTime() {
   // the two songs on the sheet music take turns
-  const songN = +store.get('ukeSongN', 0); store.set('ukeSongN', songN + 1); const song = ['early', 'own', 'twinkle', 'own'][songN % 4];
-  if (REF.sheet && song !== 'own') { REF.sheet.mat.map = REF.sheet.tex[song]; REF.sheet.mat.needsUpdate = true; }
-  diag('Puttering Time: ukuleles from the star trunk (' + (song === 'early' ? 'Early One Morning' : song === 'own' ? 'making up their own song' : 'Twinkle, Twinkle') + ')');
+  // every other time they make up their own song; in between, the next song in the book (rounds come up most often)
+  const songN = +store.get('ukeSongN', 0); store.set('ukeSongN', songN + 1);
+  const BOOK_ORDER = ['row', 'early', 'alouette', 'frere', 'mary', 'twinkle', 'row', 'london', 'ode', 'frere', 'oldmac'];
+  const song = songN % 2 ? 'own' : BOOK_ORDER[Math.floor(songN / 2) % BOOK_ORDER.length];
+  if (REF.sheet && song !== 'own' && REF.sheet.tex[song]) { REF.sheet.mat.map = REF.sheet.tex[song]; REF.sheet.mat.needsUpdate = true; }
+  diag('Puttering Time: ukuleles from the star trunk (' + songTitle(song) + ')');
   const S = SHOW; SHOW.camLock = false;
   // a little out of tune after a week in the trunk
   for (const u of ['uke_w', 'uke_g']) UKE.tune[u] = [0, 1, 2, 3].map(() => (Math.random() - .5) * 60);
@@ -6440,6 +6556,8 @@ async function ukuleleTime() {
     await sayC('Wendell', 'Better! Now the whole song. Ready? One, two, three...', { e: 'happy' });
     two(); await playEarly();
     UKE.strum('uke_g', 'F', true, .25); UKE.note('uke_w', 65, .4); await sleep(1800);
+  } else if (SONGBOOK[song]) {
+    await playBookSong(song, sayC, two, close);
   } else {
     await sayC('Gus', 'Let\'s play the song on the sheet music! I\'ll strum, you play the tune.', { e: 'excited' });
     await sayC('Wendell', 'Harmony. Two parts that fit together. Ready? One, two, three...', { e: 'happy' });
@@ -6477,7 +6595,7 @@ async function ukuleleTime() {
   for (const k of ['uke_g', 'sheet_music']) { GUS.play('reach'); await sleep(450); GUS.putBack(k); }
   WEN.play('reach'); await trunkLid(false);
   await say('Gus', 'Goodnight, ukuleles. See you next practice!', { e: 'happy', g: 'wave' });
-  MEM.log.push({ t: Date.now(), title: 'Puttering Time: ukuleles', premise: made ? `They made up their own song on the ukuleles, "${made.title}"` : 'They learned to play ' + (song === 'early' ? 'Early One Morning' : 'Twinkle, Twinkle, Little Star') + ' on the ukuleles from the star trunk', lesson: 'practice makes progress', element: 'none', prop: 'none', script: 'ukulele', score: 0, src: 'free' }); saveMem();
+  MEM.log.push({ t: Date.now(), title: 'Puttering Time: ukuleles', premise: made ? `They made up their own song on the ukuleles, "${made.title}"` : 'They played ' + songTitle(song) + (SONGBOOK[song] && SONGBOOK[song].round ? ' as a round' : '') + ' on the ukuleles from the star trunk', lesson: 'practice makes progress', element: 'none', prop: 'none', script: 'ukulele', score: 0, src: 'free' }); saveMem();
 }
 async function freeTime() {
   FREE.since = 0;
@@ -7309,7 +7427,7 @@ function init() {
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
