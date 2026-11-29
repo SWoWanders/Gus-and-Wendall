@@ -1965,7 +1965,7 @@ const SPEC = {
   Gus: {
     skin: 'G_skin', top: 'G_skin', sleeve: 'G_skin', pants: 'G_pants', shoe: 'ShoeRed',
     hipH: .36, hipW: .09, thigh: .18, shin: .16, legR: .05, torso: .38, torsoR: .2, torsoScale: [1.1, .95, 1], neck: .05, neckR: .07,
-    headR: .24, headScale: [1.15, 1, .78], jawR: .24, jawScale: [1.1, .98, .7], eyeR: .058, eyeSpread: .085, eyeZ: .07, pupil: .026,
+    headR: .24, headScale: [1.15, 1, .78], jawR: .24, jawScale: [1.1, .98, .7], eyeR: .058, eyeSpread: .085, eyeZ: .07, pupil: .026, browGap: .006, browLift: .009, browT: .019, browW: 1.75, browM: 'G_hair',
     upper: .19, fore: .17, armR: .048, palm: [.07, .03, .06], finger: .038, fingerR: .012, walk: .8, voicePitch: 1.35, voiceRate: 1.08
   }
 };
@@ -2049,7 +2049,7 @@ class Puppet {
       const pg = grp(eg); const pu = ball(s.pupil, M.Pupil, 12, 8); pu.scale.y = .4; pu.position.y = -(s.eyeR - s.pupil * .25); pg.add(pu);   // a flat painted-on pupil, sitting just on the eye's surface
       const lid = hemiMesh(s.eyeR * 1.12, skin, false); lid.rotation.x = -Math.PI / 2; lid.scale.set(1, 1, 1); eg.add(lid);
       lid.userData.side = side;
-      const brow = new Part('brow', .004).box([0, 0, 0], [s.eyeR * 1.6, .012, .012], M.Brow).build('cast', { parent: grp(this.head, side * s.eyeSpread, fy * .8, s.eyeZ + s.eyeR + .02) });
+      const bt = s.browT || .012, brow = new Part('brow', .004).box([0, 0, 0], [s.eyeR * (s.browW || 1.6), bt, bt], s.browM ? M[s.browM] : M.Brow).build('cast', { parent: grp(this.head, side * s.eyeSpread, fy * .8, s.eyeZ + s.eyeR + (s.browGap ?? .02)) });
       this.eyes.push({ g: eg, pupil: pg, lid, brow: brow.parent, side });
     }
     this.extras(name, fy);
@@ -2099,7 +2099,7 @@ class Puppet {
       bn.sphere([0, .01, s.headR * .5], s.headR, M.G_beanie, { upper: true, scale: [1.15, 1.06, .8], segs: 28, rings: 12 });
       bn.cyl([0, .01, s.headR * .46], s.headR * 1.14, .08, M.G_beanie, { segs: 32, scale: [1.12, 1.03, 1] });
       bn.sphere([0, .01, s.headR * 1.3], .05, M.G_scarfC, { segs: 12, rings: 8 });
-      const bg = bn.build('cast', { parent: this.head }); bg.rotation.y = .05; bg.rotation.x = -.17; this.beanie = bg;   // pushed back: clear of his eyes in front, low over his hair behind
+      const bg = bn.build('cast', { parent: this.head }); bg.rotation.y = .05; bg.rotation.x = -.42; this.beanie = bg;   // pushed well back: clear of his eyes and eyebrows in front, low over his hair behind
       new Part('nose').sphere([0, fy * 1.01, .03], .04, M.G_nose, { scale: [1, .8, .9] }).build('cast', { parent: this.head });
       const fr = new Part('freckles');
       for (const side of [-1, 1]) for (const [dx, dz] of [[0, 0], [.025, .015], [-.02, .015], [.012, -.015]]) fr.sphere([side * (s.eyeSpread + .04 + dx), fy * .86, dz - .01], .006, M.G_freckle, { segs: 6, rings: 4 });
@@ -2211,7 +2211,7 @@ class Puppet {
     for (const e of this.eyes) {
       e.lid.rotation.x = -1.87 + lidAmt * 3.44;
       e.pupil.visible = lidAmt < .88;                     // fully closed: nothing pokes through
-      e.brow.position.z = this.s.eyeZ + this.s.eyeR + .02 + (C.brow || 0) * .02;
+      e.brow.position.z = this.s.eyeZ + this.s.eyeR + (this.s.browGap ?? .02) + (C.brow || 0) * (this.s.browLift || .02);
       e.brow.rotation.y = -e.side * (C.browTilt || 0) * .5;
     }
     // heading + movement
