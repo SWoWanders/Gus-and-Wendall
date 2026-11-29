@@ -4973,6 +4973,75 @@ const SCRIPTS = [
     S('Wendell', 'That was a real whistle! A tiny one.', 'double_take', null, 'surprised'), S('Gus', 'A real one? Again! Fweet, fweet!', 'cheer', null, 'excited'),
     S('Wendell', 'Every try gets a little better. That is how practice works.', 'nod', null, 'happy'), S('Gus', 'Tomorrow I will whistle a whole song!', 'point', null, 'happy'),
     S('Wendell', 'Perhaps a short one. With fewer squeaks.', 'nod', null, 'happy')] },
+  { id: 'fishtrick', title: 'Mr. Fennimore Learns a Trick', premise: 'Gus tries to teach Mr. Fennimore a trick', lesson: 'patience', element: 'fish', prop: 'fish_flakes', lines: [
+    S('Gus', 'Wendell! I am going to teach Mr. Fennimore a trick.', 'point', 'go_bookcase', 'excited'), S('Wendell', 'A trick? He is a goldfish, Gus.', 'thinking'),
+    S('Gus', 'Mr. Fennimore! Roll over!', 'point'), S('Wendell', 'Fish do not roll over. He would end up upside down.', 'head_shake', null, 'worried'),
+    S('Gus', 'Okay. Mr. Fennimore! Sit!', 'point'), S('Wendell', 'He has nothing to sit on. And no bottom to sit with.', 'facepalm'),
+    S('Gus', 'Hmm. What CAN a goldfish learn?', 'thinking', null, 'thinking'), S('Wendell', 'Actually, goldfish are quite clever. They learn who feeds them, and where the food comes from.', 'adjust_glasses'),
+    S('Gus', 'So if I tap the glass gently, then give him one tiny flake...', 'thinking', 'take_fish_flakes'), S('Wendell', 'Very gently. And only a tiny pinch. Too much food is not good for fish.', 'point'),
+    S('Gus', 'Tap, tap. One flake. Good job, Mr. Fennimore!', 'clap', 'feed_fish', 'happy'), S('Wendell', 'Look! He swam right to the spot where you tapped.', 'double_take', null, 'surprised'),
+    S('Gus', 'He did it! Was that a trick?', 'jump', null, 'excited'), S('Wendell', 'A small one. Do it a little each day, and he will learn it better and better.', 'nod', null, 'happy'),
+    S('Gus', 'Tomorrow, the same thing again. Then the next day too.', 'nod', 'put_back'), S('Wendell', 'Patience and a tiny pinch of flakes. That is how you teach a fish.', 'nod', null, 'happy'),
+    S('Gus', 'Next week: Mr. Fennimore juggles!', 'cheer', null, 'silly'), S('Wendell', 'Let us not get ahead of ourselves.', 'hand_on_hip', null, 'prim')] },
+  { id: 'leafletter', title: 'A Letter on a Leaf', premise: 'A letter for the Thimblewhistles arrives on a leaf', lesson: 'writing to a friend', element: 'planter', prop: 'pencil', lines: [
+    S('Gus', 'I think I heard a tiny squeak at the window.', 'thinking', 'visit_planter'), S('Wendell', 'Probably the radiator.', 'nod', 'read'),
+    S('Sprig', 'Big Gus! Big Gus! We wrote you a letter!'), S('Hazel', 'On a leaf! The biggest leaf we could find!'),
+    S('Gus', 'A letter? For me? Nobody ever writes me letters.', 'double_take', null, 'surprised'), S('Clover', 'Read it out loud, dear. Fennel wrote it in his very best writing.'),
+    S('Gus', 'The writing is SO tiny. I can not read it.', 'thinking', null, 'worried'), S('Fennel', 'Ahem. It says: Thank you for our yogurt house. It keeps the rain off our heads.'),
+    S('Nub', 'Squeak!'), S('Gus', 'Aww. You are welcome. Can I write back?', 'hug', null, 'happy'),
+    S('Gus', 'Wendell, how do you write a letter?', 'point', 'go_sofa'), S('Wendell', 'You start with Dear, and the name of your friend.', 'adjust_glasses'),
+    S('Wendell', 'Then you tell them something nice, and you sign your name at the bottom.', 'nod'), S('Gus', 'Dear Thimblewhistles. You are the best neighbours. Love, Gus.', 'nod', 'take_pencil', 'happy'),
+    S('Wendell', 'Who are the Thimblewhistles?', 'thinking'), S('Gus', 'Um. Pen pals. Very small pen pals.', 'shrug', 'put_back', 'silly'),
+    S('Gus', 'Special delivery!', 'wave', 'visit_planter', 'excited'), S('Hazel', 'Another letter! Read it again, Papa! Read it again!')] },
+  { id: 'skip', title: 'The Secret Message', premise: "Wendell's record skips, and Gus thinks it's a secret message", lesson: 'taking care of your things', element: 'records', prop: 'book', lines: [
+    S('Wendell', 'A little jazz for a quiet afternoon.', 'conduct', 'play_jazz', 'happy'), S('Gus', 'Ooh, I like this bit. Bop, bop, bop...', 'nod'),
+    S('Gus', 'Bop, bop, bop... bop, bop, bop... It keeps saying the same thing!', 'double_take', null, 'surprised'), S('Wendell', 'Oh dear. The record is skipping.', 'facepalm', 'stop_music'),
+    S('Gus', 'No, Wendell! It is a SECRET MESSAGE. Bop, bop, bop means... MORE TOAST!', 'point', null, 'excited'), S('Wendell', 'I am fairly sure it does not mean more toast.', 'hand_on_hip'),
+    S('Wendell', 'A record has one long groove, going round and round in a spiral, all the way to the middle.', 'thinking', 'go_records'), S('Wendell', 'The needle rides along the groove. If there is a scratch, or a bit of dust, the needle jumps back.', 'point'),
+    S('Gus', 'So it plays the same little bit, over and over.', 'thinking'), S('Wendell', 'Exactly. Let us look. Hold it by the edges, never on the shiny part.', 'nod'),
+    S('Gus', 'There! A tiny fluffy bit of dust.', 'point', null, 'happy'), S('Wendell', 'A soft brush, round and round, the way the groove goes.', 'nod'),
+    S('Gus', 'And now we put it back in its sleeve, so the dust stays out.', 'nod'), S('Wendell', 'You remembered. Let us try again.', 'conduct', 'play_jazz', 'happy'),
+    S('Gus', 'No more bop bop bop. Just bop.', 'nod', null, 'happy'), S('Wendell', 'Smooth as butter.', 'conduct', null, 'happy'),
+    S('Gus', 'Still. I think we should have more toast. Just in case.', 'shrug', null, 'silly'), S('Wendell', 'Fine. Just in case.', 'nod', null, 'happy')] },
+  { id: 'beanie', title: 'Where Is My Beanie?', premise: "Gus's beanie goes missing", lesson: 'tidying up together', element: 'fridge', prop: 'cheese', lines: [
+    S('Gus', 'Wendell! My beanie! It is gone!', 'double_take', 'beanie_off', 'worried'), S('Wendell', 'Your head does look rather chilly.', 'thinking', null, 'surprised'),
+    S('Gus', 'I always wear it. Always! Where did it go?', 'shrug', null, 'sad'), S('Wendell', 'Let us think. Where were you last?', 'thinking'),
+    S('Gus', 'I was in the bedroom...', 'thinking', 'go_bedroom'), S('Wendell', 'Not on the bed. Not under the pillow.', 'head_shake', 'go_bedroom'),
+    S('Gus', 'Then I went to the closet...', 'point', 'go_closet'), S('Wendell', 'Just coats, and the star trunk.', 'head_shake'),
+    S('Gus', 'Then I was hungry. I got a bit of cheese.', 'thinking', 'go_fridge'), S('Wendell', 'Gus. Open the fridge.', 'point', null, 'thinking'),
+    S('Gus', 'My beanie! It was keeping the cheese company!', 'cheer', 'open_fridge', 'excited'), S('Gus', 'It is very cold. Brr.', 'shrug', 'beanie_on', 'silly'),
+    S('Wendell', 'You must have put it down when you reached in.', 'nod', 'close_fridge'), S('Gus', 'I put things down and then my brain forgets.', 'shrug', null, 'sad'),
+    S('Wendell', 'My brain forgets too. That is why I have a spot for everything. My glasses go on the night table.', 'adjust_glasses'), S('Gus', 'So my beanie needs a spot. Like a beanie hook!', 'thinking', null, 'happy'),
+    S('Wendell', 'A hook by the door. Hat on the hook, every single time.', 'point', null, 'happy'), S('Gus', 'Everything in its right place. Even beanies.', 'nod', null, 'happy')] },
+  { id: 'opening', title: 'The Italian Game', premise: 'Wendell learns a chess opening from a book', lesson: 'trying new things', element: 'records', prop: 'book', lines: [
+    S('Wendell', 'Gus, I have been reading about chess openings.', 'read', 'take_book'), S('Gus', 'A chess opening? Like opening a door?', 'thinking'),
+    S('Wendell', 'Sort of. It is a good way to start a game. This one is called the Italian Game. It is hundreds of years old.', 'adjust_glasses'), S('Gus', 'Italian? Does it come with spaghetti?', 'shrug', null, 'silly'),
+    S('Wendell', 'Sadly, no. Step one: a pawn goes two squares, right into the middle.', 'point', 'go_sofa'), S('Gus', 'The middle is important?', 'thinking'),
+    S('Wendell', 'Very. Pieces in the middle can go lots of places. Step two: a knight hops out toward the middle.', 'nod'), S('Gus', 'Hop, hop. Knights are my favourite. They jump like horses.', 'jump', null, 'happy'),
+    S('Wendell', 'Step three: the bishop slides out on its long diagonal, aiming at the other side.', 'point'), S('Gus', 'Pawn, knight, bishop. That is a lot of remembering.', 'thinking', null, 'worried'),
+    S('Wendell', 'The book says the big ideas are easy: take the middle, bring your pieces out, keep your king safe.', 'read'), S('Gus', 'Middle, pieces out, king safe. I can remember three things!', 'nod', null, 'happy'),
+    S('Wendell', 'I tried it against myself this morning. I lost.', 'shrug', null, 'sad'), S('Gus', 'Against yourself? Then you also won!', 'point', null, 'excited'),
+    S('Wendell', 'I suppose I did. Learning something new is like that. A bit of losing, a bit of winning.', 'nod', 'put_back', 'happy'), S('Gus', 'Next game, I am trying the Italian Game too. With spaghetti.', 'cheer', null, 'silly')] },
+  { id: 'sallybowl', title: "Sally's Bigger Bowl", premise: 'Sally the worm wants a bigger bowl', lesson: 'kindness to small creatures', element: 'planter', prop: 'jam', lines: [
+    S('Gus', 'I think the flowers are calling me.', 'wave', 'visit_planter'), S('Wendell', 'Flowers do not call, Gus.', 'read'),
+    S('Sprig', 'Big Gus! Sally keeps tipping her bowl over!'), S('Clover', 'She is getting so long now. The bowl is too small for her.'),
+    S('Hazel', 'She wiggles in, and SPLASH! Mud everywhere.'), S('Gus', 'Sally needs a bigger bowl. I can help!', 'point', null, 'happy'),
+    S('Fennel', 'Not too deep, mind. Worms like damp soil. Not puddles.'), S('Gus', 'Damp, not puddles. Got it.', 'nod'),
+    S('Gus', 'Wendell, can I have the lid from the jam jar?', 'point', 'take_jam'), S('Wendell', 'The lid? Whatever for?', 'thinking'),
+    S('Gus', 'For... a very small friend who needs a bigger bowl.', 'shrug', null, 'silly'), S('Wendell', 'Wash it first, please. Nobody wants a jammy bowl.', 'nod', 'go_sink'),
+    S('Wendell', 'Worms are good for gardens, you know. They dig little tunnels, so water and air can reach the roots.', 'adjust_glasses'), S('Gus', 'So Sally is a gardener too!', 'cheer', 'put_back', 'excited'),
+    S('Gus', 'One clean, shiny lid. Just a little splash of water inside.', 'nod', 'visit_planter'), S('Hazel', 'Look! She fits! All of her!'),
+    S('Nub', 'Squeak!'), S('Gus', 'A happy worm makes happy flowers.', 'nod', null, 'happy')] },
+  { id: 'canadaday', title: 'The Canada Day Kitchen Parade', premise: 'A Canada Day kitchen parade', lesson: 'Canadian celebrations', element: 'toaster', prop: 'toast', when: 'canadaday', lines: [
+    S('Gus', 'Wendell! Wendell! It is Canada Day!', 'jump', null, 'excited'), S('Wendell', 'Happy Canada Day, Gus. Canada\'s birthday, the first of July.', 'nod', null, 'happy'),
+    S('Gus', 'How old is Canada?', 'thinking'), S('Wendell', 'On July the first, 1867, some of the provinces joined together as one country. So, quite old.', 'adjust_glasses'),
+    S('Gus', 'There is a big party downtown. Can we have a party too?', 'point', null, 'excited'), S('Wendell', 'What sort of party?', 'thinking'),
+    S('Gus', 'A PARADE! A kitchen parade!', 'cheer', 'go_kitchen', 'excited'), S('Wendell', 'A parade. In the kitchen.', 'facepalm', 'go_kitchen'),
+    S('Gus', 'I will play the pot drum. Boom, boom, boom!', 'clap'), S('Wendell', 'Then I will lead with my best marching. Left, right, left.', 'conduct', null, 'happy'),
+    S('Gus', 'March past the fridge! March past the sink! March past the toaster!', 'point', 'go_toaster', 'excited'), S('Wendell', 'Parades usually stop for snacks. I believe that is a rule.', 'nod', 'make_toast'),
+    S('Gus', 'Maple leaf toast! Red jam, in the shape of a leaf.', 'cheer', 'take_toast', 'happy'), S('Wendell', 'Our flag has a red maple leaf on a white middle, with red on both sides.', 'point'),
+    S('Gus', 'Tonight there will be fireworks over the river!', 'jump', null, 'excited'), S('Wendell', 'Then we shall watch from the window. With our toast.', 'nod', null, 'happy'),
+    S('Gus', 'Happy birthday, Canada!', 'cheer', null, 'happy'), S('Wendell', 'Happy birthday, Canada.', 'wave', null, 'happy')] },
   { id: 'bedtime', title: 'Bedtime', lesson: 'healthy habits', element: 'tub', prop: 'toothbrush', when: 'bedtime', lines: [
     S('Wendell', 'Nine o\'clock, Gus. Teeth, then bed.', 'point', 'go_bathroom'), S('Gus', "Five more minutes? Sprocket isn't sleepy.", 'shrug'),
     S('Wendell', "Sprocket is a robot. He's always ready for bed.", 'hand_on_hip'), S('Gus', 'Brushing! Top, bottom, round and round.', 'nod', 'brush_teeth'),
@@ -5140,7 +5209,8 @@ function addImprov(st) {
 }
 function scriptPlan(id, force) {
   const used = [...MEM.log.filter(x => Date.now() - x.t < 8 * 3600e3).map(x => x.script), SHOW.story && SHOW.story.script].filter(Boolean);
-  const pool = SCRIPTS.filter(s => s.id !== 'bedtime' && (id ? s.id === id : !used.includes(s.id)));
+  const cday = (() => { const n = ottawaNow(); return n.month === 'July' && n.day === 1; })();
+  const pool = SCRIPTS.filter(s => s.id !== 'bedtime' && (id ? s.id === id : !used.includes(s.id) && (s.when !== 'canadaday' || cday)));
   const sc = id ? pool[0] : pool.length ? pickR(pool) : null;
   if (!sc) return null;
   const beats = []; for (let i = 0; i < sc.lines.length; i += 4) beats.push({ goal: '', lines: sc.lines.slice(i, i + 4).map(l => ({ ...l, scripted: true })), planter: sc.lines.slice(i, i + 4).some(l => FAMILY.find(f => f.key === l.who) || l.a === 'visit_planter') });
@@ -5419,6 +5489,8 @@ async function doAction(p, act) {
   if (!act || !p) return;
   const [verb, ...rest] = act.split('_'), arg = rest.join('_');
   const story = SHOW.story;
+  // Gus is up on the step at the window: he climbs down before going anywhere else
+  if (p === GUS && SHOW.planter && !['visit', 'beanie', 'hum', 'gag'].includes(verb) && !(verb === 'go' && (arg === 'window' || arg === 'planter'))) await leavePlanter();
   const used = el => { if (story && story.element === el) story.usedElement = true; };
   const usedProp = it => { if (story && story.prop === it) story.usedProp = true; };
   switch (verb) {
@@ -5427,6 +5499,7 @@ async function doAction(p, act) {
       if (arg === 'window' || arg === 'planter') return doAction(p, 'visit_planter');
       const n = PLACE_NODE[arg]; if (n) await goTo(p, n); return;
     }
+    case 'beanie': if (GUS.beanie) { GUS.beanie.visible = arg !== 'off'; if (arg !== 'off') SFX.click(); } return;   // the missing-beanie story
     case 'sit': await sitDown(p); return;
     case 'nap': await sitDown(p); p.emotion = 'sleepy'; return;
     case 'open': if (arg === 'fridge') { await goTo(p, 'fridge'); p.play('reach'); REF.fridgeTarget = 1; REF.fridgeOpener = p; REF.fridgeAt = performance.now(); SFX.fridge(); used('fridge'); await sleep(600); } return;
@@ -7006,9 +7079,11 @@ function rosterAll() {
 function pickFromRoster() {
   const day = ottawaDay(); if (!MEM.epUsed || MEM.epUsed.day !== day) MEM.epUsed = { day, ids: [] };
   const canWrite = aiReady();     // the small on-phone mind can't hold a whole story together, so without the cloud writers: written scripts only
-  const NEEDS = { 's:thunder': isStorm, 'p:A picnic is planned, then it rains (check the real weather), so they picnic on the rug': isWet };
+  const isCanadaDay = () => { const n = ottawaNow(); return n.month === 'July' && n.day === 1; };
+  const NEEDS = { 's:canadaday': isCanadaDay, 's:thunder': isStorm, 'p:A picnic is planned, then it rains (check the real weather), so they picnic on the rug': isWet };
   const weatherOk = r => !NEEDS[r.id] || NEEDS[r.id]();
   let pool = rosterAll().filter(r => !MEM.epUsed.ids.includes(r.id) && (canWrite || r.kind === 'script') && weatherOk(r));
+  if (pool.some(r => r.id === 's:canadaday')) { const r = pool.find(r => r.id === 's:canadaday'); MEM.epUsed.ids.push(r.id); saveMem(); return r; }   // on Canada Day, the parade comes first
   if (!pool.length) return null;   // nothing fresh left today: no repeats, so this slot becomes a Puttering activity instead
   const r = pickR(pool); MEM.epUsed.ids.push(r.id); saveMem(); return r;
 }
@@ -7215,7 +7290,7 @@ function putterCleanup() {
   for (const q of [WEN, GUS]) { if (q.smock && q.smock.wear.visible) { q.smock.wear.visible = false; q.smock.wear.position.z = 0; q.smock.sleeves.forEach(x => x.visible = false); q.smock.hang.visible = true; if (q.cravat) q.cravat.visible = true; } q.__smockOffLater = false; if (q.reach) q.reach.on = false; }
   if (typeof PEN !== 'undefined' && PEN.key) { try { penEnd(); } catch (e) {} }
   for (const p of [WEN, GUS]) { p.ukePlay = null; for (const k of ['uke_w', 'uke_g', 'uke_book', 'sheet_music', 'pencil', 'marker', 'brush_big', 'brush_small', 'palette', 'art_book', 'binder']) if (ITEMS[k] && ITEMS[k].holder === p) p.putBack(k); }
-  if (REF.trunk) REF.trunk.target = 0; SHOW.camLock = false;
+  if (REF.trunk) REF.trunk.target = 0; SHOW.camLock = false; if (GUS.beanie && SHOW.mode === 'day') GUS.beanie.visible = true;
   for (const p of [WEN, GUS]) if (p.posture === 'sit') p.stand();
 }
 
@@ -7566,7 +7641,7 @@ function init() {
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
