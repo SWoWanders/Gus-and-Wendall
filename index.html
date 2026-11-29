@@ -1022,17 +1022,50 @@ function buildBedroom() {
 }
 
 // ---- bedtime things: hat stand with nightcaps, the star projector and its sky ----
-function nightcapPart(name, r, mA, mB, mTip, droop = 1) {
-  const p = new Part(name);
-  p.sphere([0, 0, 0], r, mA, { upper: true, segs: 24, rings: 10, scale: [1.15, 1.1, .95] });
-  p.cyl([0, 0, .006], r * 1.17, .05, mB, { segs: 24, scale: [1.0, .96, 1] });                      // rolled cuff
-  const pts = []; for (let i = 0; i <= 14; i++) { const t = i / 14; pts.push([0, (.12 + .32 * t * t) * r / .2 * droop, (.16 + .2 * Math.sin(t * 2.4)) * r / .2 - t * t * .12 * droop]); }
-  pts.forEach((q, i) => { const t = i / 14; p.sphere([q[0], q[1], q[2] + r * .55 * (1 - t)], r * (.62 - .5 * t), Math.floor(i / 2) % 2 ? mB : mA, { segs: 16, rings: 10 }); });
-  const end = pts[pts.length - 1]; p.sphere([end[0], end[1] + .02, end[2] - .01], r * .2, mTip, { segs: 14, rings: 10 });
+// a star-print nightcap: a soft dome, a wide cream satin cuff, and a long floppy tail that tapers to a point
+function starCloth(bg) {
+  const S = 256, cv = document.createElement('canvas'); cv.width = cv.height = S; const c = cv.getContext('2d');
+  c.fillStyle = bg; c.fillRect(0, 0, S, S);
+  for (let y = 0; y < S; y += 3) { c.fillStyle = `rgba(255,255,255,${.02 + (y % 9 === 0 ? .03 : 0)})`; c.fillRect(0, y, S, 1); }   // a faint satin weave
+  const star = (x, y, r, a) => { c.beginPath(); for (let i = 0; i < 12; i++) { const ang = a + i * Math.PI / 6, rr = i % 2 ? r * .45 : r; c.lineTo(x + Math.cos(ang) * rr, y + Math.sin(ang) * rr); } c.closePath(); c.fill(); };
+  let k = 7; const rnd = () => (k = (k * 16807) % 2147483647) / 2147483647;
+  c.fillStyle = '#EADFA8';
+  for (let row = 0; row < 5; row++) for (let col = 0; col < 5; col++) {
+    const x = (col + (row % 2) * .5) * S / 5 + rnd() * 10 - 5, y = (row + .5) * S / 5 + rnd() * 10 - 5, r = 14 + rnd() * 5, a = rnd();
+    for (const [dx, dy] of [[0, 0], [S, 0], [-S, 0], [0, S], [0, -S]]) star(x + dx, y + dy, r, a);   // seamless
+  }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t;
+}
+function capMats(col) {
+  const key = 'CapStar_' + col;
+  if (!M[key]) { const t = starCloth(col === 'blue' ? '#1E4D8C' : '#A3202E'); t.repeat.set(2, 1.4);
+    M[key] = new THREE.MeshStandardMaterial({ map: t, roughness: .5, metalness: .05, side: THREE.DoubleSide }); }
+  if (!M.CapCuff) M.CapCuff = new THREE.MeshStandardMaterial({ color: '#EFE5C0', roughness: .4, metalness: .05, side: THREE.DoubleSide });
+  return [M[key], M.CapCuff];
+}
+// a swept, tapering tube with uvs, so the star print wraps round it
+function tailGeometry(pts, r0, flat = .72) {
+  const curve = new THREE.CatmullRomCurve3(pts.map(p => V(...p))), N = 28, R = 14;
+  const pos = [], uv = [], idx = [], fr = curve.computeFrenetFrames(N, false);
+  for (let i = 0; i <= N; i++) {
+    const t = i / N, c = curve.getPointAt(t), rr = r0 * Math.pow(1 - t, .85) + .0015, n = fr.normals[i], bn = fr.binormals[i];
+    for (let j = 0; j <= R; j++) { const a = j / R * Math.PI * 2, x = Math.cos(a) * rr, y = Math.sin(a) * rr * flat;
+      pos.push(c.x + n.x * x + bn.x * y, c.y + n.y * x + bn.y * y, c.z + n.z * x + bn.z * y); uv.push(j / R * 1.2, t * 2.2); }
+  }
+  for (let i = 0; i < N; i++) for (let j = 0; j < R; j++) { const a = i * (R + 1) + j, b = a + R + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+function nightcapPart(name, r, col, droop = 1) {
+  const [cloth, cuff] = capMats(col), p = new Part(name);
+  p.sphere([0, 0, 0], r, cloth, { upper: true, segs: 28, rings: 12, scale: [1.16, 1.1, 1.3] });   // tall and roomy, so hair stays inside
+  p.cyl([0, 0, r * .12], r * 1.19, r * .34, cuff, { segs: 32, scale: [1.0, .96, 1], caps: false, r2: r * 1.16 });                 // the wide cream cuff
+  // the tail: rises from the crown, folds over toward the back, and flops down to a point
+  const d = droop, pts = [[0, r * .15, r * .95], [r * .05, r * .55, r * 1.25], [r * .12, r * 1.0, r * 1.15], [r * .2, r * 1.3, r * .7 - r * .3 * (d - 1)], [r * .26, r * 1.42, r * .05 - r * .6 * (d - 1)], [r * .3, r * 1.45, -r * .55 - r * .8 * (d - 1)]];
+  p._add(tailGeometry(pts, r * .62), cloth);
   return p;
 }
 function buildBedtimeThings() {
-  mat('CapCreamW', '#F3EBD6', .9); mat('CapBlueW', '#5B79B8', .9); mat('CapRedG', '#C8343B', .9); mat('CapCreamG', '#F6E7C6', .9);
+  mat('CapCreamW', '#F3EBD6', .9); mat('CapBlueW', '#5B79B8', .9); mat('CapRedG', '#C8343B', .9); mat('CapCreamG', '#F6E7C6', .9);   // (blue is still used for the projector and Gus's toothbrush)
   // hat stand by the bedroom wall
   const hx = 4.8, hy = 3.56;   // in the corner by the door, out of the way of the Art Corner
   const hs = new Part('Hat_Stand', .004);
@@ -1042,8 +1075,8 @@ function buildBedtimeThings() {
   REF.hatStand = [hx, hy];
   const hook = i => { const a = i * Math.PI / 2 + .4; return [hx + Math.cos(a) * .17, hy + Math.sin(a) * .17, 1.5]; };
   // the nightcaps hang there all day
-  REF.standCapW = nightcapPart('Stand_Cap_W', .11, M.CapCreamW, M.CapBlueW, M.CapCreamW, 1.4).build('bedroom', { loc: hook(1) }); REF.standCapW.rotation.x = 2.2;
-  REF.standCapG = nightcapPart('Stand_Cap_G', .12, M.CapRedG, M.CapCreamG, M.CapCreamG, 1.4).build('bedroom', { loc: hook(3) }); REF.standCapG.rotation.x = -2.2;
+  REF.standCapW = nightcapPart('Stand_Cap_W', .11, 'blue', 1.4).build('bedroom', { loc: hook(1) }); REF.standCapW.rotation.x = 2.2;
+  REF.standCapG = nightcapPart('Stand_Cap_G', .12, 'red', 1.4).build('bedroom', { loc: hook(3) }); REF.standCapG.rotation.x = -2.2;
   // ...and Gus's beanie hangs there all night
   const sb = new Part('Stand_Beanie');
   sb.sphere([0, 0, 0], .24, M.G_beanie, { upper: true, scale: [1.15, 1.06, .8], segs: 28, rings: 12 }); sb.cyl([0, 0, -.01], .274, .08, M.G_beanie, { segs: 32, scale: [1.12, 1.03, 1] }); sb.sphere([0, 0, .2], .05, M.G_scarfC);
@@ -2115,7 +2148,7 @@ class Puppet {
     }
     this.extras(name, fy);
     const capR = s.headR * (name === 'Gus' ? .84 : 1.02);
-    this.cap = (name === 'Gus' ? nightcapPart('cap', capR, M.CapRedG, M.CapCreamG, M.CapCreamG) : nightcapPart('cap', capR, M.CapCreamW, M.CapBlueW, M.CapCreamW))
+    this.cap = nightcapPart('cap', capR, name === 'Gus' ? 'red' : 'blue')
       .build('cast', { parent: this.head, loc: [0, .01, s.headR * (name === 'Gus' ? .42 : .55)] });
     this.cap.scale.set(s.headScale[0] * .95, 1, name === 'Gus' ? .9 : 1); this.cap.rotation.x = -.12; this.cap.visible = false;
     // state
