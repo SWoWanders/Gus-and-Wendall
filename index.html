@@ -105,8 +105,10 @@
   <select id="caps"><option value="on">On</option><option value="off">Off</option></select>
   <label for="free">Puttering Time (chess, ukuleles, art) after every 3 episodes</label>
   <select id="free"><option value="on">On</option><option value="off">Off</option></select>
-  <label for="song">Recap song after each story</label>
+  <label for="song">Song at the end of each episode</label>
   <select id="song"><option value="on">On</option><option value="off">Off</option></select>
+  <label for="bgjazz">Soft background jazz when the flat is quiet</label>
+  <select id="bgjazz"><option value="on">On</option><option value="off">Off</option></select>
   <label for="viewer">Your name (what they call you)</label>
   <input type="text" id="viewer" maxlength="30" placeholder="friend">
   <h4>Sound</h4>
@@ -3110,6 +3112,24 @@ function resumeRecord(s) {
   if (s.kind === 'classical') playClassical(s.i, ...s.at); else if (s.kind === 'rock') playRock(s.i, ...s.at); else if (s.kind === 'jazz') playJazz(s.i);
   diag('The record carries on where it left off');
 }
+// "Slow Afternoon": quiet, mellow ballad that fills the flat when nothing else is making sound. Electric piano over
+// brushes and a walking bass, soft and slow. Theme in F (0 = F, 7 = the F above).
+const BG_TUNE = { title: 'Slow Afternoon', band: 'The Art Corner Trio', minutes: 60, bright: false, level: .32, soft: true, inst: 'rhodes',
+  bpm: 72, beats: 4, key: 53, scale: 'maj', swing: .25,
+  prog: [[2, 'm7'], [7, 'd7'], [0, 'M7'], [9, 'm7'], [2, 'm7'], [7, 'd7'], [4, 'm7'], [9, 'd7']],
+  tune: [[null, 4], [5, 4], [4, 4], [3, 4],   [2, 8], [1, 8],   [2, 4], [4, 4], [6, 8],   [5, 12], [null, 4],
+         [null, 4], [3, 4], [5, 4], [7, 4],   [6, 8], [5, 4], [4, 4],   [4, 8], [2, 8],   [2, 16]] };
+const BG = { on: false, quietSince: 0 };
+// every few seconds: if the flat is quiet (no record, no TV, no ukuleles, no singing), the soft background jazz fades in;
+// the moment anything else makes music, it fades out again
+function bgMusicTick() {
+  if (!AC || typeof SHOW === 'undefined') return;
+  const quiet = store.get('bgjazz', 'on') === 'on' && SHOW.mode === 'day' && !MUSIC.playing && TVS.show === 'off' && !(WEN && WEN.ukePlay) && !(GUS && GUS.ukePlay) && !SHOW.singing && !document.hidden;
+  const mine = JAZZ.piece === BG_TUNE;
+  if (!quiet) { BG.quietSince = 0; if (mine) JAZZ.stop(); BG.on = false; return; }
+  if (!BG.quietSince) BG.quietSince = Date.now();
+  if (!mine && !JAZZ.on && Date.now() - BG.quietSince > 8000) { JAZZ.start(BG_TUNE); BG.on = true; }
+}
 function playBinderJazz() { if (!AC) return; MUSIC.paused = pauseRecord(); if (MUSIC.paused) diag('The record is paused for looking back together'); stopMusic(); MUSIC.playing = { kind: 'binder', piece: BINDER_TUNE }; JAZZ.start(BINDER_TUNE); }   // background music for the scene, not a record
 function stopBinderJazz() { if (MUSIC.playing && MUSIC.playing.piece === BINDER_TUNE) { stopMusic(); const s = MUSIC.paused; MUSIC.paused = null; if (s) setTimeout(() => resumeRecord(s), 1600); } }
 const JAZZ = (() => {
@@ -3173,14 +3193,15 @@ const JAZZ = (() => {
     // upright bass: four to the bar, walking toward the next chord
     if (pos % 4 === 0) { const k = pos / 4, q = QUAL[S.prog[bar % S.prog.length][1]], nxt = chord(S, bar + 1)[0] - 12, w = [root, root + q[1], root + 7, nxt + (Rn() < .5 ? 1 : -1)]; I.bass(T, w[k], spb * .9, .85); }
     // brushes: a sweep through each half bar, a tap on 2 and 4, the ride's ding, ding-a ding
-    if (pos === 0 || pos === 8) swish(T, spb * 1.9, 1);
-    if (pos === 4 || pos === 12) { D.brush(T, 1.1); hit(T, 'highpass', 6500, .02, .03); }
-    if (pos % 4 === 0) D.ride(T, pos % 8 ? .8 : 1); if (pos === 6 || pos === 14) D.ride(T, .55);
-    // vibes comping, Charleston rhythm, under the tune
-    if (pos === 0 || pos === 6) cn.slice(1, 4).forEach((m, k) => I.vib(T + k * .012, m, spb * .9, .22));
+    const sv = S.soft ? .55 : 1, lead = I[S.inst || 'vib'];
+    if (pos === 0 || pos === 8) swish(T, spb * 1.9, sv);
+    if (pos === 4 || pos === 12) { D.brush(T, 1.1 * sv); if (!S.soft) hit(T, 'highpass', 6500, .02, .03); }
+    if (pos % 4 === 0) D.ride(T, (pos % 8 ? .8 : 1) * sv); if (!S.soft && (pos === 6 || pos === 14)) D.ride(T, .55);
+    // comping chords under the tune (Charleston rhythm; a slow ballad just holds them)
+    if (S.soft ? pos === 0 : (pos === 0 || pos === 6)) cn.slice(1, 4).forEach((m, k) => lead(T + k * .015, m, spb * (S.soft ? 3.6 : .9), S.soft ? .3 : .22));
     const chorus = Math.floor(bar / 8), ev = tuneEvents(S), at = (bar % 8) * 16 + pos;
-    if (chorus % 3 !== 1) { const e = ev[at % S._len]; if (e) I.vib(T, sn(S, e[0]), e[1] * spb / 4, 1.05); }
-    else if (pos % 2 === 0) { const Rm = rng(J.seed * 31 + at); if (Rm() < .55 || pos === 0) { J.deg = J.deg == null ? 4 : Math.max(0, Math.min(10, J.deg + Math.round((Rm() - .5) * 4))); if (pos % 4 === 0) J.deg = near(S, J.deg, cn); I.vib(T, sn(S, J.deg), spb * (.5 + Math.floor(Rm() * 2) * .5), .9 + Rm() * .25); } }
+    if (chorus % 3 !== 1) { const e = ev[at % S._len]; if (e) lead(T, sn(S, e[0]), e[1] * spb / 4, S.soft ? .8 : 1.05); }
+    else if (pos % 2 === 0) { const Rm = rng(J.seed * 31 + at); if (Rm() < (S.soft ? .3 : .55) || pos === 0) { J.deg = J.deg == null ? 4 : Math.max(0, Math.min(10, J.deg + Math.round((Rm() - .5) * 4))); if (pos % 4 === 0) J.deg = near(S, J.deg, cn); lead(T, sn(S, J.deg), spb * (.5 + Math.floor(Rm() * 2) * .5) * (S.soft ? 2 : 1), (S.soft ? .65 : .9) + Rm() * .25); } }
   }
   function step(t) {
     if (J.S.tune) { const S = J.S, spb = 60 / S.bpm, per = S.beats * 4, i = J.step, bar = Math.floor(i / per), pos = i % per; tuneStep(S, t, i, bar, pos, chord(S, bar), spb); J.step++; return; }
@@ -3226,7 +3247,7 @@ const JAZZ = (() => {
     if (J.out && AC) { J.out.gain.cancelScheduledValues(AC.currentTime); J.out.gain.setTargetAtTime(0, AC.currentTime, quick ? .05 : .3); }
   }
   function level(v) { if (J.out && AC && J.on) J.out.gain.setTargetAtTime(v, AC.currentTime, .3); }
-  return { start, stop, level, get on() { return J.on; } };
+  return { start, stop, level, get on() { return J.on; }, get piece() { return J.on ? J.S : null; } };
 })();
 function playJazz(i) {
   stopMusic();
@@ -6254,6 +6275,9 @@ FORMAT: one line per row: W: (Wendell sings), G: (Gus sings) or B: (both sing to
   return templateSong(st);
 }
 async function singSong(song) {
+  SHOW.singing = true; try { return await singSongInner(...arguments); } finally { SHOW.singing = false; }
+}
+async function singSongInner(song) {
   if (!song || !song.length || SHOW.mode !== 'day') return;
   if (MUSIC.playing && MUSIC.playing.kind === 'jazz') stopMusic();
   if (SHOW.planter) await leavePlanter();
@@ -7815,6 +7839,7 @@ function wireUI() {
   $('#volM').value = store.get('volM', .35); $('#volM').oninput = e => { store.set('volM', +e.target.value); if (musicGain) { musicGain.gain.cancelScheduledValues(0); musicGain.gain.value = +e.target.value; } };
   $('#free').value = store.get('free', 'on'); $('#free').onchange = e => store.set('free', e.target.value);
   $('#song').value = store.get('song', 'on'); $('#song').onchange = e => store.set('song', e.target.value);
+  $('#bgjazz').value = store.get('bgjazz', 'on'); $('#bgjazz').onchange = e => { store.set('bgjazz', e.target.value); bgMusicTick(); };
   $('#volJ').value = store.get('volJ', .5); $('#volJ').oninput = e => { store.set('volJ', +e.target.value); JAZZ.level(+e.target.value); };
   $('#volL').value = store.get('volL', .5); $('#volL').oninput = e => { store.set('volL', +e.target.value); };
   $('#lTest').onclick = () => { initAudio(); LAUGH.lastT = 0; if (LAUGH.mode === 'none') { LAUGH.load().then(() => LAUGH.play(false)); } else LAUGH.play(false); };
@@ -7938,7 +7963,7 @@ function init() {
   buildMaterials(); buildPropMaterials(); rand = mulberry32(1974);
   buildArchitecture(); buildExterior(); buildLivingRoom(); buildKitchen(); buildBedroom(); buildBathroom(); buildFamily(); buildPrecip(); buildLighting();
   rand = Math.random;
-  WEN = new Puppet('Wendell'); GUS = new Puppet('Gus'); try { buildCanadaMap(); } catch (e) { diag("Map: " + e.message); } try { buildWhiteboard(); } catch (e) { diag("Whiteboard: " + e.message); } try { makeSmock(WEN); makeSmock(GUS); } catch (e) { diag('Smocks: ' + e.message); } try { localStorage.removeItem('wg_liked'); localStorage.removeItem('wg_disliked'); } catch {}   // the thumbs buttons are gone
+  WEN = new Puppet('Wendell'); GUS = new Puppet('Gus'); setInterval(() => { try { bgMusicTick(); } catch {} }, 3000); try { buildCanadaMap(); } catch (e) { diag("Map: " + e.message); } try { buildWhiteboard(); } catch (e) { diag("Whiteboard: " + e.message); } try { makeSmock(WEN); makeSmock(GUS); } catch (e) { diag('Smocks: ' + e.message); } try { localStorage.removeItem('wg_liked'); localStorage.removeItem('wg_disliked'); } catch {}   // the thumbs buttons are gone
   // pages filed before pictures were kept (names only) are cleared out, along with an old picture-less painting on the line
   { const n = (MEM.gallery || []).length; MEM.gallery = (MEM.gallery || []).filter(g => g.img); if (MEM.drying && !MEM.drying.img) MEM.drying = null;
     // pages filed before there were numbered binders go into binder 1, 2, ... in the order they were made
@@ -7950,7 +7975,7 @@ function init() {
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { BG, BG_TUNE, JAZZ, bgMusicTick, TVS, parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
