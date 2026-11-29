@@ -5840,11 +5840,11 @@ function templateSong(st) {
   const first = Math.random() < .5 ? 'Gus' : 'Wendell', second = first === 'Gus' ? 'Wendell' : 'Gus';
   return [{ who: first, say: f(o1) }, { who: second, say: f(o2) }, { who: second, say: f(f1) }, { who: first, say: f(f2) }, { who: 'Both', say: f(l1) }, { who: 'Both', say: f(l2) }, { who: 'Both', say: pickR(SONG_CLOSE) }];
 }
-function checkSong(lines) {
+function checkSong(lines, max = 8) {
   const ok = lines.filter(l => l.say && l.say.split(/\s+/).length <= 13 && !BANNED.test(l.say) && !NEVER_SAY.test(l.say) && !/\bthe end\b|goodbye|bye[- ]bye|see you next time/i.test(l.say));
   if (ok.length < 4) return null;
   let pairs = 0; for (let i = 0; i + 1 < ok.length; i += 2) if (rhymes(ok[i].say, ok[i + 1].say)) pairs++;
-  return pairs >= Math.min(2, Math.floor(ok.length / 2)) ? ok.slice(0, 8) : null;
+  return pairs >= Math.min(2, Math.floor(ok.length / 2)) ? ok.slice(0, max) : null;
 }
 function parseSong(text) {
   return String(text).split(/\n+/).map(r => {
@@ -5937,7 +5937,7 @@ async function runStoryline(st) {
     }
     const prevForNext = SHOW.history.concat(lines.map(l => `${l.who}: ${l.say}`));
     if (b + 1 < st.beats.length) next = writeBeat(st, b + 1, prevForNext).catch(() => null);
-    if (b === st.beats.length - 1 && !st.songP) st.songP = writeSong(st).catch(() => templateSong(st));
+    if (b === st.beats.length - 1 && !st.songP && !st.noSong) st.songP = writeSong(st).catch(() => templateSong(st));
     for (const raw of lines) {
       await handleChat();
       if (REF.fridgeTarget === 1 && REF.fridgeAt && performance.now() - REF.fridgeAt > 14000 && SHOW.mode === 'day') await fridgeReminder();
@@ -5956,7 +5956,7 @@ async function runStoryline(st) {
     if (SHOW.planter) await leavePlanter();
   }
   if (REF.fridgeTarget) REF.fridgeTarget = 0;
-  if (SHOW.mode === 'day' && !st.cut && store.get('song', 'on') === 'on') { try { const song = await waitWithBusiness(st.songP || writeSong(st), 20000); await singSong(song || templateSong(st)); } catch (e) { diag('Song skipped: ' + e.message); songBacking(false); } }
+  if (SHOW.mode === 'day' && !st.cut && !st.noSong && store.get('song', 'on') === 'on') { try { const song = await waitWithBusiness(st.songP || writeSong(st), 20000); await singSong(song || templateSong(st)); } catch (e) { diag('Song skipped: ' + e.message); songBacking(false); } }
   if (st.planterUsed || st.element === 'planter') MEM.journal.push({ t: Date.now(), note: `Big Gus visited about "${st.title}".` });
   saveMem();
 }
@@ -7009,8 +7009,7 @@ function pickFromRoster() {
   const NEEDS = { 's:thunder': isStorm, 'p:A picnic is planned, then it rains (check the real weather), so they picnic on the rug': isWet };
   const weatherOk = r => !NEEDS[r.id] || NEEDS[r.id]();
   let pool = rosterAll().filter(r => !MEM.epUsed.ids.includes(r.id) && (canWrite || r.kind === 'script') && weatherOk(r));
-  if (!pool.length && !canWrite) { MEM.epUsed.ids = MEM.epUsed.ids.filter(id => !id.startsWith('s:')); pool = rosterAll().filter(r => r.kind === 'script' && weatherOk(r)); }
-  if (!pool.length) { MEM.epUsed.ids = []; pool = rosterAll().filter(weatherOk); }
+  if (!pool.length) return null;   // nothing fresh left today: no repeats, so this slot becomes a Puttering activity instead
   const r = pickR(pool); MEM.epUsed.ids.push(r.id); saveMem(); return r;
 }
 async function planFromRoster(r) {
@@ -7106,21 +7105,108 @@ async function afterStoryActivity(st) {
   try { await fns[pickK](); } catch (e) { diag('After the story: ' + e.message); }
   putterCleanup();
 }
-async function runEpisode() {
-  const t0 = Date.now(), r = pickFromRoster(); SHOW.epStart = t0; SHOW.epEnd = t0 + EP_MS;
-  diag(`Episode: "${r.title}" (${r.kind}), ${MEM.epUsed.ids.length} of ${rosterAll().length} used today`);
-  const planP = planFromRoster(r).catch(() => null);
-  await couchSit();
-  await openingChat(r);
-  let st = await waitWithBusiness(planP, 30000);
-  if (!st) { if (r.kind !== 'script') diag('The writers could not plan this one, so a written script plays instead'); st = r.kind === 'script' ? scriptPlan(r.script, true) : (scriptPlan() || scriptPlan(pickR(SCRIPTS.filter(s => s.id !== 'bedtime')).id, true)); }
-  st.rosterId = r.id; st.epStart = t0;
+// ============================================================================
+// AN EPISODE (Stephen's running order):
+//  1. seated on the couch   2. a short chat   3. story A   4. Puttering Time (one activity)
+//  5. story B   6. a rhyming song about everything so far (the day's not done!)
+//  then: hands emptied (everything back in its place), back to the couch, sit down. The next episode starts from there.
+// Stories are written by the AI writers inside the guardrails; with no writers, the premade scripts play exactly as written.
+// No story or script repeats in the same Ottawa day: when they run out, that slot becomes another Puttering activity.
+// ============================================================================
+const ACTS = { chess: ['a game of chess', () => playChess()], ukuleles: ['the ukuleles', () => ukuleleTime()], art: ['the Art Corner', () => artTime()] };
+async function puttering(avoid = []) {
+  if (store.get('free', 'on') !== 'on') return null;
+  const last = MEM.lastPutter || [], keys = Object.keys(ACTS).filter(k => !avoid.includes(k));
+  const fresh = keys.filter(k => !last.includes(k)), k = pickR(fresh.length ? fresh : keys);
+  MEM.lastPutter = [k, ...last.filter(x => x !== k)].slice(0, 2); saveMem();
+  diag('Puttering Time: ' + ACTS[k][0]);
+  await performLine({ who: 'Gus', say: pickR(['Puttering Time!', "It's Puttering Time, Wendell!", 'Ahh. Puttering Time.']), e: 'excited' });
+  await performLine({ who: 'Wendell', say: pickR(['My favourite time for pottering about.', 'Time to putter. Splendid.', 'What shall we putter at?']), e: 'happy' });
   couchStand();
-  await runStoryline(st);
-  if (SHOW.mode === 'day' && (!aiReady() || st.cut) && ottawaNow().hf < 20.5 && Date.now() < t0 + EP_MS - 8 * 60e3) await afterStoryActivity(st);
-  // back to the couch to finish (unless it's time for bed: then they head straight to bed)
-  if (SHOW.mode === 'day' && ottawaNow().hf < 20.75) { await couchSit(); await closingChat(st, t0 + EP_MS); }
-  diag(`Episode finished after ${Math.round((Date.now() - t0) / 60000)} min`);
+  try { await ACTS[k][1](); } catch (e) { diag('Puttering: ' + e.message); }
+  putterCleanup();
+  if (SHOW.mode === 'day') await putterChat(1);
+  return k;
+}
+async function getStory(r, planP) {
+  let st = await waitWithBusiness(planP, 30000);
+  if (!st) { if (r.kind !== 'script') diag('The writers could not plan this one, so a written script plays instead'); st = r.kind === 'script' ? scriptPlan(r.script, true) : scriptPlan(); }
+  if (st) { st.rosterId = r.id; st.noSong = true; }
+  return st;
+}
+// the end-of-episode song: story A, what they puttered at, story B, what they learned, and on with the day
+const ACT_COUPLETS = {
+  chess: [["We played some chess and moved with care,", "a knight, a pawn, a bishop there!"], ["Then chess! We thought before each move,", "and every game helps us improve!"]],
+  ukuleles: [["We strummed our ukes and played along,", "and filled the flat with a happy song!"], ["We tuned our strings and found our beat,", "from Wendell's head to Gus's feet!"]],
+  art: [["We made some art with paint and pen,", "and filed it in our binder then!"], ["We painted pictures, bright and new,", "with yellow, red and lots of blue!"]]
+};
+function templateDaySong(parts) {
+  const out = [], who = i => i % 2 ? 'Wendell' : 'Gus';
+  const stories = parts.filter(x => x.st), acts = parts.filter(x => x.act);
+  for (const x of parts) {
+    if (x.st) { const s = templateSong(x.st); out.push({ who: who(out.length), say: s[0].say }, { who: who(out.length + 1), say: s[1].say }); }
+    else if (x.act) { const [a, b] = pickR(ACT_COUPLETS[x.act]); out.push({ who: who(out.length), say: a }, { who: who(out.length + 1), say: b }); }
+  }
+  const L = stories.map(x => String(x.st.lesson || 'helping each other'));
+  if (L.length >= 2) out.push({ who: 'Both', say: `We learned about ${L[0]} today,` }, { who: 'Both', say: `and ${L[1]} along the way!` });
+  else if (L.length === 1) out.push({ who: 'Both', say: `We learned about ${L[0]} today,` }, { who: 'Both', say: 'and had some fun along the way!' });
+  out.push({ who: 'Both', say: pickR(['Now on we go, the day\'s not done!', 'And on we go, there\'s more to come!', 'The day\'s not done, so on we go!']) });
+  return out;
+}
+async function writeDaySong(parts) {
+  const told = parts.map((x, i) => x.st ? `${i + 1}. a story, "${x.st.title}": ${x.st.premise} (lesson: ${x.st.lesson})` : `${i + 1}. Puttering Time: ${ACTS[x.act][0]}`).join('\n');
+  if (aiReady()) {
+    try {
+      const t = await ai(MIND.writers, [{ role: 'system', content: `${SHEET.Wendell}\n${SHEET.Gus}\nYou write short, original, rhyming songs for little kids.` }, { role: 'user', content: `Write the little rhyming song Wendell and Gus sing on their couch to sum up what they have done and learned so far today, in their gentle puppet show for children aged 4 to 9.
+WHAT THEY DID, IN ORDER:
+${told}
+SOME OF WHAT WAS SAID: ${SHOW.history.slice(-10).join(' / ')}
+Write 8 or 9 lines in rhyming couplets: a couplet for each thing they did, in that order; then a couplet about what they learned, said simply and warmly; then one last line that bounces on, because the day is not done yet.
+5 to 10 short words per line, simple words, a bouncy beat. Completely original words. No "the end", no goodbyes, no mention of a show, episode or audience.
+FORMAT: one line per row: W: (Wendell sings), G: (Gus sings) or B: (both sing together). Nothing else.` }], 320, .9);
+      const song = t && checkSong(parseSong(t), 10); if (song) { diag(`Episode song written (${song.length} lines)`); return song; }
+      diag('The episode song from the writers did not rhyme or fit, so they sang one from the song book');
+    } catch (e) { diag('Episode song: ' + e.message); }
+  }
+  return templateDaySong(parts);
+}
+async function emptyHandsToCouch() {
+  if (WEN.held() || GUS.held()) await Promise.all([putAwayHeld(WEN), sleep(400).then(() => putAwayHeld(GUS))]);
+  await couchSit();
+}
+async function runEpisode() {
+  const t0 = Date.now(); SHOW.epStart = t0; SHOW.epEnd = t0 + EP_MS;
+  const late = () => SHOW.mode !== 'day' || ottawaNow().hf >= 20.6;
+  const rA = pickFromRoster();
+  diag(`Episode: ${rA ? `"${rA.title}" (${rA.kind})` : 'no fresh stories left today'}, ${MEM.epUsed.ids.length} of ${rosterAll().length} stories used today`);
+  const planA = rA ? planFromRoster(rA).catch(() => null) : null;
+  // 1, 2: on the couch, a short chat
+  await couchSit();
+  await openingChat(rA || { title: 'a quiet afternoon', kind: 'free' });
+  const parts = [];
+  // 3: story A (and story B gets planned while A plays)
+  const stA = rA ? await getStory(rA, planA) : null;
+  const rB = pickFromRoster(); const planB = rB ? planFromRoster(rB).catch(() => null) : null;
+  if (stA && !late()) { stA.epStart = t0; couchStand(); await runStoryline(stA); if (!stA.cut) parts.push({ st: stA }); }
+  else if (!late()) { const k = await puttering(); if (k) parts.push({ act: k }); }
+  // 4: Puttering Time
+  if (!late()) { const k = await puttering(parts.filter(x => x.act).map(x => x.act)); if (k) parts.push({ act: k }); }
+  // 5: story B
+  if (!late()) {
+    const stB = rB ? await getStory(rB, planB) : null;
+    if (stB) { stB.epStart = t0; await runStoryline(stB); if (!stB.cut) parts.push({ st: stB }); }
+    else { const k = await puttering(parts.filter(x => x.act).map(x => x.act)); if (k) parts.push({ act: k }); }
+  }
+  // 6: the song about all of it, sung from the couch
+  if (SHOW.mode === 'day' && parts.length && store.get('song', 'on') === 'on' && ottawaNow().hf < 20.75) {
+    const songP = writeDaySong(parts).catch(() => templateDaySong(parts));
+    await emptyHandsToCouch();
+    try { const song = await waitWithBusiness(songP, 25000); await singSong(song || templateDaySong(parts)); } catch (e) { diag('Song skipped: ' + e.message); }
+  }
+  // the end: hands empty, everything in its place, back on the couch
+  if (SHOW.mode === 'day' && ottawaNow().hf < 20.75) await emptyHandsToCouch();
+  saveMem();
+  diag(`Episode finished after ${Math.round((Date.now() - t0) / 60000)} min: ${parts.map(x => x.st ? x.st.title : ACTS[x.act][0]).join(', ')}`);
 }
 // ---- Puttering Time: their own time to potter about, about 22 minutes ----
 function putterCleanup() {
@@ -7201,9 +7287,7 @@ async function showLoop() {
       if (SHOW.mode === 'night') { if (isWakeTime()) { await morningWake(); await sleep(1500); continue; } await nightLoop(); continue; }
       if (isNightTime()) { tuckIn(); continue; }
       if (ottawaNow().hf >= 20.75) { if (!doneToday('bedtime')) await bedtime(); else tuckIn(); continue; }
-      if (await watched(runEpisode)) continue;
-      FREE.since++;
-      if (FREE.since >= 3 && SHOW.mode === 'day' && ottawaNow().hf < 20.75 && store.get('free', 'on') === 'on') { await watched(putteringTime); putterCleanup(); }
+      await watched(runEpisode); putterCleanup();          // each episode has its own Puttering Time in the middle
     } catch (e) { diag('Show loop recovered from: ' + (e && e.message)); await sleep(1500); }
   }
 }
@@ -7482,7 +7566,7 @@ function init() {
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
