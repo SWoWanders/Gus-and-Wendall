@@ -62,8 +62,6 @@
 
 <div id="hud" class="hidden">
   <button class="hb" id="bAI" title="Is the AI writing?">🧠</button>
-  <button class="hb" id="bUp" title="Loved that">👍</button>
-  <button class="hb" id="bDown" title="Not for me">👎</button>
   <button class="hb" id="bChat" title="Talk to them">💬</button>
   <button class="hb" id="bSet" title="Settings">⚙</button>
   <button class="hb" id="bRec" title="Hide buttons for recording">🎬</button>
@@ -975,9 +973,9 @@ function buildBedroom() {
   const df = new Part('Dresser_Drawers', .004);
   for (const cx of [-.3, .3]) for (const zc of [.24, .48, .72]) { df.box([cx, -.25, zc], [.57, .02, .22], M.Teak); df.box([cx, -.27, zc], [.2, .015, .015], M.Chrome); }
   df.build('bedroom', { loc: dloc, rotZ: 90 });
-  new Part('Photo_Frame', .004).box([4.86, 1.3, .99], [.03, .12, .3], M.Walnut).rod([4.83, 1.3, .86], [4.8, 1.3, .95], .004, M.Walnut, 6).build('bedroom');
+  new Part('Photo_Frame', .004).box([4.62, 1.535, .99], [.03, .12, .3], M.Walnut).rod([4.59, 1.535, .86], [4.56, 1.535, .95], .004, M.Walnut, 6).build('bedroom');   // at the far end, leaving room to open a binder
   const ps = canvasTex(96, 320); paintPhotoStrip(ps.ctx, 96, 320); ps.tex.needsUpdate = true;
-  card('bedroom', .09, .28, ps.tex, [4.877, 1.3, .99], FACE_POS_X, false);
+  card('bedroom', .09, .28, ps.tex, [4.637, 1.535, .99], FACE_POS_X, false);
   new Part('Dresser_Plant').cyl([4.85, .6, .92], .06, .12, M.Terracotta, { segs: 16, r2: .07 }).sphere([4.85, .6, 1.02], .08, M.Plant, { scale: [1, 1, .8] }).build('bedroom');
   // (the old round mirror above the dresser made way for the Magic Frame: see the Art Corner)
   const rug = new Part('Rug_Nested'), rcol = [M.RugRust, M.RugCream, M.RugBrown, M.Mustard];
@@ -2942,9 +2940,9 @@ const ROCK = [
 ];
 const MUSIC = { playing: null, timer: null, until: 0 };
 function stopMusic() { clearTimeout(MUSIC.timer); MUSIC.playing = null; if (typeof JAZZ !== 'undefined') JAZZ.stop(); }
-function playClassical(i) {
+function playClassical(i, n = 0, loops = 0) {
   stopMusic(); const piece = typeof i === 'number' ? CLASSICAL[i % CLASSICAL.length] : pickR(CLASSICAL);
-  MUSIC.playing = { kind: 'classical', piece }; let n = 0, loops = 0;
+  MUSIC.playing = { kind: 'classical', piece, at: () => [n, loops] };
   const step = () => {
     if (!MUSIC.playing || MUSIC.playing.piece !== piece) return;
     const [m, beats] = piece.notes[n], dur = beats * 60 / piece.bpm;
@@ -2954,11 +2952,11 @@ function playClassical(i) {
   };
   step(); return piece;
 }
-function playRock(i) {
+function playRock(i, from = 0) {
   stopMusic(); const al = typeof i === 'number' ? ROCK[i % ROCK.length] : pickR(ROCK);
-  MUSIC.playing = { kind: 'rock', piece: al };
+  MUSIC.playing = { kind: 'rock', piece: al, at: () => [n] };
   const r = mulberry32(al.seed), pent = [0, 3, 5, 7, 10, 12], riff = Array.from({ length: 8 }, () => pent[Math.floor(r() * pent.length)]);
-  const beat = 60 / al.bpm / 2; let n = 0;
+  const beat = 60 / al.bpm / 2; let n = from;
   const step = () => {
     if (!MUSIC.playing || MUSIC.playing.piece !== al) return;
     const t8 = n % 8;
@@ -2982,6 +2980,28 @@ const JAZZ_RECORDS = [
   { title: 'Moonlit Window', band: 'Ottawa Valley Nocturne', minutes: 5,
     bpm: 58, beats: 4, key: 50, scale: 'dor', swing: 0, prog: [[0, 'm9'], [0, 'm9'], [10, 'M7'], [10, 'M7'], [8, 'M7'], [8, 'M7'], [10, 'M'], [7, 'm7']], lead: 'bell', pad: 1, bass: 'drone', drums: null }
 ];
+// "Turning Pages": breezy mid-century jazz for looking back through the art binders. Bright vibraphone theme,
+// upright bass walking in quarter notes, brushes on the snare. Theme in F; numbers are scale steps (0 = F, 7 = the F above).
+const BINDER_TUNE = { title: 'Turning Pages', band: 'The Art Corner Trio', minutes: 12, bright: true, level: .8,
+  bpm: 138, beats: 4, key: 53, scale: 'maj', swing: .32,
+  prog: [[0, 'M7'], [9, 'm7'], [2, 'm7'], [7, 'd7'], [4, 'm7'], [9, 'd7'], [2, 'm7'], [7, 'd7']],
+  tune: [[4, 2], [6, 2], [7, 4], [6, 2], [4, 2], [2, 4],   [5, 4], [4, 2], [2, 2], [0, 8],
+         [null, 2], [1, 2], [3, 2], [5, 2], [7, 4], [5, 4],   [6, 2], [5, 2], [4, 2], [3, 2], [1, 8],
+         [6, 2], [8, 2], [9, 4], [8, 2], [6, 2], [4, 4],   [2, 4], [5, 2], [4, 2], [2, 8],
+         [3, 2], [5, 2], [7, 2], [8, 2], [7, 4], [5, 4],   [6, 4], [4, 4], [7, 8]] };
+// a record that was playing waits, paused, while the binder music plays, then carries on from where it was
+function pauseRecord() {
+  const P = MUSIC.playing; if (!P || P.piece === BINDER_TUNE) return null;
+  const list = { classical: CLASSICAL, rock: ROCK, jazz: JAZZ_RECORDS }[P.kind], saved = { kind: P.kind, i: list ? list.indexOf(P.piece) : -1, at: P.at ? P.at() : [] };
+  stopMusic(); return saved.i < 0 ? null : saved;
+}
+function resumeRecord(s) {
+  if (!s || MUSIC.playing) return;
+  if (s.kind === 'classical') playClassical(s.i, ...s.at); else if (s.kind === 'rock') playRock(s.i, ...s.at); else if (s.kind === 'jazz') playJazz(s.i);
+  diag('The record carries on where it left off');
+}
+function playBinderJazz() { if (!AC) return; MUSIC.paused = pauseRecord(); if (MUSIC.paused) diag('The record is paused for looking back together'); stopMusic(); MUSIC.playing = { kind: 'binder', piece: BINDER_TUNE }; JAZZ.start(BINDER_TUNE); }   // background music for the scene, not a record
+function stopBinderJazz() { if (MUSIC.playing && MUSIC.playing.piece === BINDER_TUNE) { stopMusic(); const s = MUSIC.paused; MUSIC.paused = null; if (s) setTimeout(() => resumeRecord(s), 1600); } }
 const JAZZ = (() => {
   const QUAL = { M: [0, 4, 7], m: [0, 3, 7], M7: [0, 4, 7, 11], m7: [0, 3, 7, 10], d7: [0, 4, 7, 10], m9: [0, 3, 7, 10, 14], M9: [0, 4, 7, 11, 14] };
   const SCALE = { maj: [0, 2, 4, 5, 7, 9, 11], dor: [0, 2, 3, 5, 7, 9, 10] };
@@ -2993,7 +3013,7 @@ const JAZZ = (() => {
     J.out = AC.createGain(); J.out.gain.value = 0;
     const hp = AC.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 110;
     const pk = AC.createBiquadFilter(); pk.type = 'peaking'; pk.frequency.value = 1400; pk.gain.value = 3; pk.Q.value = .7;
-    const lp = AC.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 4200;   // a little duller: it's coming off a record across the room
+    const lp = AC.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 4200; J.lp = lp;   // a little duller: it's coming off a record across the room
     J.bus = AC.createGain(); J.bus.connect(hp); hp.connect(pk); pk.connect(lp); lp.connect(J.out); J.out.connect(musicGain);
   }
   const env = (g, t, atk, peak, dec) => { g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(peak, t + atk); g.gain.setTargetAtTime(.0001, t + atk, dec); };
@@ -3021,7 +3041,26 @@ const JAZZ = (() => {
   const chord = (S, bar) => { const [r, q] = S.prog[bar % S.prog.length]; return QUAL[q].map(x => S.key + r + x); };
   const sn = (S, deg) => { const sc = SCALE[S.scale], o = Math.floor(deg / 7), k = ((deg % 7) + 7) % 7; return S.key + 12 + sc[k] + 12 * o; };
   const near = (S, deg, cn) => { for (let d = 0; d < 4; d++) for (const s of [deg + d, deg - d]) { const m = sn(S, s); if (cn.some(c => (m - c) % 12 === 0)) return s; } return deg; };
+  // a written tune (vibraphone theme over walking bass and brushes), with an improvised chorus now and then
+  function tuneEvents(S) { if (S._ev) return S._ev; const ev = {}; let at = 0; for (const [d, n] of S.tune) { if (d != null) ev[at] = [d, n]; at += n; } S._len = at; return (S._ev = ev); }
+  function swish(t, dur, v) { const s = nsrc(), fl = AC.createBiquadFilter(), g = AC.createGain(); fl.type = 'bandpass'; fl.frequency.setValueAtTime(1800, t); fl.frequency.linearRampToValueAtTime(3200, t + dur); fl.Q.value = .6;
+    g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(.022 * v, t + dur * .35); g.gain.linearRampToValueAtTime(.0001, t + dur); s.connect(fl); fl.connect(g); g.connect(J.bus); s.start(t, Math.random()); s.stop(t + dur + .05); }
+  function tuneStep(S, t, i, bar, pos, cn, spb) {
+    const sw = pos % 4 === 2 ? S.swing * spb * .5 : 0, T = t + sw, root = cn[0] - 12, Rn = rng(J.seed * 77 + i);
+    // upright bass: four to the bar, walking toward the next chord
+    if (pos % 4 === 0) { const k = pos / 4, q = QUAL[S.prog[bar % S.prog.length][1]], nxt = chord(S, bar + 1)[0] - 12, w = [root, root + q[1], root + 7, nxt + (Rn() < .5 ? 1 : -1)]; I.bass(T, w[k], spb * .9, .85); }
+    // brushes: a sweep through each half bar, a tap on 2 and 4, the ride's ding, ding-a ding
+    if (pos === 0 || pos === 8) swish(T, spb * 1.9, 1);
+    if (pos === 4 || pos === 12) { D.brush(T, 1.1); hit(T, 'highpass', 6500, .02, .03); }
+    if (pos % 4 === 0) D.ride(T, pos % 8 ? .8 : 1); if (pos === 6 || pos === 14) D.ride(T, .55);
+    // vibes comping, Charleston rhythm, under the tune
+    if (pos === 0 || pos === 6) cn.slice(1, 4).forEach((m, k) => I.vib(T + k * .012, m, spb * .9, .22));
+    const chorus = Math.floor(bar / 8), ev = tuneEvents(S), at = (bar % 8) * 16 + pos;
+    if (chorus % 3 !== 1) { const e = ev[at % S._len]; if (e) I.vib(T, sn(S, e[0]), e[1] * spb / 4, 1.05); }
+    else if (pos % 2 === 0) { const Rm = rng(J.seed * 31 + at); if (Rm() < .55 || pos === 0) { J.deg = J.deg == null ? 4 : Math.max(0, Math.min(10, J.deg + Math.round((Rm() - .5) * 4))); if (pos % 4 === 0) J.deg = near(S, J.deg, cn); I.vib(T, sn(S, J.deg), spb * (.5 + Math.floor(Rm() * 2) * .5), .9 + Rm() * .25); } }
+  }
   function step(t) {
+    if (J.S.tune) { const S = J.S, spb = 60 / S.bpm, per = S.beats * 4, i = J.step, bar = Math.floor(i / per), pos = i % per; tuneStep(S, t, i, bar, pos, chord(S, bar), spb); J.step++; return; }
     const S = J.S, spb = 60 / S.bpm, per = S.beats * 4, i = J.step, bar = Math.floor(i / per), pos = i % per;
     const loop = Math.floor(bar / S.prog.length), R = rng(J.seed * 1000 + loop * 17 + (bar % 2)), Rn = rng(J.seed * 77 + i);
     const cn = chord(S, bar), T = t + ((pos % 2 === 1) ? S.swing * spb / 2 : 0), six = spb / 4;
@@ -3055,7 +3094,8 @@ const JAZZ = (() => {
   function start(S) {
     if (!AC) return; bus(); stop(true);
     J.S = S; J.on = true; J.step = 0; J.deg = null; J.seed = (Math.random() * 1e6) | 0; J.t = AC.currentTime + .15; J.ends = performance.now() + S.minutes * 60e3;
-    J.out.gain.cancelScheduledValues(AC.currentTime); J.out.gain.setTargetAtTime(+store.get('volJ', .5), AC.currentTime, .8);
+    if (J.lp) J.lp.frequency.value = S.bright ? 9000 : 4200;
+    J.out.gain.cancelScheduledValues(AC.currentTime); J.out.gain.setTargetAtTime(+store.get('volJ', .5) * (S.level || 1), AC.currentTime, .8);
     J.timer = setInterval(tick, 100);
   }
   function stop(quick) {
@@ -3394,22 +3434,8 @@ function buildArtCorner() {
   dl.build('bedroom');
   const dry = new THREE.Mesh(new THREE.PlaneGeometry(.46, .61), new THREE.MeshStandardMaterial({ roughness: .9, side: THREE.DoubleSide })); dry.rotation.y = Math.PI / 2; dry.rotation.z = 0;
   dry.rotation.set(Math.PI / 2, Math.PI / 2, 0); dry.position.set(L.x + .02, (L.y0 + L.y1) / 2, L.z - .31); dry.visible = false; COLL.bedroom.add(dry); R.dry = dry;
-  // Wendell's binder, on the dresser
-  const { ctx: bc, tex: btex } = canvasTex(256, 64); bc.fillStyle = '#FFFFFF'; bc.fillRect(0, 0, 256, 64); bc.strokeStyle = '#2E6FD8'; bc.lineWidth = 3; bc.strokeRect(8, 8, 240, 48);
-  bc.fillStyle = '#1B2A44'; bc.font = '700 24px Georgia, serif'; bc.textAlign = 'center'; bc.fillText('OUR ART', 128, 34); bc.font = 'italic 13px Georgia, serif'; bc.fillText('Wendell & Gus  ·  Vol. 1', 128, 51); btex.needsUpdate = true;
-  // the binder opens: a back cover, a stack of pages (the top one shows a saved picture), and a front cover on a hinge at the spine
-  const bnd = new Part('Art_Binder'); bnd.box([0, 0, .003], [.31, .26, .006], mat('BinderBlue', '#2E5FA8', .5));
-  bnd.box([0, .004, .026], [.296, .244, .04], mat('BinderPages', '#F3EEE2', .9));
-  bnd.box([0, -.128, .025], [.31, .008, .052], mat('BinderSpine', '#244C88', .5));
-  for (const x of [-.09, 0, .09]) bnd.cyl([x, -.112, .047], .011, .006, M.Brass, { segs: 10 });
-  const bobj = bnd.build('props', { loc: ART.binder });
-  const { cv: pcv, ctx: pctx, tex: ptex } = canvasTex(384, 480); R.pageCv = pcv; R.pageCtx = pctx; R.pageTex = ptex;
-  const page = new THREE.Mesh(new THREE.PlaneGeometry(.236, .29), new THREE.MeshStandardMaterial({ map: ptex, roughness: .92 })); page.position.set(0, .006, .0485); page.rotation.z = Math.PI / 2; bobj.add(page); R.page = page;   // reads the right way up for someone standing in front of the dresser
-  const hinge = new THREE.Group(); hinge.position.set(0, -.124, .05); bobj.add(hinge); R.binderHinge = hinge;
-  const cover = new THREE.Mesh(new THREE.BoxGeometry(.31, .26, .006), mat('BinderBlue', '#2E5FA8', .5)); cover.position.set(0, .128, .003); cover.castShadow = true; hinge.add(cover);
-  const label = new THREE.Mesh(new THREE.PlaneGeometry(.18, .045), new THREE.MeshStandardMaterial({ map: btex, roughness: .6 })); label.position.set(0, .128, .0062); label.rotation.z = Math.PI / 2; hinge.add(label);
-  drawBinderPage(null);
-  regItem('binder', bobj, "Wendell's labelled art binder");
+  // the art binders: a little wooden rack of them on the dresser, one volume after another
+  buildBinders();
   // "The Big Book of Art" on the living-room bookcase
   const bk = new Part('Art_Book'); bk.box([0, 0, .15], [.24, .045, .3], mat('ArtBookCover', '#7A2E5E', .55)); bk.box([0, .0235, .15], [.2, .002, .26], mat('ArtBookGold', '#D8B24A', .4, .6));
   regItem('art_book', bk.build('props', { loc: [4.22, 1.2, .935] }), 'The Big Book of Art');
@@ -4111,63 +4137,262 @@ function artImage(id, onload) {
   let url = null; try { url = localStorage.getItem(ART_IMG(id)); } catch {} if (!url) return null;
   const im = new Image(); im.onload = () => onload && onload(im); im.src = url; artImgCache[id] = im; return im.complete ? im : null;
 }
-function fileGallery(piece) {
-  MEM.gallery = [{ ...piece, filed: Date.now() }, ...(MEM.gallery || []).filter(g => g.t !== piece.t)];
-  for (const g of MEM.gallery.splice(80)) try { localStorage.removeItem(ART_IMG(g.t)); } catch {}
-  saveMem(); if (typeof LAPTOP !== 'undefined' && LAPTOP.page === 'binder') drawLaptopPage('binder');
+function loadArtImage(id) { return new Promise(res => { const im = artImage(id, () => res(im2())); const im2 = () => artImgCache[id] || null; if (im) return res(im); if (!artImgCache[id]) return res(null); artImgCache[id].addEventListener('load', () => res(artImgCache[id]), { once: true }); setTimeout(() => res(artImgCache[id] && artImgCache[id].complete ? artImgCache[id] : null), 2000); }); }
+
+// ============================================================================
+// THE ART BINDERS. Each holds 20 pictures: 10 real sheets, a picture printed on each side. When one fills up, the next
+// volume comes out of the drawer. They stand in a rack on the dresser; to read one, Wendell pulls it out, lays it flat,
+// opens the cover and turns the sheets one at a time with his fingers.
+// ============================================================================
+const BINDER = { per: 20, sheets: 10, keep: 4, W: .31, D: .26, dz: .0018, books: [], rack: { x: 4.745, y0: .735, step: .06, z: .862 },
+  read: [4.81, 1.354, .85], stand: [5.25, .95], lectern: [5.12, 1.74], gus: [5.5, 1.25], pool: [] };   // stand: by the rack; lectern: beside the open binder, out of the camera's way
+ART.binder = BINDER.read;
+const binderVol = () => Math.max(1, ...(MEM.gallery || []).map(g => g.vol || 1));
+const volPages = v => (MEM.gallery || []).filter(g => (g.vol || 1) === v).sort((x, y) => x.slot - y.slot);
+function binderLabel(ctx, W, H, vol, spine) {
+  ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, W, H); ctx.strokeStyle = '#2E6FD8'; ctx.lineWidth = 3; ctx.strokeRect(5, 5, W - 10, H - 10); ctx.fillStyle = '#1B2A44'; ctx.textAlign = 'center';
+  if (spine) { ctx.font = '700 26px Georgia, serif'; ctx.fillText(`OUR ART  ·  ${vol}`, W / 2, H / 2 + 9); }
+  else { ctx.font = '700 24px Georgia, serif'; ctx.fillText('OUR ART', W / 2, 32); ctx.font = 'italic 14px Georgia, serif'; ctx.fillText(`Wendell & Gus  ·  Vol. ${vol}`, W / 2, 52); }
+  ctx.textAlign = 'left';
 }
-// a binder page: the picture mounted on a cream page, with a neat label underneath
-function drawBinderPage(g) {
-  const c = ART.R.pageCtx, W = 384, H = 480; c.fillStyle = '#F6F1E4'; c.fillRect(0, 0, W, H);
+// a page with nothing on it yet (ring holes and faint lines)
+let BLANK_PAGE = null;
+function blankPageTex() {
+  if (BLANK_PAGE) return BLANK_PAGE; const { ctx: c, tex } = canvasTex(192, 240); c.fillStyle = '#F6F1E4'; c.fillRect(0, 0, 192, 240);
+  c.strokeStyle = '#D9CFB8'; c.lineWidth = 1.5; for (const y of [30, 120, 210]) { c.beginPath(); c.arc(11, y, 5, 0, 7); c.stroke(); }
+  tex.needsUpdate = true; return (BLANK_PAGE = tex);
+}
+// one page side: the picture mounted with photo corners, and a neat label underneath
+function drawPageSide(c, g) {
+  const W = 384, H = 480; c.fillStyle = '#F6F1E4'; c.fillRect(0, 0, W, H);
   c.strokeStyle = '#D9CFB8'; c.lineWidth = 2; for (const y of [60, 240, 420]) { c.beginPath(); c.arc(22, y, 9, 0, 7); c.stroke(); }
-  if (!g) { c.fillStyle = '#2E5FA8'; c.font = '700 30px Georgia, serif'; c.textAlign = 'center'; c.fillText('OUR ART', W / 2 + 10, 210); c.font = 'italic 18px Georgia, serif'; c.fillText('Everything we make', W / 2 + 10, 250); c.fillText('at the Art Corner', W / 2 + 10, 276); c.textAlign = 'left'; ART.R.pageTex.needsUpdate = true; return; }
-  const im = artImage(g.t, () => drawBinderPage(g)), x = 66, y = 28, w = 288, h = 384;
+  if (!g) return;
+  const im = artImgCache[g.t] && artImgCache[g.t].complete ? artImgCache[g.t] : null, x = 66, y = 28, w = 288, h = 384;
   c.fillStyle = 'rgba(0,0,0,.12)'; c.fillRect(x + 4, y + 5, w, h);
   if (im) c.drawImage(im, x, y, w, h); else { c.fillStyle = '#FFFFFF'; c.fillRect(x, y, w, h); c.fillStyle = '#8A8170'; c.font = 'italic 20px Georgia, serif'; c.textAlign = 'center'; c.fillText(g.subject, x + w / 2, y + h / 2); c.textAlign = 'left'; }
-  for (const [cx, cy] of [[x, y], [x + w, y], [x, y + h], [x + w, y + h]]) { c.fillStyle = '#E2D6B8'; c.beginPath(); c.moveTo(cx + (cx === x ? -8 : 8), cy); c.lineTo(cx, cy + (cy === y ? -8 : 8)); c.lineTo(cx + (cx === x ? 22 : -22), cy + (cy === y ? 22 : -22)); c.fill(); }   // photo corners
-  const d = new Date(g.t), when = d.toLocaleDateString('en-CA', { month: 'long', day: 'numeric', year: 'numeric' });
+  for (const [cx, cy] of [[x, y], [x + w, y], [x, y + h], [x + w, y + h]]) { c.fillStyle = '#E2D6B8'; c.beginPath(); c.moveTo(cx + (cx === x ? -8 : 8), cy); c.lineTo(cx, cy + (cy === y ? -8 : 8)); c.lineTo(cx + (cx === x ? 22 : -22), cy + (cy === y ? 22 : -22)); c.fill(); }
+  const when = new Date(g.t).toLocaleDateString('en-CA', { month: 'long', day: 'numeric', year: 'numeric' });
   c.fillStyle = '#1B2A44'; c.font = 'italic 19px Georgia, serif'; let t = `${g.subject[0].toUpperCase() + g.subject.slice(1)}, by ${g.by}`; while (c.measureText(t).width > 300 && t.length > 8) t = t.slice(0, -2); c.fillText(t, x, 440);
-  c.font = '15px Georgia, serif'; c.fillStyle = '#5A5446'; c.fillText(`${g.medium === 'paint' ? 'Watercolour' : 'Markers'} · ${when}`, x, 463);
-  ART.R.pageTex.needsUpdate = true;
+  c.font = '15px Georgia, serif'; c.fillStyle = '#5A5446'; c.fillText(`${g.medium === 'paint' ? 'Watercolour' : 'Markers'} · ${when}  ·  page ${g.slot + 1}`, x, 463);
 }
-function binderOpen(open, ms = 700) {
-  const h = ART.R.binderHinge, a0 = h.rotation.x, a1 = open ? Math.PI * .985 : 0, t0 = performance.now();
-  return new Promise(res => { const step = () => { const k = Math.min(1, (performance.now() - t0) / ms), e = k * k * (3 - 2 * k); h.rotation.x = a0 + (a1 - a0) * e; k < 1 ? requestAnimationFrame(step) : res(); }; step(); });
-}
-const BINDER_STAND = [5.3, .97], binderCam = cam => cam([5.2, 1.48, 1.62], [ART.binder[0], ART.binder[1], ART.binder[2] + .05]);
-// walk to the binder, open it, slip the new picture in as the newest page, and show it off
-async function fileInBinder(p, piece, say, walkTo, cam) {
-  const binderHome = ITEMS.binder && ITEMS.binder.obj.parent === ITEMS.binder.home.parent;
-  await walkTo(p, BINDER_STAND); p.faceToward(ART.binder[0], ART.binder[1]);
-  fileGallery(piece);
-  if (!binderHome) { p.play('reach'); SFX.click(); await sleep(500); return; }
-  binderCam(cam); p.look = V(ART.binder[0], ART.binder[1], ART.binder[2]);
-  await new Promise(res => { if (artImage(piece.t, res)) res(); setTimeout(res, 1500); });
-  p.play('reach'); await sleep(350); drawBinderPage(piece); await binderOpen(true); SFX.click();
-  await say('Wendell', pickR(['The newest page. A labelled binder, of course!', 'Labelled, dated and filed. A labelled binder, of course!', 'Every picture we make gets a page. Even the wobbly ones. Especially the wobbly ones.']), { e: 'prim' });
-  if (Math.random() < .5) await say(piece.by === 'Gus' ? 'Wendell' : 'Gus', pickR(['It looks even better in the binder.', `Page ${MEM.gallery.length}! Our book is getting fat.`, 'One day we will have a whole shelf of these.']), { e: 'happy' });
-  await sleep(500); p.play('reach'); await binderOpen(false); SFX.click();
-}
-// flip back through a few saved pages together and remember them
-async function browseBinder(say, walkTo, cam) {
-  await Promise.all((MEM.gallery || []).slice(0, 12).filter(g => g.img).map(g => new Promise(res => { const im = artImage(g.t, res); if (im || !artImgCache[g.t]) res(); setTimeout(res, 1500); })));
-  const pages = (MEM.gallery || []).filter(g => g.img && artImage(g.t)); if (pages.length < 2 || ITEMS.binder.obj.parent !== ITEMS.binder.home.parent) return;
-  await say('Gus', pickR(['Can we look in the art binder first? I want to see our old pictures!', 'Wendell, the binder! Let\'s look at everything we made!']), { e: 'excited' });
-  await say('Wendell', pickR(['A splendid idea. Looking back is how we see how much we have grown.', 'Of course. Gently, now. Those pages are precious.']), { e: 'happy' });
-  await Promise.all([walkTo(WEN, BINDER_STAND), walkTo(GUS, [5.42, 1.35])]); WEN.faceToward(ART.binder[0], ART.binder[1]); GUS.faceToward(ART.binder[0], ART.binder[1]);
-  for (const p of [WEN, GUS]) p.look = V(ART.binder[0], ART.binder[1], ART.binder[2]);
-  binderCam(cam); WEN.play('reach'); drawBinderPage(pages[0]); await binderOpen(true); SFX.click();
-  const pick = [pages[0], ...pages.slice(1).sort(() => Math.random() - .5).slice(0, 2)];
-  for (const [i, g] of pick.entries()) {
-    if (i) { WEN.play('reach'); SFX.click(); await sleep(350); drawBinderPage(g); }
-    const mine = g.by === 'Gus' ? GUS : WEN, mn = g.by, other = mn === 'Gus' ? 'Wendell' : 'Gus', when = Date.now() - g.t < 864e5 ? 'today' : Date.now() - g.t < 2 * 864e5 ? 'yesterday' : 'a while ago';
-    await say(other, pickR([`Look! Your ${g.subject}, from ${when}.`, `Here's the one you made of ${g.subject}.`, `Oh, I remember this one. ${g.subject[0].toUpperCase() + g.subject.slice(1)}!`]), { e: 'happy' });
-    await say(mn, pickR(g.medium === 'paint'
-      ? ['I remember the water doing its own thing on that one. I let it.', 'Look how the colours blended where they touched.', 'If I painted it again, I would leave more white paper.']
-      : ['Markers are so bright. I still like those colours.', 'I was very careful with the lines on that one.', 'I made that one fast. I like how it feels quick.']), { e: 'thinking' });
+function buildBinders() {
+  const blue = mat('BinderBlue', '#2E5FA8', .5), spineM = mat('BinderSpine', '#244C88', .5), paper = mat('BinderPaper', '#F3EEE2', .9);
+  for (let i = 0; i < 4; i++) BINDER.pool.push(canvasTex(384, 480));
+  // the wooden rack
+  const R0 = BINDER.rack, rk = new Part('Binder_Rack', .003), wood = M.Teak || M.Walnut;
+  rk.box([R0.x, R0.y0 + .09, R0.z - .006], [.27, .25, .012], wood);
+  for (const y of [R0.y0 - .035, R0.y0 + .215]) rk.box([R0.x - .02, y, R0.z + .07], [.2, .012, .14], wood);
+  rk.build('bedroom');
+  const { W, D, sheets, dz } = BINDER;
+  for (let i = 0; i < BINDER.keep; i++) {
+    const g = new THREE.Group(); g.name = 'Art_Binder_' + (i + 1);
+    const add = (geo, m, pos, parent = g) => { const me = new THREE.Mesh(geo, m); me.position.set(...pos); me.castShadow = true; me.receiveShadow = true; parent.add(me); return me; };
+    add(new THREE.BoxGeometry(W, D, .006), blue, [0, 0, .003]);                                    // back cover
+    const spine = new THREE.Group(); g.add(spine);                                                   // spine (folds flat when the binder lies open)
+    add(new THREE.BoxGeometry(W, .012, .038), spineM, [0, -D / 2 + .006, .019], spine);
+    for (const x of [-.09, 0, .09]) { const ring = add(new THREE.TorusGeometry(.012, .0022, 6, 14, Math.PI), M.Brass, [x, -.112, .02]); ring.rotation.set(Math.PI / 2, Math.PI / 2, 0); }
+    const { ctx: sc, tex: stex } = canvasTex(256, 40), { ctx: cc, tex: ctex } = canvasTex(256, 64);
+    const spineLabel = add(new THREE.PlaneGeometry(.2, .03), new THREE.MeshStandardMaterial({ map: stex, roughness: .6 }), [0, -D / 2 - .0005, .019], spine); spineLabel.rotation.x = Math.PI / 2;
+    // the sheets: each one on its own hinge at the rings, a printed side on top and another underneath
+    const sh = [];
+    for (let k = 0; k < sheets; k++) {
+      const h = new THREE.Group(); h.position.set(0, -.112, .008 + (sheets - 1 - k) * dz); g.add(h);
+      const geo = new THREE.PlaneGeometry(.236, .29);
+      const front = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: blankPageTex(), roughness: .92 })); front.rotation.z = Math.PI / 2; front.position.set(0, .124, .0004); h.add(front);
+      const back = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: blankPageTex(), roughness: .92 })); back.rotation.set(Math.PI, 0, Math.PI / 2); back.position.set(0, .124, -.0004); h.add(back);
+      const edge = add(new THREE.BoxGeometry(.29, .236, .0006), paper, [0, .124, 0], h); edge.castShadow = false;
+      sh.push({ h, front, back, flipped: false });
+    }
+    // the front cover on its own hinge, with the label
+    const ch = new THREE.Group(); ch.position.set(0, -.124, .03); g.add(ch);
+    add(new THREE.BoxGeometry(W, D, .006), blue, [0, .128, .003], ch);
+    const lab = add(new THREE.PlaneGeometry(.18, .045), new THREE.MeshStandardMaterial({ map: ctex, roughness: .6 }), [0, .128, .0062], ch); lab.rotation.z = Math.PI / 2;
+    COLL.props.add(g);
+    const b = { i, g, spine, sheets: sh, cover: ch, sc, stex, cc, ctex, vol: 0, spread: 0 };
+    b.rackPose = rackPose(i); setPose(b, b.rackPose);
+    BINDER.books.push(b);
   }
-  await say('Wendell', pickR(['Every page shows us practising. That is how artists grow.', 'Look at all of that. Every picture is a little bit of a day we had.']), { e: 'happy' });
-  WEN.play('reach'); await binderOpen(false); SFX.click();
+  regItem('binder', BINDER.books[0].g, "Wendell's labelled art binder");
+}
+// standing in the rack: spine out toward the room, page tops up
+function rackPose(i) {
+  const R0 = BINDER.rack, m = new THREE.Matrix4().makeBasis(V(0, 0, -1), V(-1, 0, 0), V(0, 1, 0));
+  return { pos: V(R0.x, R0.y0 + i * R0.step - .0175, R0.z + BINDER.W / 2), q: new THREE.Quaternion().setFromRotationMatrix(m) };
+}
+const readPose = () => ({ pos: V(...BINDER.read), q: new THREE.Quaternion() });
+function setPose(b, P) { b.g.position.copy(P.pos); b.g.quaternion.copy(P.q); }
+// which binder shows which volume: the newest four volumes, in order along the rack; empty ones stay in the drawer
+function syncBinders() {
+  const cur = binderVol(), first = Math.max(1, cur - BINDER.keep + 1);
+  for (const b of BINDER.books) {
+    const vol = first + b.i, show = vol <= cur; b.g.visible = show;
+    if (show && b.vol !== vol) { b.vol = vol; binderLabel(b.sc, 256, 40, vol, true); b.stex.needsUpdate = true; binderLabel(b.cc, 256, 64, vol, false); b.ctex.needsUpdate = true; }
+  }
+}
+const bookFor = vol => BINDER.books.find(b => b.vol === vol && b.g.visible);
+// put the right printed pages on the sheets around an open spread (s = how many sheets are turned)
+function showSpread(b, s) {
+  const pages = volPages(b.vol), at = slot => pages.find(g => g.slot === slot && !g.__hide) || null, pool = BINDER.pool, blank = blankPageTex();
+  for (const S of b.sheets) { S.front.material.map = blank; S.back.material.map = blank; S.front.material.needsUpdate = S.back.material.needsUpdate = true; }
+  const want = [[s - 1, 'back', 2 * (s - 1) + 1], [s, 'front', 2 * s], [s, 'back', 2 * s + 1], [s + 1, 'front', 2 * s + 2]];
+  want.forEach(([k, side, slot], n) => { const S = b.sheets[k]; if (!S) return; const P = pool[n]; drawPageSide(P.ctx, at(slot)); P.tex.needsUpdate = true; S[side].material.map = P.tex; S[side].material.needsUpdate = true; });
+}
+const tween = (ms, f) => new Promise(res => { const t0 = performance.now(); const st = () => { const k = Math.min(1, (performance.now() - t0) / ms), e = k * k * (3 - 2 * k); f(e, k); k < 1 ? requestAnimationFrame(st) : res(); }; st(); });
+const sheetZ = (b, k, flipped) => flipped ? .015 + k * BINDER.dz : .008 + (BINDER.sheets - 1 - k) * BINDER.dz;
+// the hand follows something in the binder (in binder-local coordinates)
+function handOn(p, b, local) { const w = b.g.localToWorld(local.clone()); root.localToWorld(w); if (!p.reach || !p.reach.on) p.reach = { side: 1, on: true, grip: 0, target: w }; else p.reach.target = w; }
+function handAt(p, b, obj, local) { const w = obj.localToWorld(local.clone()); if (!p.reach || !p.reach.on) p.reach = { side: 1, on: true, grip: 0, target: w, lean: .12 }; else { p.reach.target = w; p.reach.lean = .12; } }   // barely leaning, so his head stays out of the shot
+// out of the rack and flat on the dresser (or back again)
+async function binderMove(p, b, out) {
+  const A = out ? b.rackPose : readPose(), B = out ? readPose() : b.rackPose, lift = V(.2, 0, .06), mid = (out ? A : B).pos.clone().add(lift);
+  handOn(p, b, V(0, -.12, .03)); await sleep(500); p.reach.grip = 1; SFX.click(); await sleep(200);
+  await tween(1300, (e, k) => {
+    if (out) { if (k < .35) b.g.position.lerpVectors(A.pos, mid, e / Math.max(.35, e)); }
+    const u = out ? Math.max(0, (k - .3) / .7) : Math.min(1, k / .7), uu = u * u * (3 - 2 * u);
+    if (out) { if (k >= .3) { b.g.position.lerpVectors(mid, B.pos, uu); b.g.position.z += Math.sin(uu * Math.PI) * .05; b.g.quaternion.slerpQuaternions(A.q, B.q, uu); } }
+    else { if (k < .7) { b.g.position.lerpVectors(A.pos, mid, uu); b.g.position.z += Math.sin(uu * Math.PI) * .05; b.g.quaternion.slerpQuaternions(A.q, B.q, uu); } else b.g.position.lerpVectors(mid, B.pos, (k - .7) / .3); }
+    handOn(p, b, V(0, -.12, .03));
+  });
+  setPose(b, B); SFX.click(); p.reach.grip = 0; await sleep(200);
+}
+async function coverOpen(p, b, open) {
+  const ch = b.cover, a0 = ch.rotation.x, a1 = open ? Math.PI : 0, z0 = ch.position.z, z1 = open ? .009 : .03;
+  if (!open) for (const S of b.sheets) if (S.flipped) { S.flipped = false; }
+  const flips = b.sheets.map(S => ({ S, r0: S.h.rotation.x, z0: S.h.position.z }));
+  await tween(open ? 750 : 900, e => {
+    ch.rotation.x = a0 + (a1 - a0) * e; ch.position.z = z0 + (z1 - z0) * e; b.spine.scale.z = open ? 1 - .85 * e : .15 + .85 * e;
+    if (!open) for (const [k, F] of flips.entries()) { F.S.h.rotation.x = F.r0 * (1 - e); F.S.h.position.z = F.z0 + (sheetZ(b, k, false) - F.z0) * e; }
+    handAt(p, b, ch, V(.1, .24, .01));
+  });
+  if (!open) b.spread = 0; SFX.click();
+}
+// turn one sheet with the fingertips, from the right-hand pile to the left
+async function flipSheet(p, b, ms = 900) {
+  const k = b.spread, S = b.sheets[k]; if (!S) return false;
+  showSpread(b, k);
+  handAt(p, b, S.h, V(.06, .232, .004)); await sleep(ms * .35);
+  p.reach.grip = 1; SFX.click();
+  const z0 = S.h.position.z, z1 = sheetZ(b, k, true);
+  await tween(ms, e => { S.h.rotation.x = Math.PI * e; S.h.position.z = z0 + (z1 - z0) * e + Math.sin(e * Math.PI) * .012; handAt(p, b, S.h, V(.06, .232, .004)); });
+  S.flipped = true; p.reach.grip = 0; b.spread = k + 1; showSpread(b, b.spread);
+  return true;
+}
+const binderCam = cam => cam([BINDER.read[0] + .17, BINDER.read[1] - .124, 1.33], [BINDER.read[0] - .005, BINDER.read[1] - .124, BINDER.read[2] + .03]);   // straight down onto the open pages
+async function openBook(p, b, say, cam) {
+  await Promise.all(volPages(b.vol).map(g => g.img ? loadArtImage(g.t) : null));
+  p.faceToward(BINDER.rack.x, BINDER.rack.y0 + b.i * BINDER.rack.step); await sleep(250);
+  await binderMove(p, b, true); p.reach.on = false;
+  await p.walkPath([BINDER.lectern]); p.faceToward(BINDER.read[0], BINDER.read[1] - .05); await sleep(300);   // round to the side of the dresser, like a reading stand
+  showSpread(b, 0); binderCam(cam); await coverOpen(p, b, true);
+}
+async function closeBook(p, b) {
+  await coverOpen(p, b, false); p.reach && (p.reach.on = false);
+  await p.walkPath([BINDER.stand]); p.faceToward(BINDER.rack.x, BINDER.rack.y0 + b.i * BINDER.rack.step); await sleep(250);
+  await binderMove(p, b, false); p.reach && (p.reach.on = false); showSpread(b, 0);
+}
+function fileGallery(piece) {
+  let vol = binderVol(), n = volPages(vol).length;
+  if ((MEM.gallery || []).length && n >= BINDER.per) { vol++; n = 0; }
+  const entry = { ...piece, filed: Date.now(), vol, slot: n };
+  MEM.gallery = [entry, ...(MEM.gallery || []).filter(g => g.t !== piece.t)];
+  // only the newest four binders are kept; the oldest goes into storage, pictures and all
+  for (const g of MEM.gallery.filter(g => g.vol <= vol - BINDER.keep)) try { localStorage.removeItem(ART_IMG(g.t)); } catch {}
+  MEM.gallery = MEM.gallery.filter(g => g.vol > vol - BINDER.keep);
+  saveMem(); if (typeof LAPTOP !== 'undefined' && LAPTOP.page === 'binder') drawLaptopPage('binder');
+  return entry;
+}
+// walk to the dresser, take out the binder, turn to the next empty page and put the new picture in
+async function fileInBinder(p, piece, say, walkTo, cam) {
+  const free = ITEMS.binder && ITEMS.binder.obj.parent === ITEMS.binder.home.parent;
+  const before = binderVol(), entry = fileGallery(piece), full = entry.vol > before;
+  await walkTo(p, BINDER.stand); p.look = V(...BINDER.read);
+  if (full) {
+    await say('Wendell', pickR([`Binder ${before} is full! Twenty pictures. Time to start binder ${entry.vol}.`, `That's the last page of binder ${before}. A brand new binder for us!`]), { e: 'excited' });
+    p.faceToward(BINDER.rack.x + .1, 1.0); p.play('reach'); await sleep(700); SFX.click();
+  }
+  syncBinders();
+  const b = bookFor(entry.vol);
+  if (!free || !b) { p.play('reach'); SFX.click(); await sleep(500); return; }
+  // hide the new picture until it goes in
+  const hidden = { ...entry }; MEM.gallery = MEM.gallery.map(g => g.t === entry.t ? { ...g, __hide: true } : g);
+  await openBook(p, b, say, cam);
+  const target = Math.floor((entry.slot + 1) / 2);                 // even slots are a right-hand page, odd ones a left-hand page
+  while (b.spread < target) await flipSheet(p, b, b.spread < target - 1 ? 420 : 800);
+  MEM.gallery = MEM.gallery.map(g => g.t === entry.t ? hidden : g);
+  await loadArtImage(entry.t); await sleep(300); p.play('reach'); SFX.click(); showSpread(b, b.spread);
+  await say('Wendell', pickR([`Page ${entry.slot + 1}. A labelled binder, of course!`, 'Labelled, dated and filed. A labelled binder, of course!', 'Every picture we make gets a page. Even the wobbly ones. Especially the wobbly ones.']), { e: 'prim' });
+  if (Math.random() < .5) await say(piece.by === 'Gus' ? 'Wendell' : 'Gus', pickR(['It looks even better in the binder.', entry.slot > 12 ? 'Our binder is getting full!' : 'Look how many pages we have already.', 'One day we will have a whole shelf of these.']), { e: 'happy' });
+  await closeBook(p, b);
+}
+// after an interruption: every binder closed and back in the rack
+function resetBinders() {
+  try { stopBinderJazz(); } catch {}
+  for (const b of BINDER.books) { if (ITEMS.binder && ITEMS.binder.obj === b.g && b.g.parent !== ITEMS.binder.home.parent) continue;
+    b.cover.rotation.x = 0; b.cover.position.z = .03; b.spine.scale.z = 1; b.sheets.forEach((S, k) => { S.flipped = false; S.h.rotation.x = 0; S.h.position.z = sheetZ(b, k, false); }); b.spread = 0; setPose(b, b.rackPose); }
+  MEM.gallery = (MEM.gallery || []).map(g => { if (g.__hide) { const { __hide, ...r } = g; return r; } return g; });
+}
+// what colour a picture mostly is (ignoring the white paper), for talking about it
+function mainColour(im) {
+  try { const c = document.createElement('canvas'); c.width = 24; c.height = 32; const x = c.getContext('2d'); x.drawImage(im, 0, 0, 24, 32); const d = x.getImageData(0, 0, 24, 32).data, bins = {};
+    for (let i = 0; i < d.length; i += 4) { const r = d[i] / 255, g = d[i + 1] / 255, b = d[i + 2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), s = mx - mn; if (s < .18) continue;
+      let h = mx === r ? ((g - b) / s) % 6 : mx === g ? (b - r) / s + 2 : (r - g) / s + 4; h = (h * 60 + 360) % 360;
+      const n = h < 15 || h >= 340 ? 'red' : h < 40 ? 'orange' : h < 68 ? 'yellow' : h < 160 ? 'green' : h < 195 ? 'turquoise' : h < 255 ? 'blue' : h < 290 ? 'purple' : 'pink'; bins[n] = (bins[n] || 0) + s; }
+    const top = Object.entries(bins).sort((p, q) => q[1] - p[1]); return top.length ? top[0][0] : null; } catch { return null; }
+}
+const pageY = side => BINDER.read[1] - .124 + side * .121;   // centre of the left (-1) or right (+1) page
+const pageCam = (cam, side) => cam([BINDER.read[0] + .16, pageY(side), 1.27], [BINDER.read[0] + .01, pageY(side), BINDER.read[2] + .03]);   // the whole page, label and all
+// a little conversation about one picture
+async function talkAbout(g, say) {
+  const mn = g.by, other = mn === 'Gus' ? 'Wendell' : 'Gus', S = g.subject, S1 = S[0].toUpperCase() + S.slice(1);
+  const days = Math.floor((Date.now() - g.t) / 864e5), when = days < 1 ? 'today' : days < 2 ? 'yesterday' : days < 8 ? `${days} days ago` : 'a while ago';
+  const col = artImgCache[g.t] ? mainColour(artImgCache[g.t]) : null;
+  await say(other, pickR([`Ooh. ${S1}. You made this one ${when}.`, `Here's your picture of ${S}!`, `I remember this one. ${S1}!`, col ? `Look at all that ${col} in your ${S.replace(/^(the|a|an) /i, '')}.` : `Your ${S.replace(/^(the|a|an) /i, '')}! I like this one.`, `Page ${g.slot + 1}. ${S1}, by ${mn}.`]), { e: 'happy' });
+  const ST = { splatter: ['I flicked the brush SO hard on this one. Paint went everywhere.', 'Every drip is where my arm was moving. It is like a dance you can see.'],
+    abstract: ['It is not a thing. It is a feeling, made of shapes.', 'I just let the colours talk to each other.'],
+    surreal: ['It is a dream picture. Things can be strange in a dream.', 'Everything is a little bit upside down, on purpose.'],
+    expressionist: ['I painted how it FELT, not how it looked.', 'The wild colours are the feelings.'],
+    naive: ['Simple shapes, bright colours. I like it when a picture smiles at you.', 'I drew it the way a little kid would. That is the fun of it.'],
+    landscape: ['Far-away things lighter, close-up things darker. That is how you make a picture look deep.', 'I started with the sky and worked my way down to the ground.'],
+    'still life': ['I looked at the fruit bowl for a long time before I painted a thing.', 'The shadows are what make the apples look round.'],
+    portrait: ['Eyes go halfway down the head. People always think they go higher.', 'A portrait is about getting to know someone.'],
+    architecture: ['Straight lines, careful lines. Buildings like to stand up properly.', 'I used my ruler for the tower. No shame in a ruler.'] };
+  const mine = ST[g.style] || (g.medium === 'paint'
+    ? ['I remember the water doing its own thing on that one. I let it.', 'Look how the colours blended where they touched.', 'If I painted it again, I would leave more white paper.']
+    : ['Markers are so bright. I still like those colours.', 'I was very careful with the lines on that one.', 'I made that one fast. I like how it feels quick.']);
+  await say(mn, pickR(mine), { e: 'thinking' });
+  if (Math.random() < .35) await say(other, pickR(['You were really brave with that one.', 'I would hang that on a museum wall.', 'I can tell you had fun.', 'You have gotten so good at this.', 'Could you teach me how you did that?']), { e: 'happy' });
+}
+// pick a binder, any binder, and turn through the pages together, stopping to look at every picture
+async function browseBinder(say, walkTo, cam) {
+  syncBinders();
+  const vols = [...new Set((MEM.gallery || []).filter(g => g.img).map(g => g.vol || 1))].filter(v => bookFor(v) && volPages(v).length >= 2);
+  if (!vols.length || ITEMS.binder.obj.parent !== ITEMS.binder.home.parent) return;
+  const vol = pickR(vols), b = bookFor(vol), count = BINDER.books.filter(x => x.g.visible).length;
+  await say('Gus', pickR(['Can we look in the art binders first? I want to see our old pictures!', "Wendell, the binders! Let's look at everything we made!"]), { e: 'excited' });
+  if (count > 1) { await say('Wendell', `Which one? We have ${count} binders now.`, { e: 'happy' }); await say('Gus', pickR([`Binder ${vol}!`, `Number ${vol}, please!`, `Let's look at binder ${vol}.`]), { e: 'excited' }); }
+  else await say('Wendell', pickR(['A splendid idea. Looking back is how we see how much we have grown.', 'Of course. Gently, now. Those pages are precious.']), { e: 'happy' });
+  await Promise.all([walkTo(WEN, BINDER.stand), walkTo(GUS, BINDER.gus)]); GUS.faceToward(BINDER.read[0], BINDER.read[1]);
+  for (const p of [WEN, GUS]) p.look = V(...BINDER.read);
+  try { playBinderJazz(); } catch {}
+  try {
+    await openBook(WEN, b, say, cam);
+    const pages = volPages(vol), last = Math.max(...pages.map(g => g.slot)), MAX = 10; let seen = 0;
+    for (let s = 0; 2 * s - 1 <= last; s++) {
+      if (s > 0) { binderCam(cam); await sleep(400); if (!(await flipSheet(WEN, b))) break; }
+      WEN.reach && (WEN.reach.on = false);
+      for (const [slot, side] of [[2 * s - 1, -1], [2 * s, 1]]) {
+        const g = pages.find(q => q.slot === slot); if (!g) continue;
+        if (seen >= MAX) break;
+        pageCam(cam, side); for (const p of [WEN, GUS]) p.look = V(BINDER.read[0], pageY(side), BINDER.read[2]);
+        await sleep(1400);                                     // a quiet moment just to look
+        await talkAbout(g, say); seen++;
+      }
+      if (seen >= MAX) { binderCam(cam); await say('Wendell', pickR(["Let's save the rest of the pages for another day.", 'There are more, but we can come back to them. They are not going anywhere.']), { e: 'happy' }); break; }
+    }
+    binderCam(cam);
+    await say('Wendell', pickR(['Every page shows us practising. That is how artists grow.', 'Look at all of that. Every picture is a little bit of a day we had.']), { e: 'happy' });
+    await closeBook(WEN, b);
+  } finally { try { stopBinderJazz(); } catch {} }
 }
 function restoreDrying() {   // after a reload, the painting on the line is still there
   if (!MEM.drying || !ART.R.dry) return; const im = artImage(MEM.drying.t, im2 => { ART.R.dry.material.map = imgTex(im2); ART.R.dry.material.needsUpdate = true; ART.R.dry.visible = true; });
@@ -4401,7 +4626,6 @@ const MEM = {
   epUsed: store.get('epUsed', null),
   lastPutter: store.get('lastPutter', []),
   log: store.get('log', []),                     // storylines
-  liked: store.get('liked', []), disliked: store.get('disliked', []),
   journal: store.get('journal', []),             // the Thimblewhistles' family journal
   gags: store.get('gags', { nearMiss: 0, jamDots: 0, portrait: 0 }),
   days: store.get('days', {}), catchDay: store.get('catchDay', {}),
@@ -4714,7 +4938,7 @@ const weatherRule = () => isStorm() ? 'It really is storming in Ottawa right now
   : 'It is NOT raining or storming in Ottawa right now: never mention rain, thunder, lightning or storms.';
 function stateLine() {
   const tv = TVS.show === 'off' ? 'off' : { plinth: 'showing The Quiet Hour with Professor Plinth', kaboom: "showing Captain Kaboom's Rocket Garage", news: 'showing the Ottawa weather' }[TVS.show];
-  const music = MUSIC.playing ? (MUSIC.playing.kind === 'classical' ? `${MUSIC.playing.piece.composer}'s "${MUSIC.playing.piece.title}" is playing` : MUSIC.playing.kind === 'jazz' ? `Wendell's jazz record "${MUSIC.playing.piece.title}" by ${MUSIC.playing.piece.band} is playing softly` : `"${MUSIC.playing.piece.title}" by ${MUSIC.playing.piece.band} is playing`) : 'no music playing';
+  const music = MUSIC.playing ? (MUSIC.playing.kind === 'classical' ? `${MUSIC.playing.piece.composer}'s "${MUSIC.playing.piece.title}" is playing` : MUSIC.playing.kind === 'binder' ? 'breezy vibraphone jazz is playing while they look through the art binder' : MUSIC.playing.kind === 'jazz' ? `Wendell's jazz record "${MUSIC.playing.piece.title}" by ${MUSIC.playing.piece.band} is playing softly` : `"${MUSIC.playing.piece.title}" by ${MUSIC.playing.piece.band} is playing`) : 'no music playing';
   return `NOW: ${timeWords()}. Weather: ${weatherWords()}. ${weatherRule()}\nWHERE: Wendell is ${desc(WEN)}. Gus is ${desc(GUS)}.\nTHE FLAT: TV ${tv}; ${music}; fridge ${REF.fridgeOpen > .5 ? 'open' : 'closed'}; bathtub ${REF.tubLevel > .1 ? 'full of water' : 'empty'}; the living-room portrait is ${Math.abs(REF.portraitTilt) > .03 ? 'crooked' : 'straight'}; ${laptopWords()}.`;
 }
 const KIND_TRAITS = `CHARACTER CARE: Wendell and Gus are very different, and their differences are part of who they are. Never name a condition or a diagnosis, and never make fun of either of them for who they are. Show the everyday moments honestly and kindly. Let each one help the other in a real way (Wendell makes Gus a picture list; Gus helps Wendell laugh when things are messy) and let both show the strengths that come with their ways. The lesson is never 'change who you are' but 'we can understand each other, find tricks that help, and get along with grace and goodwill': patient, forgiving, assuming the best of each other, quick to laugh together and slow to be cross.`;
@@ -4805,9 +5029,8 @@ async function aiPlan(hint, forceElement) {
   const recent = MEM.log.slice(-8), recentLessons = recent.slice(-2).map(x => x.lesson);
   const seeds = [...PREMISES].sort(() => Math.random() - .5).slice(0, 3).map(p => p[0]);
   const sugg = MEM.suggestions.slice(-2);
-  const likedTitles = MEM.log.filter(x => x.score > 0).slice(-3).map(x => x.title), dislikedTitles = MEM.log.filter(x => x.score < 0).slice(-3).map(x => x.title);
   const sys = `You are the head writer of "Wendell & Gus", a never-ending, gentle puppet comedy for young children, set in a cozy garden-level flat in Ottawa. Storylines are small and domestic, use one interactive thing and one small prop in the flat, teach one small lesson through what happens, and always end kindly. Comedy comes from Wendell's love of order meeting Gus's cheerful chaos.\n${SHEET.Wendell}\n${SHEET.Gus}\n${SHEET.family}\n${RULES}\nReply with JSON only.`;
-  const user = `It is ${timeWords()}. Weather: ${weatherWords()}. ${weatherRule()} ${hint}\nRecent storylines (do something different): ${recent.map(x => x.title).join('; ') || 'none yet'}.\nAvoid these lesson areas for now: ${recentLessons.join('; ') || 'none'}.\nIdeas you may use, combine or twist: ${seeds.join(' | ')}.\n${sugg.length ? 'The viewer suggested: ' + sugg.join(' | ') + '. Fold this in.\n' : ''}${likedTitles.length ? 'The viewer loved: ' + likedTitles.join('; ') + '.\n' : ''}${dislikedTitles.length ? 'The viewer did not enjoy: ' + dislikedTitles.join('; ') + '.\n' : ''}Interactive things: ${Object.keys(ELEMENTS).join(', ')}. Props: ${ITEM_LIST.join(', ')}.\nLesson areas: ${LESSON_AREAS.join('; ')}.\nThe beats must form a chain where each one is caused by the one before ("but then...", "so..."), never just "and then". One want, one problem, one way it gets worse, one turn, one kind ending.\nReturn {"title":"","spine":"the whole story in one sentence a child could retell","premise":"one sentence","lesson":"one lesson area","element":"one interactive thing","prop":"one prop","phrase":"a short coping phrase the characters can say","beats":[{"goal":"what happens in this beat","lead":"Wendell or Gus","planter":false}],"growth":"who has room to improve in this story, what they work on, and the small step they take by the end","button":"the final small joke"} with 5 to 7 beats. Set "planter": true on a beat where Gus visits the Thimblewhistles at the window.`;
+  const user = `It is ${timeWords()}. Weather: ${weatherWords()}. ${weatherRule()} ${hint}\nRecent storylines (do something different): ${recent.map(x => x.title).join('; ') || 'none yet'}.\nAvoid these lesson areas for now: ${recentLessons.join('; ') || 'none'}.\nIdeas you may use, combine or twist: ${seeds.join(' | ')}.\n${sugg.length ? 'The viewer suggested: ' + sugg.join(' | ') + '. Fold this in.\n' : ''}Interactive things: ${Object.keys(ELEMENTS).join(', ')}. Props: ${ITEM_LIST.join(', ')}.\nLesson areas: ${LESSON_AREAS.join('; ')}.\nThe beats must form a chain where each one is caused by the one before ("but then...", "so..."), never just "and then". One want, one problem, one way it gets worse, one turn, one kind ending.\nReturn {"title":"","spine":"the whole story in one sentence a child could retell","premise":"one sentence","lesson":"one lesson area","element":"one interactive thing","prop":"one prop","phrase":"a short coping phrase the characters can say","beats":[{"goal":"what happens in this beat","lead":"Wendell or Gus","planter":false}],"growth":"who has room to improve in this story, what they work on, and the small step they take by the end","button":"the final small joke"} with 5 to 7 beats. Set "planter": true on a beat where Gus visits the Thimblewhistles at the window.`;
   const msgs = [{ role: 'system', content: sys }, { role: 'user', content: user }];
   const drafts = await Promise.allSettled([ai(MIND.writers, msgs, 300, .95), ai(MIND.writers, msgs, 300, .8)]);
   let best = null, bestScore = -1;
@@ -4835,10 +5058,9 @@ async function writeBeat(st, bi, prev) {
   if (!aiReady()) return localReady(beat.lead || 'Wendell') ? writeBeatLocal(st, bi, prev) : null;
   const n = st.beats.length, last = bi === n - 1, fam = !!beat.planter;
   const lead = beat.lead || (bi % 2 ? 'Wendell' : 'Gus');
-  const avoid = [...(MEM.said.Wendell || []).slice(-6), ...(MEM.said.Gus || []).slice(-6), ...MEM.disliked.slice(-5)].map(x => `"${x}"`).join(' ');
-  const liked = MEM.liked.slice(-4).map(x => `"${x}"`).join(' ');
+  const avoid = [...(MEM.said.Wendell || []).slice(-6), ...(MEM.said.Gus || []).slice(-6)].map(x => `"${x}"`).join(' ');
   const sys = `You write one short beat of "Wendell & Gus", a gentle, funny puppet show for children aged 4 to 9.\n${SHEET.Wendell}\n${SHEET.Gus}\n${fam ? SHEET.family + '\nIn this beat Gus is at the window talking with the Thimblewhistles (start with @visit_planter on Gus\'s first line if he is not there yet). Wendell must not see them.' : 'The Thimblewhistles only appear when Gus visits the window.'}\n${RULES}\n${KIND_TRAITS}\n${CONTINUITY}\n${COMEDY}\n${IMPROV_CRAFT}\n${FORMAT(fam)}`;
-  const user = `${stateLine()}\n${SHOW.couchChat ? 'The episode opened with this couch chat: ' + SHOW.couchChat.join(' / ') + '\n' : ''}STORYLINE: "${st.title}": ${st.premise}\nLesson to show (never say it outright): ${st.lesson}.${st.growth ? ` Growth: ${st.growth}` : ''}${st.phrase ? ` Coping phrase they may say once: "${st.phrase}".` : ''}\nThis storyline must use the ${ELEMENTS[st.element] || st.element} and the ${st.prop}${st.usedElement ? ' (the ' + (ELEMENTS[st.element] || st.element) + ' has been used)' : ''}.\nBEAT ${bi + 1} of ${n}: ${beat.goal}${beat.improv ? ' Keep it about the same storyline, the same things in the room and the same feelings; the riff should feel related, not random. No +laugh needed unless it truly lands.' : ''}${last ? ` This is the last beat: resolve it kindly (a sorry and a thank you if there was a conflict) and end on this small joke: ${st.button || 'a warm little joke'}.` : ''}\nEARLIER TODAY: ${MEM.log.slice(-3).map(x => x.title).join('; ') || 'a quiet start'}\n${st.spine ? 'THE WHOLE STORY IN ONE SENTENCE: ' + st.spine + '\n' : ''}STORY SO FAR (oldest first):\n${prev.slice(-18).join('\n') || '(the beat starts the storyline)'}\nTHE LAST LINE, which your first line must answer: ${prev.length ? prev[prev.length - 1] : '(none yet: start the storyline clearly, so we know who wants what)'}\nDON'T REPEAT: ${avoid || 'nothing yet'}\n${liked ? 'Lines the viewer loved (for tone, do not copy): ' + liked + '\n' : ''}Write 5 to 8 lines now. ${lead} speaks first. Improvise like a comedy duo: at least once, one of them takes the other's idea and builds on it, in their own natural words (never literally saying \"yes, and\") builds on what the other just said, with a quick related riff, before the beat moves forward. Each line follows from the one before it; the beat moves the story one clear step forward. If a laugh comes naturally out of what is happening (a surprise, a silly literal answer, a callback), mark it +laugh; never add a joke that does not connect.`;
+  const user = `${stateLine()}\n${SHOW.couchChat ? 'The episode opened with this couch chat: ' + SHOW.couchChat.join(' / ') + '\n' : ''}STORYLINE: "${st.title}": ${st.premise}\nLesson to show (never say it outright): ${st.lesson}.${st.growth ? ` Growth: ${st.growth}` : ''}${st.phrase ? ` Coping phrase they may say once: "${st.phrase}".` : ''}\nThis storyline must use the ${ELEMENTS[st.element] || st.element} and the ${st.prop}${st.usedElement ? ' (the ' + (ELEMENTS[st.element] || st.element) + ' has been used)' : ''}.\nBEAT ${bi + 1} of ${n}: ${beat.goal}${beat.improv ? ' Keep it about the same storyline, the same things in the room and the same feelings; the riff should feel related, not random. No +laugh needed unless it truly lands.' : ''}${last ? ` This is the last beat: resolve it kindly (a sorry and a thank you if there was a conflict) and end on this small joke: ${st.button || 'a warm little joke'}.` : ''}\nEARLIER TODAY: ${MEM.log.slice(-3).map(x => x.title).join('; ') || 'a quiet start'}\n${st.spine ? 'THE WHOLE STORY IN ONE SENTENCE: ' + st.spine + '\n' : ''}STORY SO FAR (oldest first):\n${prev.slice(-18).join('\n') || '(the beat starts the storyline)'}\nTHE LAST LINE, which your first line must answer: ${prev.length ? prev[prev.length - 1] : '(none yet: start the storyline clearly, so we know who wants what)'}\nDON'T REPEAT: ${avoid || 'nothing yet'}\nWrite 5 to 8 lines now. ${lead} speaks first. Improvise like a comedy duo: at least once, one of them takes the other's idea and builds on it, in their own natural words (never literally saying \"yes, and\") builds on what the other just said, with a quick related riff, before the beat moves forward. Each line follows from the one before it; the beat moves the story one clear step forward. If a laugh comes naturally out of what is happening (a surprise, a silly literal answer, a callback), mark it +laugh; never add a joke that does not connect.`;
   const leadMind = MIND[lead];
   let text = await ai(leadMind, [{ role: 'system', content: sys }, { role: 'user', content: user }], 280, .78);
   let lines = parseLines(text);
@@ -6696,7 +6918,7 @@ async function runEpisode() {
 }
 // ---- Puttering Time: their own time to potter about, about 22 minutes ----
 function putterCleanup() {
-  standsHome(); if (ART.R.binderHinge) ART.R.binderHinge.rotation.x = 0;
+  standsHome(); try { resetBinders(); } catch {}
   // if an art session was cut short: smocks back on their hooks, tools back on the cart
   for (const q of [WEN, GUS]) { if (q.smock && q.smock.wear.visible) { q.smock.wear.visible = false; q.smock.wear.position.z = 0; q.smock.sleeves.forEach(x => x.visible = false); q.smock.hang.visible = true; if (q.cravat) q.cravat.visible = true; } q.__smockOffLater = false; if (q.reach) q.reach.on = false; }
   if (typeof PEN !== 'undefined' && PEN.key) { try { penEnd(); } catch (e) {} }
@@ -6892,8 +7114,6 @@ function renderFlow() {
 function wireUI() {
   $('#bChat').onclick = () => togglePanel('#chat'); $('#bSet').onclick = () => togglePanel('#settings');
   $('#chatSend').onclick = sendChat; $('#chatIn').addEventListener('keydown', e => { if (e.key === 'Enter') sendChat(); });
-  $('#bUp').onclick = () => { const l = SHOW.lastLine; if (l) { MEM.liked.push(l.say); MEM.liked = MEM.liked.slice(-30); } const s = MEM.log[MEM.log.length - 1]; if (SHOW.story) SHOW.story.score = (SHOW.story.score || 0) + 1; if (s) s.score = (s.score || 0) + 1; saveMem(); toast('Noted: more like that!'); };
-  $('#bDown').onclick = () => { const l = SHOW.lastLine; if (l) { MEM.disliked.push(l.say); MEM.disliked = MEM.disliked.slice(-30); } const s = MEM.log[MEM.log.length - 1]; if (s) s.score = (s.score || 0) - 1; saveMem(); toast('Noted: less like that.'); };
   const u = $('#wUrl'), on = $('#wOn'), st = $('#wState');
   u.value = workerUrl(); on.value = store.get('wOn', 'on');
   const show = () => { st.textContent = on.value !== 'on' ? 'Off: the show runs on hand-written scenes and quieter moments.' : !/^https:\/\//.test(u.value.trim()) ? 'Paste your Worker address (starts with https://). It is the same one Pip and Moss uses.' : 'On: the writers\' room and both puppets think on your free Worker.'; };
@@ -7003,7 +7223,7 @@ function frame() {
   REF.fridgeOpen += ((REF.fridgeTarget || 0) - REF.fridgeOpen) * (1 - Math.exp(-dt * 4));
   REF.fridgeDoors.forEach((d, i) => d.rotation.z = REF.fridgeOpen * (1.7 - i * .1));
   if (REF.toastPop > 0) { REF.toastPop = Math.max(0, REF.toastPop - dt * 1.5); REF.toastSlices.position.z = REF.toastZ + Math.sin((1 - REF.toastPop) * Math.PI) * .1 + (1 - REF.toastPop) * .02; }
-  if (MUSIC.playing || REF.platterBoost > 0) REF.platter.rotation.z -= dt * (REF.platterBoost > 0 ? 14 : 3.5);
+  if ((MUSIC.playing && MUSIC.playing.kind !== 'binder') || REF.platterBoost > 0) REF.platter.rotation.z -= dt * (REF.platterBoost > 0 ? 14 : 3.5);
   if (REF.platterBoost > 0) REF.platterBoost -= dt;
   if (REF.flowers) { if (REF.flowerWobble > 0) { REF.flowerWobble -= dt; REF.flowers.position.y = Math.sin(t * 28) * .012 * Math.min(1, REF.flowerWobble); REF.flowers.position.z = Math.abs(Math.sin(t * 19)) * .008 * Math.min(1, REF.flowerWobble); } else REF.flowers.position.set(0, 0, 0); }
   REF.tubLevel += ((REF.tubTarget || 0) - REF.tubLevel) * dt * .25;
@@ -7037,15 +7257,19 @@ function init() {
   buildMaterials(); buildPropMaterials(); rand = mulberry32(1974);
   buildArchitecture(); buildExterior(); buildLivingRoom(); buildKitchen(); buildBedroom(); buildBathroom(); buildFamily(); buildPrecip(); buildLighting();
   rand = Math.random;
-  WEN = new Puppet('Wendell'); GUS = new Puppet('Gus'); try { makeSmock(WEN); makeSmock(GUS); } catch (e) { diag('Smocks: ' + e.message); } // pages filed before pictures were kept (names only) are cleared out, along with an old picture-less painting on the line
-  { const n = (MEM.gallery || []).length; MEM.gallery = (MEM.gallery || []).filter(g => g.img); if (MEM.drying && !MEM.drying.img) MEM.drying = null; if (MEM.gallery.length !== n) saveMem(); }
+  WEN = new Puppet('Wendell'); GUS = new Puppet('Gus'); try { makeSmock(WEN); makeSmock(GUS); } catch (e) { diag('Smocks: ' + e.message); } try { localStorage.removeItem('wg_liked'); localStorage.removeItem('wg_disliked'); } catch {}   // the thumbs buttons are gone
+  // pages filed before pictures were kept (names only) are cleared out, along with an old picture-less painting on the line
+  { const n = (MEM.gallery || []).length; MEM.gallery = (MEM.gallery || []).filter(g => g.img); if (MEM.drying && !MEM.drying.img) MEM.drying = null;
+    // pages filed before there were numbered binders go into binder 1, 2, ... in the order they were made
+    if (MEM.gallery.some(g => !g.vol)) { const old = MEM.gallery.filter(g => g.vol).length; MEM.gallery.filter(g => !g.vol).sort((x, y) => x.t - y.t).forEach((g, i) => { g.vol = Math.floor((old + i) / 20) + 1; g.slot = (old + i) % 20; }); saveMem(); }
+    if (MEM.gallery.length !== n) saveMem(); try { syncBinders(); } catch (e) { diag('Binders: ' + e.message); } }
   try { restoreDrying(); } catch {}
   placeStart(); resize(); wireUI(); setCamMode(); applyLight();
   { const t0 = performance.now(); try { buildOccupancy(); settleNodes(); } catch (e) { OCC.g = null; diag('Floor map failed: ' + e.message); } diag(`Floor map built in ${Math.round(performance.now() - t0)} ms`); }
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { fileInBinder, browseBinder, binderOpen, drawBinderPage, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
