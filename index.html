@@ -4507,8 +4507,8 @@ async function browseBinder(say, walkTo, cam) {
         const g = pages.find(q => q.slot === slot); if (!g) continue;
         if (seen >= MAX) break;
         pageCam(cam, side); for (const p of [WEN, GUS]) p.look = V(BINDER.read[0], pageY(side), BINDER.read[2]);
-        await sleep(1400);                                     // a quiet moment just to look
-        await talkAbout(g, say); seen++;
+        await sleep(2300);                                     // a quiet moment just to look
+        await talkAbout(g, say); seen++; await sleep(900);    // and one more look before moving on
       }
       if (seen >= MAX) { binderCam(cam); await say('Wendell', pickR(["Let's save the rest of the pages for another day.", 'There are more, but we can come back to them. They are not going anywhere.']), { e: 'happy' }); break; }
     }
