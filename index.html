@@ -3405,7 +3405,7 @@ const ART_CHANNEL_STICKER = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAYAAA
 const ART = {
   easel: [4.9, 2.0], easelRot: .93,                // canvas faces into the room, angled toward the front of the flat
   cart: [4.78, 2.52], frame: [4.565, 1.0, 1.58], line: { y0: 1.72, y1: 2.62, z: 1.98, x: 4.57 },
-  binder: [4.86, .97, .85], painter: [5.24, 1.75], helper: [5.7, 2.05], frameSpot: [5.45, .82], hooks: [2.82, 3.02],
+  binder: [4.86, .97, .85], painter: [5.24, 1.75], helper: [5.7, 2.05], frameSpot: [5.45, .82], hooks: [5.08, 5.38], hookY: 3.8,   // smock hooks: on the bedroom's north wall, behind the hat stand, between it and the bathroom door
   cur: null, queue: [], loading: false, history: [], paper: null, wet: null
 };
 // ---- where the artworks come from (all public domain) ----
@@ -3529,8 +3529,8 @@ function buildArtCorner() {
   c.box([cx + .2, cy - .05, .682], [.061, .02, .013], mat('TowelBlue', '#5B8FD1', 1));
   c.build('bedroom');
   ART.jar = [cx + .13, cy + .09, .735]; ART.towel = [cx + .2, cy - .05, .684]; ART.cartSpot = [cx + .42, cy - .02];
-  // the smock hooks, on the wall beside the cart
-  for (const hy of ART.hooks) new Part('Smock_Hook', .003).rod([4.52, hy, 1.32], [4.6, hy, 1.34], .009, M.Teak, 8).sphere([4.6, hy, 1.34], .014, M.Teak).build('bedroom');
+  // the smock hooks, on the wall behind the hat stand
+  for (const hx of ART.hooks) new Part('Smock_Hook', .003).rod([hx, ART.hookY - .02, 1.32], [hx, ART.hookY - .1, 1.34], .009, M.Teak, 8).sphere([hx, ART.hookY - .1, 1.34], .014, M.Teak).build('bedroom');
   // tools on the cart, each its own item (one in each hand at most)
   const pencil = new Part('Pencil'); pencil.cyl([0, 0, .06], .004, .12, mat('PencilYellow', '#F2C14E', .5), { segs: 6 }); pencil.cyl([0, 0, .125], .004, .012, mat('PencilPink', '#E88AA0', .7), { segs: 6 }); pencil.cyl([0, 0, -.004], .0005, .012, M.Black, { segs: 6, r2: .004 });
   regItem('pencil', pencil.build('props', { loc: [cx + .02, cy - .1, .675] }), 'pencil');
@@ -3995,12 +3995,12 @@ function makeSmock(p) {
     const cap = new THREE.Mesh(capG, m); cap.position.z = -s.upper * .24 + s.upper * .225; cap.scale.z = 1.1; cap.castShadow = true; sl.add(cap); cap.rotation.x = -Math.PI / 2; cap.position.set(0, s.upper * .225, 0);
     return sl; });
   // and the same smock, folded flat, hanging on its hook
-  const hy = ART.hooks[p === WEN ? 0 : 1], hang = new THREE.Mesh(geo, m); hang.scale.set(1, .32, 1); hang.rotation.z = Math.PI / 2; hang.position.set(4.6 + s.torsoR * .3, hy, 1.36 - s.torso); hang.castShadow = true; COLL.bedroom.add(hang);
+  const hx = ART.hooks[p === WEN ? 0 : 1], hang = new THREE.Mesh(geo, m); hang.scale.set(1, .32, 1); hang.rotation.z = 0; hang.position.set(hx, ART.hookY - .1 - s.torsoR * .3, 1.36 - s.torso); hang.castShadow = true; COLL.bedroom.add(hang);
   return p.smock = { wear, sleeves, hang };
 }
 async function smockOn(p, on, say) {
-  const S = makeSmock(p), hy = ART.hooks[p === WEN ? 0 : 1];
-  await p.walkPath([[4.95, hy]]); p.faceToward(4.5, hy); await sleep(250);
+  const S = makeSmock(p), hx = ART.hooks[p === WEN ? 0 : 1];
+  await p.walkPath([[hx, 3.3]]); p.faceToward(hx, 3.9); await sleep(250);
   p.play('reach'); await sleep(450); SFX.click && SFX.click();
   if (on) {
     S.hang.visible = false; S.wear.visible = true; S.sleeves.forEach(x => x.visible = true); if (p.cravat) p.cravat.visible = false;
@@ -4188,7 +4188,7 @@ async function artTime() {
     await say(pname, pickR([`My plan: big shapes first, then the middle-sized ones, then the little details last.`, `I'm imagining where everything goes. ${S0[0].toUpperCase() + S0.slice(1)} in the middle, with lots of room around it.`, `I want it to feel ${pickR(['calm and sunny', 'cozy', 'bright and cheerful', 'peaceful'])}. So I'll choose colours that feel like that.`]), { e: 'thinking' });
   }
   // a smock first, to keep paint off nice clothes
-  await walkTo(painter, [4.95, ART.hooks[painter === WEN ? 0 : 1]]);
+  await walkTo(painter, [ART.hooks[painter === WEN ? 0 : 1], 3.3]);
   cam([5.9, 2.2, 1.35], [4.6, 2.9, 1.0]);
   await say(pname, painter === WEN ? pickR(["First, my smock. This cravat is staying perfectly white.", "Smock on. Over the cravat. Not one speck of paint is getting on it."]) : pickR(["Smock time! Paint goes on the smock, not on me.", "My painting smock! It's got paint spots already. That means it's working."]), { e: painter === WEN ? 'prim' : 'excited' });
   await smockOn(painter, true);
@@ -4238,7 +4238,7 @@ async function artTime() {
     await say('Wendell', 'Markers dry right away. Straight into the binder.', { e: 'prim' });
     await fileInBinder(WEN, piece, say, walkTo, cam);
   }
-  if (painter.__smockOffLater) { painter.__smockOffLater = false; await walkTo(painter, [4.95, ART.hooks[painter === WEN ? 0 : 1]]); await smockOn(painter, false);
+  if (painter.__smockOffLater) { painter.__smockOffLater = false; await walkTo(painter, [ART.hooks[painter === WEN ? 0 : 1], 3.3]); await smockOn(painter, false);
     await say(pname, pickR(['And the smock goes back on its hook, ready for next time.', 'Smock off. Clean clothes underneath!']), { e: 'happy' }); }
   saveMem();
   MEM.log.push({ t: Date.now(), title: 'Puttering Time: the Art Corner', premise: `They looked at "${a.title}" in the Magic Frame and ${pname} made a ${medium === 'paint' ? 'painting' : 'marker drawing'} of ${subj.name}` }); saveMem();
