@@ -2096,6 +2096,10 @@ class Puppet {
       // a white cravat: a soft knot under his chin with two puffy folds hanging down the front of his cardigan
       { const cv = M.Cravat || (M.Cravat = new THREE.MeshStandardMaterial({ color: '#F7F4EC', roughness: .9 }));
         const front = z => -Math.sqrt(Math.max(0, s.torsoR ** 2 - Math.max(0, z - (s.torso - s.torsoR)) ** 2)) * s.torsoScale[1];
+        // a crisp white shirt collar standing up round his neck, its two points folded down over the cravat
+        const sh = M.Shirt || (M.Shirt = new THREE.MeshStandardMaterial({ color: '#FFFFFF', roughness: .7, side: THREE.DoubleSide }));
+        cd.cyl([0, 0, .478], .088, .036, sh, { segs: 28, r2: .094 });
+        for (const sd of [-1, 1]) cd.box([sd * .03, front(.468) - .012, .468], [.042, .006, .03], sh, [-25, sd * -40, sd * 12]);
         cd.sphere([0, front(.455) - .006, .455], .026, cv, { scale: [1.5, .9, .8], segs: 16, rings: 10 });          // the folds round his neck
         cd.sphere([0, front(.44) - .014, .44], .017, cv, { scale: [1.1, .9, 1], segs: 14, rings: 10 });           // the knot
         for (const [x, z, r] of [[-.012, .405, .024], [.013, .4, .023], [0, .37, .02]]) cd.sphere([x, front(z) - .007, z], r, cv, { scale: [1, .45, 1.45], segs: 14, rings: 10 });   // the falls
