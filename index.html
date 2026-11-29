@@ -2007,13 +2007,13 @@ function buildCravat(s) {
   const g = new THREE.Group(), silk = new THREE.MeshStandardMaterial({ color: '#FFFFFF', roughness: .38, metalness: 0, side: THREE.DoubleSide });
   const lace = new THREE.MeshStandardMaterial({ color: '#FFFFFF', roughness: .75, map: laceTexture(), alphaTest: .5, side: THREE.DoubleSide });
   const front = z => -Math.sqrt(Math.max(0, s.torsoR ** 2 - Math.max(0, z - (s.torso - s.torsoR)) ** 2)) * s.torsoScale[1];
-  const kz = .452, ky = front(kz) - .03;
+  const kz = .468, ky = front(kz) - .03;
   // the lace bell: a part-cone hanging from the knot, widening as it falls
-  const bell = new THREE.CylinderGeometry(.016, .06, .12, 40, 6, true, -Math.PI * .47, Math.PI * .94); bell.rotateX(Math.PI / 2);
+  const bell = new THREE.CylinderGeometry(.016, .06, .135, 40, 6, true, -Math.PI * .47, Math.PI * .94); bell.rotateX(Math.PI / 2);
   // let the bell lie forward over the chest: bottom flares out a little
-  const p = bell.attributes.position; for (let i = 0; i < p.count; i++) { const z = p.getZ(i), t = (.06 - z) / .12; p.setY(i, p.getY(i) - t * .006); }
+  const p = bell.attributes.position; for (let i = 0; i < p.count; i++) { const z = p.getZ(i), t = (.0675 - z) / .135; p.setY(i, p.getY(i) - t * .006); }
   bell.computeVertexNormals();
-  const bm = new THREE.Mesh(bell, lace); bm.position.set(0, ky + .028 + .008, kz - .06 - .004); g.add(bm);
+  const bm = new THREE.Mesh(bell, lace); const ky0 = front(.452) - .03; bm.position.set(0, ky0 + .036, kz - .0675 - .004); g.add(bm);
   // the bow: two loops of ribbon on each side. Each loop is a band of ribbon (its width runs up and down)
   // that goes out from the knot and folds back, flattened front to back, so from the front you see its face
   for (const sd of [-1, 1]) for (const [ang, len, dz, w] of [[.2, 1, .007, .028], [-.22, .85, -.009, .024]]) {
