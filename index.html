@@ -3831,7 +3831,11 @@ function makeSmock(p) {
   const br = new THREE.Mesh(new THREE.CylinderGeometry(.004, .004, .1, 6), M.BrushHandle || M.Walnut); br.rotation.x = Math.PI / 2; br.rotation.y = .3; br.position.set(s.torsoR * .32, py + .002, pz + .08); wear.add(br);
   wear.traverse(o => { if (o.isMesh) o.castShadow = true; }); wear.visible = false; p.torso.add(wear);
   // short sleeves over the upper arms
-  const sleeves = [-1, 1].map(side => { const sl = new THREE.Mesh(new THREE.CylinderGeometry(s.armR * 1.25, s.armR * 1.4, s.upper * .45, 16, 1, true), m); sl.rotation.x = Math.PI / 2; sl.position.z = -s.upper * .24; sl.visible = false; p.arm[side].sh.add(sl); return sl; });
+  const sleeves = [-1, 1].map(side => { const sl = new THREE.Mesh(new THREE.CylinderGeometry(s.armR * 1.25, s.armR * 1.4, s.upper * .45, 16, 1, true), m); sl.rotation.x = Math.PI / 2; sl.position.z = -s.upper * .24; sl.visible = false; p.arm[side].sh.add(sl);
+    // a rounded top over the shoulder, closing the sleeve
+    const capG = new THREE.SphereGeometry(s.armR * 1.25, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2); capG.rotateX(Math.PI / 2);
+    const cap = new THREE.Mesh(capG, m); cap.position.z = -s.upper * .24 + s.upper * .225; cap.scale.z = 1.1; cap.castShadow = true; sl.add(cap); cap.rotation.x = -Math.PI / 2; cap.position.set(0, s.upper * .225, 0);
+    return sl; });
   // and the same smock, folded flat, hanging on its hook
   const hy = ART.hooks[p === WEN ? 0 : 1], hang = new THREE.Mesh(geo, m); hang.scale.set(1, .32, 1); hang.rotation.z = Math.PI / 2; hang.position.set(4.6 + s.torsoR * .3, hy, 1.36 - s.torso); hang.castShadow = true; COLL.bedroom.add(hang);
   return p.smock = { wear, sleeves, hang };
