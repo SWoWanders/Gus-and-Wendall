@@ -149,7 +149,10 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 // BASICS
 // ============================================================================
 const $ = s => document.querySelector(s);
-const sleep = ms => new Promise(r => setTimeout(r, ms));
+// while the watchdog is stopping a stuck segment, every pause in it ends the segment, so two segments never run at once
+const ABORT = { on: false };
+const sleep = ms => new Promise((r, j) => setTimeout(() => ABORT.on ? j(new Error('stopped by the watchdog')) : r(), ms));
+const rawSleep = ms => new Promise(r => setTimeout(r, ms));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 const DEG = Math.PI / 180;
@@ -4991,6 +4994,7 @@ function guardLine(L, st) {
   if (/^yes[,!.]?\s+and\b[,!.]?\s*/i.test(s)) { s = s.replace(/^yes[,!.]?\s+and\b[,!.]?\s*/i, ''); s = s.charAt(0).toUpperCase() + s.slice(1); }
   const why = r => { FLOW.blocked++; diag(`Blocked ${L.who}: ${r} ("${s.slice(0, 50)}")`); return null; };
   if (!s) return why('empty');
+  if (/^(words?|line|text|dialogue|\.\.\.|…|\[.*\]|<.*>|tbd)$/i.test(s.replace(/[.!?]+$/, ''))) return why('a placeholder, not a real line');
   if (BANNED.test(s)) return why('broke character');
   if (NEVER_SAY.test(s)) return why('retired phrase');
   const w = s.split(/\s+/);
@@ -5113,7 +5117,7 @@ function scriptPlan(id, force) {
   if (!sc) return null;
   const beats = []; for (let i = 0; i < sc.lines.length; i += 4) beats.push({ goal: '', lines: sc.lines.slice(i, i + 4).map(l => ({ ...l, scripted: true })), planter: sc.lines.slice(i, i + 4).some(l => FAMILY.find(f => f.key === l.who) || l.a === 'visit_planter') });
   const plan = { growth: `room to improve at ${sc.lesson}`, title: sc.title, premise: sc.premise || sc.title, lesson: sc.lesson, element: sc.element, prop: sc.prop, phrase: '', beats, src: 'script', script: sc.id };
-  return aiReady() ? addImprov(plan) : plan;
+  return plan;                    // a written script is performed exactly as written: no improvised beats mixed in
 }
 function templatePlan(entry) {
   const recent = [...MEM.log.filter(x => Date.now() - x.t < 24 * 3600e3).map(x => x.premise), SHOW.story && SHOW.story.premise];
@@ -5703,6 +5707,7 @@ function caption(L) {
   c.innerHTML = `<b style="color:${col}">${L.who}</b>${L.say.replace(/</g, '&lt;')}`; c.classList.add('on');
 }
 async function performLine(L) {
+  if (ABORT.on) throw new Error('stopped by the watchdog');
   if (!L || !L.say) return;
   const p = L.who === 'Wendell' ? WEN : L.who === 'Gus' ? GUS : null, famIdx = FAMILY.findIndex(f => f.key === L.who);
   if (L.a && p) { try { await withTimeout(doAction(p, L.a), 25000); } catch (e) { diag(`Action ${L.a} failed: ${e.message}`); } }
@@ -5866,6 +5871,12 @@ async function singSong(song) {
   setTimeout(() => $('#cap').classList.remove('on'), 800);
   await sleep(1400);
 }
+// a kind way to set a story aside when the writers go quiet mid-story, then do something real together
+const STORY_BRIDGES = [
+  [{ who: 'Wendell', say: 'You know, I think this one can wait until later.', e: 'thinking' }, { who: 'Gus', say: 'Okay! Can we do something fun instead?', e: 'excited' }],
+  [{ who: 'Gus', say: 'Wendell, my brain has gone all quiet.', e: 'thinking' }, { who: 'Wendell', say: 'Mine too. Let us do something with our hands for a while.', e: 'happy' }],
+  [{ who: 'Wendell', say: 'Shall we finish this another day? I fancy doing something together.', e: 'happy' }, { who: 'Gus', say: 'Yes! I know just the thing.', e: 'excited' }]
+];
 async function runStoryline(st) {
   SHOW.story = st; st.usedElement = false; st.usedProp = false;
   MEM.log.push({ t: Date.now(), title: st.title, premise: st.premise, lesson: st.lesson, element: st.element, prop: st.prop, script: st.script || null, score: 0, src: st.src });
@@ -5879,7 +5890,7 @@ async function runStoryline(st) {
     if (SHOW.mode !== 'day') break;
     // grow the episode toward 22 minutes: before the ending beats, insert related improvised beats while there is time
     const ending = st.roles ? ['turn', 'resolution', 'button'].includes(st.roles[b]) : b >= st.beats.length - 2;
-    if (ending && aiReady() && st.epStart && Date.now() - st.epStart < EP_MS * .74 && extras < 30) {
+    if (ending && st.src !== 'script' && aiReady() && st.epStart && Date.now() - st.epStart < EP_MS * .74 && extras < 30) {
       const xb = { ...EXTRA_BEATS[(extras + (st.title || '').length) % EXTRA_BEATS.length], improv: true }; xb.lead = xb.lead || (extras % 2 ? 'Wendell' : 'Gus');
       st.beats.splice(b, 0, xb); if (st.roles) st.roles.splice(b, 0, 'extra'); extras++;
       next = writeBeat(st, b, SHOW.history.slice()).catch(() => null);
@@ -5887,7 +5898,15 @@ async function runStoryline(st) {
     let lines = await waitWithBusiness(next.catch ? next.catch(() => null) : next, aiReady() ? 25000 : 80000);
     // a side beat with no writer is left out (stock lines there only confused the story); a plot beat falls back
     if ((!lines || !lines.length) && st.beats[b] && st.beats[b].improv) { diag(`Beat ${b + 1} skipped: no writer to make it fit`); continue; }
-    if (!lines || !lines.length) lines = fallbackBeat(st, b);
+    if ((!lines || !lines.length) && st.src !== 'script' && aiReady()) { diag(`Beat ${b + 1}: the writer missed it; asking once more`); lines = await waitWithBusiness(writeBeat(st, b, SHOW.history.slice()).catch(() => null), 25000); }
+    if (!lines || !lines.length) {
+      // never patch a written-by-AI story with stock lines: they don't fit, and the story stops making sense.
+      // Instead the story is set aside kindly, and they do something real together (art, chess or ukuleles)
+      diag(`Beat ${b + 1}: no writer, so this story is set aside and they do an activity instead`);
+      st.cut = true;
+      const bridge = pickR(STORY_BRIDGES); for (const L of bridge) { const g = guardLine({ ...L, scripted: true }, st); if (g) await performLine(g); }
+      break;
+    }
     const prevForNext = SHOW.history.concat(lines.map(l => `${l.who}: ${l.say}`));
     if (b + 1 < st.beats.length) next = writeBeat(st, b + 1, prevForNext).catch(() => null);
     if (b === st.beats.length - 1 && !st.songP) st.songP = writeSong(st).catch(() => templateSong(st));
@@ -5902,14 +5921,14 @@ async function runStoryline(st) {
     if (SHOW.planter && !(st.beats[b + 1] && st.beats[b + 1].planter)) await leavePlanter();
   }
   // every storyline must use its interactive thing and its prop
-  if (SHOW.mode === 'day' && st.src !== 'script') {
+  if (SHOW.mode === 'day' && st.src !== 'script' && !st.cut) {
     const p = Math.random() < .5 ? WEN : GUS;
     if (!st.usedElement) { const a = { art: 'magic_frame', fridge: 'open_fridge', toaster: 'make_toast', tv: 'tv_news', records: 'play_classical', tub: 'bath_bubbles', fish: 'feed_fish', planter: 'visit_planter', alarm: 'go_nightstand', laptop: 'use_laptop' }[st.element]; if (a) await withTimeout(doAction(p, a), 20000); }
     if (!st.usedProp && ITEMS[st.prop] && !ITEMS[st.prop].gone) await withTimeout(doAction(p, 'take_' + st.prop), 20000);
     if (SHOW.planter) await leavePlanter();
   }
   if (REF.fridgeTarget) REF.fridgeTarget = 0;
-  if (SHOW.mode === 'day' && store.get('song', 'on') === 'on') { try { const song = await waitWithBusiness(st.songP || writeSong(st), 20000); await singSong(song || templateSong(st)); } catch (e) { diag('Song skipped: ' + e.message); songBacking(false); } }
+  if (SHOW.mode === 'day' && !st.cut && store.get('song', 'on') === 'on') { try { const song = await waitWithBusiness(st.songP || writeSong(st), 20000); await singSong(song || templateSong(st)); } catch (e) { diag('Song skipped: ' + e.message); songBacking(false); } }
   if (st.planterUsed || st.element === 'planter') MEM.journal.push({ t: Date.now(), note: `Big Gus visited about "${st.title}".` });
   saveMem();
 }
@@ -6958,7 +6977,7 @@ function rosterAll() {
 }
 function pickFromRoster() {
   const day = ottawaDay(); if (!MEM.epUsed || MEM.epUsed.day !== day) MEM.epUsed = { day, ids: [] };
-  const canWrite = aiReady() || localReady('Gus');
+  const canWrite = aiReady();     // the small on-phone mind can't hold a whole story together, so without the cloud writers: written scripts only
   const NEEDS = { 's:thunder': isStorm, 'p:A picnic is planned, then it rains (check the real weather), so they picnic on the rug': isWet };
   const weatherOk = r => !NEEDS[r.id] || NEEDS[r.id]();
   let pool = rosterAll().filter(r => !MEM.epUsed.ids.includes(r.id) && (canWrite || r.kind === 'script') && weatherOk(r));
@@ -7065,11 +7084,12 @@ async function runEpisode() {
   const planP = planFromRoster(r).catch(() => null);
   await couchSit();
   await openingChat(r);
-  let st = await waitWithBusiness(planP, 30000); if (!st) st = r.kind === 'script' ? scriptPlan(r.script, true) : templatePlan(r.entry);
+  let st = await waitWithBusiness(planP, 30000);
+  if (!st) { if (r.kind !== 'script') diag('The writers could not plan this one, so a written script plays instead'); st = r.kind === 'script' ? scriptPlan(r.script, true) : (scriptPlan() || scriptPlan(pickR(SCRIPTS.filter(s => s.id !== 'bedtime')).id, true)); }
   st.rosterId = r.id; st.epStart = t0;
   couchStand();
   await runStoryline(st);
-  if (SHOW.mode === 'day' && !aiReady() && ottawaNow().hf < 20.5 && Date.now() < t0 + EP_MS - 8 * 60e3) await afterStoryActivity(st);
+  if (SHOW.mode === 'day' && (!aiReady() || st.cut) && ottawaNow().hf < 20.5 && Date.now() < t0 + EP_MS - 8 * 60e3) await afterStoryActivity(st);
   // back to the couch to finish (unless it's time for bed: then they head straight to bed)
   if (SHOW.mode === 'day' && ottawaNow().hf < 20.75) { await couchSit(); await closingChat(st, t0 + EP_MS); }
   diag(`Episode finished after ${Math.round((Date.now() - t0) / 60000)} min`);
@@ -7135,7 +7155,14 @@ async function watched(fn) {
   })();
   await Promise.race([job, dog]);
   if (SHOW.epoch === my) SHOW.epoch++;          // stop this dog
-  if (stalled) { diag('Watchdog: they were stuck for two minutes, so a fresh episode starts'); SHOW.stale = my; WEN.endMove(); GUS.endMove(); putterCleanup(); SHOW.lastAct = performance.now(); await sleep(1000); }
+  if (stalled) {
+    // stop the stuck segment for real before anything new starts, so its lines can never turn up in the middle of the next one
+    diag('Watchdog: they were stuck for two minutes; stopping that segment'); ABORT.on = true; WEN.endMove(); GUS.endMove();
+    try { speechSynthesis.cancel(); } catch {}
+    const done = await Promise.race([job.then(() => true), rawSleep(90000).then(() => false)]);
+    ABORT.on = false; if (!done) diag('Watchdog: the old segment never finished; carrying on anyway');
+    putterCleanup(); SHOW.lastAct = performance.now(); await rawSleep(1000); diag('A fresh episode starts');
+  }
   return stalled;
 }
 async function showLoop() {
@@ -7336,7 +7363,7 @@ function frame() {
   if (REF.trunk) { const T = REF.trunk; T.open += (T.target - T.open) * (1 - Math.exp(-dt * 3)); T.pivot.rotation.x = -T.open * 1.75; }
   if (REF.sky) { const sk = REF.sky; sk.k += (sk.target - sk.k) * (1 - Math.exp(-dt * 1.2)); sk.mat.opacity = sk.k * (.85 + Math.sin(t * .4) * .08); for (const m of sk.meshes) m.visible = sk.k > .01; SKY.update(dt, t, sk.k); }
   if (GUS.snoreT && performance.now() - GUS.snoreT < 1400) GUS.punch = Math.sin((performance.now() - GUS.snoreT) / 1400 * Math.PI) * .9;
-  if (WEN.walking || GUS.walking || TALK.active || WEN.ukePlay || GUS.ukePlay || SHOW.mode !== 'day' || document.hidden) SHOW.lastAct = performance.now();
+  if (WEN.walking || GUS.walking || TALK.active || WEN.ukePlay || GUS.ukePlay || (WEN.reach && WEN.reach.on) || (GUS.reach && GUS.reach.on) || PEN.key || (MUSIC.playing && MUSIC.playing.kind === 'binder') || SHOW.mode !== 'day' || document.hidden) SHOW.lastAct = performance.now();
   WEN.update(dt, t); GUS.update(dt, t); keepApart(); WEN.syncHeld(); GUS.syncHeld(); WEN.fretIK(); GUS.fretIK(); WEN.strumIK(); GUS.strumIK(); WEN.reachIK(); GUS.reachIK(); updateWater(dt); updateArt(dt); updateLaptop(dt); updateTalk(dt);
   // seed-folk: idle bob; the moment Wendell looks toward the flower box (or comes near), they dive underground
   const wNear = Math.hypot(WEN.pos().x - NODES.window[0], WEN.pos().y - NODES.window[1]) < 1.5;
@@ -7427,7 +7454,7 @@ function init() {
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
