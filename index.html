@@ -4552,7 +4552,13 @@ function updateWater(dt) {
   D.pts.visible = any; D.pts.geometry.attributes.position.needsUpdate = true;
   // the sash slides up and down
   // the window stays pushed up the whole time Gus is up at the flower box
-  if (REF.sash) { const S = REF.sash, tgt = Math.max(S.target, SHOW.planter && GUS.root.position.z > .5 ? 1 : 0); S.k += (tgt - S.k) * (1 - Math.exp(-dt * 3)); S.g.position.z = S.k * S.lift; }
+  if (REF.sash) {
+    // only a puppet who is awake, standing up and right at the window can slide it; asleep or elsewhere, it stays put
+    const atWin = q => q.posture === 'stand' && !q.asleep && Math.hypot(q.root.position.x - NODES.windowStool[0], q.root.position.y - NODES.windowStool[1]) < .9;
+    const S = REF.sash, someone = atWin(GUS) || atWin(WEN);
+    const want = Math.max(S.target, SHOW.planter && GUS.root.position.z > .5 && atWin(GUS) ? 1 : 0);
+    const tgt = someone ? want : S.k;                                       // nobody there: it stays exactly where it is
+ S.k += (tgt - S.k) * (1 - Math.exp(-dt * 3)); S.g.position.z = S.k * S.lift; }
   // the flowers droop a little when they're thirsty, and perk up when watered
   if (REF.flowers) { const h = flowerHealth(); REF.flowers.scale.z += ((.82 + .18 * h) - REF.flowers.scale.z) * (1 - Math.exp(-dt * .8)); }
   // cocktail umbrellas: up when it rains, or when Big Gus waters
