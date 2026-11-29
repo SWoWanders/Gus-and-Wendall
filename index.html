@@ -2390,11 +2390,11 @@ class Puppet {
     const fw = new THREE.Vector3(Math.sin(this.heading), -Math.cos(this.heading), 0);
     // in world space: forward, and "down"
     const fwW = fw.clone().transformDirection(this.root.parent.matrixWorld), dnW = new THREE.Vector3(0, 0, -1).transformDirection(this.root.parent.matrixWorld);
-    const want = dnW.clone().multiplyScalar(.85).addScaledVector(fwW, .5).normalize();
+    const want = R.want ? R.want.clone().normalize() : dnW.clone().multiplyScalar(.85).addScaledVector(fwW, .5).normalize();
     const base = [this.torso.rotation.x, A.sh.rotation.x, A.sh.rotation.y, A.sh.rotation.z, A.el.rotation.x, A.wr.rotation.x];
     const ang = this.reachAng ? this.reachAng.slice() : base.slice();
     // lean in from the waist: more for a piece further away
-    { const sp = new THREE.Vector3().setFromMatrixPosition(A.sh.matrixWorld); const hd = Math.hypot(R.target.x - sp.x, R.target.z - sp.z); ang[0] = clamp(.2 + (hd - .2) * 1.6, .22, .6); }
+    { const sp = new THREE.Vector3().setFromMatrixPosition(A.sh.matrixWorld); const hd = Math.hypot(R.target.x - sp.x, R.target.z - sp.z); ang[0] = R.lean != null ? R.lean : clamp(.2 + (hd - .2) * 1.6, .22, .6); }
     const apply = a => { this.torso.rotation.x = a[0]; A.sh.rotation.set(a[1], a[2], a[3]); A.el.rotation.x = a[4]; A.wr.rotation.x = a[5]; this.torso.updateWorldMatrix(true, false); A.sh.updateWorldMatrix(false, false); A.el.updateWorldMatrix(false, false); A.wr.updateWorldMatrix(false, false); };
     const p = new THREE.Vector3(), o = new THREE.Vector3(), d = new THREE.Vector3();
     const err = a => {
@@ -2403,8 +2403,13 @@ class Puppet {
       d.copy(p).sub(o).normalize();
       return p.distanceToSquared(R.target) + .0006 * (1 - d.dot(want)) + .00008 * a[0] * a[0];
     };
-    let e0 = err(ang);
-    for (let step = this.reachAng ? .05 : .2; step > .003; step *= .5) for (let it = 0; it < 2; it++) for (let i = 1; i < 6; i++) for (const sg of [1, -1]) { ang[i] += sg * step; const e = err(ang); if (e < e0) e0 = e; else ang[i] -= sg * step; }
+    const descend = (a, big) => { let e0 = err(a); for (let step = big ? .25 : .05; step > .003; step *= .5) for (let it = 0; it < 2; it++) for (let i = 1; i < 6; i++) for (const sg of [1, -1]) { a[i] += sg * step; const e = err(a); if (e < e0) e0 = e; else a[i] -= sg * step; } return e0; };
+    let best = ang, e0 = descend(ang, !this.reachAng);
+    // stuck far from the spot? try again from a few different arm poses and keep the best
+    if (e0 > .0009) for (const seed of [[-1.2, 0, 0, -1.2, 0], [-.6, .3 * R.side, .4 * R.side, -1.8, .3], [-1.6, -.2 * R.side, -.3 * R.side, -.6, -.2], [-.3, 0, .2 * R.side, -2.1, .4]]) {
+      const a = [ang[0], ...seed], e = descend(a, true); if (e < e0) { e0 = e; best = a; }
+    }
+    ang.splice(0, 6, ...best);
     this.reachAng = ang; this.reachErr = Math.sqrt(Math.max(0, e0));
     apply(base.map((b, i) => b + (ang[i] - b) * k)); this.torso.updateWorldMatrix(false, true);
     // fingers: open as the hand arrives, then pinch round the piece
@@ -3331,23 +3336,24 @@ async function nextArtwork() {
   ART.swapTo = { a, tex }; return a;
 }
 // ---- building the corner ----
+const PAPER_Z = .86, PAPER_W = .46, PAPER_H = .61, PAPER_Y = -.068;
 function buildArtCorner() {
   const R = {}; ART.R = R;
   const wood = mat('EaselWood', '#C8975A', .7), dark = M.Walnut;
   // the easel: two front legs, a back leg, a ledge, a top bar; built facing +y then turned
   const [ex, ey] = ART.easel, e = new Part('Easel', .006);
   for (const s of [-1, 1]) e.rod([s * .26, .02, 0], [s * .06, -.04, 1.62], .016, wood, 8);
-  e.rod([0, .3, 0], [0, -.02, 1.45], .014, wood, 8); e.box([0, -.01, .66], [.62, .07, .025], wood); e.box([0, -.035, .69], [.62, .015, .04], wood);
+  e.rod([0, .3, 0], [0, -.02, 1.45], .014, wood, 8); e.box([0, -.01, .52], [.62, .07, .025], wood); e.box([0, -.035, .55], [.62, .015, .04], wood);
   e.box([0, -.03, 1.32], [.2, .05, .04], wood); e.rod([0, -.015, .4], [0, .2, .4], .01, wood, 6);
   e.build('bedroom', { loc: [ex, ey, 0], rotZ: ART.easelRot * 180 / Math.PI });
   const easelG = new THREE.Group(); easelG.position.set(ex, ey, 0); easelG.rotation.z = ART.easelRot; COLL.bedroom.add(easelG); R.easelG = easelG;
   // the paper, held at the top with two bulldog clips
   const { cv, ctx, tex } = canvasTex(384, 512); R.paperCv = cv; R.paperCtx = ctx; R.paperTex = tex;
   const paper = new THREE.Mesh(new THREE.PlaneGeometry(.46, .61), new THREE.MeshStandardMaterial({ map: tex, roughness: .9 })); paper.rotation.set(Math.PI / 2, 0, 0);
-  paper.position.set(0, -.068, 1.02); easelG.add(paper); R.paper = paper;
+  paper.position.set(0, -.068, PAPER_Z); easelG.add(paper); R.paper = paper;
   const clipM = M.Black;
-  for (const s of [-1, 1]) { const cl = new THREE.Mesh(new THREE.BoxGeometry(.045, .012, .03), clipM); cl.position.set(s * .14, -.078, 1.31); easelG.add(cl);
-    const h = new THREE.Mesh(new THREE.TorusGeometry(.016, .0025, 4, 10, Math.PI), M.Chrome); h.rotation.x = Math.PI / 2; h.position.set(s * .14, -.08, 1.325); easelG.add(h); }
+  for (const s of [-1, 1]) { const cl = new THREE.Mesh(new THREE.BoxGeometry(.045, .012, .03), clipM); cl.position.set(s * .14, -.078, PAPER_Z + .29); easelG.add(cl);
+    const h = new THREE.Mesh(new THREE.TorusGeometry(.016, .0025, 4, 10, Math.PI), M.Chrome); h.rotation.x = Math.PI / 2; h.position.set(s * .14, -.08, PAPER_Z + .305); easelG.add(h); }
   // the art cart: two shelves on little wheels
   const [cx, cy] = ART.cart, c = new Part('Art_Cart', .008), red = mat('CartRed', '#C8423A', .45);
   c.box([cx, cy, .66], [.42, .32, .025], red); c.box([cx, cy, .3], [.42, .32, .025], red);
@@ -3497,16 +3503,91 @@ function drawStroke(c, s, f, neat) {
   for (let i = 1; i < n; i++) { const a = pts[i - 1], b = pts[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (acc + l >= total) { const k = (total - acc) / l; c.lineTo(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k); break; } c.lineTo(b[0], b[1]); acc += l; }
   c.stroke(); c.restore();
 }
-// play the strokes out over time, the artist's arm moving as they go
-async function drawOut(p, strokes, secsPer = .5, neat = true) {
-  const c = ART.R.paperCtx; let k = 0;
-  for (const s of strokes) {
-    const dur = Math.max(.25, secsPer * (s.t === 'fill' ? 2.2 : s.t === 'dab' ? .12 : strokeLen(s) / 220)), t0 = performance.now();
-    if (k++ % 3 === 0) p.play('conduct', 1.4);
-    if (s.t !== 'dab' && Math.random() < .3) SFX.brush && (s.t === 'pencil' ? SFX.scratch() : null);
-    // redraw the finished strokes plus the growing one (keeps the paper texture tidy and cheap)
-    await new Promise(res => { const step = () => { const f = Math.min(1, (performance.now() - t0) / (dur * 1000)); c.save(); drawStroke(c, s, f, neat); c.restore(); ART.R.paperTex.needsUpdate = true; if (f >= 1) res(); else requestAnimationFrame(step); }; step(); });
+// THE HAND AT THE EASEL: the tool's tip touches the paper exactly where the line is being drawn. Between
+// strokes the artist lifts the tool off the paper, moves to where the next stroke starts, and touches down again.
+// (u, v) are paper pixels (384 x 512); lift is how far the tip is off the paper.
+const PEN = { key: null, p: null, side: 1, u: 192, v: 256, lift: .05 };
+function paperLocal(u, v, lift) { return new THREE.Vector3((u / 384 - .5) * PAPER_W, PAPER_Y - .0015 - lift, PAPER_Z + (.5 - v / 512) * PAPER_H); }
+function penStart(p, key) {
+  const it = ITEMS[key]; if (!it) return;
+  PEN.side = p.holding[1] === key ? 1 : -1; p.dropRef(key); it.holder = null;
+  // which end of the tool is the tip: the pencil's point and the marker's nib are at the bottom; a brush's bristles are at the top
+  const g = it.obj; let lo = 1e9, hi = -1e9;
+  g.traverse(o => { if (o.isMesh) { o.geometry.computeBoundingBox(); const bb = o.geometry.boundingBox; lo = Math.min(lo, bb.min.z + o.position.z); hi = Math.max(hi, bb.max.z + o.position.z); } });
+  const brush = /^brush/.test(key);
+  PEN.tipZ = brush ? Math.max(lo, hi) : Math.min(lo, hi); PEN.backZ = brush ? Math.min(lo, hi) : Math.max(lo, hi); PEN.axis = brush ? 1 : -1;
+  ART.R.easelG.attach(g); PEN.key = key; PEN.p = p; PEN.lift = .06; PEN.u = 192; PEN.v = 200;
+  p.faceToward(...ART.easel); placePen();
+}
+// where to stand: square on to the paper, far enough back that a big head stays clear of it, and shifted so the
+// drawing hand's shoulder is in front of the middle of the paper
+async function stepToPaper(p, side) {
+  const [ex, ey] = ART.easel, r = ART.easelRot, n = [Math.sin(r), -Math.cos(r)], rt = [Math.cos(r), Math.sin(r)];
+  const d = p === GUS ? .5 : .42, sh = (p.arm[side].sh.position.x || 0);        // the shoulder's offset across the body
+  // facing the paper, the puppet's local +x points along -rt (it faces -n... into the paper)
+  const spot = [ex + n[0] * d + rt[0] * sh, ey + n[1] * d + rt[1] * sh];
+  await p.walkPath([spot]); p.faceToward(ex, ey); await sleep(250);
+}
+function placePen() {
+  const it = ITEMS[PEN.key], p = PEN.p; if (!it || !p) return;
+  const g = it.obj, tip = paperLocal(PEN.u, PEN.v, PEN.lift);
+  // the tool points into the paper, tipped up at the back and a little to the artist's side, like a real hand holds it
+  const into = new THREE.Vector3(-.15, 1, .22).normalize();          // tip forward into the paper, the hand a little below and to the side
+  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, PEN.axis), into);
+  g.quaternion.copy(q); g.position.copy(tip).sub(new THREE.Vector3(0, 0, PEN.tipZ).applyQuaternion(q));
+  g.updateMatrixWorld(true);
+  // the fingers pinch the tool about a third of the way back from the tip
+  const gripLocal = PEN.tipZ + (PEN.backZ - PEN.tipZ) * .3, grip = new THREE.Vector3(0, 0, gripLocal).applyMatrix4(g.matrixWorld);
+  const want = into.clone().transformDirection(ART.R.easelG.matrixWorld);
+  { const lp = ART.R.easelG.localToWorld(paperLocal(PEN.u, PEN.v, 0)); root.worldToLocal(lp); p.look = lp; }   // eyes on the tip
+  if (!p.reach || !p.reach.on) p.reach = { side: PEN.side, on: true, grip: .8, target: grip, want, lean: .06 }; else { p.reach.target = grip; p.reach.want = want; }
+}
+function penEnd() {
+  const p = PEN.p, key = PEN.key; if (!p || !key) return;
+  if (p.reach) p.reach.on = false;
+  const it = ITEMS[key]; it.holder = p; p.holding[PEN.side] = key; COLL.props.attach(it.obj);
+  PEN.key = PEN.p = null;
+}
+// glide the tip to (u, v) at a height of lift, over ms
+async function penTo(u, v, lift, ms) {
+  const u0 = PEN.u, v0 = PEN.v, l0 = PEN.lift, t0 = performance.now();
+  await new Promise(res => { const step = () => { const k = Math.min(1, (performance.now() - t0) / ms), e = k * k * (3 - 2 * k);
+    PEN.u = u0 + (u - u0) * e; PEN.v = v0 + (v - v0) * e; PEN.lift = l0 + (lift - l0) * e; placePen(); k < 1 ? requestAnimationFrame(step) : res(); }; step(); });
+}
+// where the tip is when stroke s is drawn up to fraction f
+function strokePoint(s, f) {
+  const pts = s.pts;
+  if (s.t === 'dab' || pts.length < 2) return pts[0];
+  if (s.t === 'fill') {
+    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), w = s.marker ? 10 : 16;
+    const rows = Math.ceil((y1 - y0) / (w * .7)) + 1, rf = f * rows, r = Math.min(rows - 1, Math.floor(rf)), a = rf - r, y = y0 + r * w * .7 + w * .35 * a;
+    const xa = r % 2 ? x1 : x0, xb = r % 2 ? x0 : x1; return [Math.max(x0, Math.min(x1, xa + (xb - xa) * a)), Math.min(y1, y)];
   }
+  const total = strokeLen(s) * f; let acc = 0;
+  for (let i = 1; i < pts.length; i++) { const A = pts[i - 1], B = pts[i], l = Math.hypot(B[0] - A[0], B[1] - A[1]); if (acc + l >= total) { const k = l ? (total - acc) / l : 0; return [A[0] + (B[0] - A[0]) * k, A[1] + (B[1] - A[1]) * k]; } acc += l; }
+  return pts[pts.length - 1];
+}
+// play the strokes out: touch down, draw, lift off, move to the next one
+async function drawOut(p, strokes, secsPer = .5, neat = true) {
+  const c = ART.R.paperCtx, key = PEN.key;
+  for (const s of strokes) {
+    const dur = Math.max(.25, secsPer * (s.t === 'fill' ? 2.2 : s.t === 'dab' ? .12 : strokeLen(s) / 220));
+    const [u0, v0] = strokePoint(s, 0);
+    if (key) { await penTo(u0, v0, .035, 260 + Math.random() * 120); await penTo(u0, v0, 0, 110); }       // over to the start, then down onto the paper
+    if (s.t !== 'dab' && Math.random() < .3 && s.t === 'pencil') SFX.scratch && SFX.scratch();
+    const t0 = performance.now();
+    await new Promise(res => { const step = () => { const f = Math.min(1, (performance.now() - t0) / (dur * 1000));
+      c.save(); drawStroke(c, s, f, neat); c.restore(); ART.R.paperTex.needsUpdate = true;
+      if (key) { const [u, v] = strokePoint(s, f); PEN.u = u; PEN.v = v; PEN.lift = 0; placePen(); }
+      if (f >= 1) res(); else requestAnimationFrame(step); }; step(); });
+    if (key) await penTo(PEN.u, PEN.v, .03, 120);                                                          // lift off
+  }
+}
+// pick up a tool and draw with it at the easel, then take it back in hand
+async function drawWith(p, key, strokes, secsPer, neat) {
+  await stepToPaper(p, p.holding[1] === key ? 1 : -1);
+  penStart(p, key); await sleep(450);
+  try { await drawOut(p, strokes, secsPer, neat); } finally { await penTo(PEN.u, PEN.v, .08, 250); penEnd(); p.look = null; await sleep(300); }
 }
 function signArt(who) { const c = ART.R.paperCtx; c.save(); c.font = who === 'Wendell' ? 'italic 20px Georgia, serif' : '900 30px "Comic Sans MS", system-ui'; c.fillStyle = who === 'Wendell' ? '#3B2A5A' : '#2E6FD8'; c.textAlign = 'right'; c.fillText(who === 'Wendell' ? 'W. ' + new Date().getFullYear() : 'GUS!', 368, 498); c.restore(); ART.R.paperTex.needsUpdate = true; }
 // ---- teachable lines ----
@@ -3581,14 +3662,14 @@ async function artTime() {
   // pencil sketch
   painter.take('pencil', 1); painter.toRight('pencil');
   await say(pname, pickR(ART_TIPS.sketch), { e: 'thinking' });
-  await drawOut(painter, strokes.filter(s => s.t === 'pencil'), .5, neat);
+  await drawWith(painter, 'pencil', strokes.filter(s => s.t === 'pencil'), .5, neat);
   painter.putBack('pencil');
   // colour: markers, or paint with a big brush then a small one (palette in the other hand)
   const col = strokes.filter(s => s.t !== 'pencil'), big = col.filter(s => s.t === 'fill' || s.t === 'dab'), small = col.filter(s => s.t === 'line');
-  if (medium === 'marker') { painter.take('marker', 1); painter.toRight('marker'); await say(pname, pickR(ART_TIPS.marker), { e: 'happy' }); big.forEach(s => s.marker = true); await drawOut(painter, [...big, ...small], .45, neat); painter.putBack('marker'); }
-  else { painter.take('palette', -1); painter.take('brush_big', 1); await say(pname, pickR(ART_TIPS.bigBrush), { e: 'happy' }); await drawOut(painter, big, .45, neat);
+  if (medium === 'marker') { painter.take('marker', 1); painter.toRight('marker'); await say(pname, pickR(ART_TIPS.marker), { e: 'happy' }); big.forEach(s => s.marker = true); await drawWith(painter, 'marker', [...big, ...small], .45, neat); painter.putBack('marker'); }
+  else { painter.take('palette', -1); painter.take('brush_big', 1); await say(pname, pickR(ART_TIPS.bigBrush), { e: 'happy' }); await drawWith(painter, 'brush_big', big, .45, neat);
     if (Math.random() < .5) await say(helper === WEN ? 'Wendell' : 'Gus', pickR(ART_TIPS.mix), { e: 'happy' });
-    painter.putBack('brush_big'); painter.take('brush_small', 1); await say(pname, pickR(ART_TIPS.smallBrush), { e: 'thinking' }); await drawOut(painter, small, .45, neat);
+    painter.putBack('brush_big'); painter.take('brush_small', 1); await say(pname, pickR(ART_TIPS.smallBrush), { e: 'thinking' }); await drawWith(painter, 'brush_small', small, .45, neat);
     if (!neat && Math.random() < .5) await say(pname, pickR(ART_TIPS.oops), { e: 'silly', joke: true });
     painter.putBack('brush_small'); painter.putBack('palette'); }
   signArt(pname); await say(pname, pname === 'Gus' ? 'And I sign it. Big!' : 'And I sign it, neatly, in the corner.', { e: 'proud' });
@@ -6420,7 +6501,7 @@ function init() {
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
