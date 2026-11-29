@@ -2202,7 +2202,7 @@ class Puppet {
         cd.cyl([0, 0, .478], .088, .036, sh, { segs: 28, r2: .094 });
       }
       cd.build('cast', { parent: this.torso });
-      this.torso.add(buildCravat(s));
+      this.torso.add(this.cravat = buildCravat(s));
       for (const side of [-1, 1]) new Part('patch').sphere([side * .01, .03, -s.fore * .25], .03, M.W_patch, { scale: [1, .5, 1.3] }).build('cast', { parent: this.arm[side].el });
     } else {
       const hair = new Part('yarn');
@@ -3249,7 +3249,7 @@ function drawTV(t) {
 const ART = {
   easel: [4.9, 2.0], easelRot: .93,                // canvas faces into the room, angled toward the front of the flat
   cart: [4.78, 2.52], frame: [4.565, 1.0, 1.58], line: { y0: 1.72, y1: 2.62, z: 1.98, x: 4.57 },
-  binder: [4.86, .97, .85], painter: [5.24, 1.75], helper: [5.45, 2.3], frameSpot: [5.45, .82],
+  binder: [4.86, .97, .85], painter: [5.24, 1.75], helper: [5.7, 2.05], frameSpot: [5.45, .82], hooks: [2.82, 3.02],
   cur: null, queue: [], loading: false, history: [], paper: null, wet: null
 };
 // ---- where the artworks come from (all public domain) ----
@@ -3362,7 +3362,13 @@ function buildArtCorner() {
   c.cyl([cx - .12, cy + .09, .73], .035, .1, mat('MarkerCup', '#3E7CC9', .5), { segs: 14 });
   for (let i = 0; i < 6; i++) { const a = i / 6 * 6.28, col = ['#E8343B', '#FF8C1A', '#FFD23F', '#3E8F55', '#2E6FD8', '#7B4FD6'][i]; c.cyl([cx - .12 + Math.cos(a) * .018, cy + .09 + Math.sin(a) * .018, .8], .006, .07, mat('Marker' + i, col, .4), { segs: 6 }); }
   c.cyl([cx + .13, cy + .09, .725], .04, .09, M.Glass, { segs: 14 }); c.cyl([cx + .13, cy + .09, .71], .037, .055, M.Water, { segs: 14 });       // water jar
+  // a folded towel over the room-side edge of the cart, for blotting brushes
+  const tw = mat('TowelStripe', '#F2EFE6', 1); c.box([cx + .2, cy - .05, .675], [.06, .14, .012], tw); c.box([cx + .232, cy - .05, .6], [.012, .14, .15], tw);
+  c.box([cx + .2, cy - .05, .682], [.061, .02, .013], mat('TowelBlue', '#5B8FD1', 1));
   c.build('bedroom');
+  ART.jar = [cx + .13, cy + .09, .735]; ART.towel = [cx + .2, cy - .05, .684]; ART.cartSpot = [cx + .42, cy - .02];
+  // the smock hooks, on the wall beside the cart
+  for (const hy of ART.hooks) new Part('Smock_Hook', .003).rod([4.52, hy, 1.32], [4.6, hy, 1.34], .009, M.Teak, 8).sphere([4.6, hy, 1.34], .014, M.Teak).build('bedroom');
   // tools on the cart, each its own item (one in each hand at most)
   const pencil = new Part('Pencil'); pencil.cyl([0, 0, .06], .004, .12, mat('PencilYellow', '#F2C14E', .5), { segs: 6 }); pencil.cyl([0, 0, .125], .004, .012, mat('PencilPink', '#E88AA0', .7), { segs: 6 }); pencil.cyl([0, 0, -.004], .0005, .012, M.Black, { segs: 6, r2: .004 });
   regItem('pencil', pencil.build('props', { loc: [cx + .02, cy - .1, .675] }), 'pencil');
@@ -3443,7 +3449,35 @@ async function pressMagicButton(p) {
   const a = await loading; ART.flash = 0; await sleep(1500); return a;
 }
 // ---- drawing on the easel paper: child-style pictures made of pencil, marker and paint strokes ----
-function blankPaper() { const c = ART.R.paperCtx; c.fillStyle = '#FBF9F3'; c.fillRect(0, 0, 384, 512); c.fillStyle = 'rgba(200,190,170,.15)'; for (let i = 0; i < 300; i++) c.fillRect(Math.random() * 384, Math.random() * 512, 1, 1); ART.R.paperTex.needsUpdate = true; }
+// WATERCOLOUR PAPER: a bumpy "cold-press" surface, made from layered noise (a height field). The same bumps
+// decide where pencil catches (the tops of the bumps) and where watercolour pigment settles (the dips).
+const PAPER = {};
+function paperGrain() {
+  if (PAPER.h) return PAPER;
+  const W = 384, H = 512, h = new Float32Array(W * H);
+  let k = 1234; const rnd = () => (k = (k * 16807) % 2147483647) / 2147483647;
+  for (const [cell, amp] of [[14, .45], [6, .3], [3, .17], [1.5, .08]]) {            // value noise, coarse to fine
+    const gw = Math.ceil(W / cell) + 2, gh = Math.ceil(H / cell) + 2, g = new Float32Array(gw * gh).map(() => rnd());
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const fx = x / cell, fy = y / cell, x0 = fx | 0, y0 = fy | 0, tx = fx - x0, ty = fy - y0, sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+      const a = g[y0 * gw + x0], b = g[y0 * gw + x0 + 1], c = g[(y0 + 1) * gw + x0], d = g[(y0 + 1) * gw + x0 + 1];
+      h[y * W + x] += amp * ((a + (b - a) * sx) * (1 - sy) + (c + (d - c) * sx) * sy);
+    }
+  }
+  const mk = f => { const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d'), im = c.createImageData(W, H);
+    for (let i = 0; i < W * H; i++) { const [r, g, b, a] = f(h[i], i); im.data[i * 4] = r; im.data[i * 4 + 1] = g; im.data[i * 4 + 2] = b; im.data[i * 4 + 3] = a; } c.putImageData(im, 0, 0); return cv; };
+  // the paper itself: warm white, lit from the top left so the bumps show
+  PAPER.base = mk((v, i) => { const x = i % W, up = i >= W ? h[i - W] : v, lf = x ? h[i - 1] : v, sh = (v - up) * 1.2 + (v - lf) * 1.2; const l = 247 + sh * 60 + (v - .5) * 10; return [l + 2, l, l - 8, 255]; });
+  PAPER.peaksOut = mk(v => [0, 0, 0, Math.max(0, Math.min(255, (v - .52) * 600))]);      // remove pigment on the bumps (granulation)
+  PAPER.valleysOut = mk(v => [0, 0, 0, Math.max(0, Math.min(255, (.6 - v) * 520))]);    // remove graphite in the dips (pencil only touches the tops)
+  PAPER.blotch = mk((v, i) => { const x = i % W, y = (i / W) | 0; const n = .5 + .5 * Math.sin(x * .021 + Math.sin(y * .017) * 2.1) * Math.cos(y * .019 + x * .007); return [0, 0, 0, n * 70]; });   // uneven pigment
+  PAPER.bump = mk(v => { const l = v * 255; return [l, l, l, 255]; });
+  PAPER.h = h; return PAPER;
+}
+function blankPaper() {
+  const P = paperGrain(), c = ART.R.paperCtx; c.save(); c.globalCompositeOperation = 'copy'; c.drawImage(P.base, 0, 0); c.restore(); ART.R.paperTex.needsUpdate = true;
+  if (!ART.R.paper.material.bumpMap) { const t = new THREE.CanvasTexture(P.bump); ART.R.paper.material.bumpMap = t; ART.R.paper.material.bumpScale = 1.2; ART.R.paper.material.roughness = 1; ART.R.paper.material.needsUpdate = true; }
+}
 const wob = (R, a) => (R() - .5) * a;
 function circlePts(cx, cy, r, R, mess, n = 18) { const o = []; for (let i = 0; i <= n; i++) { const a = i / n * 6.283 + .2; o.push([cx + Math.cos(a) * (r + wob(R, mess)), cy + Math.sin(a) * (r + wob(R, mess))]); } return o; }
 function ART_SUBJECTS() { return {
@@ -3481,6 +3515,55 @@ function ART_SUBJECTS() { return {
   frame: { name: 'our own version of the picture in the Magic Frame', make(R, m, pal) { const P = pal && pal.length ? pal : ['#3a6ea5', '#f2c14e', '#5BAE4E', '#e86a92'], o = [{ t: 'pencil', pts: [[0, 250 + wob(R, 30)], [384, 250 + wob(R, 30)]] }];
     o.push({ t: 'fill', c: P[0], pts: [[0, 0], [384, 0], [384, 260], [0, 260]] }, { t: 'fill', c: P[Math.min(P.length - 1, 6)], pts: [[0, 250], [384, 250], [384, 512], [0, 512]] });
     for (let i = 0; i < 70; i++) { const x = R() * 384, y = R() * 512, col = P[Math.floor(R() * P.length)]; o.push({ t: 'dab', c: col, pts: [[x, y]], w: 8 + R() * 10 }); } return o; } },
+  // ---- Gus's kind of art: modern and contemporary ----
+  splatter: { name: 'a splatter painting', make(R) { const o = [], cols = ['#2E6FD8', '#E8343B', '#FFD23F', '#222'].slice(0, R() < .5 ? 4 : 3);
+    for (const col of cols) {
+      for (let k = 0; k < 3; k++) { let x = 40 + R() * 300, y = 40 + R() * 430, a = R() * 6.28; const pts = [[x, y]];
+        for (let i = 0; i < 16; i++) { a += (R() - .5) * 1.7; x = Math.max(10, Math.min(374, x + Math.cos(a) * 26)); y = Math.max(10, Math.min(502, y + Math.sin(a) * 26)); pts.push([x, y]); }
+        o.push({ t: 'line', c: col, w: 2 + R() * 4, pts }); }
+      for (let k = 0; k < 4; k++) { const x = 30 + R() * 324, y = 30 + R() * 452, drops = [];
+        for (let i = 0; i < 16; i++) { const d = i ? R() * 46 : 0, an = R() * 6.28; drops.push([x + Math.cos(an) * d, y + Math.sin(an) * d * 1.3, i ? 1.2 + R() * 4 : 7 + R() * 5]); }
+        o.push({ t: 'splat', c: col, pts: [[x, y]], drops }); }
+    } return o; } },
+  abstract: { name: 'an abstract picture, just shapes and colours', make(R, m) { const o = [], cols = ['#E8343B', '#FFD23F', '#2E6FD8', '#3E8F55', '#FF8C1A', '#7B4FD6'], pc = () => cols[Math.floor(R() * cols.length)];
+    for (let i = 0; i < 3; i++) { const c = circlePts(70 + R() * 240, 70 + R() * 370, 40 + R() * 50, R, m, 16); o.push({ t: 'pencil', pts: c }, { t: 'fill', c: pc(), pts: c }); }
+    for (let i = 0; i < 2; i++) { const x = 30 + R() * 230, y = 60 + R() * 330, z = 70 + R() * 60, tri = [[x, y + z], [x + z * .6, y], [x + z * 1.2, y + z]]; o.push({ t: 'pencil', pts: [...tri, tri[0]] }, { t: 'fill', c: pc(), pts: tri }); }
+    for (let i = 0; i < 3; i++) { const y = 60 + R() * 400, pts = []; for (let k = 0; k <= 10; k++) pts.push([20 + k * 34, y + Math.sin(k * 1.3 + i) * 20]); o.push({ t: 'line', c: pc(), w: 6, pts }); }
+    return o; } },
+  surreal: { name: 'a dream picture: a goldfish swimming in a teacup, floating in the sky', make(R, m) { return [
+    { t: 'pencil', pts: [[110, 250], [274, 250], [250, 350], [134, 350], [110, 250]] }, { t: 'pencil', pts: circlePts(192, 365, 95, R, m, 18).map(p => [p[0], 365 + (p[1] - 365) * .25]) },
+    { t: 'fill', c: '#FFC79A', pts: [[0, 0], [384, 0], [384, 300], [0, 300]] }, { t: 'fill', c: '#F7E19A', pts: [[0, 300], [384, 300], [384, 440], [0, 440]] }, { t: 'fill', c: '#9C7BD8', pts: [[0, 440], [384, 440], [384, 512], [0, 512]] },
+    { t: 'fill', c: '#5FA8D8', pts: [[110, 250], [274, 250], [250, 350], [134, 350]] }, { t: 'fill', c: '#5FA8D8', pts: circlePts(192, 365, 95, R, m, 18).map(p => [p[0], 365 + (p[1] - 365) * .25]) },
+    { t: 'line', c: '#5FA8D8', w: 9, pts: circlePts(292, 290, 26, R, 0, 12).filter(p => p[0] > 280) },
+    { t: 'fill', c: '#FF8C1A', pts: circlePts(185, 232, 26, R, m, 12).map(p => [p[0], 232 + (p[1] - 232) * .6]) }, { t: 'fill', c: '#FF8C1A', pts: [[208, 232], [232, 215], [232, 250]] },
+    { t: 'line', c: '#222', w: 4, pts: circlePts(172, 228, 3, R, 0, 6) },
+    { t: 'fill', c: '#FFF2A8', pts: [[290, 60], [350, 70], [355, 120], [335, 170], [325, 130], [300, 120]] }, { t: 'line', c: '#222', w: 3, pts: [[322, 95], [322, 78]] }, { t: 'line', c: '#222', w: 3, pts: [[322, 95], [336, 102]] }]; } },
+  feelings: { name: 'a picture of how happy I feel today', make(R, m) { const o = [{ t: 'fill', c: '#FFE08A', pts: [[0, 0], [384, 0], [384, 512], [0, 512]] }];
+    for (let k = 0; k < 4; k++) { const cx = 60 + R() * 260, cy = 60 + R() * 260, col = ['#2E6FD8', '#7B4FD6', '#FF8C1A', '#3E8F55'][k], pts = []; for (let i = 0; i < 26; i++) { const a = i * .55, r = 6 + i * 2.6; pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]); } o.push({ t: 'line', c: col, w: 8, pts }); }
+    o.push({ t: 'fill', c: '#E8343B', pts: circlePts(192, 330, 70, R, m * 2, 14) }, { t: 'line', c: '#7A3B1A', w: 16, pts: [[192, 395], [196, 512]] });
+    for (let i = 0; i < 8; i++) { const a = i / 8 * 6.28; o.push({ t: 'line', c: '#FF8C1A', w: 6, pts: [[320 + Math.cos(a) * 30, 70 + Math.sin(a) * 30], [320 + Math.cos(a + .2) * 48, 70 + Math.sin(a + .2) * 48], [320 + Math.cos(a) * 62, 70 + Math.sin(a) * 62]] }); }
+    return o; } },
+  naive: { name: 'our flat, the simple way', make(R, m) { return [
+    { t: 'pencil', pts: [[90, 260], [290, 260], [290, 420], [90, 420], [90, 260]] }, { t: 'pencil', pts: [[80, 260], [190, 170], [300, 260]] },
+    { t: 'fill', c: '#BFE3F7', pts: [[0, 0], [384, 0], [384, 420], [0, 420]] }, { t: 'fill', c: '#7CC46A', pts: [[0, 420], [384, 420], [384, 512], [0, 512]] },
+    { t: 'fill', c: '#F2C14E', pts: [[90, 260], [290, 260], [290, 420], [90, 420]] }, { t: 'fill', c: '#E8343B', pts: [[80, 260], [190, 170], [300, 260]] },
+    { t: 'fill', c: '#7A4A2A', pts: [[170, 340], [210, 340], [210, 420], [170, 420]] }, { t: 'fill', c: '#5FA8D8', pts: [[110, 290], [150, 290], [150, 320], [110, 320]] }, { t: 'fill', c: '#5FA8D8', pts: [[230, 290], [270, 290], [270, 320], [230, 320]] },
+    { t: 'fill', c: '#FFD23F', pts: circlePts(60, 60, 34, R, m, 12) }, { t: 'line', c: '#222', w: 3, pts: [[48, 55], [50, 57]] }, { t: 'line', c: '#222', w: 3, pts: [[70, 55], [72, 57]] }, { t: 'line', c: '#222', w: 3, pts: [[46, 70], [60, 78], [74, 70]] },
+    { t: 'fill', c: '#5FA8D8', pts: circlePts(318, 400, 16, R, 0, 10) }, { t: 'line', c: '#5FA8D8', w: 4, pts: [[318, 416], [318, 460], [306, 490]] }, { t: 'line', c: '#5FA8D8', w: 4, pts: [[318, 460], [330, 490]] }, { t: 'line', c: '#5FA8D8', w: 4, pts: [[300, 435], [336, 435]] },
+    { t: 'fill', c: '#9A7BD0', pts: circlePts(352, 392, 12, R, 0, 10).map(p => [p[0], 392 + (p[1] - 392) * 1.4]) }, { t: 'line', c: '#9A7BD0', w: 4, pts: [[352, 410], [352, 460], [342, 490]] }, { t: 'line', c: '#9A7BD0', w: 4, pts: [[352, 460], [362, 490]] }, { t: 'line', c: '#9A7BD0', w: 4, pts: [[336, 435], [368, 435]] }]; } },
+  // ---- Wendell's kind of art: classical subjects, painted from life ----
+  landscape: { name: 'the Gatineau Hills in the fall', make(R, m) { const hill = (y0, a, ph) => { const p = [[0, 512]]; for (let x = 0; x <= 384; x += 24) p.push([x, y0 + Math.sin(x / 70 + ph) * a + wob(R, m)]); p.push([384, 512]); return p; };
+    const o = [{ t: 'pencil', pts: hill(250, 25, 0).slice(1, -1) }, { t: 'pencil', pts: hill(330, 20, 2).slice(1, -1) },
+      { t: 'fill', c: '#BFDDF2', pts: [[0, 0], [384, 0], [384, 300], [0, 300]] }, { t: 'fill', c: '#9BB0C8', pts: hill(250, 25, 0) }, { t: 'fill', c: '#6E9E58', pts: hill(330, 20, 2) },
+      { t: 'fill', c: '#D9772E', pts: hill(400, 15, 4) }, { t: 'fill', c: '#5E9CD0', pts: [[0, 470], [384, 455], [384, 512], [0, 512]] }];
+    for (let i = 0; i < 16; i++) { const x = 15 + R() * 354, y = 340 + R() * 90; o.push({ t: 'dab', c: ['#E8343B', '#FF8C1A', '#FFD23F', '#B5452E'][i % 4], pts: [[x, y]], w: 10 + R() * 8 }); }
+    return o; } },
+  fruit: { name: 'a still life: a bowl of fruit', make(R, m) { return [
+    { t: 'pencil', pts: circlePts(192, 330, 110, R, m, 18).filter(p => p[1] >= 330) }, { t: 'pencil', pts: circlePts(150, 318, 38, R, m, 12) }, { t: 'pencil', pts: circlePts(232, 314, 40, R, m, 12) },
+    { t: 'fill', c: '#E9DCC4', pts: [[0, 0], [384, 0], [384, 360], [0, 360]] }, { t: 'fill', c: '#9A6A44', pts: [[0, 360], [384, 360], [384, 512], [0, 512]] },
+    { t: 'fill', c: '#6EA06A', pts: circlePts(192, 285, 30, R, m, 12).map(p => [p[0], 285 + (p[1] - 285) * 1.3]) }, { t: 'fill', c: '#F2CE48', pts: [[105, 318], [150, 268], [232, 262], [278, 306], [232, 290], [150, 296]] },
+    { t: 'fill', c: '#D8333B', pts: circlePts(150, 318, 38, R, m, 12) }, { t: 'fill', c: '#C8262E', pts: circlePts(232, 314, 40, R, m, 12) },
+    { t: 'fill', c: '#5B7FB8', pts: circlePts(192, 330, 110, R, m, 18).filter(p => p[1] >= 330) }, { t: 'line', c: '#4A3324', w: 3, pts: [[150, 280], [154, 268]] }, { t: 'line', c: '#4A3324', w: 3, pts: [[232, 274], [228, 262]] }]; } },
   portrait: { name: 'a portrait of my best friend', make(R, m, pal, who) { const gus = who === 'Wendell', skin = gus ? '#6BA7E0' : '#9A7BD0'; return [
     { t: 'pencil', pts: circlePts(192, 230, 110, R, m) }, { t: 'pencil', pts: [[150, 340], [120, 500]] }, { t: 'pencil', pts: [[234, 340], [264, 500]] },
     { t: 'fill', c: skin, pts: circlePts(192, 232, 106, R, m) }, { t: 'fill', c: gus ? '#2E8B3E' : '#3B2A5A', pts: gus ? [[86, 200], [192, 90], [298, 200], [86, 200]] : [[96, 150], [288, 150], [288, 170], [96, 170]] },
@@ -3488,17 +3571,52 @@ function ART_SUBJECTS() { return {
     { t: 'line', c: '#5A2230', w: 6, pts: [[150, 290], [192, 315], [234, 290]] }, { t: 'fill', c: gus ? '#2E8B3E' : '#F2C14E', pts: [[130, 340], [254, 340], [290, 512], [94, 512]] }]; } }
 }; }
 function strokeLen(s) { let L = 0; for (let i = 1; i < s.pts.length; i++) L += Math.hypot(s.pts[i][0] - s.pts[i - 1][0], s.pts[i][1] - s.pts[i - 1][1]); return Math.max(L, 30); }
+// Each tool marks the paper the way the real one does:
+// - PENCIL: graphite only catches the tops of the paper's bumps, so the line is grainy and soft grey.
+// - MARKER: see-through ink. Where strokes overlap they get darker (streaks), and ink pools a little at the ends.
+// - WATERCOLOUR: a see-through wash (it darkens what's under it, so colours glaze), uneven pigment, darker edges
+//   where pigment collects as it dries, and granulation: pigment settles into the dips of the paper.
+const LAYER = {};
+function layerCtx() { if (!LAYER.c) { const cv = document.createElement('canvas'); cv.width = 384; cv.height = 512; LAYER.cv = cv; LAYER.c = cv.getContext('2d'); } LAYER.c.clearRect(0, 0, 384, 512); return LAYER.c; }
 function drawStroke(c, s, f, neat) {
+  const P = paperGrain();
+  if (s.t === 'pencil') {
+    const L = layerCtx(); drawStrokeA(L, { ...s, t: 'line', c: '#3A3A40', w: 2.2 }, f, neat, 1);
+    L.globalCompositeOperation = 'destination-out'; L.drawImage(P.valleysOut, 0, 0); L.globalCompositeOperation = 'source-over';
+    c.save(); c.globalCompositeOperation = 'multiply'; c.globalAlpha = .62; c.drawImage(LAYER.cv, 0, 0); c.restore(); return;
+  }
+  if (s.marker || (!s.wc && s.t !== 'pencil' && PEN.key === 'marker')) {
+    c.save(); c.globalCompositeOperation = 'multiply'; drawStrokeA(c, s, f, neat, s.t === 'fill' ? .42 : .8);
+    if (s.t === 'line' && s.pts.length > 1) { c.fillStyle = s.c; c.globalAlpha = .35; const a = s.pts[0]; c.beginPath(); c.arc(a[0], a[1], (s.w || 6) * .55, 0, 7); c.fill();
+      if (f >= 1) { const b = s.pts[s.pts.length - 1]; c.beginPath(); c.arc(b[0], b[1], (s.w || 6) * .55, 0, 7); c.fill(); } }
+    c.restore(); return;
+  }
+  if (s.wc) {
+    const L = layerCtx(); drawStrokeA(L, s, f, neat, 1);
+    // darker edges: a soft rim of extra pigment just inside the shape
+    if (s.t === 'fill' && s.pts.length > 2) { L.save(); L.globalCompositeOperation = 'source-atop'; L.strokeStyle = 'rgba(0,0,0,.28)'; L.lineWidth = 5; L.filter = 'blur(1.5px)';
+      L.beginPath(); s.pts.forEach((p, i) => i ? L.lineTo(p[0], p[1]) : L.moveTo(p[0], p[1])); L.closePath(); L.stroke(); L.restore(); }
+    // uneven pigment, and granulation (less pigment on the bumps); a dry brush skips the dips altogether
+    L.globalCompositeOperation = 'destination-out'; L.drawImage(P.blotch, 0, 0); L.globalAlpha = s.dry ? 1 : .55; L.drawImage(s.dry ? P.valleysOut : P.peaksOut, 0, 0); L.globalAlpha = 1; L.globalCompositeOperation = 'source-over';
+        // paint around the shapes that come later (like real watercolourists do), so colours stay clean instead of muddy
+    if (s.holes) { L.globalCompositeOperation = 'destination-out'; L.fillStyle = '#000'; for (const h of s.holes) { L.beginPath(); h.forEach((p, i) => i ? L.lineTo(p[0], p[1]) : L.moveTo(p[0], p[1])); L.closePath(); L.fill(); } L.globalCompositeOperation = 'source-over'; }
+    c.save(); c.globalCompositeOperation = 'multiply'; c.globalAlpha = s.alpha ?? .7; c.drawImage(LAYER.cv, 0, 0); c.restore(); return;
+  }
+  drawStrokeA(c, s, f, neat, null);
+}
+function drawStrokeA(c, s, f, neat, alpha) {
   const pts = s.pts, n = pts.length;
-  if (s.t === 'fill') { c.save(); c.globalAlpha = s.marker ? .85 : .9; c.fillStyle = s.c; c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.closePath(); c.clip();
+  if (s.t === 'fill') { c.save(); c.globalAlpha = alpha ?? (s.marker ? .85 : .9); c.fillStyle = s.c; c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.closePath(); c.clip();
     // scribble it in, a bit at a time, the way a brush or marker really fills a shape
-    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), w = s.marker ? 10 : 16;
-    c.strokeStyle = s.c; c.lineWidth = w; c.lineCap = 'round'; const rows = Math.ceil((y1 - y0) / (w * .7)) + 1, upto = Math.ceil(rows * f);
-    for (let r = 0; r < upto; r++) { const y = y0 + r * w * .7; c.beginPath(); c.moveTo(r % 2 ? x1 + 10 : x0 - 10, y); c.lineTo(r % 2 ? x0 - 10 : x1 + 10, y + w * .35); c.stroke(); }
+    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), w = s.marker ? 14 : 16, gap = s.marker ? .6 : .55;
+    c.strokeStyle = s.c; c.lineWidth = w; c.lineCap = 'round'; const rows = Math.ceil((y1 - y0) / (w * gap)) + 1, upto = Math.ceil(rows * f);
+    for (let r = 0; r < upto; r++) { const y = y0 + r * w * gap; c.beginPath(); c.moveTo(r % 2 ? x1 + 10 : x0 - 10, y); c.lineTo(r % 2 ? x0 - 10 : x1 + 10, y + w * .35); c.stroke(); }
     c.restore(); return; }
-  if (s.t === 'dab') { c.save(); c.globalAlpha = .85 * Math.min(1, f * 2); c.fillStyle = s.c; c.beginPath(); c.ellipse(pts[0][0], pts[0][1], s.w, s.w * .7, .5, 0, 7); c.fill(); c.restore(); return; }
+  if (s.t === 'splat') { c.save(); c.globalAlpha = alpha ?? .85; c.fillStyle = s.c; const n = Math.max(1, Math.ceil(s.drops.length * Math.min(1, f * 1.4)));
+    for (let i = 0; i < n; i++) { const [x, y, r] = s.drops[i]; c.beginPath(); c.ellipse(x, y, r, r * (.8 + (i % 3) * .15), i, 0, 7); c.fill(); } c.restore(); return; }
+  if (s.t === 'dab') { c.save(); c.globalAlpha = (alpha ?? .85) * Math.min(1, f * 2); c.fillStyle = s.c; c.beginPath(); c.ellipse(pts[0][0], pts[0][1], s.w, s.w * .7, .5, 0, 7); c.fill(); c.restore(); return; }
   c.save(); c.lineCap = c.lineJoin = 'round';
-  if (s.t === 'pencil') { c.strokeStyle = 'rgba(80,80,85,.6)'; c.lineWidth = 1.6; } else { c.strokeStyle = s.c; c.lineWidth = s.w || 6; }
+  if (s.t === 'pencil') { c.strokeStyle = 'rgba(80,80,85,.6)'; c.lineWidth = 1.6; } else { c.strokeStyle = s.c; c.lineWidth = s.w || 6; if (alpha != null) c.globalAlpha = alpha; }
   const total = strokeLen(s) * f; let acc = 0; c.beginPath(); c.moveTo(pts[0][0], pts[0][1]);
   for (let i = 1; i < n; i++) { const a = pts[i - 1], b = pts[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (acc + l >= total) { const k = (total - acc) / l; c.lineTo(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k); break; } c.lineTo(b[0], b[1]); acc += l; }
   c.stroke(); c.restore();
@@ -3516,8 +3634,9 @@ function penStart(p, key) {
   g.traverse(o => { if (o.isMesh) { o.geometry.computeBoundingBox(); const bb = o.geometry.boundingBox; lo = Math.min(lo, bb.min.z + o.position.z); hi = Math.max(hi, bb.max.z + o.position.z); } });
   const brush = /^brush/.test(key);
   PEN.tipZ = brush ? Math.max(lo, hi) : Math.min(lo, hi); PEN.backZ = brush ? Math.min(lo, hi) : Math.max(lo, hi); PEN.axis = brush ? 1 : -1;
-  ART.R.easelG.attach(g); PEN.key = key; PEN.p = p; PEN.lift = .06; PEN.u = 192; PEN.v = 200;
-  p.faceToward(...ART.easel); placePen();
+  ART.R.easelG.attach(g); PEN.key = key; PEN.p = p; PEN.lift = .06; PEN.u = 192; PEN.v = 200; PEN.at = null;
+  if (!PEN.atStart) p.faceToward(...ART.easel); else { PEN.at = easelPos(...PEN.atStart[0]); PEN.into = easelDir(PEN.atStart[1]); PEN.atStart = null; }
+  placePen();
 }
 // where to stand: square on to the paper, far enough back that a big head stays clear of it, and shifted so the
 // drawing hand's shoulder is in front of the middle of the paper
@@ -3528,11 +3647,15 @@ async function stepToPaper(p, side) {
   const spot = [ex + n[0] * d + rt[0] * sh, ey + n[1] * d + rt[1] * sh];
   await p.walkPath([spot]); p.faceToward(ex, ey); await sleep(250);
 }
+// off the paper, a spot given in the room's coordinates, turned into the easel's
+const ZAX = new THREE.Vector3(0, 0, 1);
+const easelPos = (x, y, z) => new THREE.Vector3(x - ART.easel[0], y - ART.easel[1], z).applyAxisAngle(ZAX, -ART.easelRot);
+const easelDir = v => v.clone().applyAxisAngle(ZAX, -ART.easelRot).normalize();
 function placePen() {
   const it = ITEMS[PEN.key], p = PEN.p; if (!it || !p) return;
-  const g = it.obj, tip = paperLocal(PEN.u, PEN.v, PEN.lift);
-  // the tool points into the paper, tipped up at the back and a little to the artist's side, like a real hand holds it
-  const into = new THREE.Vector3(-.15, 1, .22).normalize();          // tip forward into the paper, the hand a little below and to the side
+  const g = it.obj, tip = PEN.at ? PEN.at : paperLocal(PEN.u, PEN.v, PEN.lift);
+  // on the paper the tool points into it, tipped up at the back and a little to the side, like a real hand holds it
+  const into = PEN.at ? PEN.into : new THREE.Vector3(-.15, 1, .22).normalize();
   const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, PEN.axis), into);
   g.quaternion.copy(q); g.position.copy(tip).sub(new THREE.Vector3(0, 0, PEN.tipZ).applyQuaternion(q));
   g.updateMatrixWorld(true);
@@ -3544,12 +3667,22 @@ function placePen() {
 }
 function penEnd() {
   const p = PEN.p, key = PEN.key; if (!p || !key) return;
-  if (p.reach) p.reach.on = false;
+  if (p.reach) p.reach.on = false; PEN.at = null;
   const it = ITEMS[key]; it.holder = p; p.holding[PEN.side] = key; COLL.props.attach(it.obj);
   PEN.key = PEN.p = null;
 }
+// glide the tip to a spot off the paper (room coordinates), pointing along dir, over ms
+async function penGo(x, y, z, dir, ms) {
+  const a0 = PEN.at ? PEN.at.clone() : paperLocal(PEN.u, PEN.v, PEN.lift), d0 = PEN.at ? PEN.into.clone() : new THREE.Vector3(-.15, 1, .22).normalize();
+  const a1 = easelPos(x, y, z), d1 = easelDir(dir), t0 = performance.now(); PEN.at = a0.clone(); PEN.into = d0.clone();
+  await new Promise(res => { const step = () => { const k = Math.min(1, (performance.now() - t0) / ms), e = k * k * (3 - 2 * k);
+    PEN.at.lerpVectors(a0, a1, e); PEN.into.lerpVectors(d0, d1, e).normalize(); placePen(); k < 1 ? requestAnimationFrame(step) : res(); }; step(); });
+}
 // glide the tip to (u, v) at a height of lift, over ms
 async function penTo(u, v, lift, ms) {
+  if (PEN.at) { const a = PEN.at.clone(), b = paperLocal(u, v, lift), t0 = performance.now();          // coming back onto the paper from somewhere else
+    await new Promise(res => { const step = () => { const k = Math.min(1, (performance.now() - t0) / ms), e = k * k * (3 - 2 * k); PEN.at.lerpVectors(a, b, e); placePen(); k < 1 ? requestAnimationFrame(step) : res(); }; step(); });
+    PEN.at = null; PEN.u = u; PEN.v = v; PEN.lift = lift; placePen(); return; }
   const u0 = PEN.u, v0 = PEN.v, l0 = PEN.lift, t0 = performance.now();
   await new Promise(res => { const step = () => { const k = Math.min(1, (performance.now() - t0) / ms), e = k * k * (3 - 2 * k);
     PEN.u = u0 + (u - u0) * e; PEN.v = v0 + (v - v0) * e; PEN.lift = l0 + (lift - l0) * e; placePen(); k < 1 ? requestAnimationFrame(step) : res(); }; step(); });
@@ -3559,8 +3692,8 @@ function strokePoint(s, f) {
   const pts = s.pts;
   if (s.t === 'dab' || pts.length < 2) return pts[0];
   if (s.t === 'fill') {
-    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), w = s.marker ? 10 : 16;
-    const rows = Math.ceil((y1 - y0) / (w * .7)) + 1, rf = f * rows, r = Math.min(rows - 1, Math.floor(rf)), a = rf - r, y = y0 + r * w * .7 + w * .35 * a;
+    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), w = s.marker ? 14 : 16, gap = s.marker ? .6 : .55;
+    const rows = Math.ceil((y1 - y0) / (w * gap)) + 1, rf = f * rows, r = Math.min(rows - 1, Math.floor(rf)), a = rf - r, y = y0 + r * w * gap + w * .35 * a;
     const xa = r % 2 ? x1 : x0, xb = r % 2 ? x0 : x1; return [Math.max(x0, Math.min(x1, xa + (xb - xa) * a)), Math.min(y1, y)];
   }
   const total = strokeLen(s) * f; let acc = 0;
@@ -3571,21 +3704,24 @@ function strokePoint(s, f) {
 async function drawOut(p, strokes, secsPer = .5, neat = true) {
   const c = ART.R.paperCtx, key = PEN.key;
   for (const s of strokes) {
-    const dur = Math.max(.25, secsPer * (s.t === 'fill' ? 2.2 : s.t === 'dab' ? .12 : strokeLen(s) / 220));
+    const dur = Math.max(.25, secsPer * (s.t === 'fill' ? 2.2 : s.t === 'dab' || s.t === 'splat' ? .12 : strokeLen(s) / 220));
     const [u0, v0] = strokePoint(s, 0);
-    if (key) { await penTo(u0, v0, .035, 260 + Math.random() * 120); await penTo(u0, v0, 0, 110); }       // over to the start, then down onto the paper
+    if (key && s.t === 'splat') { await penTo(u0 + 20, v0 - 50, .12, 200); await penTo(u0, v0, .05, 90); }     // a flick of the wrist
+    else if (key) { await penTo(u0, v0, .035, 260 + Math.random() * 120); await penTo(u0, v0, 0, 110); }       // over to the start, then down onto the paper
     if (s.t !== 'dab' && Math.random() < .3 && s.t === 'pencil') SFX.scratch && SFX.scratch();
-    const t0 = performance.now();
+    const t0 = performance.now(), snap = ART.R.snap || (ART.R.snap = document.createElement('canvas'));
+    snap.width = 384; snap.height = 512; snap.getContext('2d').drawImage(ART.R.paperCv, 0, 0);
+    if (s.onStart) s.onStart();
     await new Promise(res => { const step = () => { const f = Math.min(1, (performance.now() - t0) / (dur * 1000));
-      c.save(); drawStroke(c, s, f, neat); c.restore(); ART.R.paperTex.needsUpdate = true;
-      if (key) { const [u, v] = strokePoint(s, f); PEN.u = u; PEN.v = v; PEN.lift = 0; placePen(); }
+      c.save(); c.globalCompositeOperation = 'copy'; c.drawImage(snap, 0, 0); c.restore(); c.save(); drawStroke(c, s, f, neat); c.restore(); ART.R.paperTex.needsUpdate = true;
+      if (key) { const [u, v] = strokePoint(s, f); PEN.u = u; PEN.v = v; PEN.lift = s.t === 'splat' ? .05 : 0; placePen(); }
       if (f >= 1) res(); else requestAnimationFrame(step); }; step(); });
     if (key) await penTo(PEN.u, PEN.v, .03, 120);                                                          // lift off
   }
 }
 // pick up a tool and draw with it at the easel, then take it back in hand
-async function drawWith(p, key, strokes, secsPer, neat) {
-  await stepToPaper(p, p.holding[1] === key ? 1 : -1);
+async function drawWith(p, key, strokes, secsPer, neat, here) {
+  if (!here) await stepToPaper(p, p.holding[1] === key ? 1 : -1);
   penStart(p, key); await sleep(450);
   try { await drawOut(p, strokes, secsPer, neat); } finally { await penTo(PEN.u, PEN.v, .08, 250); penEnd(); p.look = null; await sleep(300); }
 }
@@ -3602,6 +3738,203 @@ const ART_TIPS = {
   dry: ["Paint needs time to dry before it goes in the binder, or the pages stick together.", "It's still wet. We'll hang it on the line to dry.", "Patience. Wet paint and binders do not mix."]
 };
 const LOOK_Q = ["What's going on in this picture?", "What do you see that makes you say that?", "What more can we find?", "How does it make you feel?", "What's your favourite part?"];
+// ---- what each of them likes to make ----
+const GUS_ART = ['splatter', 'abstract', 'surreal', 'feelings', 'naive', 'sprocket', 'rainbow', 'night'];
+const WEN_ART = ['landscape', 'fruit', 'portrait', 'peace', 'fish', 'flowers'];
+const ART_STYLE = { splatter: 'splatter', abstract: 'abstract', frame: 'abstract', surreal: 'surreal', feelings: 'expressionist', night: 'expressionist', naive: 'naive', sprocket: 'naive', rainbow: 'naive',
+  landscape: 'landscape', fruit: 'still life', flowers: 'still life', fish: 'portrait', portrait: 'portrait', peace: 'architecture' };
+// short, true things to say about each kind of art
+const STYLE_FACTS = {
+  splatter: ['Jackson Pollock is my favourite artist! He laid his canvas on the floor and dripped and flung paint onto it. People called it action painting.', 'Jackson Pollock walked all around his paintings while he dripped the paint. The way he moved is part of the picture!'],
+  abstract: ["Abstract art doesn't have to look like anything. It's about colours, shapes and lines.", 'Wassily Kandinsky thought colours were a bit like music. Some colours felt loud to him, and some felt quiet.'],
+  surreal: ["Surreal art is like a dream, where strange things happen together. Salvador Dali painted clocks that look like they're melting!", 'René Magritte painted things like a train coming out of a fireplace. Surreal art makes you look twice.'],
+  expressionist: ['Expressionist painters chose colours for how they felt, not for what things really look like.', "Vincent van Gogh painted swirly skies full of feeling. A sky doesn't have to be plain blue!"],
+  naive: ['Simple pictures can be wonderful. Henri Rousseau painted jungles, and he never went to one. He used his imagination!', 'Lots of artists like simple, bold shapes. It looks easy, but you have to know what to leave out.'],
+  landscape: ['The Group of Seven painted Canada\'s lakes, hills and forests. Tom Thomson painted in Algonquin Park.', 'A landscape painter looks at the land and sky, and paints the far-away hills paler. That makes them look far away.'],
+  'still life': ['A still life is a painting of things that keep still, like fruit or flowers. Paul Cézanne painted apples again and again, to really learn to see them.', 'Painters have practised with bowls of fruit for hundreds of years. Fruit is very patient. It never moves.'],
+  portrait: ['Artists have painted portraits for hundreds of years, to remember the faces of people they love.', 'Rembrandt painted lots of portraits. He was famous for how he painted light on faces.'],
+  architecture: ['Drawing buildings teaches you to see straight lines, shapes and patterns.', 'Painting a building is a way of saying thank you to the people who built it.']
+};
+// they learn to see each other's kind of art: the watcher asks, the artist explains
+const APPRECIATE = {
+  wenLearns: [
+    ["I must admit, I don't always know what I'm looking at in this kind of painting.", "That's the fun part! You don't look for a thing. You look for how it feels.", 'Then... it feels lively. Like the ByWard Market on a Saturday.', 'Yes! See? You get it!'],
+    ['What is it meant to be, Gus?', "It doesn't have to be anything. It's how I feel, put on paper.", 'How you feel... I suppose I can see that. It does look very cheerful.', "Thanks, Wendell. You looked at it really carefully. That's the best thing you can do."],
+    ["Why don't you paint things that look like real things?", "Because a camera can already do that! I like painting what's inside my head.", "Hmm. That's a good point. A camera can't take a picture of your imagination.", 'Exactly!']
+  ],
+  gusLearns: [
+    ['Why do you always paint things that look like real things?', 'Because I like to look very carefully. Painting something real helps me really see it.', "Oh! So it's like saying thank you to the thing for being there.", "...That's a lovely way to put it, Gus."],
+    ["Doesn't it get boring, painting exactly what you see?", "Never. Every time I look, I notice something new. A shadow, a reflection, a little speck of colour.", "Hmm. Like how the toaster looks a bit orange in the morning?", 'Exactly like that. You have a good eye, Gus.'],
+    ['How do you make it look so real?', 'I look at the light. Where it is bright, and where the shadows are.', 'So you paint the light, not just the thing!', "Yes. That's the whole secret of classical painting, really."]
+  ]
+};
+// ---- WATERCOLOUR: a brush that carries water and paint ----
+// load: how much paint is on the brush (0 to 1). water: how wet it is. More water = lighter and more see-through
+// (a "tea" wash); a brush blotted dry on the towel and then loaded with paint is strong (like "honey").
+const BRUSH = { load: 0, water: 0, colour: null };
+const wcAlpha = () => Math.max(.08, Math.min(.92, BRUSH.load * .95 / (1 + BRUSH.water * .65)));
+const WELLS = ['#E8343B', '#FFD23F', '#2E6FD8', '#3E8F55', '#FF8C1A', '#FFFFFF'];
+const hexRGB = h => { const n = parseInt(h.slice(1).padEnd(6, h.slice(1)), 16); return h.length === 4 ? [...h.slice(1)].map(ch => parseInt(ch + ch, 16)) : [n >> 16 & 255, n >> 8 & 255, n & 255]; };
+const lum = h => { const [r, g, b] = hexRGB(h); return (r * .3 + g * .59 + b * .11) / 255; };
+const cname = h => colourName(...hexRGB(h));
+// why this colour: a few honest, child-sized reasons
+const COLOUR_WHY = {
+  blue: ['Blue, for the sky. Blue is a cool, calm colour.', 'I picked blue. It makes me think of water and fresh air.'],
+  turquoise: ['A bit of turquoise. Blue with a little green in it, like a lake.'],
+  green: ['Green, for things that grow. Leaves, grass, garden.', 'Green is what you get from blue and yellow together.'],
+  yellow: ['Yellow first, because it is the lightest colour. Light colours go first in watercolour.', 'Yellow, for sunshine. It makes the whole picture feel happy.'],
+  orange: ['Orange is a warm colour, like a cozy fire.', 'Orange! Red and yellow, mixed together.'],
+  red: ['Red, nice and bold, so it really stands out.', 'A little red. Red catches your eye first.'],
+  'dark red': ['A deep red, for a strong, warm shadow.'],
+  pink: ['Pink is just red with lots of water. See how light it goes?'],
+  purple: ['Purple. Red and blue together. And Wendell\'s favourite.'],
+  brown: ['Brown, for earth and wood. It feels solid and steady.'],
+  olive: ['A soft olive green, for a shady leafy bit.'],
+  grey: ['Grey, for something quiet in the background.'],
+  black: ['Now the darkest bits, for the little details. Darks go last.']
+};
+const WC_TIPS = {
+  lightToDark: ["In watercolour, we paint light colours first and dark colours last. You can always add more dark, but it's very hard to take it away.", 'Light to dark. That is the golden rule of watercolour.'],
+  water: ['More water makes the colour lighter, like weak tea. Less water makes it strong, like honey.', 'See? A wetter brush makes a paler colour.'],
+  rinse: ['I rinse my brush between colours, so they stay bright and don\'t get muddy.', 'Swish, swish. A clean brush for a new colour.'],
+  towel: ['Dab on the towel to squeeze out the extra water. Then the colour will be strong.', 'A dry brush plus fresh paint makes a nice bold colour.'],
+  white: ["In watercolour we don't need white paint. We just leave the paper white!"],
+  glow: ['Watercolour is see-through, so the white paper shines through it and makes it glow.', 'Look, the colours underneath still show through. That is called glazing.'],
+  dries: ['Watercolour dries a little lighter than it looks when it is wet.'],
+  process: ["Hmm, I was going to make this part darker. But I like it light. I'll keep it.", "Sometimes I step back and look at the whole picture, to see what it needs next.", "My first idea was different. Ideas change as you go, and that's okay.", "I'm leaving a little white here, so it looks like it's shining.", "I wonder what this would look like with more water. Let's try!", "Every picture starts as an idea, then you try it, then you change things as you go."],
+  calm: ["Just a gentle touch. Let the brush do the work.", "No hurry. Painting isn't a race.", "There are no mistakes here. Only happy surprises.", "This is your picture. You can make it any way you like.", "Isn't it lovely watching the colour spread out?", "This cloud looks lonely. Let's give it a buddy.", "Just a little wiggle of the brush, and there's a happy little bush."]
+};
+// the artist's smock: one each, hanging on the wall beside the cart
+function smockMaterial(p) {
+  const S = 256, cv = document.createElement('canvas'); cv.width = cv.height = S; const c = cv.getContext('2d');
+  c.fillStyle = p === GUS ? '#E9DFC6' : '#DDE6EE'; c.fillRect(0, 0, S, S); if (typeof clothWeave === 'function') clothWeave(c, S);
+  let k = p === GUS ? 41 : 9; const rnd = () => (k = (k * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < (p === GUS ? 70 : 22); i++) { c.globalAlpha = .55 + rnd() * .3; c.fillStyle = WELLS[Math.floor(rnd() * 5)]; const x = rnd() * S, y = rnd() * S, r = 1.5 + rnd() * (p === GUS ? 6 : 3.5); c.beginPath(); c.arc(x, y, r, 0, 7); c.fill();
+    for (let j = 0; j < 3; j++) { c.beginPath(); c.arc(x + (rnd() - .5) * r * 4, y + (rnd() - .5) * r * 4, r * .3, 0, 7); c.fill(); } }
+  c.globalAlpha = 1;
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 1.5);
+  return new THREE.MeshStandardMaterial({ map: t, roughness: 1, side: THREE.DoubleSide });
+}
+function smockGeometry(s) {
+  const R = s.torsoR, T = s.torso, top = T - R, prof = z => z > top ? Math.sqrt(Math.max(0, R * R - (z - top) ** 2)) : z < R ? Math.sqrt(Math.max(0, R * R - (R - z) ** 2)) : R;
+  const pts = [new THREE.Vector2(prof(R * .4) * 1.07 + .035, R * .15)];
+  for (let i = 0; i <= 18; i++) { const z = R * .4 + (T - .015 - R * .4) * i / 18; pts.push(new THREE.Vector2(Math.max(prof(z) * 1.06 + .01, s.neckR * 1.4), z)); }
+  const g = new THREE.LatheGeometry(pts, 40); g.rotateX(Math.PI / 2); g.scale(s.torsoScale[0], s.torsoScale[1], 1); g.computeVertexNormals(); return g;
+}
+function makeSmock(p) {
+  if (p.smock) return p.smock;
+  const s = p.s, m = smockMaterial(p), geo = smockGeometry(s), wear = new THREE.Group();
+  wear.add(new THREE.Mesh(geo, m));
+  // a front pocket with a paintbrush peeking out
+  const pz = s.torso * .42, py = -(s.torsoR * s.torsoScale[1] * 1.06 + .013);
+  const pk = new THREE.Mesh(new THREE.BoxGeometry(s.torsoR * .8, .006, s.torso * .18), m); pk.position.set(s.torsoR * .25, py, pz); wear.add(pk);
+  const br = new THREE.Mesh(new THREE.CylinderGeometry(.004, .004, .1, 6), M.BrushHandle || M.Walnut); br.rotation.x = Math.PI / 2; br.rotation.y = .3; br.position.set(s.torsoR * .32, py + .002, pz + .08); wear.add(br);
+  wear.traverse(o => { if (o.isMesh) o.castShadow = true; }); wear.visible = false; p.torso.add(wear);
+  // short sleeves over the upper arms
+  const sleeves = [-1, 1].map(side => { const sl = new THREE.Mesh(new THREE.CylinderGeometry(s.armR * 1.25, s.armR * 1.4, s.upper * .45, 16, 1, true), m); sl.rotation.x = Math.PI / 2; sl.position.z = -s.upper * .24; sl.visible = false; p.arm[side].sh.add(sl); return sl; });
+  // and the same smock, folded flat, hanging on its hook
+  const hy = ART.hooks[p === WEN ? 0 : 1], hang = new THREE.Mesh(geo, m); hang.scale.set(1, .32, 1); hang.rotation.z = Math.PI / 2; hang.position.set(4.6 + s.torsoR * .3, hy, 1.36 - s.torso); hang.castShadow = true; COLL.bedroom.add(hang);
+  return p.smock = { wear, sleeves, hang };
+}
+async function smockOn(p, on, say) {
+  const S = makeSmock(p), hy = ART.hooks[p === WEN ? 0 : 1];
+  await p.walkPath([[4.95, hy]]); p.faceToward(4.5, hy); await sleep(250);
+  p.play('reach'); await sleep(450); SFX.click && SFX.click();
+  if (on) {
+    S.hang.visible = false; S.wear.visible = true; S.sleeves.forEach(x => x.visible = true); if (p.cravat) p.cravat.visible = false;
+    const t0 = performance.now(); await new Promise(res => { const st = () => { const k = Math.min(1, (performance.now() - t0) / 600); S.wear.position.z = (1 - k) * (1 - k) * .35; k < 1 ? requestAnimationFrame(st) : res(); }; st(); });   // pulled on over the head
+  } else {
+    const t0 = performance.now(); await new Promise(res => { const st = () => { const k = Math.min(1, (performance.now() - t0) / 500); S.wear.position.z = k * k * .35; k < 1 ? requestAnimationFrame(st) : res(); }; st(); });
+    S.wear.visible = false; S.wear.position.z = 0; S.sleeves.forEach(x => x.visible = false); if (p.cravat) p.cravat.visible = true; S.hang.visible = true;
+  }
+  await sleep(300);
+}
+// take the brush to the cart, and use the water jar, the palette or the towel
+async function atCart(p, key, jobs) {
+  const sp = ART.cartSpot; await p.walkPath([sp]); p.faceToward(ART.cart[0], ART.cart[1]); await sleep(200);
+  const [jx, jy, jz] = ART.jar, [tx, ty, tz] = ART.towel, pal = ITEMS.palette.obj, down = new THREE.Vector3(-.25, 0, -1), V0 = (x, y, z) => new THREE.Vector3(x, y, z);
+  PEN.atStart = [[jx, jy, jz + .12], down]; penStart(p, key); await sleep(300);
+  for (const j of jobs) {
+    if (j.do === 'rinse' || j.do === 'dip') {
+      await penGo(jx, jy, jz + .06, down, 300); await penGo(jx, jy, jz - .025, down, 220); SFX.splash && SFX.splash();
+      if (j.do === 'rinse') { for (let i = 0; i < 4; i++) await penGo(jx + (i % 2 ? .015 : -.015), jy + (i % 2 ? -.01 : .01), jz - .025, down, 140); BRUSH.load = 0; BRUSH.water = 2; BRUSH.colour = null; }
+      else BRUSH.water += 1;
+      await penGo(jx, jy, jz + .07, down, 220);
+    } else if (j.do === 'towel') {
+      await penGo(tx, ty + .03, tz + .05, down, 300); await penGo(tx, ty + .03, tz + .005, down, 160); await penGo(tx, ty - .03, tz + .005, down, 260);
+      BRUSH.water = 0; BRUSH.load = 0; await penGo(tx, ty - .03, tz + .06, down, 200);
+    } else if (j.do === 'paint') {
+      pal.updateWorldMatrix(true, false); const w = pal.localToWorld(V0(-.065 + (j.well % 3) * .065, j.well < 3 ? -.03 : .03, .017)); root.worldToLocal(w);
+      await penGo(w.x, w.y, w.z + .06, down, 320); await penGo(w.x, w.y, w.z + .004, down, 180);
+      for (let i = 0; i < 3; i++) await penGo(w.x + (i % 2 ? .008 : -.008), w.y, w.z + .004, down, 120);              // swirl it in the paint
+      BRUSH.load = 1; BRUSH.colour = j.colour; await penGo(w.x, w.y, w.z + .07, down, 220);
+    }
+    if (j.say) await j.say();
+  }
+  await penGo(jx - .05, jy - .1, jz + .2, down, 250); penEnd(); await sleep(150);
+}
+// the whole watercolour painting: light to dark, rinsing and loading as it goes, talking as it paints
+async function paintWatercolour(painter, strokes, neat, say, helperName) {
+  const pname = painter.name, talk = { busy: null };
+  const chat = (text, e = 'happy') => { if (talk.busy) return; talk.busy = say(pname, text, { e }).finally(() => talk.busy = null); };
+  const used = new Set(), once = (k, list) => { if (used.has(k)) return null; used.add(k); return pickR(list); };
+  // each wash leaves room for the shapes that sit on top of it in the plan (painting around them)
+  strokes.forEach((s, i) => { if (s.t === 'fill') s.holes = strokes.slice(i + 1).filter(o => o.t === 'fill' && o.pts.length > 2).map(o => o.pts); });
+  // leave the white parts as white paper
+  const whites = strokes.filter(s => lum(s.c) > .93), col = strokes.filter(s => lum(s.c) <= .93);
+  if (whites.length) await say(pname, WC_TIPS.white[0], { e: 'thinking' });
+  // group by colour, lightest first
+  const groups = []; for (const s of col) { let g = groups.find(g => g.c === s.c); if (!g) groups.push(g = { c: s.c, list: [] }); g.list.push(s); }
+  groups.sort((a, b) => lum(b.c) - lum(a.c));
+  await say(pname, pickR(WC_TIPS.lightToDark), { e: 'thinking' });
+  let brush = null; BRUSH.load = 0; BRUSH.water = 0; BRUSH.colour = null;
+  for (const [gi, g] of groups.entries()) {
+    const fills = g.list.filter(s => s.t !== 'line'), lines = g.list.filter(s => s.t === 'line');
+    for (const [kind, list] of [['big', fills], ['small', lines]]) {
+      if (!list.length) continue;
+      const want = kind === 'big' ? 'brush_big' : 'brush_small', strong = kind === 'small' || lum(g.c) < .35 || list.some(s => s.t === 'splat');   // splatters want lots of paint
+      const well = WELLS.slice(0, 5).map((w, i) => [i, hexRGB(w).reduce((t, v, k) => t + (v - hexRGB(g.c)[k]) ** 2, 0)]).sort((a, b) => a[1] - b[1])[0][0];
+      // at the cart: swap brushes if needed, rinse, then towel (for strong colour) and paint, and a dip of water for a light wash
+      if (brush !== want) { await stepAway(painter); if (brush) painter.putBack(brush); painter.take(want, 1); painter.toRight(want); brush = want; }
+      const jobs = [];
+      if (BRUSH.colour !== g.c) jobs.push({ do: 'rinse', say: () => once('rinse', WC_TIPS.rinse) ? say(pname, pickR(WC_TIPS.rinse), { e: 'happy' }) : null });
+      if (strong) jobs.push({ do: 'towel', say: () => once('towel', WC_TIPS.towel) ? say(pname, pickR(WC_TIPS.towel), { e: 'thinking' }) : null });
+      jobs.push({ do: 'paint', well, colour: g.c, say: () => BRUSH.colour === g.c && gi > 0 && kind === 'small' ? null : say(pname, pickR(COLOUR_WHY[cname(g.c)] || ['A colour I like the look of.']), { e: 'happy' }) });
+      if (!strong) jobs.push({ do: 'dip', say: () => once('water', WC_TIPS.water) ? say(pname, pickR(WC_TIPS.water), { e: 'thinking' }) : null });
+      await atCart(painter, brush, jobs);
+      // to the paper: each stroke takes its strength from the brush right now, and uses up some paint
+      await stepToPaper(painter, 1);
+      const queue = [];
+      for (const s of list) {
+        if (BRUSH.load < (neat ? .3 : .12)) {                                      // out of paint: back to the palette
+          if (queue.length) { await drawWith(painter, brush, queue.splice(0), .5, neat, true); }
+          if (!neat) await say(pname, "It's getting so pale! Oh, I need more paint on my brush.", { e: 'silly' });
+          await atCart(painter, brush, [{ do: 'paint', well, colour: g.c }, ...(strong ? [] : [{ do: 'dip' }])]); await stepToPaper(painter, 1);
+        }
+        s.wc = true; s.alpha = wcAlpha(); s.dry = s.t === 'line' && BRUSH.water === 0 && BRUSH.load < .5; BRUSH.load -= s.t === 'fill' ? .3 : .12; BRUSH.water = Math.max(0, BRUSH.water - .2);
+        queue.push(s);
+      }
+      // talk while painting, now and then
+      const n = queue.length; queue.forEach((s, i) => { if (i === Math.floor(n / 2)) s.onStart = () => { const r = Math.random(); chat(r < .3 ? pickR(WC_TIPS.calm) : r < .55 ? pickR(WC_TIPS.process) : r < .75 ? (once('glow', WC_TIPS.glow) || pickR(WC_TIPS.calm)) : (once('dries', WC_TIPS.dries) || pickR(WC_TIPS.calm))); }; });
+      await drawWith(painter, brush, queue, .5, neat, true);
+      if (talk.busy) await talk.busy;
+    }
+  }
+  return brush;
+}
+async function stepAway(p) { await p.walkPath([ART.cartSpot]); }
+// clean up: every brush gets rinsed and blotted, then laid back on the cart
+async function cleanBrushes(p, held, say, helperName) {
+  const pname = p.name;
+  await say(pname, pickR(["Now the important part. Cleaning up!", "All done painting. Time to clean my brushes."]), { e: 'happy' });
+  for (const key of ['brush_big', 'brush_small']) {
+    if (held !== key) { if (held) p.putBack(held); p.take(key, 1); p.toRight(key); held = key; }
+    await atCart(p, key, [{ do: 'rinse' }, { do: 'rinse' }, { do: 'towel' }]);
+    p.play('reach'); await sleep(350); p.putBack(key); held = null;
+    if (key === 'brush_big') await say(pname, pickR(["If paint dries in the bristles, the brush goes stiff and scratchy. So we wash it every time.", 'Rinse, blot, and lay it down to dry. Then it will be ready for next time.']), { e: 'thinking' });
+  }
+  await say(helperName, pickR(['Cleaning up is part of making art.', 'A tidy art corner is a happy art corner.', 'Well done. You remembered to clean up without being asked!']), { e: 'happy' });
+}
 // ---- the art session ----
 async function artTime() {
   const S = SHOW, say = async (who, text, extra = {}) => { const L = guardLine({ who, say: text, ...extra }, null); if (L) await performLine(L); };
@@ -3651,28 +3984,72 @@ async function artTime() {
   }
   // 4) make something
   const painter = Math.random() < .5 ? GUS : WEN, helper = other(painter), pname = painter === WEN ? 'Wendell' : 'Gus', neat = painter === WEN;
-  const subjects = ART_SUBJECTS(), keys = Object.keys(subjects), sk = (a.look && Math.random() < .3) ? 'frame' : pickR(keys.filter(k => k !== (MEM.lastArt || '')));
-  MEM.lastArt = sk; const subj = subjects[sk], medium = Math.random() < .5 ? 'paint' : 'marker';
+  // Gus loves modern and contemporary art; Wendell loves classical art. Sometimes one of them tries the other's kind.
+  const subjects = ART_SUBJECTS(), stretch = Math.random() < .28, mineK = painter === GUS ? GUS_ART : WEN_ART, theirK = painter === GUS ? WEN_ART : GUS_ART;
+  let sk = (!stretch && painter === GUS && a.look && Math.random() < .25) ? 'frame' : pickR((stretch ? theirK : mineK).filter(k => subjects[k] && k !== (MEM.lastArt || '')));
+  MEM.lastArt = sk; const subj = subjects[sk], style = ART_STYLE[sk] || 'picture', medium = (style === 'splatter' || Math.random() < .55) ? 'paint' : 'marker';
+  const hn0 = helper === WEN ? 'Wendell' : 'Gus';
+  if (stretch) {                                                          // out of their comfort zone, on purpose
+    if (painter === GUS) { await say('Gus', pickR(["Today I'm going to try a Wendell kind of picture. A real thing, looking like itself!", "I want to try something new. A classical picture, like Wendell paints."]), { e: 'excited' });
+      await say('Wendell', 'Really? What made you want to try that?', { e: 'surprised' });
+      await say('Gus', pickR(['You always look so calm when you paint. I want to know how that feels.', "You keep saying how much you learn by looking carefully. I want to learn too."]), { e: 'happy' });
+      await say('Wendell', "Then the secret is: look more than you paint. Look, then paint a little, then look again.", { e: 'happy' });
+    } else { await say('Wendell', pickR(['I have decided to try something rather daring. Modern art. In the style of Gus.', 'Today, I am going to step out of my comfort zone. Something modern.']), { e: 'prim' });
+      await say('Gus', 'WHAT? Wendell! Really?', { e: 'surprised' });
+      await say('Wendell', 'You make it look so joyful. I would like to understand it from the inside.', { e: 'happy' });
+      await say('Gus', "Okay. Rule number one: there are no rules. Rule number two: have fun with it!", { e: 'excited' }); }
+  }
+  await say(pname, `I'm going to ${medium === 'paint' ? 'paint' : 'draw'} ${subj.name}!`, { e: 'excited' });
+  // talking about the kind of art it is, and learning to see it through the other one's eyes
+  const facts = STYLE_FACTS[style]; if (facts) await say(stretch ? hn0 : pname, pickR(facts), { e: 'happy' });
+  if (!stretch && Math.random() < .7) { const ex = pickR(APPRECIATE[painter === GUS ? 'wenLearns' : 'gusLearns']).map(l => l.replace('{S}', style)); for (const [i, line] of ex.entries()) await say(i % 2 ? pname : hn0, line, { e: i % 2 ? 'happy' : 'thinking' }); }
   await say(pname, `I'm going to ${medium === 'paint' ? 'paint' : 'draw'} ${subj.name}!`, { e: 'excited' });
   if (sk === 'frame') await say(helper === WEN ? 'Wendell' : 'Gus', 'Using the colours from the Magic Frame? Artists learn from other artists all the time.', { e: 'happy' });
+  // the idea behind it: where it came from, and the plan
+  { const hn = helper === WEN ? 'Wendell' : 'Gus', S0 = subj.name;
+    await say(hn, pickR(['Ooh. What gave you that idea?', 'How did you think of that?', 'What do you want it to look like?']), { e: 'thinking' });
+    const where = sk === 'frame' ? `I liked the colours in "${(a.title || 'that painting').slice(0, 40)}". I want to try them in my own picture.`
+      : sk === 'peace' ? 'I love the Peace Tower. When I think of Ottawa, that is what I picture first.'
+      : sk === 'fish' ? 'Mr. Fennimore looked so happy this morning. I want to remember that.'
+      : sk === 'flowers' ? 'Every time we water the flower box, I notice new colours.'
+      : sk === 'sprocket' ? 'Sprocket is the bravest robot I know. He deserves a portrait.'
+      : pickR([`I keep thinking about ${S0}. When something sticks in your head, that's a good sign it wants to be a picture.`, `I just looked around and thought, ${S0} would make a lovely picture.`]);
+    await say(pname, where, { e: 'happy' });
+    await say(pname, pickR([`My plan: big shapes first, then the middle-sized ones, then the little details last.`, `I'm imagining where everything goes. ${S0[0].toUpperCase() + S0.slice(1)} in the middle, with lots of room around it.`, `I want it to feel ${pickR(['calm and sunny', 'cozy', 'bright and cheerful', 'peaceful'])}. So I'll choose colours that feel like that.`]), { e: 'thinking' });
+  }
+  // a smock first, to keep paint off nice clothes
+  await walkTo(painter, [4.95, ART.hooks[painter === WEN ? 0 : 1]]);
+  cam([5.9, 2.2, 1.35], [4.6, 2.9, 1.0]);
+  await say(pname, painter === WEN ? pickR(["First, my smock. This cravat is staying perfectly white.", "Smock on. Over the cravat. Not one speck of paint is getting on it."]) : pickR(["Smock time! Paint goes on the smock, not on me.", "My painting smock! It's got paint spots already. That means it's working."]), { e: painter === WEN ? 'prim' : 'excited' });
+  await smockOn(painter, true);
+  if (painter === WEN) await say('Gus', pickR(['The cravat is safe!', 'Very fancy, Wendell. And very sensible.']), { e: 'happy' });
   await walkTo(painter, ART.painter); painter.faceToward(...ART.easel); easelCam();
   painter.play('reach'); await sleep(600); blankPaper(); SFX.click();
   await say(pname, 'Fresh paper, clipped on tight.', { e: 'happy' });
   const R = mulberry32(Date.now() % 100000), strokes = subj.make(R, neat ? 4 : 14, a.look && a.look.palette, pname);
   // pencil sketch
+  if (style === 'splatter') await say(pname, "No pencil sketch for a splatter painting. Splatter is all about moving!", { e: 'excited' });
   painter.take('pencil', 1); painter.toRight('pencil');
-  await say(pname, pickR(ART_TIPS.sketch), { e: 'thinking' });
+  if (style !== 'splatter') await say(pname, pickR(ART_TIPS.sketch), { e: 'thinking' });
   await drawWith(painter, 'pencil', strokes.filter(s => s.t === 'pencil'), .5, neat);
   painter.putBack('pencil');
   // colour: markers, or paint with a big brush then a small one (palette in the other hand)
-  const col = strokes.filter(s => s.t !== 'pencil'), big = col.filter(s => s.t === 'fill' || s.t === 'dab'), small = col.filter(s => s.t === 'line');
+  const col = strokes.filter(s => s.t !== 'pencil'), big = col.filter(s => s.t !== 'line'), small = col.filter(s => s.t === 'line');
   if (medium === 'marker') { painter.take('marker', 1); painter.toRight('marker'); await say(pname, pickR(ART_TIPS.marker), { e: 'happy' }); big.forEach(s => s.marker = true); await drawWith(painter, 'marker', [...big, ...small], .45, neat); painter.putBack('marker'); }
-  else { painter.take('palette', -1); painter.take('brush_big', 1); await say(pname, pickR(ART_TIPS.bigBrush), { e: 'happy' }); await drawWith(painter, 'brush_big', big, .45, neat);
-    if (Math.random() < .5) await say(helper === WEN ? 'Wendell' : 'Gus', pickR(ART_TIPS.mix), { e: 'happy' });
-    painter.putBack('brush_big'); painter.take('brush_small', 1); await say(pname, pickR(ART_TIPS.smallBrush), { e: 'thinking' }); await drawWith(painter, 'brush_small', small, .45, neat);
+  else {
+    const hn = helper === WEN ? 'Wendell' : 'Gus';
+    await say(pname, pickR(['Now the watercolours! Water, paint, and a brush.', 'Watercolour time. The water does half the work.']), { e: 'happy' });
+    const held = await paintWatercolour(painter, [...big, ...small], neat, say, hn);
     if (!neat && Math.random() < .5) await say(pname, pickR(ART_TIPS.oops), { e: 'silly', joke: true });
-    painter.putBack('brush_small'); painter.putBack('palette'); }
+    if (Math.random() < .5) await say(hn, pickR(ART_TIPS.mix), { e: 'happy' });
+    await cleanBrushes(painter, held, say, hn);
+    await stepToPaper(painter, 1);
+  }
   signArt(pname); await say(pname, pname === 'Gus' ? 'And I sign it. Big!' : 'And I sign it, neatly, in the corner.', { e: 'proud' });
+  if (stretch) { if (painter === GUS) { await say('Gus', 'That was hard! I had to look SO carefully at everything.', { e: 'thinking' }); await say('Wendell', "And you did. I'm proud of you for trying something new.", { e: 'happy' }); await say('Gus', "I think I get why you like it now. You notice things nobody else notices.", { e: 'happy' }); }
+    else { await say('Wendell', 'That was... surprisingly freeing. I may need a little sit-down.', { e: 'surprised' }); await say('Gus', 'Welcome to the modern art club!', { e: 'excited' }); await say('Wendell', "I still love a good landscape. But I understand your paintings better now. They're about how it felt to make them.", { e: 'happy' }); } }
+  else await say(pname, pickR(["My favourite part is the colours. If I painted it again, I might try a different sky.", "It didn't turn out exactly like the picture in my head. It turned out like this. And I like this too.", "Next time I want to try more water, and see how soft I can make it.", "I learned something: the light colours really do need to go first."]), { e: 'thinking' });
+  painter.__smockOffLater = true;
   await say(helper === WEN ? 'Wendell' : 'Gus', pickR(['I love the colours you chose.', 'Tell me about your picture.', "That's wonderful. I can tell what it is, too!", 'It looks like you had fun making it.']), { e: 'happy' });
   // 5) markers go straight in the binder; paint goes on the drying line first
   const piece = { subject: subj.name, key: sk, by: pname, medium, t: Date.now(), art: a.title };
@@ -3687,6 +4064,8 @@ async function artTime() {
     await say('Wendell', 'Markers dry right away. Straight into the binder. A labelled binder, of course!', { e: 'prim' });
     MEM.gallery = [{ ...piece, filed: Date.now() }, ...(MEM.gallery || [])].slice(0, 60);
   }
+  if (painter.__smockOffLater) { painter.__smockOffLater = false; await walkTo(painter, [4.95, ART.hooks[painter === WEN ? 0 : 1]]); await smockOn(painter, false);
+    await say(pname, pickR(['And the smock goes back on its hook, ready for next time.', 'Smock off. Clean clothes underneath!']), { e: 'happy' }); }
   saveMem();
   MEM.log.push({ t: Date.now(), title: 'Puttering Time: the Art Corner', premise: `They looked at "${a.title}" in the Magic Frame and ${pname} made a ${medium === 'paint' ? 'painting' : 'marker drawing'} of ${subj.name}` }); saveMem();
   S.camLock = false;
@@ -6158,6 +6537,9 @@ async function runEpisode() {
 // ---- Puttering Time: their own time to potter about, about 22 minutes ----
 function putterCleanup() {
   standsHome();
+  // if an art session was cut short: smocks back on their hooks, tools back on the cart
+  for (const q of [WEN, GUS]) { if (q.smock && q.smock.wear.visible) { q.smock.wear.visible = false; q.smock.wear.position.z = 0; q.smock.sleeves.forEach(x => x.visible = false); q.smock.hang.visible = true; if (q.cravat) q.cravat.visible = true; } q.__smockOffLater = false; if (q.reach) q.reach.on = false; }
+  if (typeof PEN !== 'undefined' && PEN.key) { try { penEnd(); } catch (e) {} }
   for (const p of [WEN, GUS]) { p.ukePlay = null; for (const k of ['uke_w', 'uke_g', 'uke_book', 'sheet_music', 'pencil', 'marker', 'brush_big', 'brush_small', 'palette', 'art_book', 'binder']) if (ITEMS[k] && ITEMS[k].holder === p) p.putBack(k); }
   if (REF.trunk) REF.trunk.target = 0; SHOW.camLock = false;
   for (const p of [WEN, GUS]) if (p.posture === 'sit') p.stand();
@@ -6495,13 +6877,13 @@ function init() {
   buildMaterials(); buildPropMaterials(); rand = mulberry32(1974);
   buildArchitecture(); buildExterior(); buildLivingRoom(); buildKitchen(); buildBedroom(); buildBathroom(); buildFamily(); buildPrecip(); buildLighting();
   rand = Math.random;
-  WEN = new Puppet('Wendell'); GUS = new Puppet('Gus');
+  WEN = new Puppet('Wendell'); GUS = new Puppet('Gus'); try { makeSmock(WEN); makeSmock(GUS); } catch (e) { diag('Smocks: ' + e.message); }
   placeStart(); resize(); wireUI(); setCamMode(); applyLight();
   { const t0 = performance.now(); try { buildOccupancy(); settleNodes(); } catch (e) { OCC.g = null; diag('Floor map failed: ' + e.message); } diag(`Floor map built in ${Math.round(performance.now() - t0)} ms`); }
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
