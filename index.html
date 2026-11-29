@@ -1975,6 +1975,60 @@ function ball(r, m, segs = 18, rings = 12) { const g = new THREE.SphereGeometry(
 function hemiMesh(r, m, lower) { const g = lower ? new THREE.SphereGeometry(r, 28, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2) : new THREE.SphereGeometry(r, 28, 12, 0, Math.PI * 2, 0, Math.PI / 2); g.rotateX(Math.PI / 2); return meshOf(g, m); }
 function grp(parent, x = 0, y = 0, z = 0) { const g = new THREE.Group(); g.position.set(x, y, z); if (parent) parent.add(g); return g; }
 
+// WENDELL'S CRAVAT: a white silk bow with a twisted rosette knot, gathered pleats, and a bell of flower lace
+function laceTexture() {
+  const S = 512, cv = document.createElement('canvas'); cv.width = cv.height = S; const c = cv.getContext('2d');
+  const top = S * .2;
+  // gathered pleats at the top, fanning out from the knot
+  c.fillStyle = '#ffffff'; c.fillRect(0, 0, S, top + 6);
+  for (let i = 0; i <= 24; i++) { const x = i / 24 * S; c.strokeStyle = i % 2 ? '#d9dde2' : '#c9ced6'; c.lineWidth = 5; c.beginPath(); c.moveTo(S / 2 + (x - S / 2) * .35, 0); c.lineTo(x, top + 6); c.stroke(); }
+  // the lace: solid ground with flowers, leaves and little round holes cut through
+  c.fillStyle = '#ffffff'; c.fillRect(0, top, S, S - top);
+  const rnd = (() => { let a = 99; return () => (a = (a * 16807) % 2147483647) / 2147483647; })();
+  const flowers = []; let row = 0; for (let y = top + 80; y < S - 40; y += 150, row++) for (let x = row % 2 ? 0 : 85; x < S + 60; x += 170) flowers.push([x + rnd() * 20 - 10, y + rnd() * 16 - 8, 40 + rnd() * 10]);
+  c.globalCompositeOperation = 'destination-out';
+  for (const [x, y, r] of flowers) {
+    for (let k = 0; k < 5; k++) { const a = k / 5 * 6.283 + rnd(); c.beginPath(); c.arc(x + Math.cos(a) * r * 1.5, y + Math.sin(a) * r * 1.5, r * .22, 0, 7); c.fill(); }
+    c.beginPath(); c.arc(x, y, r * .2, 0, 7); c.fill();
+  }
+  for (let i = 0; i < 14; i++) { c.beginPath(); c.arc(rnd() * S, top + 30 + rnd() * (S - top - 60), 7 + rnd() * 5, 0, 7); c.fill(); }
+  // a scalloped bottom edge
+  c.beginPath(); c.moveTo(0, S); for (let x = 0; x <= S; x += 32) c.arc(x + 16, S - 14, 16, Math.PI, 0, true); c.lineTo(S, S); c.closePath(); c.fill();
+  c.fillRect(0, S - 12, S, 12);
+  c.globalCompositeOperation = 'source-over';
+  // raised stitching on the petals, so the flowers read
+  for (const [x, y, r] of flowers) {
+    c.strokeStyle = '#c3c9d2'; c.lineWidth = 8; c.beginPath(); c.arc(x, y, r * .45, 0, 7); c.stroke();
+    for (let k = 0; k < 5; k++) { const a = k / 5 * 6.283; c.lineWidth = 7; c.beginPath(); c.ellipse(x + Math.cos(a) * r * .95, y + Math.sin(a) * r * .95, r * .5, r * .34, a, 0, 7); c.stroke(); }
+  }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+function buildCravat(s) {
+  const g = new THREE.Group(), silk = new THREE.MeshStandardMaterial({ color: '#FFFFFF', roughness: .38, metalness: 0, side: THREE.DoubleSide });
+  const lace = new THREE.MeshStandardMaterial({ color: '#FFFFFF', roughness: .75, map: laceTexture(), alphaTest: .5, side: THREE.DoubleSide });
+  const front = z => -Math.sqrt(Math.max(0, s.torsoR ** 2 - Math.max(0, z - (s.torso - s.torsoR)) ** 2)) * s.torsoScale[1];
+  const kz = .452, ky = front(kz) - .03;
+  // the lace bell: a part-cone hanging from the knot, widening as it falls
+  const bell = new THREE.CylinderGeometry(.016, .06, .12, 40, 6, true, -Math.PI * .47, Math.PI * .94); bell.rotateX(Math.PI / 2);
+  // let the bell lie forward over the chest: bottom flares out a little
+  const p = bell.attributes.position; for (let i = 0; i < p.count; i++) { const z = p.getZ(i), t = (.06 - z) / .12; p.setY(i, p.getY(i) - t * .006); }
+  bell.computeVertexNormals();
+  const bm = new THREE.Mesh(bell, lace); bm.position.set(0, ky + .028 + .008, kz - .06 - .004); g.add(bm);
+  // the bow: two loops of ribbon on each side. Each loop is a band of ribbon (its width runs up and down)
+  // that goes out from the knot and folds back, flattened front to back, so from the front you see its face
+  for (const sd of [-1, 1]) for (const [ang, len, dz, w] of [[.2, 1, .007, .028], [-.22, .85, -.009, .024]]) {
+    const band = new THREE.CylinderGeometry(.02, .02, w, 40, 4, true); band.rotateX(Math.PI / 2);
+    // gathered tight where it goes into the knot, full and wide at the outer end, with a soft dip in the middle
+    { const bp = band.attributes.position; for (let i = 0; i < bp.count; i++) { const x = bp.getX(i), t = (x * sd / .02 + 1) / 2, wz = .12 + .88 * Math.pow(t, 1.6); bp.setZ(i, bp.getZ(i) * wz * (1 - .12 * Math.sin(t * Math.PI))); } band.computeVertexNormals(); }
+    const m = new THREE.Mesh(band, silk); m.scale.set(1.75 * len, .38, 1); m.position.set(sd * .035 * len, ky - .002, kz + dz);
+    m.rotation.set(0, sd * ang * .5, sd * ang); g.add(m);
+  }
+  // the rosette knot: a ball wrapped in a twisted coil of ribbon
+  const knot = new THREE.Mesh(new THREE.SphereGeometry(.012, 16, 12), silk); knot.position.set(0, ky - .012, kz); g.add(knot);
+  const coil = new THREE.Mesh(new THREE.TorusKnotGeometry(.0085, .0032, 64, 8, 2, 5), silk); coil.position.set(0, ky - .016, kz); coil.rotation.x = Math.PI / 2; g.add(coil);
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  return g;
+}
 const _hq2m = new THREE.Matrix4(), _hv1 = new THREE.Vector3(), _hv2 = new THREE.Vector3(), _hv3 = new THREE.Vector3(), _hz = new THREE.Vector3(0, 0, 1), _hq = new THREE.Quaternion(), _hq2 = new THREE.Quaternion();
 // how to finger each chord: [finger (0 index .. 3 pinky), string (0 G, 1 C, 2 E, 3 A; 2.5 = a barre over E and A), fret]
 const FINGERING = { C: [[2, 3, 3]], Am: [[1, 0, 2]], F: [[0, 2, 1], [1, 0, 2]], G7: [[0, 2, 1], [1, 1, 2], [2, 3, 2]], G: [[0, 1, 2], [1, 3, 2], [2, 2, 3]],
@@ -2102,6 +2156,7 @@ class Puppet {
         for (const sd of [-1, 1]) cd.box([sd * .03, front(.468) - .012, .468], [.042, .006, .03], sh, [-25, sd * -40, sd * 12]);
       }
       cd.build('cast', { parent: this.torso });
+      this.torso.add(buildCravat(s));
       for (const side of [-1, 1]) new Part('patch').sphere([side * .01, .03, -s.fore * .25], .03, M.W_patch, { scale: [1, .5, 1.3] }).build('cast', { parent: this.arm[side].el });
     } else {
       const hair = new Part('yarn');
