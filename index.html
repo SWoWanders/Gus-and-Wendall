@@ -5618,24 +5618,25 @@ async function chessSit(p) {
   if (p.name === 'Gus') await p.walkPath([c.off]);
   p.faceToward(p.name === 'Gus' ? 2 : 3, 2.0); await sleep(300); p.sit(c.seat[0], c.seat[1], c.seat[2], c.seat[3], c.off); p.look = V(2.55, 2.0, .5);
 }
-async function handMove(p, mover, from, to, cam) {
+async function handMove(p, mover, from, to, cam, quick = 1) {
   const side = p.holding[-1] ? 1 : -1;
   const top = new THREE.Box3().setFromObject(mover.g), hgt = Math.max(.03, top.max.y - top.min.y);   // root is Z-up; Box3 is in world (Y-up)
   const tgt = (x, y, z) => root.localToWorld(V(x, y, z + hgt * .82));
   // reach out over the piece
   p.reach = { side, on: true, grip: 0, target: tgt(...from).add(new THREE.Vector3(0, .06, 0)) };
-  await sleep(500); p.reach.target = tgt(...from); await sleep(450);
-  p.reach.grip = 1; SFX.click(); await sleep(250);
+  await sleep(500 * quick); p.reach.target = tgt(...from); await sleep(450 * quick);
+  p.reach.grip = 1; SFX.click(); await sleep(250 * quick);
   // carry it: lift, glide, set down, with the hand holding it the whole way
-  const t0 = performance.now(), dur = cam ? 1100 : 850;
+  const t0 = performance.now(), dur = (cam ? 1100 : 850) * (quick < 1 ? .8 : 1);
   await new Promise(res => { const step = () => {
     const k = Math.min(1, (performance.now() - t0) / dur), e = k * k * (3 - 2 * k), lift = Math.sin(k * Math.PI) * .06;
     const x = from[0] + (to[0] - from[0]) * e, y = from[1] + (to[1] - from[1]) * e, z = from[2] + lift;
     mover.g.position.set(x, y, z); p.reach.target = tgt(x, y, z);
     if (cam) DIRECTOR.goalLook.set(x, y, z + .03);
     k < 1 ? requestAnimationFrame(step) : res(); }; step(); });
-  await sleep(150); p.reach.grip = 0; await sleep(200);
-  p.reach.target = tgt(...to).add(new THREE.Vector3(0, .07, 0)); await sleep(300);
+  await sleep(150 * quick); p.reach.grip = 0; await sleep(200 * quick);
+  p.reach.target = tgt(...to).add(new THREE.Vector3(0, .07, 0)); await sleep(300 * quick);
+  if (quick < 1) return;                                   // straight on to the next piece, hand still out
   p.reach.on = false; await sleep(450);
 }
 async function chessMoveAnim(m, S, side, close, who) {
@@ -5681,13 +5682,62 @@ async function chessChat(S, say = performLine) {
   const who = Math.random() < .5 ? 'Wendell' : 'Gus', line = freshFrom(CHESS_CHAT[who], who); if (line) { const L = guardLine({ who, say: line }, null); if (L) await say(L); }
 }
 function freshFrom(list, who) { const said = MEM.said[who] || [], ok = list.filter(x => timesSaid(x, said) < 1); return pickR(ok.length ? ok : list); }
+// put away whatever is in their hands, each thing back where it lives, before a game
+async function putAwayHeld(p) {
+  for (const sd of [1, -1]) {
+    const key = p.holding[sd]; if (!key) continue; const it = ITEMS[key];
+    const hp = new THREE.Vector3().copy(it.home.pos); if (it.home.parent) { it.home.parent.updateWorldMatrix(true, false); hp.applyMatrix4(it.home.parent.matrixWorld); } root.worldToLocal(hp);
+    let best = null, bd = 1e9; for (const [k, n] of Object.entries(NODES)) { const d = Math.hypot(n[0] - hp.x, n[1] - hp.y); if (d < bd) { bd = d; best = k; } }
+    await goTo(p, best);
+    const here = p.pos(), dx = here.x - hp.x, dy = here.y - hp.y, dl = Math.hypot(dx, dy) || 1;
+    if (dl > .5) await p.walkPath([[hp.x + dx / dl * .45, hp.y + dy / dl * .45]]);
+    p.faceToward(hp.x, hp.y); await sleep(250); p.play('reach'); await sleep(450); p.putBack(key); await sleep(300);
+  }
+}
+// Wendell sets up the board by hand: every piece that is not on its starting square gets picked up and put there
+const CHESS_SIDE = { w: { path: [[2.1, 1.45], [2.1, 2.0]], at: [2.1, 2.0] }, b: { path: [[2.1, 1.45], [3.0, 1.45], [3.0, 2.0]], at: [3.0, 2.0] } };
+async function setUpBoard() {
+  const P = CHESS3D.pieces, B = CHESS3D.board, here = (x, y) => (x < B.x0 + 3.5 * B.sq ? 'w' : 'b');
+  // a queen made from a promoted pawn goes back in the box; the pawn comes back out
+  for (const q of P.filter(q => q.promoted)) { q.g.parent && q.g.parent.remove(q.g); }
+  CHESS3D.pieces = P.filter(q => !q.promoted);
+  const todo = CHESS3D.pieces.filter(q => { const [x, y] = sqWorld(...q.home.slice(0, 2)); return Math.hypot(q.g.position.x - x, q.g.position.y - y) > .004 || !q.g.visible; });
+  if (!todo.length) { await performLine({ who: 'Wendell', say: pickR(['All the pieces are already in their right places. Splendid.', 'The board is all set. Every piece where it belongs.']), e: 'happy' }); return; }
+  for (const q of todo) if (!q.g.visible) { const [x, y, z] = sqWorld(q.home[0] < 4 ? -1.3 : 8.3, 3.5); q.g.position.set(x, y, z); q.g.visible = true; }   // out of the box, beside the board
+  await performLine({ who: 'Wendell', say: pickR(['First, the board. Every piece goes back to its starting square.', 'Let me set up the pieces. Everything in its right place.']), e: 'prim' });
+  if (store.get('cam', 'director') === 'director') { SHOW.camLock = true; DIRECTOR.set(V(2.55, 1.0, 1.3), V(2.55, 2.0, .45), true); }
+  let side = null, n = 0;
+  for (const s of ['w', 'b']) {
+    // each side of the board from its own side of the table, so he can reach
+    const list = todo.filter(q => here(...sqWorld(...q.home.slice(0, 2))) === s); if (!list.length) continue;
+    if (side !== s) { WEN.standAt = null; if (WEN.posture !== 'stand') WEN.stand(); await WEN.walkPath(CHESS_SIDE[s].path); WEN.faceToward(2.55, 2.0); await sleep(250); side = s; }
+    list.sort((a, b) => a.home[1] - b.home[1] || a.home[0] - b.home[0]);
+    for (const q of list) {
+      const [x1, y1, z1] = sqWorld(q.home[0], q.home[1]), from = [q.g.position.x, q.g.position.y, q.g.position.z];
+      WEN.look = V(from[0], from[1], .46);
+      await handMove(WEN, q, from, [x1, y1, z1], false, .5);
+      [q.r, q.f, q.t] = q.home; q.alive = true;
+      if (++n === 4) performLine({ who: 'Gus', say: pickR(['Can I help?', 'You make it look so easy.', 'The knights go next to the castles, right?']), e: 'happy' });
+      if (n === 8) performLine({ who: 'Wendell', say: pickR(['Queen on her own colour. White queen, white square.', 'Rooks in the corners, then knights, then bishops.', 'Pawns all in a row, like a little fence.']), e: 'thinking' });
+    }
+  }
+  if (WEN.reach) WEN.reach.on = false; resetChess();   // snap every piece dead-centre
+  await performLine({ who: 'Wendell', say: pickR(['There. Everything in its right place.', 'Ready. Every piece exactly where it should be.']), e: 'happy' });
+  await WEN.walkPath(side === 'b' ? [[3.0, 1.45], [2.1, 1.45]] : [[2.1, 1.45]]);
+}
 async function playChess() {
   diag('Puttering Time: a game of chess');
-  resetChess();
   await performLine({ who: 'Gus', say: pickR(["Puttering Time! Chess? Please, chess?", "Wendell, want to play chess?", "Chess time! I call black!"]), e: 'excited' });
   await performLine({ who: 'Wendell', say: pickR(["I'd be delighted. I'll set up the board.", "Very well. One game. A proper one.", "Chess it is. Mind the bishops."]), e: 'happy' });
-  await Promise.all([(async () => { await goTo(WEN, 'sofa2'); await WEN.walkPath([[2.05, 2.0]]); WEN.faceToward(3, 2.0); await sleep(350); WEN.sit(1.62, 2.0, Math.PI / 2, .55); })(),
-    (async () => { await sleep(600); await goTo(GUS, 'tvFront'); await GUS.walkPath([[3.6, 2.0]]); GUS.sit(3.38, 2.0, -Math.PI / 2, .42, [3.6, 2.0]); })()]);
+  // hands free first: everything back in its right place
+  if (WEN.held() || GUS.held()) {
+    await performLine({ who: 'Wendell', say: 'But first, everything in its right place. No holding things while we play.', e: 'prim' });
+    if (GUS.held()) await performLine({ who: 'Gus', say: pickR(['Everything in its right place! Got it.', 'Putting it back. Where it lives.']), e: 'happy' });
+    await Promise.all([putAwayHeld(WEN), sleep(500).then(() => putAwayHeld(GUS))]);
+  }
+  // Gus takes his seat while Wendell sets up the board by hand
+  await Promise.all([(async () => { await goTo(WEN, 'sofa2'); await setUpBoard(); await WEN.walkPath([[2.05, 2.0]]); WEN.faceToward(3, 2.0); await sleep(350); WEN.sit(1.62, 2.0, Math.PI / 2, .55); })(),
+    (async () => { await sleep(600); await goTo(GUS, 'tvFront'); await GUS.walkPath([[3.6, 2.0]]); GUS.sit(3.38, 2.0, -Math.PI / 2, .42, [3.6, 2.0]); GUS.look = V(2.55, 2.0, .5); })()]);
   WEN.look = V(2.55, 2.0, .5); GUS.look = V(2.55, 2.0, .5);
   let S = CH.start(), result = null; const gusSharp = .45 + Math.random() * .35;   // some days Gus is on fire
   const boardShot = () => { if (store.get('cam', 'director') === 'director') DIRECTOR.set(V(2.55 + (Math.random() < .5 ? -.15 : .15), 1.05, 1.25), V(2.55, 2.0, .45), true); };
@@ -6894,7 +6944,7 @@ function init() {
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
