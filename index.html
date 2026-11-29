@@ -563,10 +563,19 @@ function buildFlowerbox() {
     let hgt = uni(.35, .7);
     // leave a little gap in front of the stepladder, so Gus's face shows through when he visits
     if (Math.abs(fy - 3.5) < .24) { fy = 3.5 + Math.sign(fy - 3.5 || 1) * .26; hgt *= .75; }
+    if (i === 4) hgt = .4;   // the tulip: low enough that its red cup sits right in the shot
     const base = [fx, fy, zt - .04], head = [fx - uni(.02, .1), fy + uni(-.06, .06), zt + hgt];
     fl.rod(base, head, .012, M.Stem, 8);
     for (let k = 0; k < 2; k++) { const lz = zt + hgt * uni(.2, .55), side = k ? 1 : -1; fl.sphere([fx - .01, fy + side * .06, lz], .07, M.Leaf, { scale: [.25, 1, .45], rot: [side * 25, 0, 0], segs: 12, rings: 6 }); }
     const r = uni(.06, .11), petal = pick(M.petals), centre = pick([M.Mustard, M.Black, M.Ebony, M.Orange]), petals = 5 + Math.floor(rand() * 4);
+    if (i === 4) {
+      // one red tulip, right beside the Thimblewhistles' house: a cup of six petals, as big as its neighbours
+      const red = mat('TulipRed', '#D2232E', .5), redD = mat('TulipRedDark', '#A8141F', .55), T = .085, hz = head[2] - .02;
+      fl.sphere([head[0], head[1], hz], T * .85, redD, { scale: [.9, .9, 1.2], segs: 16, rings: 10 });
+      for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2, rr = T * (k % 2 ? .45 : .58);
+        fl.sphere([head[0] + Math.cos(a) * rr, head[1] + Math.sin(a) * rr, hz + T * .2], T * .8, k % 2 ? redD : red, { scale: [.42, .75, 1.5], rot: [0, 0, a / DEG], segs: 12, rings: 8 }); }
+      continue;
+    }
     fl.sphere([head[0] - .01, head[1], head[2]], r * .4, centre, { scale: [.6, 1, 1], segs: 14, rings: 7 });
     for (let k = 0; k < petals; k++) { const a = 2 * Math.PI * k / petals; fl.sphere([head[0], head[1] + r * .8 * Math.cos(a), head[2] + r * .8 * Math.sin(a)], r * .55, petal, { scale: [.3, 1, .6], rot: [a / DEG, 0, 0], segs: 12, rings: 6 }); }
   }
@@ -1226,11 +1235,11 @@ function buildBathroom() {
 // THE THIMBLEWHISTLES — seed-folk in the planter
 // ============================================================================
 const FAMILY = [
-  { key: 'Fennel', cap: '#7A4E2A', cloak: '#6B8E3A', h: .09, y: 3.15, pitch: 1.55, rate: 1.1 },
-  { key: 'Clover', cap: '#4C8A3A', cloak: '#3E8A3E', h: .085, y: 3.4, pitch: 1.75, rate: 1.1 },
-  { key: 'Sprig', cap: '#C0392B', cloak: '#D96C3B', h: .07, y: 3.62, pitch: 1.9, rate: 1.2 },
-  { key: 'Hazel', cap: '#E8C547', cloak: '#F2B8C6', h: .06, y: 3.82, pitch: 2.0, rate: 1.15 },
-  { key: 'Nub', cap: '#F6F2EA', cloak: '#C9B58A', h: .045, y: 3.95, pitch: 2.0, rate: 1.3 }
+  { key: 'Fennel', cap: '#7A4E2A', cloak: '#6B8E3A', h: .09, y: 3.18, pitch: 1.55, rate: 1.1 },
+  { key: 'Clover', cap: '#4C8A3A', cloak: '#3E8A3E', h: .085, y: 3.38, pitch: 1.75, rate: 1.1 },
+  { key: 'Sprig', cap: '#C0392B', cloak: '#D96C3B', h: .07, y: 3.79, pitch: 1.9, rate: 1.2 },
+  { key: 'Hazel', cap: '#E8C547', cloak: '#F2B8C6', h: .06, y: 3.89, pitch: 2.0, rate: 1.15 },
+  { key: 'Nub', cap: '#F6F2EA', cloak: '#C9B58A', h: .045, y: 3.99, pitch: 2.0, rate: 1.3 }
 ];
 // ---- real-looking paper cocktail umbrellas: a pleated 12-sided canopy printed with tropical flowers,
 // white ribs and struts underneath, rib tips poking out round the edge, a little cap on top, a toothpick handle ----
@@ -1382,9 +1391,10 @@ function buildFamily() {
   for (let i = 1; i < 6; i++) home.rod([xc + .01 - i * .004 + .0, 3.7 + i * .004, zs + i * .033], [xc + .03 - i * .004, 3.7 + i * .004, zs + i * .033], .0015, M.Walnut, 4);
   home.cyl([xc + .06, 3.3, zs + .013], .012, .025, M.Chrome, { segs: 12 });
   home.build('ext');
-  buildYogurtHouse(xc - .02, 3.02, zs);
-  buildFamilySign(xc - .075, 3.13, zs);
-  buildSally(xc - .1, 2.935, xc - .135, 2.985, zs);
+  // the house, its sign and Sally's hole sit in the middle of the box, right where the camera looks in
+  buildYogurtHouse(xc - .02, 3.5, zs);
+  buildFamilySign(xc - .075, 3.61, zs);
+  buildSally(xc - .1, 3.405, xc - .14, 3.455, zs);
 }
 
 // ============================================================================
