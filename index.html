@@ -1964,7 +1964,7 @@ const SPEC = {
   },
   Gus: {
     skin: 'G_skin', top: 'G_skin', sleeve: 'G_skin', pants: 'G_pants', shoe: 'ShoeRed',
-    hipH: .36, hipW: .09, thigh: .18, shin: .16, legR: .05, torso: .38, torsoR: .2, torsoScale: [1.1, .95, 1], neck: .05, neckR: .07,
+    hipH: .36, hipW: .09, thigh: .18, shin: .16, legR: .05, torso: .38, torsoR: .2, torsoScale: [1.1, .95, 1], neck: .09, neckR: .07,
     headR: .24, headScale: [1.15, 1, .78], jawR: .24, jawScale: [1.1, .98, .7], eyeR: .058, eyeSpread: .085, eyeZ: .07, pupil: .026, browGap: .006, browLift: .009, browT: .019, browW: 1.75, browM: 'G_hair',
     upper: .19, fore: .17, armR: .048, palm: [.07, .03, .06], finger: .038, fingerR: .012, walk: .8, voicePitch: 1.35, voiceRate: 1.08
   }
@@ -2032,19 +2032,24 @@ class Puppet {
     // neck + head
     this.neck = grp(this.torso, 0, 0, s.torso - .02);
     // the neck stops inside the bottom of the jaw, so it never shows inside an open mouth
-    { const top = s.neck + s.headR * .15 - s.jawR * s.jawScale[2] * .7, bot = -s.neckR, len = Math.max(.001, top - bot - 2 * s.neckR);
+    { const top = s.neck + s.headR * .15 - s.jawR * s.jawScale[2] * 1.0, bot = -s.neckR, len = Math.max(.001, top - bot - 2 * s.neckR);
       const nk = capsule(s.neckR, len, skin); nk.position.z = (top + bot) / 2; this.neck.add(nk); }
     this.head = grp(this.neck, 0, 0, s.neck + s.headR * .15);
     const cr = hemiMesh(s.headR, skin, false); cr.scale.set(...s.headScale); this.head.add(cr);
+    const backY0 = s.headR * s.headScale[1] * .8;
     const plate = meshOf(new THREE.CircleGeometry(s.headR, 28), M.MouthDark); plate.rotation.x = Math.PI; plate.scale.set(s.headScale[0], s.headScale[1], 1); plate.position.z = -.002; this.head.add(plate);
+    // the back of the throat: a dark wall behind the tongue, so the body below never peeks through an open mouth
+    { const th = meshOf(new THREE.PlaneGeometry(s.headR * s.headScale[0] * 1.3, s.jawR * s.jawScale[2] * 1.2), M.MouthDarkDS || (M.MouthDarkDS = Object.assign(M.MouthDark.clone(), { side: THREE.DoubleSide })));
+      th.rotation.x = Math.PI / 2; th.position.set(0, backY0 * .6, -s.jawR * s.jawScale[2] * .6 + .003); th.castShadow = false; this.head.add(th); }
     // a lip: a red felt edge round the mouth, so there is no see-through gap between the mouth and the head
-    { const lip = meshOf(new THREE.RingGeometry(s.headR * .88, s.headR * 1.025, 56), M.Lip || (M.Lip = new THREE.MeshStandardMaterial({ color: '#C2303A', roughness: .92, side: THREE.DoubleSide }))); lip.rotation.x = Math.PI; lip.scale.set(s.headScale[0], s.headScale[1], 1); lip.position.z = -.0035; this.head.add(lip); }
+    { const lip = meshOf(new THREE.RingGeometry(s.headR * .88, s.headR * 1.025, 48, 1, Math.PI / 2 - 2.1, 4.2), M.Lip || (M.Lip = new THREE.MeshStandardMaterial({ color: '#C2303A', roughness: .92, side: THREE.DoubleSide }))); lip.rotation.x = Math.PI; lip.scale.set(s.headScale[0], s.headScale[1], 1); lip.position.z = -.0035; this.head.add(lip); }
     const backY = s.headR * s.headScale[1] * .8;
     this.jawPivot = grp(this.head, 0, backY, 0);
     const jaw = hemiMesh(s.jawR, skin, true); jaw.scale.set(...s.jawScale); jaw.position.y = -backY; this.jawPivot.add(jaw);
     const jplate = meshOf(new THREE.CircleGeometry(s.jawR, 28), M.MouthDark); jplate.scale.set(s.jawScale[0], s.jawScale[1], 1); jplate.position.set(0, -backY, .002); this.jawPivot.add(jplate);
-    { const lip = meshOf(new THREE.RingGeometry(s.jawR * .88, s.jawR * 1.025, 56), M.Lip || (M.Lip = new THREE.MeshStandardMaterial({ color: '#C2303A', roughness: .92, side: THREE.DoubleSide }))); lip.scale.set(s.jawScale[0], s.jawScale[1], 1); lip.position.set(0, -backY, .0035); this.jawPivot.add(lip); }
-    const tongue = ball(s.jawR * .45, M.Tongue); tongue.scale.set(1, .9, .25); tongue.position.set(0, -backY - s.jawR * .25, .006); this.jawPivot.add(tongue);
+    { const lip = meshOf(new THREE.RingGeometry(s.jawR * .88, s.jawR * 1.025, 48, 1, -Math.PI / 2 - 2.1, 4.2), M.Lip || (M.Lip = new THREE.MeshStandardMaterial({ color: '#C2303A', roughness: .92, side: THREE.DoubleSide }))); lip.scale.set(s.jawScale[0], s.jawScale[1], 1); lip.position.set(0, -backY, .0035); this.jawPivot.add(lip); }
+    // one smooth, flat oval tongue lying on the floor of the mouth
+    const tongue = meshOf(new THREE.CircleGeometry(s.jawR * .45, 40), M.Tongue); tongue.scale.set(1, .85, 1); tongue.position.set(0, -backY - s.jawR * .25, .004); tongue.receiveShadow = tongue.castShadow = false; this.jawPivot.add(tongue);
     // eyes
     const fy = -s.headR * s.headScale[1];
     this.eyes = [];
@@ -2105,7 +2110,7 @@ class Puppet {
       bn.cyl([0, .01, s.headR * .46], s.headR * 1.14, .08, M.G_beanie, { segs: 32, scale: [1.12, 1.03, 1] });
       bn.sphere([0, .01, s.headR * 1.3], .05, M.G_scarfC, { segs: 12, rings: 8 });
       const bg = bn.build('cast', { parent: this.head }); bg.rotation.y = .05; bg.rotation.x = -.42; this.beanie = bg;   // pushed well back: clear of his eyes and eyebrows in front, low over his hair behind
-      new Part('nose').sphere([0, fy * 1.01, .03], .04, M.G_nose, { scale: [1, .8, .9] }).build('cast', { parent: this.head });
+      new Part('nose').sphere([0, fy * 1.01, .042], .04, M.G_nose, { scale: [1, .8, .9] }).build('cast', { parent: this.head });
       const fr = new Part('freckles');
       // up on his cheeks, just outside and below his eyes, sitting on the curve of his face (above the mouth line)
       const ax = s.headR * s.headScale[0], ay = s.headR * s.headScale[1], az = s.headR * s.headScale[2];
@@ -2118,7 +2123,7 @@ class Puppet {
       sc.cyl([0, 0, 0], s.neckR + .05, .07, M.G_scarfR, { segs: 20 });
       sc.cyl([0, 0, .0], s.neckR + .052, .018, M.G_scarfC, { segs: 20 });
       sc.box([.06, -s.neckR - .05, -.12], [.07, .02, .2], M.G_scarfR, [10, 0, 8]); sc.box([.06, -s.neckR - .062, -.1], [.072, .004, .02], M.G_scarfC, [10, 0, 8]);
-      sc.build('cast', { parent: this.neck });
+      sc.build('cast', { parent: this.neck }).position.z = .006;   // low enough on his neck that it never shows inside his open mouth
     }
   }
   pos() { return this.root.position; }
@@ -2484,33 +2489,89 @@ async function fetchWeather() {
     WX.code = j.current.weather_code; WX.temp = Math.round(j.current.temperature_2m); WX.isDay = j.current.is_day; WX.wind = j.current.wind_speed_10m;
     const hh = s => { const m = /T(\d+):(\d+)/.exec(s || ''); return m ? +m[1] + m[2] / 60 : null; };
     WX.sunrise = hh(j.daily.sunrise[0]) ?? 7; WX.sunset = hh(j.daily.sunset[0]) ?? 17;
-    [WX.kind, WX.words] = wxKind(WX.code); WX.fetched = Date.now();
+    [WX.kind, WX.words] = wxKind(WX.code); WX.fetched = Date.now(); forceWeather();
     diag(`Weather: ${WX.words}, ${WX.temp}°C`);
   } catch (e) { diag('Weather lookup failed: ' + e.message); }
 }
+// for testing: add ?wx=storm (or rain, drizzle, snow, clear) to the address to see that weather
+function forceWeather() { const f = new URLSearchParams(location.search).get('wx'); const m = { storm: 95, rain: 63, drizzle: 53, snow: 73, clear: 0, cloudy: 3 }; if (f && m[f] != null) { WX.code = m[f]; [WX.kind, WX.words] = wxKind(m[f]); if (WX.temp == null) WX.temp = f === 'snow' ? -4 : 12; } }
 const weatherWords = () => WX.temp == null ? 'unknown weather' : `${WX.words}, ${WX.temp}°C outside`;
 // rain / snow outside the flat
-let precip;
+let precip, rainLines;
+const RAIN_N = 2200;
 function buildPrecip() {
+  forceWeather();
+  // snow: soft flakes
   const N = 1400, pos = new Float32Array(N * 3);
   for (let i = 0; i < N; i++) respawn(pos, i, true);
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  precip = new THREE.Points(g, new THREE.PointsMaterial({ color: '#cfe6f5', size: .03, transparent: true, opacity: .7, depthWrite: false }));
+  precip = new THREE.Points(g, new THREE.PointsMaterial({ color: '#ffffff', size: .06, transparent: true, opacity: .8, depthWrite: false }));
   precip.visible = false; COLL.ext.add(precip);
+  // rain: thin falling streaks all round the house
+  const rp = new Float32Array(RAIN_N * 6), tmp = new Float32Array(3);
+  for (let i = 0; i < RAIN_N; i++) { respawn(tmp, 0, true); rp.set([tmp[0], tmp[1], tmp[2], tmp[0], tmp[1], tmp[2] - .3], i * 6); }
+  const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(rp, 3));
+  rainLines = new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: '#e4edf6', transparent: true, opacity: .85, depthWrite: false }));
+  rainLines.visible = false; rainLines.frustumCulled = false; COLL.ext.add(rainLines);
 }
 function respawn(pos, i, anyZ) {
   let x, y;
   do { x = -3 + Math.random() * 14.5; y = -2 + Math.random() * 11; } while (x > -.3 && x < W + .3 && y > -.3 && y < D + .3);
   pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = anyZ ? Math.random() * 6 : 6;
 }
+const WET = { drizzle: .3, rain: .75, storm: 1 };
 function updatePrecip(dt) {
-  const k = WX.kind, on = k === 'rain' || k === 'drizzle' || k === 'storm' || k === 'snow';
-  precip.visible = on; if (!on) return;
-  const snow = k === 'snow', a = precip.geometry.attributes.position, pos = a.array;
-  precip.material.size = snow ? .06 : .03; precip.material.color.set(snow ? '#ffffff' : '#bcd8ee');
-  const v = snow ? .8 : 6;
-  for (let i = 0; i < pos.length / 3; i++) { pos[i * 3 + 2] -= v * dt; if (snow) pos[i * 3] += Math.sin(clock.elapsedTime + i) * .004; if (pos[i * 3 + 2] < GRADE * (pos[i * 3] < 0 || pos[i * 3 + 1] > D || pos[i * 3] > W ? 1 : 0)) respawn(pos, i, false); }
-  a.needsUpdate = true;
+  const k = WX.kind, snow = k === 'snow', wet = WET[k] || 0;
+  precip.visible = snow; rainLines.visible = wet > 0;
+  if (snow) {
+    const a = precip.geometry.attributes.position, pos = a.array;
+    for (let i = 0; i < pos.length / 3; i++) { pos[i * 3 + 2] -= .8 * dt; pos[i * 3] += Math.sin(clock.elapsedTime + i) * .004; if (pos[i * 3 + 2] < GRADE * (pos[i * 3] < 0 || pos[i * 3 + 1] > D || pos[i * 3] > W ? 1 : 0)) respawn(pos, i, false); }
+    a.needsUpdate = true;
+  }
+  if (wet) {
+    const n = Math.floor(RAIN_N * wet), a = rainLines.geometry.attributes.position, p = a.array, v = (k === 'drizzle' ? 4 : 7.5) * dt, slant = k === 'storm' ? .06 : .02, len = k === 'drizzle' ? .15 : .32, tmp = new Float32Array(3);
+    rainLines.geometry.setDrawRange(0, n * 2);
+    for (let i = 0; i < n; i++) {
+      const o = i * 6; p[o + 2] -= v; p[o] += slant * v;
+      const floor = GRADE * (p[o] < 0 || p[o + 1] > D || p[o] > W ? 1 : 0);
+      if (p[o + 2] < floor) { respawn(tmp, 0, false); p[o] = tmp[0]; p[o + 1] = tmp[1]; p[o + 2] = tmp[2] - Math.random() * .5; }
+      p[o + 3] = p[o] - slant * len; p[o + 4] = p[o + 1]; p[o + 5] = p[o + 2] + len;
+    }
+    a.needsUpdate = true;
+  }
+  updateStorm(dt);
+}
+// ---- the sound of rain, and lightning with thunder in a storm ----
+const STORM = { src: null, gain: null, next: 6, flash: 0, light: null };
+function rainSound() {
+  if (!AC || STORM.src) return;
+  const len = AC.sampleRate * 3, b = AC.createBuffer(2, len, AC.sampleRate);
+  for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); let last = 0; for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; last = last * .55 + w * .45; d[i] = last + (Math.random() < .0009 ? (Math.random() - .5) * 1.6 : 0); } }
+  const src = AC.createBufferSource(); src.buffer = b; src.loop = true;
+  const hp = AC.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 400;
+  const lp = AC.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 5200;
+  const g = AC.createGain(); g.gain.value = 0;
+  src.connect(hp); hp.connect(lp); lp.connect(g); g.connect(sfxGain); src.start();
+  STORM.src = src; STORM.gain = g;
+}
+function lightning(force) {
+  if (!STORM.light) { STORM.light = new THREE.AmbientLight('#dfe8ff', 0); scene.add(STORM.light); STORM.dir = new THREE.DirectionalLight('#e6eeff', 0); STORM.dir.position.set(-6, 8, 4); scene.add(STORM.dir); }
+  STORM.flash = 1; STORM.flashT = 0;
+  const far = force ? .9 : 1 + Math.random() * 3;                 // seconds until the thunder arrives
+  setTimeout(() => { if (SFX.thunder) SFX.thunder(); }, far * 1000);
+}
+function updateStorm(dt) {
+  const k = WX.kind, wet = WET[k] || 0;
+  rainSound();
+  if (STORM.gain) STORM.gain.gain.setTargetAtTime(wet ? (k === 'drizzle' ? .05 : k === 'rain' ? .11 : .16) : 0, AC.currentTime, .8);
+  if (k === 'storm') { STORM.next -= dt; if (STORM.next <= 0) { lightning(false); STORM.next = 9 + Math.random() * 22; } }
+  if (STORM.light) {
+    if (STORM.flash > 0) {
+      STORM.flashT += dt; const t = STORM.flashT;
+      const f = t < .08 ? 1 : t < .16 ? .12 : t < .26 ? .75 : Math.max(0, .75 * (1 - (t - .26) / .35)); STORM.light.intensity = f * 6; if (STORM.dir) STORM.dir.intensity = f * 5;   // a double flicker
+      if (t > .7) { STORM.flash = 0; STORM.light.intensity = 0; if (STORM.dir) STORM.dir.intensity = 0; }
+    } else { STORM.light.intensity = 0; if (STORM.dir) STORM.dir.intensity = 0; }
+  }
 }
 function dayAmount(o = ottawaNow()) {
   const h = o.hf, sr = WX.sunrise || 7, ss = WX.sunset || 17;
@@ -3728,7 +3789,7 @@ const MINI = {
 // FALLBACK MATERIAL: a voice bank and a few hand-written storylines
 // ============================================================================
 const VOICE = {
-  Wendell: ["Hmm. I'm not sure about this, Gus.", "Let's think about it one step at a time.", "That is... unexpected.", "Well. That's not how I'd do it.", "Oh dear. Oh dear, oh dear.", "Mr. Fennimore would not approve.", "I suppose we could try it your way.", "Let me just straighten this first.", "Goodness. Look at the time.", "Gus, could you slow down a little, please?", "That was rather nice, actually.", "Thank you, Gus. Really.", "Shall we sort this out together?", "A sensible plan needs a sensible start.", "I was enjoying a very quiet moment.", "Now, where did I put that?", "Everything has a place, Gus.", "Interesting. Very interesting.", "Did you hear that? I think it's raining."],
+  Wendell: ["Hmm. I'm not sure about this, Gus.", "Let's think about it one step at a time.", "That is... unexpected.", "Well. That's not how I'd do it.", "Oh dear. Oh dear, oh dear.", "Mr. Fennimore would not approve.", "I suppose we could try it your way.", "Let me just straighten this first.", "Goodness. Look at the time.", "Gus, could you slow down a little, please?", "That was rather nice, actually.", "Thank you, Gus. Really.", "Shall we sort this out together?", "A sensible plan needs a sensible start.", "I was enjoying a very quiet moment.", "Now, where did I put that?", "Everything has a place, Gus.", "Interesting. Very interesting."],
   Gus: ["That's so silly. I love it!", "Ooh! I have an idea!", "Wait, wait, wait. Hear me out.", "Okay, that went a little sideways.", "Hey Wendell, want to see something cool?", "Sprocket thinks it's a great idea.", "We can fix it! Probably!", "That's the best idea I've had all day!", "Okay, okay. Maybe slower. A little.", "You look worried, Wendell. You okay?", "Let's do it together!", "I'm sorry. I should have asked first.", "Thanks, buddy!", "Whoa! Did you see that?", "Can we add jam? Just a little?", "I'll be right back! Don't move!", "That's so silly. I love it.", "Is it snack time? It feels like snack time."],
   sleepW: ['Alphabetical... please...', 'Four squares... perfect...', 'Mozart... in the Mozart sleeve...'],
   sleepG: ['Mmm... more jam...', 'Wait for me, Captain...', 'Sprocket... you can drive...'],
@@ -3898,6 +3959,7 @@ function guardLine(L, st) {
   if (NEVER_SAY.test(s)) return why('retired phrase');
   const w = s.split(/\s+/);
   if (w.length > 22) { const cut = s.split(/(?<=[.!?])\s+/); s = ''; for (const c of cut) { if ((s + ' ' + c).split(/\s+/).length > 22) break; s = (s + ' ' + c).trim(); } if (!s) s = w.slice(0, 18).join(' ') + '…'; }
+  if (!L.scripted && WET_WORDS.test(s.replace(/rainy typewriter|lightning biscuit/ig, '')) && !(isWet() && !/thunder|lightning|storm/i.test(s)) && !isStorm()) return why('talks about weather that is not happening');
   if (L.scripted) return { ...L, say: s };                                   // a written script is kept whole, so the story still makes sense
   if (timesSaid(s, list) >= 2 && !L.asked) return why('said twice already');
   const ws = words(s);
@@ -3934,10 +3996,16 @@ function desc(p) {
   const pos = p.posture === 'sit' ? 'sitting' : p.posture === 'lie' ? 'in bed' : p.pos().z > .3 ? 'standing on the stepladder at the window' : 'standing';
   return `${pos} in the ${room === 'outside' ? 'garden' : room === 'bath' ? 'bathroom' : room}${h ? ', holding ' + ITEMS[h].label : ''}`;
 }
+// rain and storms are only talked about when it is really raining or storming in Ottawa
+const isWet = () => ['rain', 'drizzle', 'storm'].includes(WX.kind), isStorm = () => WX.kind === 'storm';
+const WET_WORDS = /\b(rain|rains|raining|rained|rainy|rainstorm|raindrops?|drizzl\w*|thunder\w*|storm|storms|stormy|lightning|puddles?|downpour)\b/i;
+const weatherRule = () => isStorm() ? 'It really is storming in Ottawa right now (rain, thunder and lightning outside), so they may notice and talk about it.'
+  : isWet() ? 'It really is raining in Ottawa right now, so they may notice and talk about the rain (but there is no thunder or lightning).'
+  : 'It is NOT raining or storming in Ottawa right now: never mention rain, thunder, lightning or storms.';
 function stateLine() {
   const tv = TVS.show === 'off' ? 'off' : { plinth: 'showing The Quiet Hour with Professor Plinth', kaboom: "showing Captain Kaboom's Rocket Garage", news: 'showing the Ottawa weather' }[TVS.show];
   const music = MUSIC.playing ? (MUSIC.playing.kind === 'classical' ? `${MUSIC.playing.piece.composer}'s "${MUSIC.playing.piece.title}" is playing` : MUSIC.playing.kind === 'jazz' ? `Wendell's jazz record "${MUSIC.playing.piece.title}" by ${MUSIC.playing.piece.band} is playing softly` : `"${MUSIC.playing.piece.title}" by ${MUSIC.playing.piece.band} is playing`) : 'no music playing';
-  return `NOW: ${timeWords()}. Weather: ${weatherWords()}.\nWHERE: Wendell is ${desc(WEN)}. Gus is ${desc(GUS)}.\nTHE FLAT: TV ${tv}; ${music}; fridge ${REF.fridgeOpen > .5 ? 'open' : 'closed'}; bathtub ${REF.tubLevel > .1 ? 'full of water' : 'empty'}; the living-room portrait is ${Math.abs(REF.portraitTilt) > .03 ? 'crooked' : 'straight'}; ${laptopWords()}.`;
+  return `NOW: ${timeWords()}. Weather: ${weatherWords()}. ${weatherRule()}\nWHERE: Wendell is ${desc(WEN)}. Gus is ${desc(GUS)}.\nTHE FLAT: TV ${tv}; ${music}; fridge ${REF.fridgeOpen > .5 ? 'open' : 'closed'}; bathtub ${REF.tubLevel > .1 ? 'full of water' : 'empty'}; the living-room portrait is ${Math.abs(REF.portraitTilt) > .03 ? 'crooked' : 'straight'}; ${laptopWords()}.`;
 }
 const KIND_TRAITS = `CHARACTER CARE: Wendell and Gus are very different, and their differences are part of who they are. Never name a condition or a diagnosis, and never make fun of either of them for who they are. Show the everyday moments honestly and kindly. Let each one help the other in a real way (Wendell makes Gus a picture list; Gus helps Wendell laugh when things are messy) and let both show the strengths that come with their ways. The lesson is never 'change who you are' but 'we can understand each other, find tricks that help, and get along with grace and goodwill': patient, forgiving, assuming the best of each other, quick to laugh together and slow to be cross.`;
 const COMEDY = `COMEDY CRAFT (from the great visual comedians, puppeteers and sitcoms):
@@ -4029,7 +4097,7 @@ async function aiPlan(hint, forceElement) {
   const sugg = MEM.suggestions.slice(-2);
   const likedTitles = MEM.log.filter(x => x.score > 0).slice(-3).map(x => x.title), dislikedTitles = MEM.log.filter(x => x.score < 0).slice(-3).map(x => x.title);
   const sys = `You are the head writer of "Wendell & Gus", a never-ending, gentle puppet comedy for young children, set in a cozy garden-level flat in Ottawa. Storylines are small and domestic, use one interactive thing and one small prop in the flat, teach one small lesson through what happens, and always end kindly. Comedy comes from Wendell's love of order meeting Gus's cheerful chaos.\n${SHEET.Wendell}\n${SHEET.Gus}\n${SHEET.family}\n${RULES}\nReply with JSON only.`;
-  const user = `It is ${timeWords()}. Weather: ${weatherWords()}. ${hint}\nRecent storylines (do something different): ${recent.map(x => x.title).join('; ') || 'none yet'}.\nAvoid these lesson areas for now: ${recentLessons.join('; ') || 'none'}.\nIdeas you may use, combine or twist: ${seeds.join(' | ')}.\n${sugg.length ? 'The viewer suggested: ' + sugg.join(' | ') + '. Fold this in.\n' : ''}${likedTitles.length ? 'The viewer loved: ' + likedTitles.join('; ') + '.\n' : ''}${dislikedTitles.length ? 'The viewer did not enjoy: ' + dislikedTitles.join('; ') + '.\n' : ''}Interactive things: ${Object.keys(ELEMENTS).join(', ')}. Props: ${ITEM_LIST.join(', ')}.\nLesson areas: ${LESSON_AREAS.join('; ')}.\nThe beats must form a chain where each one is caused by the one before ("but then...", "so..."), never just "and then". One want, one problem, one way it gets worse, one turn, one kind ending.\nReturn {"title":"","spine":"the whole story in one sentence a child could retell","premise":"one sentence","lesson":"one lesson area","element":"one interactive thing","prop":"one prop","phrase":"a short coping phrase the characters can say","beats":[{"goal":"what happens in this beat","lead":"Wendell or Gus","planter":false}],"growth":"who has room to improve in this story, what they work on, and the small step they take by the end","button":"the final small joke"} with 5 to 7 beats. Set "planter": true on a beat where Gus visits the Thimblewhistles at the window.`;
+  const user = `It is ${timeWords()}. Weather: ${weatherWords()}. ${weatherRule()} ${hint}\nRecent storylines (do something different): ${recent.map(x => x.title).join('; ') || 'none yet'}.\nAvoid these lesson areas for now: ${recentLessons.join('; ') || 'none'}.\nIdeas you may use, combine or twist: ${seeds.join(' | ')}.\n${sugg.length ? 'The viewer suggested: ' + sugg.join(' | ') + '. Fold this in.\n' : ''}${likedTitles.length ? 'The viewer loved: ' + likedTitles.join('; ') + '.\n' : ''}${dislikedTitles.length ? 'The viewer did not enjoy: ' + dislikedTitles.join('; ') + '.\n' : ''}Interactive things: ${Object.keys(ELEMENTS).join(', ')}. Props: ${ITEM_LIST.join(', ')}.\nLesson areas: ${LESSON_AREAS.join('; ')}.\nThe beats must form a chain where each one is caused by the one before ("but then...", "so..."), never just "and then". One want, one problem, one way it gets worse, one turn, one kind ending.\nReturn {"title":"","spine":"the whole story in one sentence a child could retell","premise":"one sentence","lesson":"one lesson area","element":"one interactive thing","prop":"one prop","phrase":"a short coping phrase the characters can say","beats":[{"goal":"what happens in this beat","lead":"Wendell or Gus","planter":false}],"growth":"who has room to improve in this story, what they work on, and the small step they take by the end","button":"the final small joke"} with 5 to 7 beats. Set "planter": true on a beat where Gus visits the Thimblewhistles at the window.`;
   const msgs = [{ role: 'system', content: sys }, { role: 'user', content: user }];
   const drafts = await Promise.allSettled([ai(MIND.writers, msgs, 300, .95), ai(MIND.writers, msgs, 300, .8)]);
   let best = null, bestScore = -1;
@@ -4085,7 +4153,7 @@ const LESSON_LINES = {
   'tricks that help us focus': [["One thing at a time. Then the next.", "Let's make a list with pictures.", "Wind up Sprocket. When he stops, we switch."], ["The list really helped!", "One thing at a time worked!"]],
   'it is okay when things are a little messy': [["It's a bit messy. And that's okay.", "Let's take one deep breath together.", "Messy can still be lovely."], ["A little messy. A lot of fun.", "I survived the mess! Rather enjoyed it."]],
   'saving energy at home': [["Close the door quick. Keep the cold inside.", "Open, take, close. Easy as that!", "Lights off when we leave the room."], ["The milk's nice and cold again.", "Saving energy is a team job."]],
-  'handling disappointment': [["It's okay to feel sad when plans change.", "Maybe we can make a new plan.", "Rain can't stop a rug picnic."], ["The new plan was pretty good.", "Different from what we wanted. Still lovely."]],
+  'handling disappointment': [["It's okay to feel sad when plans change.", "Maybe we can make a new plan.", "A rug picnic can be fun too."], ["The new plan was pretty good.", "Different from what we wanted. Still lovely."]],
   'feeling left out': [["I felt a bit left out just now.", "Can I join in? Or watch?", "Nobody likes feeling left out."], ["Thanks for including me.", "Everyone fits. Even me."]],
   'calming down when frustrated': [["Let's take three big breaths.", "In through the nose... out through the mouth.", "Let's stop, breathe, then try again."], ["Breathing first. Fixing second.", "I feel much calmer now."]],
   'keeping a promise': [["A promise is a promise.", "I said I would. So I will.", "I forgot. But I can still keep it now."], ["Thank you for keeping your promise.", "Promises are for keeping."]],
@@ -4114,7 +4182,7 @@ const LESSON_LINES = {
   'patience': [["Maybe we just need to wait a little.", "Good things take time. Like toast.", "Let's count to ten and see what happens."], ["Waiting was hard. But it worked!", "Patience. Who knew?"]],
   'trying new things': [["What if I just... tried it once?", "You never know until you try."], ["New things can be good things.", "I might even try it again."]],
   'empathy and noticing feelings': [["You look a bit sad. Want to talk?", "I think you're feeling grumpy. That's okay."], ["Thanks for noticing how I felt.", "Feelings are easier with a friend."]],
-  'weather science': [["Rain comes from clouds full of tiny drops.", "Thunder is the sound lightning makes. Big, but far away.", "Snow is rain that got cold on the way down."], ["The sky is very busy today.", "I like weather better now that I get it."]],
+  'weather science': [["Rain comes from clouds full of tiny drops.", "Clouds are made of tiny drops of water.", "Snow is rain that got cold on the way down."], ["The sky is very busy today.", "I like weather better now that I get it."]],
   'how plants grow': [["Plants need water, sun and a little time.", "Seeds grow roots down before they grow up."], ["Grow, little seed. Take your time.", "Even flowers start small."]],
   'water and bubbles': [["Bubbles are just air wearing a soap coat.", "Too much soap makes too many bubbles!"], ["Bubbles: fun, in the right amount.", "That was exactly the right number of bubbles."]],
   'heat and cooking': [["Heat turns bread into toast. Science!", "Hot things need careful hands."], ["Cooking is science you can eat.", "Careful hands make happy snacks."]],
@@ -4386,7 +4454,7 @@ async function doAction(p, act) {
       blankPaper(); p.take('marker', 1); await drawOut(p, st2.filter(s => s.t !== 'dab'), .3, p === WEN); signArt(p === WEN ? 'Wendell' : 'Gus'); p.putBack('marker'); return; }
     case 'water': if (p === GUS) await waterFlowers(); else { await goTo(p, 'window'); p.faceToward(0, 3.5); p.play('point'); } return;
     case 'hum': p.play('nod'); SFX.hum && SFX.hum(); return;
-    case 'thunder': SFX.thunder(); await sleep(400); return;
+    case 'thunder': lightning(true); await sleep(400); return;
   }
 }
 
@@ -5058,7 +5126,7 @@ async function playTune(melody, prog, melodyBy = 'Wendell', bpm = 96, oops = -1)
     await sleep(eighth * 1000);
   }
 }
-const SONG_TOPICS = () => [`Mr. Fennimore the goldfish`, `Sprocket, Gus's felt robot`, `jam on toast`, `the Thimblewhistles in the flowerbox`, `today's weather in Ottawa: ${weatherWords()}`, `tidying up together`, `the star projector at bedtime`, `the ukuleles in the star trunk`, `Wendell's jazz records`, `a rainy afternoon`, `the first snow`, `being best friends`, `making mistakes and trying again`];
+const SONG_TOPICS = () => [`Mr. Fennimore the goldfish`, `Sprocket, Gus's felt robot`, `jam on toast`, `the Thimblewhistles in the flowerbox`, `today's weather in Ottawa: ${weatherWords()}`, `tidying up together`, `the star projector at bedtime`, `the ukuleles in the star trunk`, `Wendell's jazz records`, ...(isWet() ? ['a rainy afternoon'] : []), `the first snow`, `being best friends`, `making mistakes and trying again`];
 const OWN_SONGS = [
   { title: 'Fennimore Swims', lines: [['Gus', 'Round and round goes Fennimore,'], ['Wendell', 'he swims a lap, then swims some more.'], ['Gus', 'He blows a bubble, pop, pop, pop,'], ['Both', 'and round he goes, he will not stop!']] },
   { title: 'Jam Jam Toast', lines: [['Gus', 'Jam on toast, jam on toast,'], ['Wendell', 'cut in squares, I like it most.'], ['Gus', 'Strawberry, raspberry, sticky and red,'], ['Both', 'a little bit of jam on a little bit of bread!']] },
@@ -5648,7 +5716,7 @@ async function nightLoop() {
     if (aiReady() && Date.now() - (SHOW.lastFamilyAI || 0) > 10 * 60e3) {
       SHOW.lastFamilyAI = Date.now();
       try { lines = parseLines(await ai(MIND.family, [{ role: 'system', content: `You write tiny moonlight moments for the Thimblewhistles in a gentle children's puppet show.\n${SHEET.family}\n${RULES}\nFORMAT: 2 to 4 lines like "C: words" (F: Fennel, C: Clover, S: Sprig, H: Hazel, N: Nub). Nothing else.` },
-        { role: 'user', content: `It is night (${timeWords()}), ${weatherWords()}. Wendell and Gus are asleep inside. Family journal: ${MEM.journal.slice(-4).map(j => j.note).join(' ') || 'nothing yet'}. Write a small, cozy, funny moment.` }], 140, .9)); } catch {}
+        { role: 'user', content: `It is night (${timeWords()}), ${weatherWords()}. ${weatherRule()} Wendell and Gus are asleep inside. Family journal: ${MEM.journal.slice(-4).map(j => j.note).join(' ') || 'nothing yet'}. Write a small, cozy, funny moment.` }], 140, .9)); } catch {}
     }
     if ((!lines || !lines.length) && !aiReady() && localReady('Wendell') && Date.now() - (SHOW.lastFamilyLocal || 0) > 10 * 60e3) {
       SHOW.lastFamilyLocal = Date.now();
@@ -5709,9 +5777,11 @@ function rosterAll() {
 function pickFromRoster() {
   const day = ottawaDay(); if (!MEM.epUsed || MEM.epUsed.day !== day) MEM.epUsed = { day, ids: [] };
   const canWrite = aiReady() || localReady('Gus');
-  let pool = rosterAll().filter(r => !MEM.epUsed.ids.includes(r.id) && (canWrite || r.kind === 'script'));
-  if (!pool.length && !canWrite) { MEM.epUsed.ids = MEM.epUsed.ids.filter(id => !id.startsWith('s:')); pool = rosterAll().filter(r => r.kind === 'script'); }
-  if (!pool.length) { MEM.epUsed.ids = []; pool = rosterAll(); }
+  const NEEDS = { 's:thunder': isStorm, 'p:A picnic is planned, then it rains (check the real weather), so they picnic on the rug': isWet };
+  const weatherOk = r => !NEEDS[r.id] || NEEDS[r.id]();
+  let pool = rosterAll().filter(r => !MEM.epUsed.ids.includes(r.id) && (canWrite || r.kind === 'script') && weatherOk(r));
+  if (!pool.length && !canWrite) { MEM.epUsed.ids = MEM.epUsed.ids.filter(id => !id.startsWith('s:')); pool = rosterAll().filter(r => r.kind === 'script' && weatherOk(r)); }
+  if (!pool.length) { MEM.epUsed.ids = []; pool = rosterAll().filter(weatherOk); }
   const r = pickR(pool); MEM.epUsed.ids.push(r.id); saveMem(); return r;
 }
 async function planFromRoster(r) {
@@ -6168,7 +6238,7 @@ function init() {
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
