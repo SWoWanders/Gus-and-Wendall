@@ -2329,6 +2329,38 @@ class Puppet {
   // THE FRETTING HAND: put real fingertips on the real frets for the chord (or melody note) being played, so
   // children can copy it. The arm is solved numerically (a few small steps each frame), then each finger is
   // aimed and bent so its tip lands just behind the fret wire, on the right string.
+  // REACHING: lean in and put the fingertips on a spot (a chess piece), palm down, fingers pinching.
+  // this.reach = { side, target: Vector3 (world), grip: 0..1 }; this.reachK eases in and out.
+  reachIK() {
+    const R = this.reach, now = performance.now(), dt = Math.min(.1, (now - (this.reachT || now)) / 1000); this.reachT = now;
+    this.reachK = (this.reachK || 0) + (((R && R.on) ? 1 : 0) - (this.reachK || 0)) * (1 - Math.exp(-dt * 7));
+    if (!R || this.reachK < .01) { this.reachAng = null; if (R && !R.on) this.reach = null; return; }
+    const A = this.arm[R.side], s = this.s, k = this.reachK;
+    const tip = new THREE.Vector3(0, 0, -s.palm[2] - s.finger * .75);
+    const fw = new THREE.Vector3(Math.sin(this.heading), -Math.cos(this.heading), 0);
+    // in world space: forward, and "down"
+    const fwW = fw.clone().transformDirection(this.root.parent.matrixWorld), dnW = new THREE.Vector3(0, 0, -1).transformDirection(this.root.parent.matrixWorld);
+    const want = dnW.clone().multiplyScalar(.85).addScaledVector(fwW, .5).normalize();
+    const base = [this.torso.rotation.x, A.sh.rotation.x, A.sh.rotation.y, A.sh.rotation.z, A.el.rotation.x, A.wr.rotation.x];
+    const ang = this.reachAng ? this.reachAng.slice() : base.slice();
+    // lean in from the waist: more for a piece further away
+    { const sp = new THREE.Vector3().setFromMatrixPosition(A.sh.matrixWorld); const hd = Math.hypot(R.target.x - sp.x, R.target.z - sp.z); ang[0] = clamp(.2 + (hd - .2) * 1.6, .22, .6); }
+    const apply = a => { this.torso.rotation.x = a[0]; A.sh.rotation.set(a[1], a[2], a[3]); A.el.rotation.x = a[4]; A.wr.rotation.x = a[5]; this.torso.updateWorldMatrix(true, false); A.sh.updateWorldMatrix(false, false); A.el.updateWorldMatrix(false, false); A.wr.updateWorldMatrix(false, false); };
+    const p = new THREE.Vector3(), o = new THREE.Vector3(), d = new THREE.Vector3();
+    const err = a => {
+      if (a[0] < 0 || a[0] > .75 || a[4] > .05 || a[4] < -2.4) return 1e9;
+      apply(a); p.copy(tip).applyMatrix4(A.wr.matrixWorld); o.setFromMatrixPosition(A.wr.matrixWorld);
+      d.copy(p).sub(o).normalize();
+      return p.distanceToSquared(R.target) + .0006 * (1 - d.dot(want)) + .00008 * a[0] * a[0];
+    };
+    let e0 = err(ang);
+    for (let step = this.reachAng ? .05 : .2; step > .003; step *= .5) for (let it = 0; it < 2; it++) for (let i = 1; i < 6; i++) for (const sg of [1, -1]) { ang[i] += sg * step; const e = err(ang); if (e < e0) e0 = e; else ang[i] -= sg * step; }
+    this.reachAng = ang; this.reachErr = Math.sqrt(Math.max(0, e0));
+    apply(base.map((b, i) => b + (ang[i] - b) * k)); this.torso.updateWorldMatrix(false, true);
+    // fingers: open as the hand arrives, then pinch round the piece
+    const cu = .15 + (R.grip || 0) * .45;
+    for (const [f1, f2] of A.fingers) { f1.rotation.x = -cu * 1.1; f2.rotation.x = -cu * 1.2; } A.thumb.rotation.x = -cu * 1.4;
+  }
   fretIK() {
     const it = this.ukePlay && ITEMS[this.ukePlay], shape = this.fretShape, A = this.arm[1], s = this.s;
     for (const [f1] of A.fingers) { f1.rotation.y = 0; f1.rotation.z = 0; }
@@ -5054,7 +5086,38 @@ const CHESS_CHAT = {
   Gus: ["Ooh, my horse is going on an adventure!", "Is the castle allowed to jump? No? Okay.", "I'm going to do a sneaky move. Don't look.", "Sprocket says go left. I'm going right.", "Your turn! Hurry! No, take your time!", "Chess is just very slow tag.", "I love this game. Even when I'm losing.", "Wendell, why does the bishop walk sideways?", "That's so silly. I love it!"]
 };
 const FREE = { since: 0 };
-async function chessMoveAnim(m, S, side, close) {
+// a player gets up, steps to the table, leans in and moves the piece with their own hand, then sits back down
+const CHESS_SPOT = { Wendell: { stand: [2.1, 2.0], seat: [1.62, 2.0, Math.PI / 2, .55], off: [2.07, 2.0] }, Gus: { stand: [3.0, 2.0], seat: [3.38, 2.0, -Math.PI / 2, .42], off: [3.2, 2.3] } };
+async function chessStand(p) {
+  const c = CHESS_SPOT[p.name]; p.standAt = c.off; p.stand(); p.look = V(2.55, 2.0, .46);
+  await p.walkPath([c.stand]); p.faceToward(2.55, 2.0); await sleep(250);
+}
+async function chessSit(p) {
+  const c = CHESS_SPOT[p.name];
+  if (p.name === 'Gus') await p.walkPath([c.off]);
+  p.faceToward(p.name === 'Gus' ? 2 : 3, 2.0); await sleep(300); p.sit(c.seat[0], c.seat[1], c.seat[2], c.seat[3], c.off); p.look = V(2.55, 2.0, .5);
+}
+async function handMove(p, mover, from, to, cam) {
+  const side = p.holding[-1] ? 1 : -1;
+  const top = new THREE.Box3().setFromObject(mover.g), hgt = Math.max(.03, top.max.y - top.min.y);   // root is Z-up; Box3 is in world (Y-up)
+  const tgt = (x, y, z) => root.localToWorld(V(x, y, z + hgt * .82));
+  // reach out over the piece
+  p.reach = { side, on: true, grip: 0, target: tgt(...from).add(new THREE.Vector3(0, .06, 0)) };
+  await sleep(500); p.reach.target = tgt(...from); await sleep(450);
+  p.reach.grip = 1; SFX.click(); await sleep(250);
+  // carry it: lift, glide, set down, with the hand holding it the whole way
+  const t0 = performance.now(), dur = cam ? 1100 : 850;
+  await new Promise(res => { const step = () => {
+    const k = Math.min(1, (performance.now() - t0) / dur), e = k * k * (3 - 2 * k), lift = Math.sin(k * Math.PI) * .06;
+    const x = from[0] + (to[0] - from[0]) * e, y = from[1] + (to[1] - from[1]) * e, z = from[2] + lift;
+    mover.g.position.set(x, y, z); p.reach.target = tgt(x, y, z);
+    if (cam) DIRECTOR.goalLook.set(x, y, z + .03);
+    k < 1 ? requestAnimationFrame(step) : res(); }; step(); });
+  await sleep(150); p.reach.grip = 0; await sleep(200);
+  p.reach.target = tgt(...to).add(new THREE.Vector3(0, .07, 0)); await sleep(300);
+  p.reach.on = false; await sleep(450);
+}
+async function chessMoveAnim(m, S, side, close, who) {
   const P = CHESS3D.pieces, find = (r, f) => P.find(p => p.alive && p.r === r && p.f === f);
   const mover = find(m.fr, m.ff); if (!mover) return;
   // captured piece goes off to the side of the board
@@ -5065,8 +5128,11 @@ async function chessMoveAnim(m, S, side, close) {
   const cam = close && store.get('cam', 'director') === 'director';
   if (cam) { const mx = (x0 + x1) / 2, my = (y0 + y1) / 2, o = pickR([[0, -.42, .2], [-.3, -.34, .22], [.3, -.34, .22], [0, -.3, .34], [side === 'w' ? -.36 : .36, -.12, .24]]);
     DIRECTOR.set(V(mx + o[0], my + o[1], z0 + o[2]), V(x0, y0, z0 + .03), true); }
+  if (who) { await handMove(who, mover, [x0, y0, z0], [x1, y1, z0], cam); }
+  else {
   const t0 = performance.now(), dur = cam ? 950 : 650;
   await new Promise(res => { const step = () => { const k = Math.min(1, (performance.now() - t0) / dur), e = k * k * (3 - 2 * k); mover.g.position.set(x0 + (x1 - x0) * e, y0 + (y1 - y0) * e, z0 + Math.sin(k * Math.PI) * .05); if (cam) DIRECTOR.goalLook.set(x0 + (x1 - x0) * e, y0 + (y1 - y0) * e, z0 + .03); if (k < 1) requestAnimationFrame(step); else res(); }; step(); });
+  }
   mover.r = m.tr; mover.f = m.tf; SFX.click();
   if (m.castle) { const home = m.fr, rook = find(home, m.castle === 'K' ? 7 : 0); if (rook) { rook.f = m.castle === 'K' ? 5 : 3; const [rx, ry, rz] = sqWorld(home, rook.f); rook.g.position.set(rx, ry, rz); SFX.click(); } }
   if (m.promo) { mover.g.visible = false; const q = chessPiecePart('q', mover.col === 'w' ? M.Ivory : M.Ebony).build('props', { loc: sqWorld(m.tr, m.tf) }); P.push({ g: q, col: mover.col, t: 'q', r: m.tr, f: m.tf, alive: true, promoted: true }); mover.alive = false; mover.g.position.z = -5; }
@@ -5114,10 +5180,12 @@ async function playChess() {
     const who = S.turn === 'w' ? WEN : GUS, m = CH.choose(S, who === WEN ? (Math.random() < .25 ? 'bold' : 'careful') : (Math.random() < gusSharp ? 'careful' : 'bold'));
     if (!m) { result = CH.inCheck(S, S.turn) ? (S.turn === 'w' ? 'Gus' : 'Wendell') : 'stalemate'; break; }
     who.look = V(2.55, 2.0, .45); who.emotion = 'thinking'; await sleep(700 + Math.random() * (who === WEN ? 1300 : 500));
-    who.play('reach'); const big = !!(m.cap || m.castle || m.promo || CH.inCheck(CH.apply(S, m), S.turn === 'w' ? 'b' : 'w'));
+    const big = !!(m.cap || m.castle || m.promo || CH.inCheck(CH.apply(S, m), S.turn === 'w' ? 'b' : 'w'));
     const close = big || Math.random() < .6;
-    await chessMoveAnim(m, S, S.turn, close);
+    await chessStand(who);
+    await chessMoveAnim(m, S, S.turn, close, who);
     if (close) await sleep(big ? 900 : 550);                                   // hold on the piece where it landed
+    await chessSit(who);
     const words = moveWords(m, S, who.name);
     S = CH.apply(S, m); who.emotion = 'neutral';
     if (words) { const L = guardLine({ who: who.name, say: words, e: /mate|takes|Gotcha|queen/i.test(words) ? 'excited' : 'happy' }, null) || { who: who.name, say: words }; await say(L); }
@@ -6218,7 +6286,7 @@ function frame() {
   if (REF.sky) { const sk = REF.sky; sk.k += (sk.target - sk.k) * (1 - Math.exp(-dt * 1.2)); sk.mat.opacity = sk.k * (.85 + Math.sin(t * .4) * .08); for (const m of sk.meshes) m.visible = sk.k > .01; SKY.update(dt, t, sk.k); }
   if (GUS.snoreT && performance.now() - GUS.snoreT < 1400) GUS.punch = Math.sin((performance.now() - GUS.snoreT) / 1400 * Math.PI) * .9;
   if (WEN.walking || GUS.walking || TALK.active || WEN.ukePlay || GUS.ukePlay || SHOW.mode !== 'day' || document.hidden) SHOW.lastAct = performance.now();
-  WEN.update(dt, t); GUS.update(dt, t); keepApart(); WEN.syncHeld(); GUS.syncHeld(); WEN.fretIK(); GUS.fretIK(); updateWater(dt); updateArt(dt); updateLaptop(dt); updateTalk(dt);
+  WEN.update(dt, t); GUS.update(dt, t); keepApart(); WEN.syncHeld(); GUS.syncHeld(); WEN.fretIK(); GUS.fretIK(); WEN.reachIK(); GUS.reachIK(); updateWater(dt); updateArt(dt); updateLaptop(dt); updateTalk(dt);
   // seed-folk: idle bob; the moment Wendell looks toward the flower box (or comes near), they dive underground
   const wNear = Math.hypot(WEN.pos().x - NODES.window[0], WEN.pos().y - NODES.window[1]) < 1.5;
   let wLooks = false;
@@ -6302,7 +6370,7 @@ function init() {
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
