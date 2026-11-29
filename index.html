@@ -2078,7 +2078,8 @@ class Puppet {
       for (const side of [-1, 1]) { const t = meshOf(new THREE.TorusGeometry(s.eyeR * 1.35, .004, 6, 24), M.Chrome); t.rotation.x = Math.PI / 2; t.position.set(side * s.eyeSpread, GY, s.eyeZ); gl.add(t); }
       new Part('bridge').rod([-.02, GY, s.eyeZ + .01], [.02, GY, s.eyeZ + .01], .003, M.Chrome, 6)
         .rod([-s.eyeSpread - s.eyeR * 1.35, GY, s.eyeZ], [-s.headR * .8, 0, s.eyeZ + .01], .003, M.Chrome, 6)
-        .rod([s.eyeSpread + s.eyeR * 1.35, GY, s.eyeZ], [s.headR * .8, 0, s.eyeZ + .01], .003, M.Chrome, 6).build('cast', { parent: this.head });
+        .rod([s.eyeSpread + s.eyeR * 1.35, GY, s.eyeZ], [s.headR * .8, 0, s.eyeZ + .01], .003, M.Chrome, 6).build('cast', { parent: gl });
+      this.glasses = gl; this.glassesOn = true;
       // cardigan details: buttons + elbow patches + shirt collar
       const cd = new Part('cardigan');
       for (let i = 0; i < 3; i++) cd.sphere([0, -s.torsoR * .9, .14 + i * .1], .01, M.Walnut, { segs: 8, rings: 6 });
@@ -2243,6 +2244,13 @@ class Puppet {
   }
   play(name, dur) { this.gest = { name, t0: clock.elapsedTime, dur: dur || GEST_DUR[name] || 1.6, uses: GEST_USES[name] }; if (name === 'jump') this.hop = { t: 0, z0: this.root.position.z }; }
   walkPath(pts) { return new Promise(res => { if (!pts.length) return res(); if (this.posture !== 'stand') { this.stand(); } this.endMove(); this.move = { pts, i: 0, resolve: res, t0: performance.now(), best: 1e9 }; }); }
+  // GLASSES: off onto a spot (resting on their rims and arm tips, lenses facing `yaw`), or back on the face
+  takeOffGlasses(parent, x, y, z, yaw) {
+    const g = this.glasses; if (!g || !this.glassesOn) return; this.glassesOn = false;
+    parent.add(g); const tilt = -.342;                               // tip it so the rims and the arm tips both touch the table
+    g.rotation.set(tilt, 0, yaw, 'ZYX'); g.position.set(x, y, z - .1037 + .004);
+  }
+  putOnGlasses() { const g = this.glasses; if (!g || this.glassesOn) return; this.glassesOn = true; this.head.add(g); g.rotation.set(0, 0, 0, 'XYZ'); g.position.set(0, 0, 0); }
   // THE FRETTING HAND: put real fingertips on the real frets for the chord (or melody note) being played, so
   // children can copy it. The arm is solved numerically (a few small steps each frame), then each finger is
   // aimed and bent so its tip lands just behind the fret wire, on the right string.
@@ -5442,6 +5450,14 @@ function gratitudeLines() {
   const w = pickR(things.length ? things : ['a sensible day', 'warm toast', 'my books']), g = pickR(things.filter(x => x !== w).concat(['jam', 'Sprocket', 'the stars']));
   return [{ who: 'Wendell', say: `Thank you for today. For ${w}, and for my good friend Gus.`, e: 'happy' }, { who: 'Gus', say: `And thank you for ${g}, and for Wendell. And Sprocket. Amen.`, e: 'happy' }];
 }
+// Wendell's glasses live on the night table overnight, next to the alarm clock
+const GLASSES_SPOT = [8.1, 1.915, .6];
+async function nightstandGlasses(p, on) {
+  if (p !== WEN || !p.glasses) return;
+  p.faceToward(8.2, 1.9); await sleep(300);
+  if (on) { p.play('reach'); await sleep(450); p.putOnGlasses(); await sleep(300); p.play('adjust_glasses'); await sleep(900); }
+  else { p.play('adjust_glasses'); await sleep(700); p.takeOffGlasses(COLL.bedroom, ...GLASSES_SPOT, -Math.PI / 2); await sleep(200); p.play('reach'); await sleep(600); }
+}
 async function bedtime() {
   markDone('bedtime'); SHOW.ritual = true;
   try {
@@ -5456,7 +5472,17 @@ async function bedtime() {
     await performLine({ who: 'Gus', say: 'Goodnight, beanie. See you in the morning.', g: 'wave', e: 'happy' });
     await hatSwap(WEN, true);
     await performLine({ who: 'Wendell', say: 'And on goes the sensible hat.', g: 'adjust_glasses', e: 'prim' });
-    await goTo(WEN, 'night'); WEN.faceToward(8.05, 2.08); WEN.play('reach'); await sleep(500); REF.sky.target = 1; SFX.ding();
+    // glasses off before bed, so they don't get bent in the night: sometimes Gus has to remind him
+    if (Math.random() < .6) {
+      const [g1, w1] = pickR([["Wendell! Your glasses! You'll squash them in your sleep.", 'Goodness, so I would. Thank you, Gus.'],
+        ['Wait! Glasses off, Wendell. Remember last time?', 'We do not talk about last time. But yes. Thank you.'],
+        ["Don't forget your glasses, buddy!", 'Quite right. Glasses sleep on the night table, not on my nose.']]);
+      await performLine({ who: 'Gus', say: g1, g: 'point', e: 'surprised' });
+      await performLine({ who: 'Wendell', say: w1, g: 'adjust_glasses', e: 'sorry' });
+    } else await performLine({ who: 'Wendell', say: pickR(['Glasses off, so they don\'t get bent in the night.', 'And my glasses go to bed on the night table.']), g: 'adjust_glasses', e: 'prim' });
+    await goTo(WEN, 'night'); await nightstandGlasses(WEN, false);
+    await performLine({ who: 'Gus', say: pickR(['Goodnight, glasses!', 'Safe and sound.', 'Now they can rest too.']), e: 'happy' });
+    WEN.faceToward(8.05, 2.08); WEN.faceToward(8.05, 2.08); WEN.play('reach'); await sleep(500); REF.sky.target = 1; SFX.ding();
     SHOW.camLock = true; camStars(); await sleep(900);
     await performLine({ who: 'Gus', say: 'Ooh. Still amazing. Every single night.', e: 'happy' });
     SHOW.camLock = true; camBeds();
@@ -5478,6 +5504,7 @@ function tuckIn(already) {
   SHOW.mode = 'night'; stopMusic(); TVS.show = 'off';
   WEN.endMove(); GUS.endMove();
   for (const p of [WEN, GUS]) { for (const sd of [-1, 1]) { const h = p.holding[sd]; if (h) p.putBack(h); } capsOn(p, true); }
+  WEN.takeOffGlasses(COLL.bedroom, ...GLASSES_SPOT, -Math.PI / 2);
   if (!already || WEN.posture !== 'lie') WEN.lie(LIE_X, BEDS.Wendell.y, LIE_Z);
   if (!already || GUS.posture !== 'lie') GUS.lie(LIE_X, BEDS.Gus.y, LIE_Z);
   quilt('Gus', .82, .2); quilt('Wendell', .82, .2); REF.sky.target = 1;
@@ -5556,10 +5583,12 @@ async function morningWake() {
     SHOW.camLock = false;
     await Promise.all([hatSwap(WEN, false), sleep(1800).then(() => hatSwap(GUS, false))]);
     await performLine({ who: 'Gus', say: 'Morning, beanie! I missed you.', g: 'hat', e: 'happy' });
+    await goTo(WEN, 'night'); await nightstandGlasses(WEN, true);
+    await performLine({ who: 'Wendell', say: pickR(['Glasses on. Ah. There you are, morning.', 'Much better. Everything has edges again.', 'Good morning, glasses. Not a single bend.']), e: 'happy' });
     for (const p of [WEN, GUS]) { await p.walkPath([[BEDS[p.name].sitX, BEDS[p.name].standY]]); p.faceToward(BEDS[p.name].sitX, BEDS[p.name].y); p.play('reach'); quilt(p.name, 1, 0); await sleep(700); }
   } catch (e) { diag('Morning: ' + e.message); }
   for (const p of [WEN, GUS]) { if (p.posture !== 'stand') { p.trans = null; p.stand(); p.root.quaternion.identity(); p.setPlace(BEDS[p.name].sitX, BEDS[p.name].standY, BEDS[p.name].face); p.posture = 'stand'; } capsOn(p, false); p.asleep = false; }
-  quilt('Gus', 1, 0); quilt('Wendell', 1, 0); REF.sky.target = 0;
+  quilt('Gus', 1, 0); quilt('Wendell', 1, 0); REF.sky.target = 0; WEN.putOnGlasses();
   SHOW.mode = 'day'; SHOW.camLock = false; SHOW.ritual = false; applyLight();
   WEN.emotion = 'prim'; GUS.emotion = 'sleepy'; REF.portraitTilt = .05 + Math.random() * .05;
 }
@@ -5991,7 +6020,7 @@ function init() {
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
