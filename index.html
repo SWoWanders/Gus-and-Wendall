@@ -4703,6 +4703,17 @@ const MAP_PLACES = {
     ['Wendell', 'Nunavut means our land in Inuktitut, the language of the Inuit. Most people who live in Nunavut are Inuit.'], ['Gus', 'Our land. I like that.'],
     ['Wendell', 'In summer up here, the sun hardly sets at all. The capital is Iqaluit.']] }
 };
+const MAP_REGIONS = { westcoast: [0.1679, 0.6477], prairies: [0.3458, 0.7065], central: [0.6212, 0.7902], atlantic: [0.791, 0.7667], north: [0.3523, 0.4385], ottawa: MAP_OTTAWA };
+// for scripts: @map_point:<province key, capital name or region> — walk up to the map and point right at it
+async function mapPointAt(p, key) {
+  const k = String(key || '').toLowerCase().trim();
+  const P = MAP_PLACES[k] || Object.values(MAP_PLACES).find(x => x.name.toLowerCase() === k), cap = Object.values(MAP_PLACES).find(x => x.cap.toLowerCase() === k);
+  const uv = MAP_REGIONS[k] || (P && P.uv) || (cap && cap.capUV); if (!uv) return;
+  if (p.held() && typeof putAwayHeld === 'function') await putAwayHeld(p);   // hands free to point: everything in its right place
+  const here = p.pos(); if (Math.hypot(here.x - (MAPW.x - .3), here.y - MAPW.y) > 1.2) await goTo(p, 'kIn');
+  p.look = mapPoint(uv); await touchMap(p, uv, 900); mapCam(uv, .42, p === WEN ? -1 : 1);
+  setTimeout(() => { if (p.reach) p.reach.on = false; SHOW.camLock = false; }, 3200);
+}
 const MAP_ORDER = ['on', 'qc', 'bc', 'mb', 'nu', 'ns', 'ab', 'yt', 'nl', 'sk', 'pe', 'nt', 'nb'];
 function mapPoint(uv, out = 0) { return new THREE.Vector3(MAPW.x - out, MAPW.y + (.5 - uv[0]) * MAPW.w, MAPW.z + (.5 - uv[1]) * MAPW.h); }
 function buildCanadaMap() {
@@ -4761,6 +4772,149 @@ async function mapTime() {
   SHOW.camLock = false; for (const q of [WEN, GUS]) q.look = null;
   return P.name;
 }
+// ============================================================================
+// THE FRIDGE WHITEBOARD: a little magnetic dry-erase board on the fridge door, with a black marker clipped to it.
+// Anyone can write on it, draw on it, and wipe it clean, in written scripts and in AI-written scenes alike:
+//   @board_write "a few words"   @board_draw "star"   @board_erase
+// What is on it stays on it (saved), until somebody wipes it.
+// ============================================================================
+const WB = { W: 512, H: 640, w: .32, h: .4, lines: 0, busy: false, shapes: ['star', 'heart', 'smiley', 'sun', 'house', 'maple leaf', 'check', 'arrow', 'fish', 'flower', 'snowflake', 'canada'] };
+function buildWhiteboard() {
+  const door = REF.fridgeDoors[1]; if (!door) return;           // the big lower door: it swings open and the board goes with it
+  const { cv, ctx, tex } = canvasTex(WB.W, WB.H); WB.cv = cv; WB.ctx = ctx; WB.tex = tex;
+  const bx = -.32, bz = .9, by = -.024;
+  const g = new THREE.Group(); g.position.set(bx, by, bz); door.add(g); WB.group = g;
+  // frame, white board face, a magnet strip on the back
+  const fr = new Part('Whiteboard', .003);
+  fr.box([0, -.004, 0], [WB.w + .024, .008, WB.h + .024], mat('BoardFrame', '#C9CDD2', .4)).build('kitchen', { parent: g });
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(WB.w, WB.h), new THREE.MeshStandardMaterial({ map: tex, roughness: .25, metalness: 0 }));
+  face.rotation.x = Math.PI / 2; face.position.set(0, -.0085, 0); g.add(face); WB.face = face;
+  // the black dry-erase marker, clipped down the right-hand side
+  const mk = new THREE.Group(); const body = new Part('Marker', .002);
+  body.cyl([0, 0, 0], .0085, .11, mat('MarkerBlack', '#1C1C1E', .5), { segs: 12 }).cyl([0, 0, .062], .009, .022, mat('MarkerCap', '#111', .4), { segs: 12 }).cyl([0, 0, -.06], .004, .012, M.Chrome, { segs: 8 })
+    .build('kitchen', { parent: mk });
+  g.add(mk); WB.marker = mk; WB.markerHome = { pos: V(WB.w / 2 + .02, -.02, -.02), quat: new THREE.Quaternion() }; markerHome();
+  new Part('Marker_Clip', .002).box([WB.w / 2 + .02, -.012, .03], [.024, .012, .01], mat('BoardFrame', '#C9CDD2', .4)).build('kitchen', { parent: g });
+  wbRender();
+}
+function markerHome() { WB.marker.position.copy(WB.markerHome.pos); WB.marker.quaternion.identity(); }
+// board units: u 0..1 left to right, v 0..1 top to bottom (as you look at it)
+function wbWorld(u, v, out = 0) { const l = V((u - .5) * WB.w, -.0085 - out, (.5 - v) * WB.h); WB.group.updateWorldMatrix(true, false); return l.applyMatrix4(WB.group.matrixWorld); }
+const WB_FONT = s => `700 ${s}px "Comic Sans MS", "Chalkboard SE", "Comic Neue", "Segoe Print", "Bradley Hand", cursive`;
+function wbClearCanvas() { const c = WB.ctx; c.fillStyle = '#FBFCFD'; c.fillRect(0, 0, WB.W, WB.H); c.strokeStyle = 'rgba(0,0,0,.05)'; c.lineWidth = 2; c.strokeRect(6, 6, WB.W - 12, WB.H - 12); }
+function wbWrap(text, size) { const c = WB.ctx; c.font = WB_FONT(size); const words = String(text).split(/\s+/), out = []; let line = '';
+  for (const w of words) { const t = line ? line + ' ' + w : w; if (c.measureText(t).width > WB.W - 56 && line) { out.push(line); line = w; } else line = t; } if (line) out.push(line); return out; }
+// redraw everything that is on the board, at once (after a reload)
+function wbRender() { wbClearCanvas(); WB.lines = 0; for (const op of MEM.board || []) wbOp(op, null); WB.tex.needsUpdate = true; }
+function wbOp(op, reveal) {
+  const c = WB.ctx; c.fillStyle = '#16181C'; c.strokeStyle = '#16181C'; c.lineCap = c.lineJoin = 'round';
+  if (op.t === 'text') { const size = op.size || 44, rows = wbWrap(op.s, size); c.font = WB_FONT(size);
+    for (const r of rows) { const y = 30 + (WB.lines + .8) * size * 1.18; c.textBaseline = 'alphabetic'; c.fillText(r, 28, y); WB.lines++; } return; }
+  if (op.t === 'draw') { const pts = wbShape(op.shape, op.cx, op.cy, op.r); c.lineWidth = 7; for (const s of pts) { c.beginPath(); s.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.stroke(); } }
+}
+// the drawings, as pen strokes (each stroke a list of points, in canvas pixels)
+function wbShape(name, cx, cy, r) {
+  const P = (a, rr) => [cx + Math.cos(a) * rr, cy + Math.sin(a) * rr], arc = (a0, a1, rr, n = 24, ox = 0, oy = 0) => Array.from({ length: n + 1 }, (_, i) => { const a = a0 + (a1 - a0) * i / n; return [cx + ox + Math.cos(a) * rr, cy + oy + Math.sin(a) * rr]; });
+  switch (name) {
+    case 'star': return [Array.from({ length: 11 }, (_, i) => P(-Math.PI / 2 + i * Math.PI * 4 / 5, r))];
+    case 'heart': return [[...Array.from({ length: 30 }, (_, i) => { const t = Math.PI * 2 * i / 29; return [cx + r * .06 * 16 * Math.sin(t) ** 3, cy - r * .06 * (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t))]; })]];
+    case 'smiley': return [arc(0, Math.PI * 2, r, 36), arc(-.2, Math.PI * 2, r * .07, 8, -r * .35, -r * .25), arc(0, Math.PI * 2, r * .07, 8, r * .35, -r * .25), arc(.5, Math.PI - .5, r * .55, 16, 0, r * .05)];
+    case 'sun': return [arc(0, Math.PI * 2, r * .45, 28), ...Array.from({ length: 8 }, (_, i) => { const a = i * Math.PI / 4; return [P(a, r * .62), P(a, r)]; })];
+    case 'house': return [[[cx - r * .7, cy + r], [cx - r * .7, cy], [cx, cy - r * .7], [cx + r * .7, cy], [cx + r * .7, cy + r], [cx - r * .7, cy + r]], [[cx - r * .15, cy + r], [cx - r * .15, cy + r * .45], [cx + r * .15, cy + r * .45], [cx + r * .15, cy + r]]];
+    case 'check': return [[[cx - r * .7, cy], [cx - r * .2, cy + r * .5], [cx + r * .8, cy - r * .6]]];
+    case 'arrow': return [[[cx - r, cy], [cx + r, cy]], [[cx + r * .45, cy - r * .4], [cx + r, cy], [cx + r * .45, cy + r * .4]]];
+    case 'fish': return [[...arc(Math.PI * .25, Math.PI * 1.75, r * .6, 20, -r * .1, 0), [cx + r * .85, cy - r * .35], [cx + r * .85, cy + r * .35], arc(Math.PI * .25, 0, r * .6, 2, -r * .1, 0)[0]], arc(0, Math.PI * 2, r * .06, 8, -r * .4, -r * .1)];
+    case 'flower': return [...Array.from({ length: 6 }, (_, i) => arc(0, Math.PI * 2, r * .28, 16, Math.cos(i * Math.PI / 3) * r * .38, Math.sin(i * Math.PI / 3) * r * .38 - r * .3)), arc(0, Math.PI * 2, r * .12, 10, 0, -r * .3), [[cx, cy + r * .05], [cx, cy + r]]];
+    case 'snowflake': return Array.from({ length: 3 }, (_, i) => { const a = i * Math.PI / 3; return [P(a, r), P(a + Math.PI, r)]; }).concat(Array.from({ length: 6 }, (_, i) => { const a = i * Math.PI / 3, m = P(a, r * .6); return [[m[0] + Math.cos(a + 2.4) * r * .25, m[1] + Math.sin(a + 2.4) * r * .25], m, [m[0] + Math.cos(a - 2.4) * r * .25, m[1] + Math.sin(a - 2.4) * r * .25]]; }));
+    case 'maple leaf': case 'canada': {
+      // a simple eleven-point maple leaf, like the one on the flag, with its stem
+      const L = [[0, -1], [.2, -.62], [.38, -.7], [.32, -.25], [.72, -.5], [.62, -.3], [.88, -.12], [.5, .1], [.56, .3], [.12, .22], [.06, .62], [-.06, .62], [-.12, .22], [-.56, .3], [-.5, .1], [-.88, -.12], [-.62, -.3], [-.72, -.5], [-.32, -.25], [-.38, -.7], [-.2, -.62], [0, -1]];
+      return [L.map(([x, y]) => [cx + x * r, cy + y * r]), [[cx, cy + .62 * r], [cx, cy + r]]];
+    }
+  }
+  return [arc(0, Math.PI * 2, r, 30)];
+}
+// the hand holds the marker while it works: the tip is where the ink goes
+function wbHand(p, u, v, press = true) {
+  const tip = wbWorld(u, v, press ? .004 : .03), back = wbWorld(u, v, .12);
+  if (!p.reach || !p.reach.on) p.reach = { side: 1, on: true, grip: 1, target: tip.clone(), lean: .25 }; else { p.reach.target.copy(tip); p.reach.grip = 1; }
+  // the marker, tip on the board, body toward the hand
+  const lt = WB.group.worldToLocal(tip.clone()), lb = WB.group.worldToLocal(back.clone());
+  WB.marker.position.copy(lt).lerp(lb, .45); WB.marker.quaternion.setFromUnitVectors(V(0, 0, -1), lt.clone().sub(lb).normalize());
+}
+async function wbApproach(p) {
+  if (p.held() && typeof putAwayHeld === 'function') await putAwayHeld(p);   // put things down before picking up the marker
+  const at = wbWorld(.5, .55); const a = root.worldToLocal(at.clone());
+  if (Math.hypot(p.pos().x - (a.x + .2), p.pos().y - (a.y - .4)) > .2) { if (typeof goTo === 'function') await goTo(p, 'fridge'); await p.walkPath([[a.x + .2, a.y - .4]]); }
+  p.faceToward(a.x, a.y); p.look = a;
+  // a three-quarter view from the side, so the board is not hidden behind whoever is writing
+  if (store.get('cam', 'director') === 'director') { const b = root.worldToLocal(wbWorld(.5, .5)); DIRECTOR.set(V(b.x - .78, b.y - .3, b.z + .2), V(b.x - .05, b.y, b.z - .02), false); SHOW.camLock = true; WB.cam = true; }
+  await sleep(250);
+  p.play('reach'); await sleep(350); SFX.click();                                  // unclip the marker
+}
+async function wbDone(p) { p.reach && (p.reach.on = false); markerHome(); SFX.click(); WB.busy = false; p.look = null; await sleep(500); if (WB.cam) { SHOW.camLock = false; WB.cam = false; } }
+async function wbWrite(p, text) {
+  text = String(text || '').replace(/["“”]/g, '').trim().slice(0, 60); if (!text || WB.busy || !WB.ctx) return;
+  WB.busy = true;
+  const size = text.length > 26 ? 38 : 44, rows = wbWrap(text, size);
+  if (WB.lines + rows.length > Math.floor((WB.H - 60) / (size * 1.18))) await wbErase(p, true);   // full: wipe it first
+  await wbApproach(p);
+  // write it out letter by letter, the hand moving along each line with a little handwriting wobble
+  const c = WB.ctx; c.font = WB_FONT(size);
+  for (const r of rows) {
+    const y = 30 + (WB.lines + .8) * size * 1.18, wTot = c.measureText(r).width, t0 = performance.now(), ms = 260 + r.length * 120;
+    const off = document.createElement('canvas'); off.width = WB.W; off.height = Math.ceil(size * 1.4); const oc = off.getContext('2d'); oc.font = WB_FONT(size); oc.fillStyle = '#16181C'; oc.fillText(r, 28, size * 1.05);
+    let shown = 0;
+    while (true) {
+      const k = Math.min(1, (performance.now() - t0) / ms), x = 28 + wTot * k;
+      if (x > shown) { c.drawImage(off, shown, 0, x - shown + 1, off.height, shown, y - size * 1.05, x - shown + 1, off.height); shown = x; WB.tex.needsUpdate = true; }
+      wbHand(p, x / WB.W, (y - size * .3 + Math.sin(k * r.length * 2.2) * size * .18) / WB.H);
+      if (k >= 1) break; await sleep(40);
+    }
+    WB.lines++; wbHand(p, (28 + wTot) / WB.W, (y - size * .3) / WB.H, false); await sleep(150);
+  }
+  MEM.board = [...(MEM.board || []), { t: 'text', s: text, size }]; saveMem();
+  await wbDone(p);
+}
+async function wbDraw(p, shape) {
+  shape = String(shape || '').toLowerCase().replace(/["“”]/g, '').trim(); if (!WB.shapes.includes(shape)) shape = 'star';
+  if (WB.busy || !WB.ctx) return; WB.busy = true;
+  const free = WB.H - (30 + WB.lines * 44 * 1.18) - 30, r = Math.min(110, free / 2 - 10);
+  if (r < 50) { WB.busy = false; await wbErase(p, true); WB.busy = true; }
+  const R = Math.min(110, (WB.H - (30 + WB.lines * 44 * 1.18) - 30) / 2 - 10), cx = WB.W / 2, cy = 30 + WB.lines * 44 * 1.18 + R + 18;
+  await wbApproach(p);
+  const c = WB.ctx; c.strokeStyle = '#16181C'; c.lineWidth = 7; c.lineCap = c.lineJoin = 'round';
+  for (const s of wbShape(shape, cx, cy, R)) {
+    wbHand(p, s[0][0] / WB.W, s[0][1] / WB.H, false); await sleep(160);
+    for (let i = 1; i < s.length; i++) {
+      const [x0, y0] = s[i - 1], [x1, y1] = s[i], n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 14));
+      for (let j = 1; j <= n; j++) { const a = (j - 1) / n, b = j / n; c.beginPath(); c.moveTo(x0 + (x1 - x0) * a, y0 + (y1 - y0) * a); c.lineTo(x0 + (x1 - x0) * b, y0 + (y1 - y0) * b); c.stroke(); WB.tex.needsUpdate = true;
+        wbHand(p, (x0 + (x1 - x0) * b) / WB.W, (y0 + (y1 - y0) * b) / WB.H); await sleep(28); }
+    }
+    wbHand(p, s[s.length - 1][0] / WB.W, s[s.length - 1][1] / WB.H, false); await sleep(120);
+  }
+  MEM.board = [...(MEM.board || []), { t: 'draw', shape, cx, cy, r: R }]; WB.lines += Math.ceil((R * 2 + 30) / (44 * 1.18)); saveMem();
+  await wbDone(p);
+}
+// wipe it clean: the flat of the hand sweeps back and forth, top to bottom
+async function wbErase(p, inline = false) {
+  if (!WB.ctx || (WB.busy && !inline)) return; WB.busy = true;
+  if (!inline) await wbApproach(p); else { p.reach && (p.reach.on = false); markerHome(); }
+  const c = WB.ctx, rows = 6, band = WB.H / rows;
+  p.reach = { side: 1, on: true, grip: 0, target: wbWorld(.1, .08, .01), lean: .25 };
+  for (let i = 0; i < rows; i++) {
+    for (let k = 0; k <= 10; k++) {
+      const u = i % 2 ? 1 - k / 10 : k / 10, v = (i + .5) / rows; p.reach.target.copy(wbWorld(.08 + u * .84, v, .01));
+      c.fillStyle = 'rgba(251,252,253,.75)'; c.fillRect(i % 2 ? WB.W * (1 - (k + 1) / 10) : WB.W * (k / 10) - 20, i * band - 6, WB.W / 10 + 40, band + 12); WB.tex.needsUpdate = true;
+      await sleep(30);
+    }
+  }
+  wbClearCanvas(); WB.tex.needsUpdate = true; WB.lines = 0; MEM.board = []; saveMem();
+  if (typeof SFX !== 'undefined' && SFX.click) SFX.click();
+  if (!inline) { p.reach.on = false; WB.busy = false; p.look = null; if (WB.cam) { SHOW.camLock = false; WB.cam = false; } }
+}
+// what is on the board, in words (for the AI writers)
+const boardWords = () => (MEM.board || []).length ? 'the fridge whiteboard says: ' + MEM.board.map(o => o.t === 'text' ? `"${o.s}"` : `(a drawing of a ${o.shape})`).join(', ') : 'the fridge whiteboard is blank';
 
 // ============================================================================
 // THE SHOW — characters, writers' room, guardrails, director
@@ -4777,8 +4931,8 @@ const SHEET = {
   family: `THE THIMBLEWHISTLES: a thumb-sized seed-folk family living under the flowers in the planter outside the living-room window, in an upturned plastic yogurt cup that Gus gave them (he cut a little door flap in it), with a crude hand-painted popsicle-stick sign that says "The Thimble-whistles". Their pet worm SALLY pops out of her hole now and then to drink from her bowl, which has SALLY printed on it. FENNEL the dad (worrier and tinkerer, always fixing the house), CLOVER the mum (practical and brave, decides when it is safe), SPRIG the older child (curious and daring, keeps trying to climb to the windowsill), HAZEL the younger child (shy and giggly, Gus's favourite), NUB the baby (mostly squeaks). High, squeaky voices; they call him "Big Gus" and the flat "the Great Indoors". Gus looks after their flower box with his dark green watering can (water_flowers); when he waters, the family pops open tiny paper cocktail umbrellas. Only Gus sees and talks with them; whenever Wendell glances at the flower box they dive underground in a flash, so Wendell doubts they exist and Gus is often left pointing at nothing.`
 };
 const GESTURES = ['wave', 'shrug', 'point', 'facepalm', 'clap', 'arms_crossed', 'hand_on_hip', 'nod', 'head_shake', 'thinking', 'jump', 'hug', 'double_take', 'turn_to_camera', 'air_guitar', 'conduct', 'cheer', 'slow_burn', 'adjust_glasses', 'fidget'];
-const ACTIONS = ['go_<place>', 'sit', 'open_fridge', 'close_fridge', 'take_<item>', 'eat', 'give', 'put_back', 'make_toast', 'tv_plinth', 'tv_kaboom', 'tv_news', 'tv_off', 'play_classical', 'play_jazz', 'play_rock', 'stop_music', 'feed_fish', 'wind_sprocket', 'read', 'bath_fill', 'bath_bubbles', 'bath_drain', 'brush_teeth', 'straighten_portrait', 'visit_planter', 'water_flowers', 'magic_frame', 'paint_picture', 'use_laptop', 'close_laptop', 'hum', 'nap', 'gag'];
-const PLACE_LIST = ['sofa', 'window', 'kitchen', 'fridge', 'toaster', 'stove', 'sink', 'stools', 'tv', 'bookcase', 'records', 'bedroom', 'bed', 'nightstand', 'dresser', 'bathroom', 'tub', 'closet', 'portrait', 'door'];
+const ACTIONS = ['go_<place>', 'sit', 'open_fridge', 'close_fridge', 'take_<item>', 'eat', 'give', 'put_back', 'make_toast', 'tv_plinth', 'tv_kaboom', 'tv_news', 'tv_off', 'play_classical', 'play_jazz', 'play_rock', 'stop_music', 'feed_fish', 'wind_sprocket', 'read', 'bath_fill', 'bath_bubbles', 'bath_drain', 'brush_teeth', 'straighten_portrait', 'visit_planter', 'water_flowers', 'magic_frame', 'paint_picture', 'use_laptop', 'close_laptop', 'board_write "a few words"', 'board_draw "star|heart|smiley|sun|house|maple leaf|check|arrow|fish|flower|snowflake"', 'board_erase', 'map_point "a province, capital city or region (westcoast, prairies, central, atlantic, north)"', 'hum', 'nap', 'gag'];
+const PLACE_LIST = ['map', 'whiteboard', 'sofa', 'window', 'kitchen', 'fridge', 'toaster', 'stove', 'sink', 'stools', 'tv', 'bookcase', 'records', 'bedroom', 'bed', 'nightstand', 'dresser', 'bathroom', 'tub', 'closet', 'portrait', 'door'];
 const ITEM_LIST = ['binder', 'marker', 'palette', 'brush_big', 'pencil', 'art_book', 'watering_can', 'toast', 'jam', 'milk', 'carrot', 'cheese', 'apple', 'leftovers', 'cookie', 'book', 'sprocket', 'fish_flakes', 'toothbrush'];
 const ELEMENTS = { art: 'Art Corner (easel, paints and the Magic Frame)', fridge: 'fridge', toaster: 'toaster', tv: 'TV', records: 'record player', tub: 'bathtub', alarm: 'alarm clock', planter: 'window planter', fish: "Mr. Fennimore's bowl", laptop: 'laptop on the kitchen counter' };
 const LESSON_AREAS = ['sharing and taking turns', 'saying sorry', 'asking first', 'patience', 'trying new things', 'empathy and noticing feelings', 'weather science', 'how plants grow', 'water and bubbles', 'heat and cooking', 'counting and sorting', 'telling time', 'new words and rhymes', 'music: fast and slow, loud and soft', 'places around the world', 'healthy habits', 'caring for pets', 'kindness to small creatures', 'tidying up together', 'being flexible',
@@ -4874,6 +5028,7 @@ const MEM = {
   lastWatered: store.get('lastWatered', 0),
   gallery: store.get('gallery', []),
   drying: store.get('drying', null),
+  board: store.get('board', []),
   lastArt: store.get('lastArt', ''),
   epUsed: store.get('epUsed', null),
   lastPutter: store.get('lastPutter', []),
@@ -5161,6 +5316,29 @@ const SCRIPTS = [
     S('Gus', 'Maple leaf toast! Red jam, in the shape of a leaf.', 'cheer', 'take_toast', 'happy'), S('Wendell', 'Our flag has a red maple leaf on a white middle, with red on both sides.', 'point'),
     S('Gus', 'Tonight there will be fireworks over the river!', 'jump', null, 'excited'), S('Wendell', 'Then we shall watch from the window. With our toast.', 'nod', null, 'happy'),
     S('Gus', 'Happy birthday, Canada!', 'cheer', null, 'happy'), S('Wendell', 'Happy birthday, Canada.', 'wave', null, 'happy')] },
+  { id: 'regions', title: "Canada's Five Regions", premise: 'Wendell and Gus learn the five regions of Canada at the map, and Gus makes up a rhyme to remember them', lesson: 'the regions of Canada', element: 'fridge', prop: 'marker', lines: [
+    S('Gus', 'Wendell, Canada is SO big. How does anybody remember all of it?', 'shrug', 'go_kitchen', 'thinking'), S('Wendell', 'One trick is to think of it in regions. Big neighbourhoods of provinces and territories.', 'adjust_glasses', 'go_kitchen'),
+    S('Wendell', 'Way out west, beside the Pacific Ocean, is the West Coast. That is British Columbia.', 'point', 'map_point:westcoast'), S('Gus', 'Mountains and oceans and giant trees!', 'cheer', null, 'excited'),
+    S('Wendell', 'Next come the Prairies: Alberta, Saskatchewan and Manitoba. Flat land, and big, big skies.', 'point', 'map_point:prairies'), S('Gus', 'Flat like toast!', 'nod', null, 'happy'),
+    S('Wendell', 'Then Central Canada: Ontario and Quebec. That is where we live. Most people in Canada live here.', 'point', 'map_point:central'), S('Gus', 'Hello, Ottawa!', 'wave', null, 'happy'),
+    S('Wendell', 'Out east, by the Atlantic Ocean: New Brunswick, Nova Scotia, Prince Edward Island, and Newfoundland and Labrador.', 'point', 'map_point:atlantic'), S('Gus', 'Atlantic Canada! Lighthouses and lobster boats!', 'clap', null, 'excited'),
+    S('Wendell', 'And way up top, the North: Yukon, the Northwest Territories, and Nunavut.', 'point', 'map_point:north'), S('Gus', 'Snow, and polar bears, and the northern lights!', 'jump', null, 'excited'),
+    S('Gus', 'Five regions. I need a rhyme, or my brain will lose them.', 'thinking', null, 'thinking'), S('Wendell', 'Then let us write them down. On the fridge board.', 'nod', 'board_write:West Coast, Prairies, Central, Atlantic, North'),
+    S('Gus', 'West Coast waves and Prairie wheat,', 'conduct', null, 'happy'), S('Gus', 'the North, where snow and sky both meet!', 'conduct', null, 'happy'),
+    S('Wendell', 'Central cities, big and bright,', 'conduct', null, 'happy'), S('Wendell', 'Atlantic shores with lighthouse light!', 'conduct', null, 'happy'),
+    S('Gus', 'Five regions, coast to coast to coast!', 'cheer', null, 'excited'), S('Wendell', 'Coast to coast to coast? Oh yes. Pacific, Atlantic, and the Arctic in the North. Three coasts.', 'double_take', null, 'surprised'),
+    S('Gus', 'I will draw a maple leaf, so we remember it is Canada.', 'point', 'board_draw:maple leaf', 'happy'), S('Wendell', 'Very good. Now say the rhyme with us at home, everyone.', 'turn_to_camera', null, 'happy')] },
+  { id: 'capitals', title: 'The Capital Rhyme', premise: 'Wendell and Gus learn all of Canada\'s capital cities and make up a rhyme to remember them', lesson: 'the capitals of Canada', element: 'fridge', prop: 'marker', lines: [
+    S('Gus', 'Wendell, what is a capital city?', 'thinking', 'go_kitchen', 'thinking'), S('Wendell', 'A capital is where a government meets to make decisions. Every province and every territory has one.', 'adjust_glasses', 'go_kitchen'),
+    S('Wendell', 'And Canada has one capital for the whole country: Ottawa. Right here, where our red pin is.', 'point', 'map_point:ottawa'), S('Gus', 'We live in THE capital! Fancy!', 'jump', null, 'excited'),
+    S('Gus', 'How many other capitals are there?', 'thinking'), S('Wendell', 'Thirteen. Ten provinces and three territories, so thirteen capitals.', 'nod', 'board_write:13 capitals + Ottawa!'),
+    S('Gus', 'Thirteen! That is too many for my brain. Unless... we make a rhyme!', 'facepalm', null, 'thinking'), S('Wendell', 'A rhyme. Going from west to east, like the sun crossing the map. You start.', 'point', 'map_point:victoria', 'happy'),
+    S('Gus', 'Victoria waves from the western sea,', 'conduct', null, 'happy'), S('Wendell', 'Edmonton, Regina, follow me!', 'conduct', 'map_point:regina', 'happy'),
+    S('Gus', 'Winnipeg, Toronto, Québec City,', 'conduct', 'map_point:toronto', 'happy'), S('Wendell', 'Fredericton, Halifax, oh so pretty!', 'conduct', 'map_point:halifax', 'happy'),
+    S('Gus', 'Charlottetown and St. John\'s by the shore,', 'conduct', 'map_point:st. john\'s', 'happy'), S('Wendell', 'and up in the North there are three more!', 'conduct', 'map_point:north', 'happy'),
+    S('Gus', 'Whitehorse, Yellowknife, Iqaluit in the snow,', 'conduct', 'map_point:iqaluit', 'excited'), S('Wendell', 'and Ottawa is the capital. Now we know!', 'cheer', 'map_point:ottawa', 'happy'),
+    S('Gus', 'Did we get all thirteen?', 'thinking'), S('Wendell', 'Let me count. Victoria, Edmonton, Regina, Winnipeg, Toronto, Québec City, Fredericton, Halifax, Charlottetown, St. John\'s, Whitehorse, Yellowknife, Iqaluit. Thirteen!', 'nod', null, 'happy'),
+    S('Gus', 'I am drawing a star for Ottawa. Capitals get a star on a map.', 'point', 'board_draw:star', 'happy'), S('Wendell', 'Say it with us at home. Start with Victoria, and go west to east.', 'turn_to_camera', null, 'happy')] },
   { id: 'bedtime', title: 'Bedtime', lesson: 'healthy habits', element: 'tub', prop: 'toothbrush', when: 'bedtime', lines: [
     S('Wendell', 'Nine o\'clock, Gus. Teeth, then bed.', 'point', 'go_bathroom'), S('Gus', "Five more minutes? Sprocket isn't sleepy.", 'shrug'),
     S('Wendell', "Sprocket is a robot. He's always ready for bed.", 'hand_on_hip'), S('Gus', 'Brushing! Top, bottom, round and round.', 'nod', 'brush_teeth'),
@@ -5181,6 +5359,8 @@ function parseLines(text) {
     let body = m[2], g = null, a = null, joke = false;
     body = body.replace(/\s*\+\s*laugh\w*|\s*[\[(]\s*(?:audience\s+)?laugh(?:s|ter|ing)?\s*[\])]/gi, () => { joke = true; return ' '; });
     body = body.replace(/#([a-z_]+)/gi, (_, x) => { if (GESTURES.includes(x.toLowerCase())) g = x.toLowerCase(); return ''; });
+    body = body.replace(/@map_point\s*[:=]?\s*["“]?([A-Za-zÀ-ÿ.' ]{2,30}?)["”]?(?=\s*(?:[#@+]|$))/gi, (_, t) => { a = 'map_point:' + t.trim().toLowerCase(); return ''; });
+    body = body.replace(/@board_(write|draw)\s*[:=]?\s*["“]([^"”]{1,60})["”]/gi, (_, k, t) => { a = 'board_' + k.toLowerCase() + ':' + t.trim(); return ''; });   // the fridge whiteboard
     body = body.replace(/@([a-z_]+(?:\s+[a-z_]+)?)/gi, (_, x) => { a = x.toLowerCase().replace(/\s+/, '_'); return ''; });
     body = body.replace(/\([^)]*\)|\[[^\]]*\]|\*[^*]*\*/g, '').replace(/^["“'\s]+|["”\s]+$/g, '').replace(/\s+/g, ' ').trim();
     if (body.length < 2) continue;
@@ -5261,7 +5441,7 @@ const weatherRule = () => isStorm() ? 'It really is storming in Ottawa right now
 function stateLine() {
   const tv = TVS.show === 'off' ? 'off' : { plinth: 'showing The Quiet Hour with Professor Plinth', kaboom: "showing Captain Kaboom's Rocket Garage", news: 'showing the Ottawa weather' }[TVS.show];
   const music = MUSIC.playing ? (MUSIC.playing.kind === 'classical' ? `${MUSIC.playing.piece.composer}'s "${MUSIC.playing.piece.title}" is playing` : MUSIC.playing.kind === 'binder' ? 'breezy vibraphone jazz is playing while they look through the art binder' : MUSIC.playing.kind === 'jazz' ? `Wendell's jazz record "${MUSIC.playing.piece.title}" by ${MUSIC.playing.piece.band} is playing softly` : `"${MUSIC.playing.piece.title}" by ${MUSIC.playing.piece.band} is playing`) : 'no music playing';
-  return `NOW: ${timeWords()}. Weather: ${weatherWords()}. ${weatherRule()}\nWHERE: Wendell is ${desc(WEN)}. Gus is ${desc(GUS)}.\nTHE FLAT: TV ${tv}; ${music}; fridge ${REF.fridgeOpen > .5 ? 'open' : 'closed'}; bathtub ${REF.tubLevel > .1 ? 'full of water' : 'empty'}; the living-room portrait is ${Math.abs(REF.portraitTilt) > .03 ? 'crooked' : 'straight'}; ${laptopWords()}.`;
+  return `NOW: ${timeWords()}. Weather: ${weatherWords()}. ${weatherRule()}\nWHERE: Wendell is ${desc(WEN)}. Gus is ${desc(GUS)}.\nTHE FLAT: TV ${tv}; ${music}; fridge ${REF.fridgeOpen > .5 ? 'open' : 'closed'}; bathtub ${REF.tubLevel > .1 ? 'full of water' : 'empty'}; the living-room portrait is ${Math.abs(REF.portraitTilt) > .03 ? 'crooked' : 'straight'}; ${laptopWords()}; ${boardWords()}.`;
 }
 const KIND_TRAITS = `CHARACTER CARE: Wendell and Gus are very different, and their differences are part of who they are. Never name a condition or a diagnosis, and never make fun of either of them for who they are. Show the everyday moments honestly and kindly. Let each one help the other in a real way (Wendell makes Gus a picture list; Gus helps Wendell laugh when things are messy) and let both show the strengths that come with their ways. The lesson is never 'change who you are' but 'we can understand each other, find tricks that help, and get along with grace and goodwill': patient, forgiving, assuming the best of each other, quick to laugh together and slow to be cross.`;
 const COMEDY = `COMEDY CRAFT (from the great visual comedians, puppeteers and sitcoms):
@@ -5541,7 +5721,7 @@ async function writeBeatLocal(st, bi, prev) {
 // ============================================================================
 // ACTIONS — what the puppets can actually do in the flat
 // ============================================================================
-const PLACE_NODE = { sofa: 'sofa2', window: 'windowStool', planter: 'windowStool', kitchen: 'kMid', fridge: 'fridge', toaster: 'toaster', stove: 'stove', sink: 'sink', stools: 'stoolsBack', tv: 'tvFront', bookcase: 'shelf', fish: 'shelf', records: 'records', record_player: 'records', bedroom: 'bMid', nightstand: 'night', dresser: 'dresser', bathroom: 'aMid', bath: 'tub', tub: 'tub', closet: 'closet', portrait: 'portrait', door: 'doorIn', living: 'hub', corkboard: 'sofa2' };
+const PLACE_NODE = { sofa: 'sofa2', window: 'windowStool', planter: 'windowStool', kitchen: 'kMid', fridge: 'fridge', toaster: 'toaster', stove: 'stove', sink: 'sink', stools: 'stoolsBack', tv: 'tvFront', bookcase: 'shelf', fish: 'shelf', records: 'records', record_player: 'records', bedroom: 'bMid', nightstand: 'night', dresser: 'dresser', bathroom: 'aMid', bath: 'tub', tub: 'tub', closet: 'closet', portrait: 'portrait', door: 'doorIn', living: 'hub', corkboard: 'sofa2', map: 'kIn', whiteboard: 'fridge' };
 const other = p => p === WEN ? GUS : WEN;
 // ---- personal space: the two never stand inside each other ----
 const PERSONAL = .62;
@@ -5619,6 +5799,15 @@ async function doAction(p, act) {
       const n = PLACE_NODE[arg]; if (n) await goTo(p, n); return;
     }
     case 'beanie': if (GUS.beanie) { GUS.beanie.visible = arg !== 'off'; if (arg !== 'off') SFX.click(); } return;   // the missing-beanie story
+    case 'map': if (arg.startsWith('point:')) await mapPointAt(p, arg.slice(6)); return;   // point at a place on the map of Canada
+    case 'board': {   // the fridge whiteboard: board_write:words, board_draw:shape, board_erase
+      if (REF.fridgeTarget) { REF.fridgeTarget = 0; await sleep(500); }
+      const [k, ...t] = arg.split(':'), txt = t.join(':');
+      if (k === 'erase') return wbErase(p);
+      if (k === 'draw') return wbDraw(p, txt);
+      if (k === 'write') { const g = guardLine({ who: p.name, say: txt + '.', scripted: true }, SHOW.story); if (g) return wbWrite(p, txt); }
+      return;
+    }
     case 'sit': await sitDown(p); return;
     case 'nap': await sitDown(p); p.emotion = 'sleepy'; return;
     case 'open': if (arg === 'fridge') { await goTo(p, 'fridge'); p.play('reach'); REF.fridgeTarget = 1; REF.fridgeOpener = p; REF.fridgeAt = performance.now(); SFX.fridge(); used('fridge'); await sleep(600); } return;
@@ -7749,7 +7938,7 @@ function init() {
   buildMaterials(); buildPropMaterials(); rand = mulberry32(1974);
   buildArchitecture(); buildExterior(); buildLivingRoom(); buildKitchen(); buildBedroom(); buildBathroom(); buildFamily(); buildPrecip(); buildLighting();
   rand = Math.random;
-  WEN = new Puppet('Wendell'); GUS = new Puppet('Gus'); try { buildCanadaMap(); } catch (e) { diag("Map: " + e.message); } try { makeSmock(WEN); makeSmock(GUS); } catch (e) { diag('Smocks: ' + e.message); } try { localStorage.removeItem('wg_liked'); localStorage.removeItem('wg_disliked'); } catch {}   // the thumbs buttons are gone
+  WEN = new Puppet('Wendell'); GUS = new Puppet('Gus'); try { buildCanadaMap(); } catch (e) { diag("Map: " + e.message); } try { buildWhiteboard(); } catch (e) { diag("Whiteboard: " + e.message); } try { makeSmock(WEN); makeSmock(GUS); } catch (e) { diag('Smocks: ' + e.message); } try { localStorage.removeItem('wg_liked'); localStorage.removeItem('wg_disliked'); } catch {}   // the thumbs buttons are gone
   // pages filed before pictures were kept (names only) are cleared out, along with an old picture-less painting on the line
   { const n = (MEM.gallery || []).length; MEM.gallery = (MEM.gallery || []).filter(g => g.img); if (MEM.drying && !MEM.drying.img) MEM.drying = null;
     // pages filed before there were numbered binders go into binder 1, 2, ... in the order they were made
@@ -7761,7 +7950,7 @@ function init() {
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { mapTime, MAPW, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
