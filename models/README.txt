@@ -1,4 +1,4 @@
-scone.glb  - the giant biscuit in the "Crumbs of Thunder" daydream. Supplied by Stephen (a Sketchfab scan),
+scone.glb  - the giant biscuit in the "Crumbs of Thunder" daydream. Supplied by Stephen (a Sketchfab scan, CC0 public domain),
              reduced from 8 MB to about 1 MB for the show (fewer triangles, a 1024px texture).
 notes.glb  - the musical notes that circle the biscuit. Supplied by Stephen (Sketchfab "Musical Symbols / Notes"),
              trimmed to just the shapes; the show paints them gold.
