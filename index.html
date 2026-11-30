@@ -2488,8 +2488,9 @@ class Puppet {
     this.reachAng = ang; this.reachErr = Math.sqrt(Math.max(0, e0));
     apply(base.map((b, i) => b + (ang[i] - b) * k)); this.torso.updateWorldMatrix(false, true);
     // fingers: open as the hand arrives, then pinch round the piece
-    const cu = .15 + (R.grip || 0) * .45;
-    for (const [f1, f2] of A.fingers) { f1.rotation.x = -cu * 1.1; f2.rotation.x = -cu * 1.2; } A.thumb.rotation.x = -cu * 1.4;
+    const cu = .15 + (R.grip || 0) * .45, ix = R.side === 1 ? 0 : 3;
+    // pointing: the index finger straight out, the others and the thumb curled in
+    A.fingers.forEach(([f1, f2], i) => { const c = R.point ? (i === ix ? .02 : 1.25) : cu; f1.rotation.x = -c * 1.1; f2.rotation.x = -c * 1.2; }); A.thumb.rotation.x = -(R.point ? 1 : cu) * 1.4;
   }
   // the strumming arm: the hand brushes the strings where the neck meets the body, with the elbow out in front and to the side,
   // resting on the top of the ukulele like a real player (never tucked back behind the body)
@@ -2899,7 +2900,7 @@ const SFX = {
   // the star trunk's hinge: a real recording ("Creaky Door Hinge Spooky", OpenGameArt, CC0). Opening plays it all; closing, a quicker part
   trunkCreak(open) {
     if (!AC) return;
-    const go = buf => { const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = buf; s.playbackRate.value = open ? 1.1 : 1.35; g.gain.value = .9; s.connect(g); g.connect(sfxGain);
+    const go = buf => { const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = buf; s.playbackRate.value = open ? 1.1 : 1.35; g.gain.value = .5; s.connect(g); g.connect(sfxGain);
       if (open) s.start(); else s.start(0, 1.3, 1.3); };
     if (SFX._creakBuf) return go(SFX._creakBuf);
     fetch(CREAK_OGG).then(r => r.arrayBuffer()).then(a => AC.decodeAudioData(a)).then(buf => { SFX._creakBuf = buf; go(buf); }).catch(() => SFX.creak());
@@ -3610,10 +3611,13 @@ function buildMagicFrame() {
   // a crest on top: a gold fan with a purple jewel
   for (let k = 0; k < 7; k++) { const an = Math.PI * (k / 6); f.rod([X + .02, fy, fz + Hh / 2], [X + .02, fy + Math.cos(an) * .1, fz + Hh / 2 + Math.sin(an) * .07], .006, gold, 6); }
   f.sphere([X + .03, fy, fz + Hh / 2 + .015], .022, mat('FrameJewel', '#7B2FBF', .15, .2), { segs: 12, rings: 8 });
-  // the red button, on a gold plate at the bottom of the frame
-  f.cyl([X + .03, fy + W / 2 - .12, fz - Hh / 2 + .05], .028, .006, gold, { segs: 16, rot: [0, 90, 0] });
+  // the red button: on its own little purple-and-gold box on the dresser top below the frame, wired up to it in gold.
+  // It sits at the front corner, low enough for Gus to reach, and you press it down from above.
+  const bx = 4.985, by_ = .64, bz = .85;
+  f.box([bx, by_, bz + .03], [.08, .08, .06], purple).box([bx, by_, bz + .062], [.07, .07, .004], gold);
+  f.rod([bx - .04, by_, bz + .02], [fx + .006, by_, bz + .02], .004, gold, 6).rod([fx + .006, by_, bz + .02], [fx + .006, fy - W / 2 + .1, fz - Hh / 2], .004, gold, 6);
   f.build('bedroom');
-  const btn = new THREE.Mesh(new THREE.CylinderGeometry(.018, .02, .02, 18), red); btn.rotation.z = Math.PI / 2; btn.position.set(X + .042, fy + W / 2 - .12, fz - Hh / 2 + .05); COLL.bedroom.add(btn); R.button = btn; R.btnX = btn.position.x;
+  const btn = new THREE.Mesh(new THREE.CylinderGeometry(.018, .02, .02, 18), red); btn.rotation.x = Math.PI / 2; btn.position.set(bx, by_, bz + .072); COLL.bedroom.add(btn); R.button = btn; R.btnZ = btn.position.z;
   // the picture inside, a dark velvet mat around it, and a shimmer for changing pictures
   const mat2 = new THREE.Mesh(new THREE.PlaneGeometry(W - .2, Hh - .2), mat('FrameVelvet', '#1A0F22', .95)); mat2.rotation.set(Math.PI / 2, Math.PI / 2, 0); mat2.position.set(fx + .012, fy, fz); COLL.bedroom.add(mat2);
   const art = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false })); art.rotation.set(Math.PI / 2, Math.PI / 2, 0); art.position.set(fx + .015, fy, fz); COLL.bedroom.add(art); R.art = art;
@@ -3638,11 +3642,24 @@ function updateArt(dt) {
   if (ART.flash != null) { ART.flash += dt; const f = ART.flash; R.shimmer.material.opacity = Math.max(0, Math.sin(Math.min(1, f / 1.4) * Math.PI)) * .95; R.shimmer.rotation.x = Math.PI / 2 + f * .4;
     if (f > .6 && ART.swapTo) { const { a, tex } = ART.swapTo; ART.swapTo = null; const m = R.art.material; if (m.map && m.map !== tex) m.map.dispose(); m.map = tex; m.color.set('#ffffff'); m.needsUpdate = true; fitArt(a.aspect || .8); setPlaque(a); ART.cur = a; }
     if (f > 1.4) { ART.flash = null; R.shimmer.material.opacity = 0; } }
-  if (R.button) { ART.press = Math.max(0, (ART.press || 0) - dt * 3); R.button.position.x = R.btnX - ART.press * .01; }
+  if (R.button) { ART.press = Math.max(0, (ART.press || 0) - dt * 3); R.button.position.z = R.btnZ - ART.press * .008; }
 }
 async function pressMagicButton(p) {
-  const [fx, fy, fz] = ART.frame; p.faceToward(fx, fy + .18); p.play('point'); await sleep(450);
-  ART.press = 1; SFX.click(); await sleep(150);
+  const [fx, fy, fz] = ART.frame, R = ART.R;
+  if (p.held() && typeof putAwayHeld === 'function') await putAwayHeld(p);                  // hands free first
+  // step up to the frame, reach out, and push the red button with one finger
+  const b = R.button.getWorldPosition(new THREE.Vector3()), bl = root.worldToLocal(b.clone());
+  if (Math.hypot(p.pos().x - (bl.x + .3), p.pos().y - (bl.y - .15)) > .2) await p.walkPath([[bl.x + .3, bl.y - .15]]);   // in front of the dresser
+  p.faceToward(bl.x, bl.y); p.look = bl;
+  const dirCam = store.get('cam', 'director') === 'director'; if (dirCam) { SHOW.camLock = true; DIRECTOR.set(V(5.5, 1.2, 1.8), V(4.95, .58, .95), true); }   // see the finger, the button and the frame
+  await sleep(250);
+  const out = new THREE.Vector3(0, 0, 1).transformDirection(root.matrixWorld);   // pressed down from above
+  p.reach = { side: 1, on: true, grip: 0, point: true, target: b.clone().addScaledVector(out, .06), lean: .3 }; await sleep(650);
+  p.reach.target.copy(b).addScaledVector(out, .012); await sleep(220);
+  ART.press = 1; SFX.click(); await sleep(250);
+  p.reach.target.copy(b).addScaledVector(out, .07); await sleep(300);
+  p.reach.on = false; p.reach.point = false; p.look = null;                       // and the hand goes back down to the side
+  if (dirCam) DIRECTOR.set(V(5.75, 1.55, 1.42), V(4.57, 1.0, 1.5), false);     // back to the frame for the picture
   const loading = nextArtwork(); [0, .12, .24, .36].forEach((d, i) => setTimeout(() => tone(880 * Math.pow(1.26, i), .35, 'sine', .05), d * 1000));
   const a = await loading; ART.flash = 0; await sleep(1500); return a;
 }
@@ -4146,6 +4163,8 @@ async function artTime() {
   diag('Puttering Time: the Art Corner');
   await say('Gus', pickR(['Puttering at the Art Corner? Please?', "Wendell! I want to make something. Art Corner?", 'Let\'s make some art!']), { e: 'excited' });
   await say('Wendell', pickR(['Splendid. Aprons on, imaginations ready.', 'The Art Corner is open.', 'Yes. I love a quiet afternoon of art.']), { e: 'happy' });
+  // everything in its right place before any art begins
+  if (WEN.held() || GUS.held()) await Promise.all([putAwayHeld(WEN), sleep(400).then(() => putAwayHeld(GUS))]);
   await Promise.all([walkTo(GUS, ART.helper), walkTo(WEN, ART.frameSpot)]);
   wideCam();
   // 1) a painting left to dry last time goes into the binder, if it's dry now
@@ -4771,6 +4790,8 @@ async function touchMap(p, uv, ms = 1600) {
 const mapCam = (uv, dist = .45, side = 0) => { const q = mapPoint(uv); DIRECTOR.set(V(q.x - dist, q.y - side * .13, q.z + .02), V(q.x, q.y - side * .05, q.z), true); SHOW.camLock = true; };
 async function mapTime() {
   const say = (who, s, e = 'happy', g) => performLine({ who, say: s, e, g });
+  // hands free before Map Time: everything back in its right place
+  if (WEN.held() || GUS.held()) await Promise.all([putAwayHeld(WEN), sleep(400).then(() => putAwayHeld(GUS))]);
   const k = MAP_ORDER[(+store.get('mapNext', 0)) % MAP_ORDER.length]; store.set('mapNext', +store.get('mapNext', 0) + 1);
   const P = MAP_PLACES[k];
   await say('Gus', pickR(['Wendell! Can we do Map Time?', 'Map Time! Map Time!', 'Where in Canada shall we go today?']), 'excited');
@@ -7990,7 +8011,7 @@ function init() {
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { CREAK: CREAK_OGG, SFX, BG, BG_TUNE, JAZZ, bgMusicTick, TVS, parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { pressMagicButton, CREAK: CREAK_OGG, SFX, BG, BG_TUNE, JAZZ, bgMusicTick, TVS, parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
