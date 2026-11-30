@@ -1168,7 +1168,7 @@ function buildTwinBed(name, loc, rotZ) {
   const pivot = new THREE.Group(); pivot.position.set(...loc); pivot.rotation.z = rotZ * DEG; COLL.bedroom.add(pivot);
   const qg = new THREE.Group(); qg.position.set(0, .99, 0); pivot.add(qg);
   const qm = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: qtex, roughness: .95, side: THREE.DoubleSide })); qm.position.set(0, -.99, 0); qm.castShadow = qm.receiveShadow = true; qg.add(qm);
-  (REF.quilts = REF.quilts || {})[name] = { g: qg, k: 1, target: 1, lift: 0, liftT: 0, geo, x0, y0, n, base, halfW: qw / 2, pivot, pivotY: .99, loc, cols, rows };
+  (REF.quilts = REF.quilts || {})[name] = { g: qg, k: 1, target: 1, lift: 0, liftT: 0, slide: 0, slideT: 0, footY: -.975, geo, x0, y0, n, base, halfW: qw / 2, pivot, pivotY: .99, loc, cols, rows };
 }
 
 function buildBathroom() {
@@ -7157,21 +7157,23 @@ function drapeQuilt(q, dt) {
     // heights: the body's own top where it is, a soft slope around it, then smoothed so it looks like cloth
     const n = q.n, base = q.base, k = Math.max(.05, q.k), drape = .17, raw = q.raw || (q.raw = new Float32Array(n)), core = q.core || (q.core = new Float32Array(n));
     for (let i = 0; i < n; i++) {
-      const x = q.x0[i], y = q.y0[i] * k + q.pivotY * (1 - k); let h = base, c = base;
+      const x = q.x0[i], y = q.y0[i] * k + q.pivotY * (1 - k) - (q.slide || 0); let h = base, c = base;
       for (const [bx0, bx1, by0, by1, bz] of boxes) { const dx = Math.max(bx0 - x, 0, x - bx1), dy = Math.max(by0 - y, 0, y - by1), d = Math.hypot(dx, dy), top = bz + .035;
         if (d === 0) c = Math.max(c, top); if (d < drape) { const f = d / drape; h = Math.max(h, top - (top - base) * f * f * (3 - 2 * f)); } }
       raw[i] = h; core[i] = c;
     }
     const W = q.cols + 1, H = q.rows + 1, tg = q.tg || (q.tg = new Float32Array(n)), tmp = new Float32Array(n); tg.set(raw);
     for (let pass = 0; pass < 2; pass++) { for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { let s = 0, m = 0; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const ii = i + a, jj = j + b; if (ii >= 0 && ii < W && jj >= 0 && jj < H) { s += tg[jj * W + ii]; m++; } } tmp[j * W + i] = s / m; } tg.set(tmp); }
-    for (let i = 0; i < n; i++) { let h = Math.max(tg[i], core[i]); const over = Math.abs(q.x0[i]) - q.halfW; if (over > 0) h = Math.max(.33, h - over * 3.2); tg[i] = h; }
+    for (let i = 0; i < n; i++) { let h = Math.max(tg[i], core[i]); const over = Math.abs(q.x0[i]) - q.halfW; if (over > 0) h = Math.max(.33, h - over * 3.2);
+      // covers pushed down toward the foot: the part past the end of the mattress hangs down over it
+      const overF = (q.footY ?? -.975) - (q.y0[i] * k + q.pivotY * (1 - k) - (q.slide || 0)); if (overF > 0) h = Math.max(.3, h - overF * 3.2); tg[i] = h; }
   }
   if (!q.tg) return;
   const pos = q.geo.attributes.position.array, a = Math.min(1, dt * 8); let changed = false;
   for (let i = 0; i < q.n; i++) { const z = pos[i * 3 + 2], t = q.tg[i]; if (Math.abs(t - z) > 1e-5) { pos[i * 3 + 2] = t > z ? Math.max(z + (t - z) * a, t - .004) : z + (t - z) * a; changed = true; } }
   if (changed) { q.geo.attributes.position.needsUpdate = true; q.geo.computeVertexNormals(); }
 }
-function quilt(who, target, lift) { const q = REF.quilts && REF.quilts[BEDS[who].name]; if (q) { q.target = target; if (lift != null) q.liftT = lift; } }
+function quilt(who, target, lift) { const q = REF.quilts && REF.quilts[BEDS[who].name]; if (q) { q.target = target; q.slideT = 0; q.before = null; if (lift != null) q.liftT = lift; } }
 function capsOn(p, on) {
   p.cap.visible = on;
   if (p === GUS) { p.beanie.visible = !on; REF.standBeanie.visible = on; REF.standCapG.visible = !on; }
@@ -7268,8 +7270,22 @@ async function skyLine(L, at) {
   if (at) p.look = V(...at.p); const line = { who, say }; caption(line); rememberLine(line);
   await speak(say, who, p, null, { rateMul: .9 }); await sleep(380 + Math.random() * 380);
 }
-async function laserGrab() { if (ITEMS.laser && ITEMS.laser.holder === WEN) return; quilt('Wendell', .55); WEN.play('reach'); await sleep(450); WEN.take('laser', 1); SFX.click(); }
-function laserDrop() { SKY.laserOff(); if (ITEMS.laser && ITEMS.laser.holder === WEN) WEN.putBack('laser'); quilt('Wendell', .82); }
+// Before the laser: Wendell pushes the top of his covers down to his waist, so his arms are free and nothing tents up
+// under them; afterwards he puts the pointer away and pulls the covers back up to just where they were.
+const COVERS_DOWN = .45;
+function bedQuilt(who) { return REF.quilts && REF.quilts[BEDS[who].name]; }
+async function laserGrab() {
+  if (ITEMS.laser && ITEMS.laser.holder === WEN) return;
+  const q = bedQuilt('Wendell');
+  if (q && q.slideT < COVERS_DOWN) { q.before = q.target; WEN.play('reach'); await sleep(300); q.slideT = COVERS_DOWN; SFX.sigh && SFX.sigh(); await sleep(1300); }
+  WEN.play('reach'); await sleep(450); WEN.take('laser', 1); SFX.click(); await sleep(300);
+}
+async function laserDrop() {
+  SKY.laserOff();
+  if (ITEMS.laser && ITEMS.laser.holder === WEN) { WEN.play('reach'); await sleep(400); WEN.putBack('laser'); SFX.click(); await sleep(500); }
+  const q = bedQuilt('Wendell');
+  if (q && q.slideT > 0) { WEN.play('reach'); await sleep(300); q.slideT = 0; if (q.before != null) q.target = q.before; q.before = null; SFX.sigh && SFX.sigh(); await sleep(1200); }
+}
 async function starTour() {
   try {
     const vis = SKY.visible().filter(c => CTALK[c.k]);
@@ -7301,13 +7317,13 @@ async function starTour() {
     // the moon, with its real phase
     const mn = SKY.moonNow; if (mn && mn.pr && mn.phase.lit > .04 && Math.random() < .7) { SHOW.camLock = true; camSky(mn.pr); for (const L of moonTalk(mn.phase)) { if (L[2] === 'MOON') SKY.laserTo([mn.pr], laserTip); await skyLine(L, mn.pr); } SKY.laserOff(); SHOW.camLock = true; camStars(); }
     if (Math.random() < .25) for (const L of LASER_SAFE) await skyLine(L);
-    laserDrop();
+    await laserDrop();
     // shooting stars: a real meteor shower if there is one, otherwise sometimes just one lucky one
     const sh = SKY.shower();
     if (sh) { await skyLine(['Wendell', `Tonight is the ${sh.name} meteor shower. The shooting stars seem to come from ${sh.from}.`]); SKY.shoot(true); await sleep(500); await skyLine(['Gus', 'There goes one! And another!']); SKY.shoot(true); }
     else if (Math.random() < .45) { SKY.shoot(true); await sleep(400); for (const L of [['Gus', 'A shooting star! Make a wish!'], ['Wendell', 'Shooting stars are tiny bits of space dust burning up, high in the sky. Most are smaller than a grain of sand.'], ['Gus', 'I wished for jam.'], ['Wendell', "You're not supposed to say it out loud."], ['Gus', '...Jam.']]) await skyLine(L); }
   } catch (e) { diag('Star tour: ' + e.message); }
-  SKY.clear(); laserDrop();
+  SKY.clear(); await laserDrop();
 }
 function gratitudeLines() {
   const today = MEM.log.filter(x => Date.now() - x.t < 16 * 3600e3), last = today.slice(-3);
@@ -7945,7 +7961,7 @@ addEventListener('resize', resize);
 let tvT = 0, lightT = 0;
 function frame() {
   const dt = Math.min(.05, clock.getDelta()), t = clock.elapsedTime;
-  if (REF.quilts) for (const k in REF.quilts) { const q = REF.quilts[k], a = 1 - Math.exp(-dt * 3); q.k += (q.target - q.k) * a; q.lift += (q.liftT - q.lift) * a; q.g.scale.y = q.k; q.g.scale.z = 1; q.g.position.z = 0; drapeQuilt(q, dt); }
+  if (REF.quilts) for (const k in REF.quilts) { const q = REF.quilts[k], a = 1 - Math.exp(-dt * 3); q.k += (q.target - q.k) * a; q.lift += (q.liftT - q.lift) * a; q.slide += (q.slideT - q.slide) * a; q.g.scale.y = q.k; q.g.scale.z = 1; q.g.position.z = 0; q.g.position.y = q.pivotY - q.slide; drapeQuilt(q, dt); }
   if (REF.trunk) { const T = REF.trunk; T.open += (T.target - T.open) * (1 - Math.exp(-dt * 3)); T.pivot.rotation.x = -T.open * 1.75; }
   if (REF.sky) { const sk = REF.sky; sk.k += (sk.target - sk.k) * (1 - Math.exp(-dt * 1.2)); sk.mat.opacity = sk.k * (.85 + Math.sin(t * .4) * .08); for (const m of sk.meshes) m.visible = sk.k > .01; SKY.update(dt, t, sk.k); }
   if (GUS.snoreT && performance.now() - GUS.snoreT < 1400) GUS.punch = Math.sin((performance.now() - GUS.snoreT) / 1400 * Math.PI) * .9;
@@ -8040,7 +8056,7 @@ function init() {
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { pressMagicButton, CREAK: CREAK_OGG, SFX, BG, BG_TUNE, JAZZ, bgMusicTick, TVS, parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { laserGrab, laserDrop, bedQuilt, pressMagicButton, CREAK: CREAK_OGG, SFX, BG, BG_TUNE, JAZZ, bgMusicTick, TVS, parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
