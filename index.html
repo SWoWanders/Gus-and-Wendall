@@ -7363,7 +7363,7 @@ async function bedtime() {
     } else await performLine({ who: 'Wendell', say: pickR(['Glasses off, so they don\'t get bent in the night.', 'And my glasses go to bed on the night table.']), g: 'adjust_glasses', e: 'prim' });
     await goTo(WEN, 'night'); await nightstandGlasses(WEN, false);
     await performLine({ who: 'Gus', say: pickR(['Goodnight, glasses!', 'Safe and sound.', 'Now they can rest too.']), e: 'happy' });
-    WEN.faceToward(8.05, 2.08); WEN.faceToward(8.05, 2.08); WEN.play('reach'); await sleep(500); REF.sky.target = 1; SFX.ding();
+    WEN.faceToward(8.05, 2.08); await performLine({ who: 'Wendell', say: "Let's turn on the star projector!", e: 'happy' }); WEN.play('reach'); await sleep(500); REF.sky.target = 1; SFX.ding();
     SHOW.camLock = true; camStars(); await sleep(900);
     await performLine({ who: 'Gus', say: 'Ooh. Still amazing. Every single night.', e: 'happy' });
     SHOW.camLock = true; camBeds();
