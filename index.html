@@ -1009,8 +1009,9 @@ function buildBedroom() {
   sp.box([0, -.041, .103], [.056, .004, .048], M.Rob_red);                                      // patch
   stitches(sp, [-.03, -.0435, .078], [.03, -.0435, .078], 6, T); stitches(sp, [-.03, -.0435, .128], [.03, -.0435, .128], 6, T);
   stitches(sp, [-.03, -.0435, .078], [-.03, -.0435, .128], 5, T); stitches(sp, [.03, -.0435, .078], [.03, -.0435, .128], 5, T);
-  sp.box([0, -.0445, .103], [.016, .002, .016], M.Rob_cream, [0, 45, 0]);                         // a little cream heart-ish diamond
-  stitches(sp, [-.059, -.041, .062], [-.059, -.041, .155], 7, T); stitches(sp, [.059, -.041, .062], [.059, -.041, .155], 7, T);
+  // a little cream felt heart on his patch: a square turned on its point, with two round lobes on its upper edges
+  sp.box([0, -.0445, .1], [.009, .002, .009], M.Rob_cream, [0, 45, 0]);
+  for (const sx of [-1, 1]) sp.cyl([sx * .00318, -.0445, .10318], .0045, .002, M.Rob_cream, { segs: 16, rot: [90, 0, 0] });
   for (const sx of [-1, 1]) {                                                                   // floppy arms and mitten hands
     sp.path([[sx * .062, 0, .145], [sx * .086, -.006, .118], [sx * .092, -.014, .085]], .015, M.Rob_teal);
     sp.sphere([sx * .093, -.016, .072], .02, M.Rob_body, { segs: 14, rings: 10 });
@@ -5211,8 +5212,6 @@ const MINI = {
 const VOICE = {
   Wendell: ["Hmm. I'm not sure about this, Gus.", "Let's think about it one step at a time.", "That is... unexpected.", "Well. That's not how I'd do it.", "Oh dear. Oh dear, oh dear.", "Mr. Fennimore would not approve.", "I suppose we could try it your way.", "Let me just straighten this first.", "Goodness. Look at the time.", "Gus, could you slow down a little, please?", "That was rather nice, actually.", "Thank you, Gus. Really.", "Shall we sort this out together?", "A sensible plan needs a sensible start.", "I was enjoying a very quiet moment.", "Now, where did I put that?", "Everything has a place, Gus.", "Interesting. Very interesting."],
   Gus: ["That's so silly. I love it!", "Ooh! I have an idea!", "Wait, wait, wait. Hear me out.", "Okay, that went a little sideways.", "Hey Wendell, want to see something cool?", "Sprocket thinks it's a great idea.", "We can fix it! Probably!", "That's the best idea I've had all day!", "Okay, okay. Maybe slower. A little.", "You look worried, Wendell. You okay?", "Let's do it together!", "I'm sorry. I should have asked first.", "Thanks, buddy!", "Whoa! Did you see that?", "Can we add jam? Just a little?", "I'll be right back! Don't move!", "That's so silly. I love it.", "Is it snack time? It feels like snack time."],
-  sleepW: ['Alphabetical... please...', 'Four squares... perfect...', 'Mozart... in the Mozart sleeve...'],
-  sleepG: ['Mmm... more jam...', 'Wait for me, Captain...', 'Sprocket... you can drive...'],
   family: [['Clover', 'Big Gus? Are you awake? Never mind.'], ['Sprig', 'The moon is so big tonight!'], ['Fennel', 'Roof is fixed. Mostly.'], ['Hazel', 'Hee hee. The fireflies tickle.'], ['Nub', 'Squeak!'], ['Clover', 'Bedtime, Sprig. Right now.'], ['Sprig', 'One more minute? Please?']]
 };
 const S = (who, say, g, a, e) => ({ who, say, g, a, e });
@@ -7423,8 +7422,7 @@ async function fridgeReminder() {
 function gusSnore() { SFX.snore(); GUS.snoreT = performance.now(); }
 async function nightLoop() {
   const r = SHOW.justAsleep ? 0 : Math.random(); SHOW.justAsleep = false;      // the first stretch of the night is always Gus snoring away
-  if (r < .45) { DIRECTOR.shot(Math.random() < .5 ? 'bedroomWide' : 'stars'); for (let k = 0; k < 4 + Math.floor(Math.random() * 4); k++) { gusSnore(); await sleep(3200 + Math.random() * 1600); if (SHOW.mode !== 'night') break; } }
-  else if (r < .55) { const p = Math.random() < .5 ? WEN : GUS, s = pickR(p === WEN ? VOICE.sleepW : VOICE.sleepG); DIRECTOR.shot('bedroomWide'); const sv = SHOW.mode; await speak(s, p.name, p, null); }
+  if (r < .55) { DIRECTOR.shot(Math.random() < .5 ? 'bedroomWide' : 'stars'); for (let k = 0; k < 4 + Math.floor(Math.random() * 4); k++) { gusSnore(); await sleep(3200 + Math.random() * 1600); if (SHOW.mode !== 'night') break; } }
   else {
     SHOW.planter = true; DIRECTOR.shot('planter');
     let lines = null;
