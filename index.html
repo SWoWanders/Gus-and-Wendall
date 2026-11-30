@@ -2162,6 +2162,18 @@ const _fk = { m: new THREE.Matrix4(), a: new THREE.Vector3(), b: new THREE.Vecto
 const UKE_POSE = [-1.0, -.15, -.85, -.3, -.8, -1.0];   // fretting arm reaches along the neck, strumming hand rests over the soundhole
 const GRIP_AT = { stand_w: .3, stand_g: .22, watering_can: .88, toast: .3, book: .5, toothbrush: .3, carrot: .5, sprocket: .5, leftovers: .5 };   // where on the thing the hand closes (0 bottom, 1 top)
 const GRIP_YAW = { book: Math.PI / 2, carrot: Math.PI / 2 };
+// ---- sitting properly on the sofa ----
+// The sofa (p3: buildSeating at [1.5, 2.0], turned 90°) has its seat cushions' top at .55 and their front edge at x 1.94; the
+// back cushions lean from x ≈1.37 (seat level) to 1.45 (top). The hip joint sits one leg-radius above the cushion so the thighs
+// rest ON it. Gus's legs are short, so he sits like a small child: back to the cushions, legs straight out along the seat.
+// Wendell's are long, so he sits forward with his knees just past the edge, shins hanging down the front, and leans back a little.
+const SOFA_SEAT = { front: 1.94, top: .55, y0: 1.12, y1: 2.88 };
+function seatFit(p, x, y, heading, seatZ) {
+  if (Math.abs(heading - Math.PI / 2) > .25 || Math.abs(x - 1.62) > .2 || Math.abs(seatZ - .55) > .05 || y < SOFA_SEAT.y0 || y > SOFA_SEAT.y1) return null;
+  const s = p.s, z = SOFA_SEAT.top + s.legR + .006;
+  if (p.name === 'Gus') return { x: 1.63, z, hipX: -1.57, knX: 0, anX: -.47, torsoX: 0, shX: 0, shY: .05, elX: -.8 };
+  return { x: SOFA_SEAT.front + s.legR + .015 - s.thigh, z, hipX: -1.55, knX: 1.47, torsoX: -.25, shX: .25, shY: -.25, elX: -1.3 };
+}
 class Puppet {
   constructor(name) {
     const s = SPEC[name]; this.name = name; this.s = s;
@@ -2316,9 +2328,14 @@ class Puppet {
   setPlace(x, y, heading) { this.root.position.set(x, y, 0); this.heading = this.headingTarget = heading; }
   // ---- posture ----
   // standAt: where to stand up (clear of the seat). By default, a step forward off the front of the seat.
-  sit(x, y, heading, seatZ, standAt) { this.posture = 'sit'; this.root.position.set(x, y, Math.max(0, seatZ - this.s.hipH)); this.heading = this.headingTarget = heading;
-    this.standAt = standAt || [x + Math.sin(heading) * .45, y - Math.cos(heading) * .45]; }
-  stand() { if (this.posture === 'stand') return; const wasSit = this.posture === 'sit'; this.posture = 'stand'; this.root.position.z = this.standZ || 0;
+  sit(x, y, heading, seatZ, standAt) { this.posture = 'sit'; this.heading = this.headingTarget = heading;
+    this.standAt = standAt || [x + Math.sin(heading) * .45, y - Math.cos(heading) * .45];
+    // the sofa: settle properly on top of the cushion (see seatFit), not sunk into it
+    const fit = this.fit = seatFit(this, x, y, heading, seatZ);
+    if (fit) this.root.position.set(fit.x, y, fit.z - this.s.hipH); else this.root.position.set(x, y, Math.max(0, seatZ - this.s.hipH));
+    // the body arrives seated, so the legs arrive folded too (no sweeping down through the cushion on the way)
+    for (const side of [-1, 1]) { this.cur['hipX' + side] = fit ? fit.hipX : -1.45; this.cur['knX' + side] = fit ? fit.knX : 1.4; } }
+  stand() { if (this.posture === 'stand') return; this.fit = null; const wasSit = this.posture === 'sit'; this.posture = 'stand'; this.root.position.z = this.standZ || 0;
     if (wasSit && this.standAt) { this.root.position.x = this.standAt[0]; this.root.position.y = this.standAt[1]; } this.standAt = null; }
   // a walk that is replaced or cancelled still finishes, so nothing waits on it forever
   endMove() { const m = this.move; this.move = null; this.walking = false; if (m) m.resolve(); }
@@ -2341,6 +2358,8 @@ class Puppet {
     // posture
     if (this.posture === 'sit' || this.posture === 'tub') {
       for (const side of [-1, 1]) { base['hipX' + side] = -1.45; base['knX' + side] = this.posture === 'tub' ? 1.0 : 1.4; base['curl' + side] = .3; base['shX' + side] = -.2; base['elX' + side] = -.9; }
+      const F = this.posture === 'sit' && this.fit;
+      if (F) { base.torsoX += F.torsoX; for (const side of [-1, 1]) { base['hipX' + side] = F.hipX; base['knX' + side] = F.knX; base['shX' + side] = F.shX; base['shY' + side] = -side * F.shY; base['elX' + side] = F.elX; } }
     }
     if (this.posture === 'lie') { for (const side of [-1, 1]) { base['shY' + side] = -side * .05; base['elX' + side] = -.1; } base.headX = -.1; }
     // walking cycle
@@ -2400,7 +2419,7 @@ class Puppet {
       const cu = C['curl' + side];
       for (const [f1, f2] of A.fingers) { f1.rotation.x = -cu * 1.2; f2.rotation.x = -cu * 1.3; }
       A.thumb.rotation.x = -cu * .8;
-      L.hip.rotation.x = C['hipX' + side]; L.knee.rotation.x = C['knX' + side]; L.ankle.rotation.x = -C['hipX' + side] * .3;
+      L.hip.rotation.x = C['hipX' + side]; L.knee.rotation.x = C['knX' + side]; L.ankle.rotation.x = this.posture === 'sit' && this.fit && this.fit.anX !== undefined ? this.fit.anX : -C['hipX' + side] * .3;
     }
     // eyes: blink + brows + pupils toward look
     this.blinkT -= dt; if (this.blinkT < 0) { this.blink = .15; this.blinkT = 2.5 + Math.random() * 4; }
