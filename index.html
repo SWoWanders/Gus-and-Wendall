@@ -118,6 +118,8 @@
   <label for="kSize">Kokoro download</label>
   <select id="kSize"><option value="auto">Automatic: best quality that sounds right on this phone</option><option value="small">Small downloads only (about 90 MB)</option></select>
   <div class="row"><button class="btn" id="kStartB" type="button">Download and start Kokoro</button><button class="btn pri" id="kLabB" type="button">🎛 Voice Lab</button><button class="btn" id="kRecheck" type="button">Re-check sound</button></div>
+  <label for="kFast">Use all of this device's processor cores for Kokoro (much quicker; the page reloads once)</label>
+  <select id="kFast"><option value="true">On</option><option value="false">Off</option></select>
   <div class="note" id="kState">Kokoro is not started. Until it is ready, the phone voices are used.</div>
   <div class="note" id="kNowSet"></div>
   </div>
@@ -146,6 +148,21 @@
 } }
 </script>
 <script>
+  // Kokoro voices run several times faster with more than one processor core, which needs a small service worker (coi-sw.js)
+  (function () {
+    try {
+      var want = JSON.parse(localStorage.getItem('wg_ttsEng') || '"phone"') === 'kokoro' && JSON.parse(localStorage.getItem('wg_kFast') || 'true') !== false;
+      if (!want || !('serviceWorker' in navigator) || !window.isSecureContext || window.crossOriginIsolated) return;
+      navigator.serviceWorker.register('coi-sw.js').then(function (reg) {
+        // the first time, the page reloads once so the worker can switch the faster mode on
+        if (!navigator.serviceWorker.controller && !sessionStorage.getItem('wg_coiReload')) {
+          sessionStorage.setItem('wg_coiReload', '1');
+          var go = function () { location.reload(); };
+          if (reg.active) go(); else navigator.serviceWorker.addEventListener('controllerchange', go);
+        }
+      }).catch(function () {});
+    } catch (e) {}
+  })();
   // if the 3D library can't load, say so instead of a blank screen
   setTimeout(function () { if (!window.__wgReady) { var m = document.getElementById('startMsg'); if (m) m.textContent = 'The 3D library did not load. Check your internet connection and reload.'; } }, 20000);
 </script>
@@ -3583,7 +3600,7 @@ async function handle(m) {
             if (!c.known) { const clip = new Float32Array(t.audio); postMessage({ type: 'listen', cfg: c, data: clip, sr: t.sampling_rate || 24000 }, [clip.buffer]); q.ok = await new Promise(r => { verdict = r; }); if (!q.ok) q.why = 'sounded like noise'; }
           }
           postMessage({ type: 'checked', cfg: c, q });
-          if (q.ok) { patch(); let voices = null; try { voices = JSON.parse(JSON.stringify(tts.voices)); } catch {} postMessage({ type: 'ready', voices, cfg: c }); return; }
+          if (q.ok) { patch(); let voices = null; try { voices = JSON.parse(JSON.stringify(tts.voices)); } catch {} postMessage({ type: 'ready', voices, cfg: c, iso: self.crossOriginIsolated, cores: navigator.hardwareConcurrency || 1 }); return; }
         } catch (err) { postMessage({ type: 'checked', cfg: c, q: { ok: false, why: String((err && err.message) || err) } }); }
         try { if (tts && tts.model && tts.model.dispose) await tts.model.dispose(); } catch {}
         tts = null;
@@ -3658,7 +3675,9 @@ const KOKO = {
     }
     else if (m.type === 'ready') {
       this.state = 'ready'; this.voices = m.voices; this.device = m.cfg.device; store.set('kGood', m.cfg.model + m.cfg.device + m.cfg.dtype);
-      KASK.info(`✅ Kokoro is ready (${m.cfg.name}). Open the 🎛 Voice Lab to try voices.`, true);
+      this.cores = m.cfg.device === 'webgpu' ? 'graphics chip' : m.iso ? `${Math.min(4, Math.ceil(m.cores / 2))} processor cores` : '1 processor core';
+      diag('Kokoro: cross-origin isolated ' + m.iso + ', cores ' + m.cores + ' → ' + this.cores);
+      KASK.info(`✅ Kokoro is ready (${m.cfg.name}, using ${this.cores}). Open the 🎛 Voice Lab to try voices.`, true);
       this.status(`Kokoro is ready and passed its sound check (${m.cfg.name}). ${this.engine() === 'kokoro' ? 'Wendell and Gus are using it.' : 'Choose "Kokoro" above to use it in the show.'}`);
       diag('Kokoro ready: ' + m.cfg.model + ' ' + m.cfg.device + ' ' + m.cfg.dtype); KLAB.render(); this.pump();
     } else if (m.type === 'failed') { this.state = 'off'; KASK.info('Kokoro could not find a set-up that works on this phone: ' + m.msg + '. The phone voices carry on. Settings › Diagnostics has the details.', true); this.status('Kokoro could not load: ' + m.msg + '. The phone voices are used.'); diag('Kokoro failed: ' + m.msg); }
@@ -3694,7 +3713,7 @@ const KOKO = {
   // make the coming lines ahead of time, while the current one is being performed
   prefetch(lines) {
     if (!this.use() || !lines) return;
-    for (const L of lines.slice(0, 8)) { if (!L || !L.say) continue; const who = L.who === 'Wendell' || L.who === 'Gus' ? L.who : 'family'; this.make(L.say, this.specFor(who), 1, 0).catch(() => {}); }
+    for (const L of lines.slice(0, 8)) { if (!L || !L.say) continue; const who = L.who === 'Wendell' || L.who === 'Gus' ? L.who : 'family'; for (const t of kSplit(L.say)) this.make(t, this.specFor(who), 1, 0).catch(() => {}); }
   },
   async play(clip, onStart) {
     initAudio(); if (AC.state === 'suspended') try { await AC.resume(); } catch {}
@@ -3708,12 +3727,20 @@ const KOKO = {
   async speakLine(text, who, opts = {}) {
     const spec = opts.spec || this.specFor(who);
     const s2 = who === 'family' && opts.pitchMul ? { ...spec, pitch: spec.pitch * (1 + (opts.pitchMul - 1) * .35) } : spec;
-    const lab = who === 'lab' || opts.spec, made = this.make(text, s2, opts.rateMul || 1, lab ? 2 : 1);
-    if (lab) this.dropAhead();
-    const clip = lab ? await made : await Promise.race([made, new Promise((_, rej) => setTimeout(() => rej(new Error('took too long')), 45000))]);
-    await this.play(clip, opts.onStart);
+    const lab = who === 'lab' || opts.spec; if (lab) this.dropAhead();
+    const parts = kSplit(text), made = parts.map(t => this.make(t, s2, opts.rateMul || 1, lab ? 2 : 1));
+    for (let i = 0; i < made.length; i++) {
+      const clip = lab ? await made[i] : await Promise.race([made[i], new Promise((_, rej) => setTimeout(() => rej(new Error('took too long')), i ? 30000 : 45000))]);
+      await this.play(clip, opts.onStart);
+    }
   }
 };
+// a line in sentence-sized pieces (very short ones stay with their neighbour), so speech starts sooner
+function kSplit(text) {
+  const bits = String(text).match(/[^.!?…]+[.!?…]+["')\]]*\s*|[^.!?…]+$/g) || [text], out = [];
+  for (const b of bits.map(x => x.trim()).filter(Boolean)) { if (out.length && (out[out.length - 1].length < 28 || b.length < 12)) out[out.length - 1] += ' ' + b; else out.push(b); }
+  return out.length ? out : [text];
+}
 // lip sync from the real sound: how loud the voice is right now (0..1)
 const _kBuf = new Float32Array(512);
 function kokoroLevel(an) { an.getFloatTimeDomainData(_kBuf); let s = 0; for (let i = 0; i < _kBuf.length; i++) s += _kBuf[i] * _kBuf[i]; return Math.min(1, Math.sqrt(s / _kBuf.length) * 7); }
@@ -9473,8 +9500,9 @@ function wireUI() {
   $('#camMode').value = store.get('cam', 'director'); $('#camMode').onchange = e => { store.set('cam', e.target.value); setCamMode(); };
   $('#caps').value = store.get('caps', 'on'); $('#caps').onchange = e => { store.set('caps', e.target.value); if (e.target.value !== 'on') $('#cap').classList.remove('on'); };
   $('#viewer').value = store.get('viewer', ''); $('#viewer').onchange = e => store.set('viewer', e.target.value.trim());
-  $('#ttsEng').value = KOKO.engine(); $('#ttsEng').onchange = e => { store.set('ttsEng', e.target.value); if (e.target.value === 'kokoro') { initAudio(); KOKO.start(); } KOKO.status(KOKO.msg || ''); };
+  $('#ttsEng').value = KOKO.engine(); $('#ttsEng').onchange = e => { store.set('ttsEng', e.target.value); if (e.target.value === 'kokoro') { if (store.get('kFast', true) && !window.crossOriginIsolated && 'serviceWorker' in navigator) { toast('Reloading once to switch on the faster voices…'); setTimeout(() => location.reload(), 1200); return; } initAudio(); KOKO.start(); } KOKO.status(KOKO.msg || ''); };
   $('#kSize').value = store.get('kSize', 'auto'); $('#kSize').onchange = e => { store.set('kSize', e.target.value); if (KOKO.state !== 'off') { KOKO.stop(); KOKO.start(); } };
+  $('#kFast').value = String(store.get('kFast', true)); $('#kFast').onchange = e => { store.set('kFast', e.target.value === 'true'); if (e.target.value === 'true' && !window.crossOriginIsolated && KOKO.engine() === 'kokoro') { toast('Reloading once to switch on the faster voices…'); setTimeout(() => location.reload(), 1200); } else if (e.target.value === 'false' && navigator.serviceWorker) navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.unregister())); };
   $('#kStartB').onclick = () => { initAudio(); KOKO.start(); }; $('#kRecheck').onclick = () => { store.set('kGood', null); store.set('kBad', []); KOKO.stop(); initAudio(); KOKO.start(); }; $('#kLabB').onclick = () => KLAB.open(); renderVoiceNow();
   $('#vW').onchange = e => store.set('voice_Wendell', e.target.value); $('#vG').onchange = e => store.set('voice_Gus', e.target.value);
   $('#volM').value = store.get('volM', .35); $('#volM').oninput = e => { store.set('volM', +e.target.value); if (musicGain) { musicGain.gain.cancelScheduledValues(0); musicGain.gain.value = +e.target.value; } };
