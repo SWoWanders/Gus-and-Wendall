@@ -3563,8 +3563,9 @@ function patch() {
     return { audio: out.waveform.data, sampling_rate: 24000 };
   };
 }
-self.onmessage = async e => {
-  const m = e.data;
+let line = Promise.resolve();
+self.onmessage = e => { if (e.data.type === 'verdict') return handle(e.data); line = line.then(() => handle(e.data)); };
+async function handle(m) {
   try {
     if (m.type === 'load') {
       let lib; try { lib = await import('https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js'); } catch (err) { lib = await import('https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm'); }
@@ -3598,7 +3599,7 @@ self.onmessage = async e => {
       postMessage({ type: 'audio', id: m.id, data, sr: a.sampling_rate || 24000, blended: parts.length > 1 ? blendWorks : null }, [data.buffer]);
     }
   } catch (err) { current = null; postMessage({ type: m.type === 'load' ? 'failed' : 'error', id: m.id, msg: String((err && err.message) || err) }); }
-};`;
+}`;
 const KOKO = {
   state: 'off', worker: null, voices: null, jobs: new Map(), nextId: 1, cache: new Map(), queue: Promise.resolve(), pct: 0, blendOK: null,
   engine() { return store.get('ttsEng', 'phone'); },
@@ -3612,12 +3613,13 @@ const KOKO = {
     const size = store.get('kSize', 'auto'), gpu = 'gpu' in navigator, M = 'onnx-community/Kokoro-82M-v1.0-ONNX', MT = M + '-timestamped';
     const all = [
       { model: M, device: 'webgpu', dtype: 'fp32', name: 'best, on the graphics chip', mb: 330, gpu: 1 },
-      { model: M, device: 'wasm', dtype: 'fp32', name: 'best, on the processor', mb: 330 },
-      { model: M, device: 'wasm', dtype: 'q8', name: 'small, on the processor', mb: 90 },
+      { model: M, device: 'wasm', dtype: 'q8', name: 'small and quick, on the processor', mb: 90 },
       { model: MT, device: 'wasm', dtype: 'q8', name: 'small (second version), on the processor', mb: 90 },
+      { model: M, device: 'wasm', dtype: 'fp32', name: 'best, on the processor (slow on most phones)', mb: 330 },
       { model: MT, device: 'wasm', dtype: 'q4', name: 'smallest, on the processor', mb: 160 }
     ].filter(c => gpu || !c.gpu);
     let tries = size === 'small' ? all.filter(c => c.mb < 200) : all;
+    if (store.get('kGood', null) === M + 'wasmfp32' && !store.get('kTriedQ8', false)) { store.set('kGood', null); store.set('kTriedQ8', true); }   // the full model on the processor is too slow on phones: try the quick one first
     const good = store.get('kGood', null), bad = store.get('kBad', []);
     tries = tries.filter(c => !bad.includes(c.model + c.device + c.dtype));
     tries = tries.map(c => ({ ...c, known: c.model + c.device + c.dtype === good }));
@@ -3629,12 +3631,16 @@ const KOKO = {
     this.worker.onmessage = e => this.onMsg(e.data);
     this.worker.onerror = e => { this.state = 'off'; this.status('Kokoro stopped: ' + (e.message || 'worker error') + '. The phone voices are used.'); };
     this.worker.postMessage({ type: 'load', tries });
+    // ask the phone to keep the downloaded model (so it is not cleared to save space), and check whether it is already here
+    try { navigator.storage && navigator.storage.persist && navigator.storage.persist().then(ok => diag('Kokoro: storage kept on this phone: ' + ok)); } catch {}
+    this.fromPhone = false;
+    try { caches.open('transformers-cache').then(c => c.keys()).then(ks => { this.fromPhone = ks.some(r => /Kokoro-82M/.test(r.url) && /onnx/.test(r.url)); diag('Kokoro model already on this phone: ' + this.fromPhone + ' (' + ks.length + ' files saved)'); }).catch(() => {}); } catch {}
     store.set('kWanted', true);
   },
-  stop() { if (this.worker) this.worker.terminate(); this.worker = null; this.state = 'off'; for (const j of this.jobs.values()) j.rej(new Error('stopped')); this.jobs.clear(); this.cache.clear(); this.status('Kokoro is stopped. The phone voices are used.'); },
+  stop() { if (this.worker) this.worker.terminate(); this.worker = null; this.state = 'off'; for (const j of this.jobs.values()) j.rej(new Error('stopped')); for (const j of this.pending) j.rej(new Error('stopped')); this.pending = []; this.busy = null; this.jobs.clear(); this.cache.clear(); this.status('Kokoro is stopped. The phone voices are used.'); },
   onMsg(m) {
-    if (m.type === 'progress') { const p = Math.round(m.loaded / m.total * 100); if (p !== this.pct) { this.pct = p; this.status(`Downloading Kokoro… ${p}% of ${(m.total / 1e6).toFixed(0)} MB (only the first time)`); } }
-    else if (m.type === 'trying') { this.status(`Trying Kokoro (${m.cfg.name})…`); diag('Kokoro: trying ' + m.cfg.model + ' ' + m.cfg.device + ' ' + m.cfg.dtype); }
+    if (m.type === 'progress') { const p = Math.round(m.loaded / m.total * 100); if (p !== this.pct) { this.pct = p; this.status(this.fromPhone ? `Loading Kokoro from this phone… ${p}%` : `Downloading Kokoro… ${p}% of ${(m.total / 1e6).toFixed(0)} MB (only the first time)`); } }
+    else if (m.type === 'trying') { this.pct = -1; this.status(`Getting Kokoro ready (${m.cfg.name})…`); diag('Kokoro: trying ' + m.cfg.model + ' ' + m.cfg.device + ' ' + m.cfg.dtype); }
     else if (m.type === 'listen') {
       this.status('Listen: does this sound like a person speaking?');
       const ask = () => { KASK.show(`Kokoro sound check (${m.cfg.name}). Did that sound like a person saying "Hello there, this is a quick voice check"?`, ok => { try { if (this.playing) this.playing.stop(); } catch {} this.worker.postMessage({ type: 'verdict', ok }); }, () => this.play({ data: m.data, sr: m.sr, pitch: 1 })); };
@@ -3647,34 +3653,41 @@ const KOKO = {
     else if (m.type === 'ready') {
       this.state = 'ready'; this.voices = m.voices; this.device = m.cfg.device; store.set('kGood', m.cfg.model + m.cfg.device + m.cfg.dtype);
       this.status(`Kokoro is ready and passed its sound check (${m.cfg.name}). ${this.engine() === 'kokoro' ? 'Wendell and Gus are using it.' : 'Choose "Kokoro" above to use it in the show.'}`);
-      diag('Kokoro ready: ' + m.cfg.model + ' ' + m.cfg.device + ' ' + m.cfg.dtype); KLAB.render();
+      diag('Kokoro ready: ' + m.cfg.model + ' ' + m.cfg.device + ' ' + m.cfg.dtype); KLAB.render(); this.pump();
     } else if (m.type === 'failed') { this.state = 'off'; this.status('Kokoro could not load: ' + m.msg + '. The phone voices are used.'); diag('Kokoro failed: ' + m.msg); }
     else if (m.type === 'audio' || m.type === 'error') {
-      const j = this.jobs.get(m.id); if (!j) return; this.jobs.delete(m.id);
-      if (m.type === 'error') j.rej(new Error(m.msg)); else { if (m.blended != null && this.blendOK == null) { this.blendOK = m.blended; if (!m.blended) diag('Kokoro: voice mixing is not available in this version; the strongest voice in each mix is used'); } j.res({ data: m.data, sr: m.sr }); }
+      const j = this.jobs.get(m.id); this.busy = null; setTimeout(() => this.pump(), 0); if (!j) return; this.jobs.delete(m.id);
+      if (m.type === 'audio') { const sec = m.data.length / (m.sr || 24000), took = (performance.now() - j.t0) / 1000; this.lastMade = { sec, took }; if (sec > .3) this.stats.push(took / sec); if (this.stats.length > 20) this.stats.shift(); }
+      if (m.type === 'error') j.rej(new Error(m.msg)); else { if (m.blended != null && this.blendOK == null) { this.blendOK = m.blended; if (!m.blended) diag('Kokoro: voice mixing is not available in this version; the strongest voice in each mix is used'); } j.res({ data: m.data, sr: m.sr, pitch: j.pitch }); }
     }
   },
-  // the worker makes one line at a time, in order (so lines made ahead of time are ready in order)
-  make(text, spec, rateMul = 1) {
+  // the worker makes one line at a time. Lab requests go first, then the line the show needs now, then lines made ahead.
+  pending: [], busy: null, stats: [],
+  make(text, spec, rateMul = 1, prio = 1) {
     const pitch = clamp(+spec.pitch || 1, .6, 1.6), speed = clamp((+spec.speed || 1) * rateMul / pitch, .5, 2);
     const key = JSON.stringify([text, spec.parts, pitch.toFixed(3), speed.toFixed(3)]);
-    if (this.cache.has(key)) return this.cache.get(key);
-    const pr = new Promise((res, rej) => {
-      this.queue = this.queue.then(() => new Promise(done => {
-        if (this.state !== 'ready') { rej(new Error('Kokoro is not ready')); return done(); }
-        const id = this.nextId++, t = setTimeout(() => { if (this.jobs.has(id)) { this.jobs.delete(id); rej(new Error('took too long')); done(); } }, 25000);
-        this.jobs.set(id, { res: v => { clearTimeout(t); res({ ...v, pitch }); done(); }, rej: e => { clearTimeout(t); rej(e); done(); } });
-        this.worker.postMessage({ type: 'say', id, text, parts: spec.parts, speed });
-      }));
-    });
+    const old = this.cache.get(key);
+    if (old) { const j = this.pending.find(x => x.key === key); if (j && j.prio < prio) j.prio = prio; return old; }
+    const pr = new Promise((res, rej) => { this.pending.push({ key, text, parts: spec.parts, speed, pitch, prio, res, rej, n: this.nextId++ }); });
     pr.catch(() => this.cache.delete(key));
     this.cache.set(key, pr); if (this.cache.size > 60) this.cache.delete(this.cache.keys().next().value);
+    this.pump();
     return pr;
   },
+  pump() {
+    if (this.busy || this.state !== 'ready' || !this.pending.length) return;
+    this.pending.sort((a, b) => b.prio - a.prio || a.n - b.n);
+    const j = this.busy = this.pending.shift(); j.t0 = performance.now();
+    this.jobs.set(j.n, j);
+    this.worker.postMessage({ type: 'say', id: j.n, text: j.text, parts: j.parts, speed: j.speed });
+  },
+  dropAhead() { this.pending = this.pending.filter(j => { if (j.prio > 0) return true; this.cache.delete(j.key); j.rej(new Error('cancelled')); return false; }); },
+  // how many seconds it takes this phone to make one second of speech
+  rtf() { const s = this.stats.slice(-6); return s.length ? s.reduce((a, b) => a + b, 0) / s.length : 0; },
   // make the coming lines ahead of time, while the current one is being performed
   prefetch(lines) {
     if (!this.use() || !lines) return;
-    for (const L of lines.slice(0, 8)) { if (!L || !L.say) continue; const who = L.who === 'Wendell' || L.who === 'Gus' ? L.who : 'family'; this.make(L.say, this.specFor(who)).catch(() => {}); }
+    for (const L of lines.slice(0, 8)) { if (!L || !L.say) continue; const who = L.who === 'Wendell' || L.who === 'Gus' ? L.who : 'family'; this.make(L.say, this.specFor(who), 1, 0).catch(() => {}); }
   },
   async play(clip, onStart) {
     initAudio(); if (AC.state === 'suspended') try { await AC.resume(); } catch {}
@@ -3688,7 +3701,9 @@ const KOKO = {
   async speakLine(text, who, opts = {}) {
     const spec = opts.spec || this.specFor(who);
     const s2 = who === 'family' && opts.pitchMul ? { ...spec, pitch: spec.pitch * (1 + (opts.pitchMul - 1) * .35) } : spec;
-    const clip = await this.make(text, s2, opts.rateMul || 1);
+    const lab = who === 'lab' || opts.spec, made = this.make(text, s2, opts.rateMul || 1, lab ? 2 : 1);
+    if (lab) this.dropAhead();
+    const clip = lab ? await made : await Promise.race([made, new Promise((_, rej) => setTimeout(() => rej(new Error('took too long')), 45000))]);
     await this.play(clip, opts.onStart);
   }
 };
@@ -3754,7 +3769,8 @@ const KLAB = {
   },
   render() {
     if (!this.built) return; const d = document.getElementById('voiceLab'), $k = s => d.querySelector(s), ready = KOKO.state === 'ready';
-    $k('#kLabState').textContent = KOKO.msg || (ready ? 'Kokoro is ready.' : 'Kokoro is not started yet. It downloads once (about 90 MB, or about 330 MB for the best quality), then stays on this device.');
+    const r = KOKO.rtf(), speedNote = r ? ` Speed on this phone: ${r < 1 ? 'quicker than speaking (good for the show)' : 'about ' + r.toFixed(1) + ' seconds of work for each second of speech'}.` : '';
+    $k('#kLabState').textContent = (KOKO.msg ? KOKO.msg + speedNote : '') || (ready ? 'Kokoro is ready.' : 'Kokoro is not started yet. It downloads once (about 90 MB, or about 330 MB for the best quality), then stays on this device.');
     $k('#kLabGo').style.display = KOKO.state === 'off' ? '' : 'none';
     for (const b of d.querySelectorAll('#kHear,#kOnW,#kOnG,.kPlay')) b.disabled = !ready;
     const m = this.mix, tot = m.parts.reduce((s, p) => s + p.w, 0) || 1;
@@ -3780,7 +3796,10 @@ const KLAB = {
   async hear(spec) {
     if (KOKO.state !== 'ready') { toast('Start Kokoro first'); return; }
     if (!spec.parts.some(p => p.w > 0)) { toast('Turn up at least one voice'); return; }
-    try { toast('Making the voice…', 1500); if (KOKO.playing) try { KOKO.playing.stop(); } catch {} await KOKO.speakLine(this.text(), 'lab', { spec }); }
+    try {
+      toast('Making the voice… (a few seconds on a phone)', 4000); if (KOKO.playing) try { KOKO.playing.stop(); } catch {}
+      await KOKO.speakLine(this.text(), 'lab', { spec, onStart: () => { const L = KOKO.lastMade; if (L) toast(`Made ${L.sec.toFixed(1)} s of speech in ${L.took.toFixed(1)} s`, 3500); } });
+    }
     catch (e) { toast('Kokoro: ' + e.message, 5000); }
   },
   async tryOn(who) {
