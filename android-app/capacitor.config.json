@@ -1,0 +1,9 @@
+{
+  "appId": "io.github.swowanders.gusandwendall",
+  "appName": "Wendell & Gus",
+  "webDir": "www",
+  "backgroundColor": "#111111",
+  "android": {
+    "allowMixedContent": false
+  }
+}
