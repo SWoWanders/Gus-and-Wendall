@@ -3619,9 +3619,11 @@ async function handle(m) {
 }`;
 const KOKO = {
   state: 'off', worker: null, voices: null, jobs: new Map(), nextId: 1, cache: new Map(), queue: Promise.resolve(), pct: 0, blendOK: null,
-  engine() { return store.get('ttsEng', 'phone'); },
+  // opened through the Kokoro helper (http://127.0.0.1:8880/): the voices are right here, so use them unless told otherwise
+  atHelper: /^(127\.0\.0\.1|localhost):8880$/.test(location.host),
+  engine() { return store.get('ttsEng', this.atHelper ? 'local' : 'phone'); },
   use() { return (this.engine() === 'kokoro' || this.engine() === 'local') && this.state === 'ready'; },
-  LOCAL: 'http://127.0.0.1:8880',
+  LOCAL: /^(127\.0\.0\.1|localhost):8880$/.test(location.host) ? location.origin : 'http://127.0.0.1:8880',
   // the Kokoro helper on this computer (see the "Start Kokoro" file): quicker than the browser on most laptops
   async startLocal() {
     if (this.state === 'ready' && this.mode === 'local') return true;
@@ -3634,7 +3636,7 @@ const KOKO = {
       KLAB.render(); this.pump(); return true;
     } catch (e) {
       this.state = 'off'; this.mode = null;
-      this.status('The Kokoro helper is not running on this computer. Double-click "Start Kokoro" in your Documents › Kokoro Helper folder, wait for "Ready!", then choose this again. Until then the phone voices are used.');
+      this.status(this.atHelper ? 'The Kokoro helper window was closed. Double-click "Start Kokoro" again; until then the phone voices are used.' : 'This page cannot reach the Kokoro helper (browsers often block a web page from talking to programs on the computer). Double-click "Start Kokoro" in Documents › Kokoro Helper: it opens the show at http://127.0.0.1:8880/, where the helper\'s voices work.');
       diag('Kokoro helper not found: ' + e.message);
       clearTimeout(this.retryT); if (this.engine() === 'local') this.retryT = setTimeout(() => { if (this.engine() === 'local' && this.state !== 'ready') this.startLocal(); }, 15000);
       return false;
