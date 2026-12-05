@@ -922,7 +922,7 @@ function buildKitchen() {
   for (const [cx, r, hgt] of [[.3, .08, .24], [.5, .07, .2], [.68, .06, .16]]) { kp.cyl([cx, 6.22, .92 + hgt / 2], r, hgt, M.CeramicOrange, { segs: 24 }); kp.cyl([cx, 6.22, .92 + hgt + .012], r + .005, .024, M.Teak, { segs: 24 }); }
   kp.cyl([.75, 4.62, .83], .16, .06, M.Teak, { segs: 32, r2: .18 });
   for (const [dx, dy, m] of [[0, 0, M.Orange], [.07, .05, M.Orange], [-.07, .04, M.Apple]]) kp.sphere([.75 + dx, 4.62 + dy, .89], .045, m, { segs: 14, rings: 8 });
-  for (let i = 0; i < 5; i++) kp.cyl([2.05, 4.72, 1.007 + i * .014], .12, .012, M.CeramicWhite, { segs: 32, r2: .125 });
+  for (let i = 0; i < 5; i++) kp.cyl([2.05, 4.72, .806 + i * .014], .12, .012, M.CeramicWhite, { segs: 32, r2: .125 });
   kp.build('props');
   // toaster + bread box
   new Part('Toaster', .02).box([1.05, 6.2, 1.02], [.26, .16, .2], M.Chrome).box([1.05, 6.2, 1.121], [.2, .03, .004], M.Black).box([1.19, 6.2, 1.0], [.02, .03, .05], M.Black).build('kitchen');
@@ -5022,7 +5022,7 @@ const SWOW_SHELF_STICKER = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2
 // The shelf: the console's front is two open cubbies. Wendell's records stand upright, tight, in alphabetical
 // order by artist (of course). Gus's lean against the divider, a little higher-spirited.
 // ============================================================================
-const REC = { albums: [], byKey: {}, tweens: [], hands: [], pile: [], onPlatter: null, busy: false, spin: 0, spinT: 0, needle: false, progress: 0, autoReturn: 0 };
+const REC = { atWork: new Set(), stall: new Map(), albums: [], byKey: {}, tweens: [], hands: [], pile: [], onPlatter: null, busy: false, spin: 0, spinT: 0, needle: false, progress: 0, autoReturn: 0 };
 // layout (root-local, metres, Z up): console x .06-.52, y .12-.98, top at .62
 const RC = {
   top: .62, front: .52, cubbyFloor: .13, cubbyTop: .58, divider: [.54, .56],
@@ -5200,7 +5200,7 @@ REC.Q_UP = Q_UPRIGHT_FACING; REC.hold = (...a) => holdOn(...a); REC.qAxes = qAxe
 const easeIO = k => k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
 // a prop never moves until the hands holding it have actually arrived on it (no telekinesis)
 function engaged(h) { const k = h.p[h.key + 'K'] || 0, e = h.p[h.key + 'Err']; return k > .93 && e != null && e < .03; }
-async function handsReady(o) { const t0 = performance.now(); while (performance.now() - t0 < 1800) { const hs = REC.hands.filter(h => h.o === o); if (!hs.length || hs.every(engaged)) return; await sleep(40); } }
+async function handsReady(o) { const t0 = performance.now(); while (performance.now() - t0 < 3500) { const hs = REC.hands.filter(h => h.o === o); if (!hs.length || hs.every(engaged)) return; await sleep(40); } }
 // place: the move ends by setting the thing down exactly where it belongs (the fingers follow it rather than it them)
 async function tweenTo(o, B, ms, via, place) {
   await handsReady(o);
@@ -5228,6 +5228,9 @@ function handTargets() {
 function recPre(dt) {
   for (const T of REC.tweens) {
     if (T.o.userData.lastSnap) T.o.userData.lastSnap = null;
+    // no telekinesis: while a hand on it has slipped off, the move waits for the hand (never more than 2.5 s)
+    const hs = REC.hands.filter(h => h.o === T.o), off = hs.length && hs.some(h => (h.p[h.key + 'K'] || 0) < .8 || (h.p[h.key + 'Err'] ?? 1) > .06) && !(T.place && T.t / T.dur > .6);
+    T.stall = off ? (T.stall || 0) + dt : 0; if (off && T.stall < 2.5) continue;
     T.t += dt; const k = Math.min(1, T.t / T.dur), e = easeIO(k);
     if (T.via) { const m = T.via, u = 1 - e; T.o.position.set(0, 0, 0).addScaledVector(T.A.p, u * u).addScaledVector(m.p, 2 * u * e).addScaledVector(T.B.p, e * e); T.o.quaternion.copy(e < .5 ? T.A.q.clone().slerp(m.q, e * 2) : m.q.clone().slerp(T.B.q, e * 2 - 1)); }
     else { T.o.position.lerpVectors(T.A.p, T.B.p, e); T.o.quaternion.slerpQuaternions(T.A.q, T.B.q, e); }
@@ -5471,16 +5474,16 @@ async function recShelve(p, al, quick) {
   al.state = 'shelf'; letGoAll(p);
 }
 async function recPress(p, quick) {
-  const b = REC.arm.btn; holdOn(p, 1, b, [0, 0, .012], { want: [0, -1, 0] }); p.reach.point = true; await sleep(ms(700, quick));
+  const b = REC.arm.btn; holdOn(p, 1, b, [0, 0, .012], { want: [0, -1, 0] }); p.reach.point = true; await handsReady(b); await sleep(ms(250, quick));
   REC.arm.btnPress = 1; SFX.click(); await sleep(ms(250, quick)); letGo(p, 1); await sleep(ms(300, quick));
 }
 async function recCue(p, up, quick) {
-  const c = REC.arm.cueG; holdOn(p, -1, c, [.024, 0, .006], { want: [0, -1, 0] }); await sleep(ms(700, quick));
+  const c = REC.arm.cueG; holdOn(p, -1, c, [.024, 0, .006], { want: [0, -1, 0] }); await handsReady(c); await sleep(ms(250, quick));
   REC.arm.cue = up ? 1 : 0; REC.arm.lift = up ? 1 : 0; SFX.click(); await sleep(ms(600, quick)); letGo(p, -1); await sleep(ms(300, quick));
 }
 async function recSwing(p, toYaw, quick) {
   // a finger under the little lift tab on the headshell; the arm swings gently, held up off the record
-  const A = REC.arm; REC.manual = true; holdOn(p, -1, A.liftG, [RC.armLen + .016, .01, -.004], { want: [0, -1, 0], grip: .5 }); await sleep(ms(700, quick));
+  const A = REC.arm; REC.manual = true; holdOn(p, -1, A.liftG, [RC.armLen + .016, .01, -.004], { want: [0, -1, 0], grip: .5 }); await handsReady(A.liftG); await sleep(ms(250, quick));
   const y0 = A.yaw, t0 = performance.now(), dur = ms(1500, quick);
   while (performance.now() - t0 < dur) { const k = easeIO((performance.now() - t0) / dur); A.yaw = y0 + (toYaw - y0) * k; await sleep(30); }
   A.yaw = toYaw; await sleep(ms(300, quick)); letGo(p, -1); await sleep(ms(300, quick)); REC.manual = false;
@@ -5587,6 +5590,7 @@ async function biscuitRecordSkit() {
   await say('Gus', 'Wendell! Can I play you my Lightning Biscuit record? Pretty please, with crumbs on top?', 'excited', 'jump');
   await say('Wendell', "Of course you may. But records are delicate, Gus. Let's do it the careful way. I'll tell you each step.", 'happy', 'nod');
   await say('Gus', "The careful way. I'm ready!", 'excited');
+  REC.atWork.add(GUS);                 // from here he stays facing his work, even while they talk
   const beat = async stage => {
     GUS.look = null; SHOW.camLock = false;
     if (stage === 'takeOut') { await say('Wendell', "First, slide the album out by its spine. Slowly, and straight out, so the corners don't get bent.", 'thinking'); recShot('shelf'); }
@@ -5614,15 +5618,15 @@ async function biscuitRecordSkit() {
   GUS.look = WEN; WEN.look = GUS; await sleep(1500);
   // the needle is down and the song begins: off they go
   await biscuitDream({ duration: SHOW.testDreamDur || (REAL.el && REAL.el.duration && isFinite(REAL.el.duration) ? REAL.el.duration : (MUSIC.playing && MUSIC.playing.real ? 352 : 60)), endShot: [V(...REC_SHOTS.deck[0]), V(...REC_SHOTS.deck[1])] });
-  recShot('deck'); GUS.faceToward(...RC.wenWatch); WEN.faceToward(...RC.gusAt.deck); GUS.look = WEN; WEN.look = GUS;
+  REC.atWork.delete(GUS); recShot('deck'); GUS.faceToward(...RC.wenWatch); WEN.faceToward(...RC.gusAt.deck); GUS.look = WEN; WEN.look = GUS;
   await say('Gus', 'What did you think of that?', 'excited');
   await say('Wendell', 'That was... something!', 'surprised');
   await say('Gus', 'Something good?', 'happy'); await say('Wendell', 'Something loud. And... rather wonderful.', 'happy', 'nod');
   await say('Wendell', 'Now, putting a record away is just as important as playing it. Lift the arm with the cue lever, and bring it home to its rest.', 'thinking');
-  recShot('deck'); await stopRecordCareful(GUS);
+  REC.atWork.add(GUS); GUS.faceToward(.3, GUS.pos().y); recShot('deck'); await stopRecordCareful(GUS);
   await say('Gus', 'Arm home. Platter off.', 'happy');
   await say('Wendell', "Wait for it to stop turning. Then label and edges, into the inner sleeve, and into the cover with the sleeve's opening facing up, so the record can't slip out.", 'thinking');
-  recShot('hands'); await putRecordAway(GUS);
+  recShot('hands'); await putRecordAway(GUS); REC.atWork.delete(GUS);
   SHOW.camLock = false; await say('Gus', 'And back on the shelf, standing up straight!', 'excited');
   await say('Wendell', 'Standing straight, so it never warps. You handled that like a true record collector, Gus.', 'happy', 'nod');
   await say('Gus', 'Thanks for teaching me, Wendell. My biscuit is safe and sound.', 'happy', 'hug');
@@ -5640,7 +5644,7 @@ function previewWake() {
   SHOW.mode = 'day'; SHOW.camLock = false; applyLight();
 }
 function recResetInstant() {
-  REC.tweens = []; REC.hands = []; letGoAll(WEN); letGoAll(GUS); REC.discIn = null; REC.needle = false; REC.busy = false; REC.manual = false; REC.spinT = 0;
+  REC.tweens = []; REC.hands = []; REC.atWork.clear(); letGoAll(WEN); letGoAll(GUS); REC.discIn = null; REC.needle = false; REC.busy = false; REC.manual = false; REC.spinT = 0;
   if (REC.arm) { REC.arm.yaw = 0; REC.arm.lift = 0; REC.arm.cue = 0; }
   for (const al of REC.albums) { if (al.disc.parent !== COLL.props) COLL.props.attach(al.disc); al.inner.visible = al.disc.visible = false; applyPose(al.jacket, shelfPose(al)); al.state = 'shelf'; al.holds = al; al.inner.userData.holds = null; }
   REC.onPlatter = null; REC.inHand = null; REC.pile = [];
@@ -5688,7 +5692,7 @@ async function wrongSleeveSkit() {
   await Promise.all([
     (async () => { await goTo(WEN, 'records'); await WEN.walkPath([RC.gusAt.shelf]); WEN.faceToward(.3, RC.gusAt.shelf[1]); })(),
     (async () => { await sleep(900); await goTo(GUS, 'records'); await GUS.walkPath([RC.wenWatch]); GUS.faceToward(...RC.gusAt.shelf); })()]);
-  REC.busy = true;
+  REC.busy = true; REC.atWork.add(WEN);
   try {
     recShot('shelf'); await recTakeOut(WEN, MZ, q);
     recShot('hands'); await recSleeveOut(WEN, MZ, q); await recJacketDown(WEN, MZ, q);
@@ -5704,7 +5708,7 @@ async function wrongSleeveSkit() {
     await say('Gus', "Then where's Mozart?", 'thinking');
     await say('Wendell', 'I have a hunch. Gus, come and hold your album for me, please.', 'thinking');
     // Gus comes to hold his own cover steady while Wendell draws the sleeve out of it
-    const gusComes = (async () => { await GUS.walkPath([GUS_HOLD]); GUS.faceToward(GUS_HOLD[0], .5); })();
+    const gusComes = (async () => { REC.atWork.add(GUS); await GUS.walkPath([GUS_HOLD]); GUS.faceToward(GUS_HOLD[0], .5); })();
     recShot('shelf'); await recTakeOut(WEN, LB, q); await gusComes;
     recShot('hands2');
     const J = LB.jacket, JG = P_([.6, .7, .82], Q_FOR_W());
@@ -5742,7 +5746,7 @@ async function wrongSleeveSkit() {
     recShot('wide'); await stepTo(WEN, RC.gusAt.deck);
     await recPress(WEN, q); REC.spinT = 3.5; await recCue(WEN, true, q); await recSwing(WEN, yawForRadius(.14), q); await recCue(WEN, false, q);
     REC.needle = true; REC.spinT = 0; SFX.needle();
-  } finally { REC.busy = false; REC.manual = false; letGoAll(WEN); letGoAll(GUS); }
+  } finally { REC.busy = false; REC.manual = false; REC.atWork.clear(); letGoAll(WEN); letGoAll(GUS); }
   await sleep(700); startAlbumMusic(MZ); SHOW.camLock = false;
   WEN.faceToward(...GUS.pos().toArray().slice(0, 2)); GUS.faceToward(...WEN.pos().toArray().slice(0, 2));
   await say('Gus', "It's kind of nice. Fancy, but nice.", 'happy', 'nod');
@@ -6925,11 +6929,12 @@ function freeSpotNear(x, y, avoid, minD = PERSONAL, maxR = .9) {
 }
 function onFloor(p) { return p.posture === 'stand' && p.root.position.z < .3 && !p.hop; }
 // the big solid things a standing puppet must never walk into: [x0, x1, y0, y1]
-const SOLIDS = [[3.55, 4.35, 5.72, 6.44], [.06, .52, .12, .98]];
+const SOLIDS = [[3.55, 4.35, 5.72, 6.44], [.06, .52, .12, .98], [.06, 2.95, 4.2, 4.95, .07]];   // fridge, record console, kitchen peninsula (Gus's big round head needs a little more room there)
 function keepOutOfSolids(p) {
   if (!p || p.posture !== 'stand' || FANT.on) return;
-  const c = p.root.position, R = (p === GUS ? .22 : .15) + .02;
-  for (const [x0, x1, y0, y1] of SOLIDS) {
+  const c = p.root.position, R0 = (p === GUS ? .22 : .15) + .02;
+  for (const [x0, x1, y0, y1, gx] of SOLIDS) {
+    const R = R0 + (p === GUS ? gx || 0 : 0);
     const nx = clamp(c.x, x0, x1), ny = clamp(c.y, y0, y1), dx = c.x - nx, dy = c.y - ny, d = Math.hypot(dx, dy);
     if (d >= R) continue;
     if (d > 1e-4) { c.x = nx + dx / d * R; c.y = ny + dy / d * R; }
@@ -6938,8 +6943,9 @@ function keepOutOfSolids(p) {
 }
 // a walk target nudged out of the big solids, so nobody aims for a spot inside the fridge and walks on the spot forever
 function freeSpot(p, t) {
-  const R = (p === GUS ? .22 : .15) + .06; let [x, y] = t;
-  for (const [x0, x1, y0, y1] of SOLIDS) {
+  const R0 = (p === GUS ? .22 : .15) + .06; let [x, y] = t;
+  for (const [x0, x1, y0, y1, gx] of SOLIDS) {
+    const R = R0 + (p === GUS ? gx || 0 : 0);
     const nx = clamp(x, x0, x1), ny = clamp(y, y0, y1), dx = x - nx, dy = y - ny, d = Math.hypot(dx, dy);
     if (d >= R) continue;
     if (d > 1e-4) { x = nx + dx / d * R; y = ny + dy / d * R; }
@@ -7349,7 +7355,8 @@ async function performLine(L) {
   const listener = p ? other(p) : GUS;
   if (p) {
     p.emotion = L.e || emoFor(L.say);
-    if (!p.move && p.posture === 'stand' && !L.a && p.root.position.z < .3) {
+    const atWork = typeof REC !== 'undefined' && (REC.atWork.has(p) || REC.hands.some(h => h.p === p) || (p.reach && p.reach.on) || (p.reach2 && p.reach2.on));   // hands busy with a prop: keep facing the work
+    if (!atWork && !p.move && p.posture === 'stand' && !L.a && p.root.position.z < .3) {
       const tgt = roomOf(listener.pos().x, listener.pos().y) === roomOf(p.pos().x, p.pos().y) && listener !== p ? listener.pos() : V(...(ANCH[roomOf(p.pos().x, p.pos().y)] || ANCH.living)[0]);
       const A = V(...(ANCH[roomOf(p.pos().x, p.pos().y)] || ANCH.living)[0]), tx = tgt.x * .7 + A.x * .3, ty = tgt.y * .7 + A.y * .3;
       if (Math.hypot(tx - p.pos().x, ty - p.pos().y) > .2) p.faceToward(tx, ty);
@@ -7357,7 +7364,7 @@ async function performLine(L) {
     const camLook = L.toViewer || L.g === 'turn_to_camera';
     p.look = camLook ? root.worldToLocal(camera.position.clone()) : (roomOf(listener.pos().x, listener.pos().y) === roomOf(p.pos().x, p.pos().y) ? listener : null);
     if (p.planterLook && SHOW.planter && p === GUS) p.look = V(-.27, 3.5, 1.66);
-    if (L.g && GEST[L.g]) p.play(L.g);
+    if (L.g && GEST[L.g] && !atWork) p.play(L.g);
   }
   if (SHOW.planter && p === GUS) GUS.look = V(-.27, famIdx >= 0 ? FAMILY[famIdx].y : 3.5, 1.68);
   if (listener && p) { listener.look = p; if (Math.random() < .3) setTimeout(() => listener.play(Math.random() < .5 ? 'nod' : 'thinking', 1), 600); }
@@ -8961,6 +8968,18 @@ const DIRECTOR = {
   },
   // can the camera at P actually see the point (no wall, furniture or lamp in the way)?
   clearView(P, target) {
+    // a puppet close in front of the lens (Gus's big hat filling the bottom of the frame) spoils the shot too
+    const dir = target.clone().sub(P), span = dir.length(); dir.normalize();
+    const tanH = Math.tan(camera.fov * DEG / 2) * .95;
+    for (const q of [WEN, GUS]) {
+      const hq = this.head(q); if (hq.distanceTo(target) < .25) continue;
+      const c = q.root.position;
+      for (const [pt, r] of [[hq.clone().add(V(0, 0, .1)), q.s.headR * 1.5 + .04], [V(c.x, c.y, hq.z * .55), q === GUS ? .27 : .19]]) {
+        const rel = pt.clone().sub(P), along = rel.dot(dir); if (along <= .05 || along > Math.min(1.4, span - .2)) continue;
+        const perp = rel.addScaledVector(dir, -along).length();
+        if ((perp - r) / along < tanH) return false;
+      }
+    }
     const a = toW(...P.toArray()), b = toW(...target.toArray()), d = b.clone().sub(a), len = d.length(); if (len < .05) return true;
     _camRay.set(a, d.normalize()); _camRay.far = len - .22;
     const hits = _camRay.intersectObjects([COLL.arch, COLL.ext, COLL.living, COLL.kitchen, COLL.bedroom, COLL.bath, COLL.props], true);
@@ -9002,7 +9021,9 @@ const DIRECTOR = {
   wide(p) {
     const o = other(p), room = roomOf(p.pos().x, p.pos().y), list = ANCH[room] || ANCH.living, same = roomOf(o.pos().x, o.pos().y) === room;
     const mid = same ? this.head(p).add(this.head(o)).multiplyScalar(.5) : this.head(p);
-    const all = list.map(a => V(...a)).sort((X, Y) => this.facing(p, Y) - this.facing(p, X)), A = all.find(X => this.clearView(X, mid)) || all[0];
+    const base = list.map(a => V(...a)), more = [];
+    for (const X of base) for (const k of [.25, .45, .6]) { const Y = X.clone().lerp(mid, k); Y.z = Math.max(Y.z, mid.z + .25); more.push(Y); }   // stepping in past whoever blocks the corner
+    const all = [...base, ...more].sort((X, Y) => this.facing(p, Y) - this.facing(p, X)), A = all.find(X => this.clearView(X, mid) && X.distanceTo(mid) > .9) || all[0];
     return [A, mid];
   },
   onLine(L, p, famIdx) {
