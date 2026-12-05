@@ -3606,7 +3606,7 @@ const KOKO = {
   use() { return this.engine() === 'kokoro' && this.state === 'ready'; },
   specFor(who) { const s = store.get('kVoice_' + who, null); return s && s.parts && s.parts.length ? s : K_DEFAULTS[who] || K_DEFAULTS.family; },
   label(spec) { const tot = spec.parts.reduce((s, p) => s + p.w, 0) || 1; return spec.parts.map(p => `${p.id} ${Math.round(p.w / tot * 100)}%`).join(' + ') + ` · pitch ${(+spec.pitch).toFixed(2)} · speed ${(+spec.speed).toFixed(2)}`; },
-  status(msg) { this.msg = msg; for (const id of ['#kState', '#kLabState']) { const el = document.querySelector(id); if (el) el.textContent = msg; } },
+  status(msg) { this.msg = msg; if (this.state === 'loading') KASK.info(msg); for (const id of ['#kState', '#kLabState']) { const el = document.querySelector(id); if (el) el.textContent = msg; } },
   start() {
     if (this.state === 'loading' || this.state === 'ready') return;
     if (!window.Worker) { this.status('This browser cannot run Kokoro (no web workers).'); return; }
@@ -3619,11 +3619,16 @@ const KOKO = {
       { model: MT, device: 'wasm', dtype: 'q4', name: 'smallest, on the processor', mb: 160 }
     ].filter(c => gpu || !c.gpu);
     let tries = size === 'small' ? all.filter(c => c.mb < 200) : all;
-    if (store.get('kGood', null) === M + 'wasmfp32' && !store.get('kTriedQ8', false)) { store.set('kGood', null); store.set('kTriedQ8', true); }   // the full model on the processor is too slow on phones: try the quick one first
+    if (store.get('kGood', null) === M + 'wasmfp32' && !store.get('kTriedQ8', false)) { const h = store.get('kHeard', []); if (!h.includes(M + 'wasmfp32')) store.set('kHeard', [...h, M + 'wasmfp32']); store.set('kGood', null); store.set('kTriedQ8', true); }   // the full model on the processor is too slow on phones: try the quick one first
     const good = store.get('kGood', null), bad = store.get('kBad', []);
     tries = tries.filter(c => !bad.includes(c.model + c.device + c.dtype));
-    tries = tries.map(c => ({ ...c, known: c.model + c.device + c.dtype === good }));
-    if (good) tries.sort((a, b) => (b.model + b.device + b.dtype === good) - (a.model + a.device + a.dtype === good));
+    const heard = store.get('kHeard', []);
+    if (good && !heard.includes(good)) heard.push(good);
+    tries = tries.map(c => ({ ...c, known: heard.includes(c.model + c.device + c.dtype) }));
+    // order: the one that worked last time; the graphics chip; the quick one; then anything already confirmed on this phone; then the rest
+    const kk = c => c.model + c.device + c.dtype, rank = c => kk(c) === good ? 0 : c.device === 'webgpu' ? 1 : (c.model === M && c.dtype === 'q8') ? 2 : c.known ? 3 : 4;
+    tries.sort((a, b) => rank(a) - rank(b));
+    if (false) tries.sort((a, b) => (b.model + b.device + b.dtype === good) - (a.model + a.device + a.dtype === good));
     if (!tries.length) { store.set('kBad', []); tries = all; }
     this.state = 'loading'; this.status('Starting Kokoro. The first time it downloads its voice model (about 90 to 330 MB) and checks that it sounds right on this phone; after that it is kept on this device.');
     try { this.worker = new Worker(URL.createObjectURL(new Blob([KOKO_WORKER], { type: 'text/javascript' })), { type: 'module' }); }
@@ -3648,13 +3653,15 @@ const KOKO = {
     }
     else if (m.type === 'checked') {
       const k = m.cfg.model + m.cfg.device + m.cfg.dtype; diag('Kokoro check (' + m.cfg.device + ' ' + m.cfg.dtype + '): ' + JSON.stringify(m.q));
+      if (m.q.ok) { const h = store.get('kHeard', []); if (!h.includes(k)) store.set('kHeard', [...h, k]); }
       if (!m.q.ok) { const bad = store.get('kBad', []); if (!bad.includes(k)) store.set('kBad', [...bad, k]); this.status(`That set-up ${m.q.why === 'sounded like noise' ? 'made noise instead of speech' : 'did not work'} on this phone; trying another…`); }
     }
     else if (m.type === 'ready') {
       this.state = 'ready'; this.voices = m.voices; this.device = m.cfg.device; store.set('kGood', m.cfg.model + m.cfg.device + m.cfg.dtype);
+      KASK.info(`✅ Kokoro is ready (${m.cfg.name}). Open the 🎛 Voice Lab to try voices.`, true);
       this.status(`Kokoro is ready and passed its sound check (${m.cfg.name}). ${this.engine() === 'kokoro' ? 'Wendell and Gus are using it.' : 'Choose "Kokoro" above to use it in the show.'}`);
       diag('Kokoro ready: ' + m.cfg.model + ' ' + m.cfg.device + ' ' + m.cfg.dtype); KLAB.render(); this.pump();
-    } else if (m.type === 'failed') { this.state = 'off'; this.status('Kokoro could not load: ' + m.msg + '. The phone voices are used.'); diag('Kokoro failed: ' + m.msg); }
+    } else if (m.type === 'failed') { this.state = 'off'; KASK.info('Kokoro could not find a set-up that works on this phone: ' + m.msg + '. The phone voices carry on. Settings › Diagnostics has the details.', true); this.status('Kokoro could not load: ' + m.msg + '. The phone voices are used.'); diag('Kokoro failed: ' + m.msg); }
     else if (m.type === 'audio' || m.type === 'error') {
       const j = this.jobs.get(m.id); this.busy = null; setTimeout(() => this.pump(), 0); if (!j) return; this.jobs.delete(m.id);
       if (m.type === 'audio') { const sec = m.data.length / (m.sr || 24000), took = (performance.now() - j.t0) / 1000; this.lastMade = { sec, took }; if (sec > .3) this.stats.push(took / sec); if (this.stats.length > 20) this.stats.shift(); }
@@ -3819,13 +3826,21 @@ function renderVoiceNow() { const el = document.getElementById('kNowSet'); if (e
 
 // a small question card for the sound check
 const KASK = {
+  el() { let d = document.getElementById('kAsk'); if (!d) { d = document.createElement('div'); d.id = 'kAsk'; d.className = 'panel'; d.style.cssText = 'z-index:60;top:auto;bottom:calc(20px + env(safe-area-inset-bottom));max-height:none'; document.body.appendChild(d); } return d; },
+  // a progress card while Kokoro gets ready (closes itself a little after the last message)
+  info(msg, last) {
+    const d = this.el(); if (d.dataset.asking === '1') return;
+    d.innerHTML = `<div style="font-size:14px">🎙 ${String(msg).replace(/</g, '&lt;')}</div><div class="row" style="margin-top:6px"><button class="btn" id="kHide">Hide</button></div>`;
+    d.classList.remove('hidden'); d.querySelector('#kHide').onclick = () => d.classList.add('hidden');
+    clearTimeout(this.t); if (last) this.t = setTimeout(() => d.classList.add('hidden'), 9000);
+  },
   show(q, done, replay) {
-    let d = document.getElementById('kAsk');
-    if (!d) { d = document.createElement('div'); d.id = 'kAsk'; d.className = 'panel'; d.style.cssText = 'z-index:60;top:auto;bottom:calc(20px + env(safe-area-inset-bottom));max-height:none'; document.body.appendChild(d); }
+    const d = this.el();
+    d.dataset.asking = '1'; clearTimeout(this.t);
     d.innerHTML = `<div style="font-size:14px;margin-bottom:8px">${q}</div><div class="row"><button class="btn pri" id="kYes">✅ Yes, clear speech</button><button class="btn" id="kNo">❌ No, noise: try another</button><button class="btn" id="kAgain">🔁 Play again</button></div>`;
     d.classList.remove('hidden');
-    d.querySelector('#kYes').onclick = () => { d.classList.add('hidden'); done(true); };
-    d.querySelector('#kNo').onclick = () => { d.classList.add('hidden'); done(false); };
+    d.querySelector('#kYes').onclick = () => { d.dataset.asking = ''; d.classList.add('hidden'); done(true); };
+    d.querySelector('#kNo').onclick = () => { d.dataset.asking = ''; d.classList.add('hidden'); done(false); };
     d.querySelector('#kAgain').onclick = () => replay && replay();
   }
 };
