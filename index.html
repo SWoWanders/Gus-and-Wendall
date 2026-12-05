@@ -2164,7 +2164,7 @@ function seatFit(p, x, y, heading, seatZ) {
   if (Math.abs(heading - Math.PI / 2) > .25 || Math.abs(x - 1.62) > .2 || Math.abs(seatZ - .55) > .05 || y < SOFA_SEAT.y0 || y > SOFA_SEAT.y1) return null;
   const s = p.s, z = SOFA_SEAT.top + s.legR + .006;
   if (p.name === 'Gus') return { x: 1.63, z, hipX: -1.57, knX: 0, anX: -.47, torsoX: 0, shX: 0, shY: .05, elX: -.8 };
-  return { x: SOFA_SEAT.front + s.legR + .015 - s.thigh, z, hipX: -1.55, knX: 1.47, torsoX: -.25, shX: .25, shY: -.25, elX: -1.3 };
+  return { x: SOFA_SEAT.front + s.legR + .015 - s.thigh, z, hipX: -1.55, knX: 1.47, torsoX: -.25, shX: .25, shY: .22, shZ: -.5, elX: -1.3 };   // upper arms hanging at his sides, forearms angled in to rest the hands on his lap
 }
 class Puppet {
   constructor(name) {
@@ -2351,7 +2351,7 @@ class Puppet {
     if (this.posture === 'sit' || this.posture === 'tub') {
       for (const side of [-1, 1]) { base['hipX' + side] = -1.45; base['knX' + side] = this.posture === 'tub' ? 1.0 : 1.4; base['curl' + side] = .3; base['shX' + side] = -.2; base['elX' + side] = -.9; }
       const F = this.posture === 'sit' && this.fit;
-      if (F) { base.torsoX += F.torsoX; for (const side of [-1, 1]) { base['hipX' + side] = F.hipX; base['knX' + side] = F.knX; base['shX' + side] = F.shX; base['shY' + side] = -side * F.shY; base['elX' + side] = F.elX; } }
+      if (F) { base.torsoX += F.torsoX; for (const side of [-1, 1]) { base['hipX' + side] = F.hipX; base['knX' + side] = F.knX; base['shX' + side] = F.shX; base['shY' + side] = -side * F.shY; base['shZ' + side] = side * (F.shZ || 0); base['elX' + side] = F.elX; } }
     }
     if (this.posture === 'lie') { for (const side of [-1, 1]) { base['shY' + side] = -side * .05; base['elX' + side] = -.1; } base.headX = -.1; }
     // walking cycle
