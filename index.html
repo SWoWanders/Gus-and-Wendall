@@ -113,7 +113,7 @@
   <input type="text" id="viewer" maxlength="30" placeholder="friend">
   <h4>Sound</h4>
   <label for="ttsEng">Voices</label>
-  <select id="ttsEng"><option value="phone">Phone voices (built into this phone)</option><option value="kokoro">Kokoro (free, open voices that run on this phone)</option></select>
+  <select id="ttsEng"><option value="phone">Phone voices (built into this phone)</option><option value="kokoro">Kokoro (free, open voices that run in this browser)</option><option value="local">Kokoro on this computer (the Kokoro helper; quickest on a laptop)</option></select>
   <div id="kBox">
   <label for="kSize">Kokoro download</label>
   <select id="kSize"><option value="auto">Automatic: best quality that sounds right on this phone</option><option value="small">Small downloads only (about 90 MB)</option></select>
@@ -3620,12 +3620,34 @@ async function handle(m) {
 const KOKO = {
   state: 'off', worker: null, voices: null, jobs: new Map(), nextId: 1, cache: new Map(), queue: Promise.resolve(), pct: 0, blendOK: null,
   engine() { return store.get('ttsEng', 'phone'); },
-  use() { return this.engine() === 'kokoro' && this.state === 'ready'; },
+  use() { return (this.engine() === 'kokoro' || this.engine() === 'local') && this.state === 'ready'; },
+  LOCAL: 'http://127.0.0.1:8880',
+  // the Kokoro helper on this computer (see the "Start Kokoro" file): quicker than the browser on most laptops
+  async startLocal() {
+    if (this.state === 'ready' && this.mode === 'local') return true;
+    this.mode = 'local'; this.state = 'loading';
+    try {
+      const r = await fetch(this.LOCAL + '/health', { cache: 'no-store' }); const j = await r.json();
+      if (!j.ok) throw new Error('not ready');
+      this.voices = Object.fromEntries((j.voices || []).map(id => [id, {}])); this.state = 'ready'; this.cores = 'the Kokoro helper on this computer';
+      this.status('Kokoro helper found on this computer. Wendell and Gus are using it.'); diag('Kokoro helper ready: ' + (j.voices || []).length + ' voices');
+      KLAB.render(); this.pump(); return true;
+    } catch (e) {
+      this.state = 'off'; this.mode = null;
+      this.status('The Kokoro helper is not running on this computer. Double-click "Start Kokoro" in your Documents › Kokoro Helper folder, wait for "Ready!", then choose this again. Until then the phone voices are used.');
+      diag('Kokoro helper not found: ' + e.message);
+      clearTimeout(this.retryT); if (this.engine() === 'local') this.retryT = setTimeout(() => { if (this.engine() === 'local' && this.state !== 'ready') this.startLocal(); }, 15000);
+      return false;
+    }
+  },
   specFor(who) { const s = store.get('kVoice_' + who, null); return s && s.parts && s.parts.length ? s : K_DEFAULTS[who] || K_DEFAULTS.family; },
   label(spec) { const tot = spec.parts.reduce((s, p) => s + p.w, 0) || 1; return spec.parts.map(p => `${p.id} ${Math.round(p.w / tot * 100)}%`).join(' + ') + ` · pitch ${(+spec.pitch).toFixed(2)} · speed ${(+spec.speed).toFixed(2)}`; },
   status(msg) { this.msg = msg; if (this.state === 'loading') KASK.info(msg); for (const id of ['#kState', '#kLabState']) { const el = document.querySelector(id); if (el) el.textContent = msg; } },
   start() {
+    if (this.engine() === 'local') { if (this.mode !== 'local' && this.worker) this.stop(); return this.startLocal(); }
+    if (this.mode === 'local') { this.state = 'off'; this.mode = null; }
     if (this.state === 'loading' || this.state === 'ready') return;
+    this.mode = 'worker';
     if (!window.Worker) { this.status('This browser cannot run Kokoro (no web workers).'); return; }
     const size = store.get('kSize', 'auto'), gpu = 'gpu' in navigator, M = 'onnx-community/Kokoro-82M-v1.0-ONNX', MT = M + '-timestamped';
     const all = [
@@ -3705,6 +3727,13 @@ const KOKO = {
     this.pending.sort((a, b) => b.prio - a.prio || a.n - b.n);
     const j = this.busy = this.pending.shift(); j.t0 = performance.now();
     this.jobs.set(j.n, j);
+    if (this.mode === 'local') {
+      fetch(this.LOCAL + '/speak', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: j.text, parts: j.parts, speed: j.speed }) })
+        .then(async r => { if (!r.ok) throw new Error('helper error ' + r.status + ' ' + (await r.text()).slice(0, 120)); return { sr: +(r.headers.get('X-Sample-Rate') || 24000), buf: await r.arrayBuffer() }; })
+        .then(x => this.onMsg({ type: 'audio', id: j.n, data: new Float32Array(x.buf), sr: x.sr }),
+          e => { this.onMsg({ type: 'error', id: j.n, msg: e.message }); if (/fetch|network/i.test(e.message)) { this.state = 'off'; this.mode = null; this.startLocal(); } });
+      return;
+    }
     this.worker.postMessage({ type: 'say', id: j.n, text: j.text, parts: j.parts, speed: j.speed });
   },
   dropAhead() { this.pending = this.pending.filter(j => { if (j.prio > 0) return true; this.cache.delete(j.key); j.rej(new Error('cancelled')); return false; }); },
@@ -9500,7 +9529,7 @@ function wireUI() {
   $('#camMode').value = store.get('cam', 'director'); $('#camMode').onchange = e => { store.set('cam', e.target.value); setCamMode(); };
   $('#caps').value = store.get('caps', 'on'); $('#caps').onchange = e => { store.set('caps', e.target.value); if (e.target.value !== 'on') $('#cap').classList.remove('on'); };
   $('#viewer').value = store.get('viewer', ''); $('#viewer').onchange = e => store.set('viewer', e.target.value.trim());
-  $('#ttsEng').value = KOKO.engine(); $('#ttsEng').onchange = e => { store.set('ttsEng', e.target.value); if (e.target.value === 'kokoro') { if (store.get('kFast', true) && !window.crossOriginIsolated && 'serviceWorker' in navigator) { toast('Reloading once to switch on the faster voices…'); setTimeout(() => location.reload(), 1200); return; } initAudio(); KOKO.start(); } KOKO.status(KOKO.msg || ''); };
+  $('#ttsEng').value = KOKO.engine(); $('#ttsEng').onchange = e => { store.set('ttsEng', e.target.value); if (e.target.value === 'local') { initAudio(); KOKO.start(); return; } if (e.target.value === 'kokoro') { if (store.get('kFast', true) && !window.crossOriginIsolated && 'serviceWorker' in navigator) { toast('Reloading once to switch on the faster voices…'); setTimeout(() => location.reload(), 1200); return; } initAudio(); KOKO.start(); } KOKO.status(KOKO.msg || ''); };
   $('#kSize').value = store.get('kSize', 'auto'); $('#kSize').onchange = e => { store.set('kSize', e.target.value); if (KOKO.state !== 'off') { KOKO.stop(); KOKO.start(); } };
   $('#kFast').value = String(store.get('kFast', true)); $('#kFast').onchange = e => { store.set('kFast', e.target.value === 'true'); if (e.target.value === 'true' && !window.crossOriginIsolated && KOKO.engine() === 'kokoro') { toast('Reloading once to switch on the faster voices…'); setTimeout(() => location.reload(), 1200); } else if (e.target.value === 'false' && navigator.serviceWorker) navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.unregister())); };
   $('#kStartB').onclick = () => { initAudio(); KOKO.start(); }; $('#kRecheck').onclick = () => { store.set('kGood', null); store.set('kBad', []); KOKO.stop(); initAudio(); KOKO.start(); }; $('#kLabB').onclick = () => KLAB.open(); renderVoiceNow();
@@ -9652,7 +9681,7 @@ function init() {
     $('#start').classList.add('hidden'); $('#hud').classList.remove('hidden');
     if (store.get('lOn', 'off') === 'on') startLocal();
     else if (!workerUrl()) setTimeout(() => toast('Tip: in ⚙ Settings, tap "Download and start" for free on-phone minds, so the AI writes new stories.', 8000), 1500);
-    if (KOKO.engine() === 'kokoro') KOKO.start();   // already downloaded before: it loads from this device
+    if (KOKO.engine() === 'kokoro' || KOKO.engine() === 'local') KOKO.start();   // already downloaded before: it loads from this device
     if (!SHOW.started) { SHOW.started = true; SHOW.lastLineEnd = performance.now(); showLoop(); }
   };
   document.addEventListener('visibilitychange', () => { if (!('speechSynthesis' in window)) return; if (document.hidden) speechSynthesis.cancel(); else { try { speechSynthesis.resume(); } catch {} } });
