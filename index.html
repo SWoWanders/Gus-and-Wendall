@@ -586,30 +586,53 @@ function buildFlowerbox() {
   for (let y = y0 + .18; y < y1 - .1; y += .26) box.box([x0 - .004, y, (zb + zt) / 2 - .02], [.012, .07, .2], M.TrimCream);
   box.box([xc, yc, zt - .05], [dep - 2 * t, y1 - y0 - 2 * t, .04], M.Soil);
   box.build('ext');
-  const fl = new Part('Flowerbox_Flowers'), n = 11;
+  const fl = new Part('Flowerbox_Flowers'), n = 11, used = [0, 0];
   for (let i = 0; i < n; i++) {
     let fy = y0 + .12 + (y1 - y0 - .24) * (i + uni(-.3, .3)) / (n - 1);
     const fx = xc + uni(-.1, .1);
     let hgt = uni(.35, .7);
     // leave a little gap in front of the stepladder, so Gus's face shows through when he visits
-    if (Math.abs(fy - 3.5) < .24) { fy = 3.5 + Math.sign(fy - 3.5 || 1) * .26; hgt *= .75; }
-    if (i === 4) hgt = .4;   // the tulip: low enough that its red cup sits right in the shot
+    // (two flowers pushed out of the gap used to land on the very same spot, one right in front of the other: spread them)
+    if (Math.abs(fy - 3.5) < .24) { const sd = Math.sign(fy - 3.5 || 1), k = used[sd > 0 ? 1 : 0]++; fy = 3.5 + sd * (.26 + k * .11); hgt *= .75; }
     const base = [fx, fy, zt - .04], head = [fx - uni(.02, .1), fy + uni(-.06, .06), zt + hgt];
     fl.rod(base, head, .012, M.Stem, 8);
     for (let k = 0; k < 2; k++) { const lz = zt + hgt * uni(.2, .55), side = k ? 1 : -1; fl.sphere([fx - .01, fy + side * .06, lz], .07, M.Leaf, { scale: [.25, 1, .45], rot: [side * 25, 0, 0], segs: 12, rings: 6 }); }
     const r = uni(.06, .11), petal = pick(M.petals), centre = pick([M.Mustard, M.Black, M.Ebony, M.Orange]), petals = 5 + Math.floor(rand() * 4);
-    if (i === 4) {
-      // one red tulip, right beside the Thimblewhistles' house: a cup of six petals, as big as its neighbours
-      const red = mat('TulipRed', '#D2232E', .5), redD = mat('TulipRedDark', '#A8141F', .55), T = .085, hz = head[2] - .02;
-      fl.sphere([head[0], head[1], hz], T * .85, redD, { scale: [.9, .9, 1.2], segs: 16, rings: 10 });
-      for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2, rr = T * (k % 2 ? .45 : .58);
-        fl.sphere([head[0] + Math.cos(a) * rr, head[1] + Math.sin(a) * rr, hz + T * .2], T * .8, k % 2 ? redD : red, { scale: [.42, .75, 1.5], rot: [0, 0, a / DEG], segs: 12, rings: 8 }); }
-      continue;
-    }
     fl.sphere([head[0] - .01, head[1], head[2]], r * .4, centre, { scale: [.6, 1, 1], segs: 14, rings: 7 });
     for (let k = 0; k < petals; k++) { const a = 2 * Math.PI * k / petals; fl.sphere([head[0], head[1] + r * .8 * Math.cos(a), head[2] + r * .8 * Math.sin(a)], r * .55, petal, { scale: [.3, 1, .6], rot: [a / DEG, 0, 0], segs: 12, rings: 6 }); }
   }
+  buildTulip(fl, xc - .07, 3.67, zt - .04, .19);
   REF.flowers = fl.build('ext');
+}
+// one red tulip beside the Thimblewhistles' house: six pointed petals in a cup (three outside, three inside),
+// a gently curving stem and the long, broad leaves tulips have
+function buildTulip(fl, x, y, z0, hgt) {
+  const red = mat('TulipRed', '#D2232E', .5), redD = mat('TulipRedDark', '#A8141F', .55), leaf = mat('TulipLeaf', '#4F8A3A', .6);
+  red.side = redD.side = THREE.DoubleSide;
+  const lean = [x - .03, y + .02, z0 + hgt];                        // the flower head, leaning a little toward the window
+  fl.path([[x, y, z0], [x - .004, y + .006, z0 + hgt * .5], [x - .02, y + .016, z0 + hgt * .86], lean], .007, M.Stem);
+  // the leaves: long, broad and folded, rising from the soil and curving out
+  for (const [ang, len, tilt] of [[25, .2, 16], [200, .17, 22]]) {
+    const d = Math.sin(tilt * DEG) * len * .5;
+    fl.sphere([x + Math.cos(ang * DEG) * (.012 + d), y + Math.sin(ang * DEG) * (.012 + d), z0 + len * .48], .05, leaf,
+      { scale: [.14, .5, len / .1], rot: [-tilt * Math.sin(ang * DEG), tilt * Math.cos(ang * DEG), 0], segs: 16, rings: 14 });
+  }
+  // the cup: each petal is a slice of a tulip-shaped curve, narrowed to a point at the top
+  const prof = [[0, 0], [.012, .005], [.022, .02], [.029, .04], [.032, .06], [.032, .08], [.03, .098], [.027, .112], [.024, .122]].map(([r, h]) => new THREE.Vector2(r, h));
+  for (let k = 0; k < 6; k++) {
+    const inner = k % 2 === 1, span = Math.PI * 2 / 3 * (inner ? 1.0 : 1.04), start = (k >> 1) * Math.PI * 2 / 3 + (inner ? Math.PI / 3 : 0) - span / 2;
+    const sc = inner ? .8 : 1, g = new THREE.LatheGeometry(prof.map(v => new THREE.Vector2(v.x * sc, v.y * (inner ? .88 : 1))), 18, start, span);
+    const pa = g.attributes.position, mid = start + span / 2;
+    for (let n = 0; n < pa.count; n++) {
+      const px = pa.getX(n), py = pa.getY(n), pz = pa.getZ(n), r = Math.hypot(px, pz); if (r < 1e-6) continue;
+      let a = Math.atan2(px, pz); const v = py / (.122 * (inner ? .88 : 1));
+      const pinch = Math.max(0, (v - .62) / .38); a = mid + (a - mid) * (1 - .92 * Math.pow(pinch, 1.3));   // narrow toward a pointed tip
+      const rr = r * (1 + (inner ? 0 : .04) * Math.sin(Math.PI * v)) * (1 + .08 * pinch);   // tips flare out a touch
+      pa.setXYZ(n, Math.sin(a) * rr, py, Math.cos(a) * rr);
+    }
+    g.computeVertexNormals(); g.rotateX(Math.PI / 2);
+    fl._add(g, inner ? redD : red, mtx([lean[0], lean[1], lean[2] - .006], [6, -4, k * 7], [1.15, 1.15, 1.15]));
+  }
 }
 
 // ============================================================================
@@ -9418,7 +9441,7 @@ const DIRECTOR = {
   pos: V(2.2, -1.7, 2.0), look: V(2.5, 2, .9), goalPos: V(2.2, -1.7, 2.0), goalLook: V(2.5, 2, .9), drift: 0, lastTypes: [], reactUntil: 0, reactTarget: null,
   set(pos, look, cut = true) { this.goalPos.copy(pos); this.goalLook.copy(look); if (cut) { this.pos.copy(pos); this.look.copy(look); } this.drift = 0; },
   shot(name) {
-    if (name === 'planter') this.set(V(-.95, 3.5, 1.72), V(.3, 3.5, 1.9));
+    if (name === 'planter') this.set(V(-1.05, 3.5, 2.15), V(-.2, 3.5, 1.72));   // looking down into the box: the house, Sally's hole and bowl, the tulip, and Gus at the window
     if (name === 'bedroomWide') this.set(V(5.3, .35, 1.35), V(7.5, 2.0, .75));
     if (name === 'stars') this.set(V(6.05, 1.9, 1.8), V(8.0, 1.9, 1.05));
   },
@@ -9497,7 +9520,7 @@ const DIRECTOR = {
   onLine(L, p, famIdx) {
     if (store.get('cam', 'director') !== 'director' || SHOW.camLock) return;
     if (SHOW.planter && (famIdx >= 0 || p === GUS)) {
-      if (famIdx >= 0 && Math.random() < .6) { const f = FAMILY[famIdx]; this.set(V(-1.0, f.y - .25, 1.78), V(-.25, f.y, 1.68)); }
+      if (famIdx >= 0 && Math.random() < .6) { const f = FAMILY[famIdx]; this.set(V(-.92, f.y - .22, 2.05), V(-.24, f.y, 1.66)); }
       else this.shot('planter');
       return;
     }
