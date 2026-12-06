@@ -1069,7 +1069,9 @@ function buildBedroom() {
   }
   const smile = [-.017, -.009, 0, .009, .017].map((x, k) => [x, -.0455, .184 - Math.cos((k - 2) / 2.2) * .006 + .006]);
   for (let k = 0; k < smile.length - 1; k++) stitches(sp, smile[k], smile[k + 1], 1, T, .0019);
-  sp.rod([0, 0, .244], [.006, 0, .282], .004, M.Rob_teal, 8); sp.sphere([.007, 0, .29], .014, M.Rob_red, { segs: 14, rings: 10 });   // antenna + pompom
+  // antenna + pompom; the pompom has its own material so it can glow red while Sprocket beeps
+  if (!M.Rob_antenna) { M.Rob_antenna = M.Rob_red.clone(); M.Rob_antenna.emissive = new THREE.Color('#FF2A1A'); M.Rob_antenna.emissiveIntensity = 0; }
+  sp.rod([0, 0, .244], [.006, 0, .282], .004, M.Rob_teal, 8); sp.sphere([.007, 0, .29], .014, M.Rob_antenna, { segs: 14, rings: 10 });
   sp.rod([0, .04, .11], [0, .058, .11], .004, M.Brass, 8);                                      // wind-up key in his back
   for (const sx of [-1, 1]) sp.sphere([sx * .012, .06, .11], .011, M.Brass, { segs: 12, rings: 8, scale: [1, .3, .7] });
   regItem('sprocket', sp.build('props', { loc: [6.5, 1.0, .555], rotZ: 0 }), 'Sprocket');
@@ -2687,6 +2689,11 @@ class Puppet {
       it.obj.quaternion.setFromAxisAngle(_hz, this.heading + (GRIP_YAW[key] || 0));
       const off = _hv3.set(cx, cy, zg).applyQuaternion(it.obj.quaternion);
       it.obj.position.copy(loc).addScaledVector(n, r * .55 + .01).sub(off);
+      if (it.wiggle) {   // a wound-up toy buzzing in the hand
+        const t = (performance.now() - it.wiggle.t0) / 1000, sec = it.wiggle.secs;
+        if (t > sec) it.wiggle = null;
+        else { const k = Math.min(1, t / .2, (sec - t) / .4) * .09; it.obj.quaternion.multiply(_hq.setFromEuler(new THREE.Euler(Math.sin(t * 47) * k, Math.sin(t * 31 + 1) * k, Math.sin(t * 23 + 2) * k * 1.5))); }
+      }
     }
   }
   dropRef(item) { for (const s of [-1, 1]) if (this.holding[s] === item) this.holding[s] = null; }
@@ -2956,6 +2963,21 @@ const SFX = {
   snore() { if (SNORE.play()) return; this.snoreSynth(); },
   snoreSynth() { noise(1.4, .3, 0, 260, 'lowpass'); tone(62, 1.3, 'sawtooth', .06, 0, sfxGain, 48); tone(55, 1.2, 'square', .025, .05); tone(900, .7, 'sine', .035, 1.6, sfxGain, 1500); noise(.6, .06, 1.6, 2500, 'bandpass'); },
   hum() { const notes = [392, 440, 494, 440, 392, 330]; notes.forEach((f, i) => tone(f, .25, 'sine', .05, i * .26)); },
+  // Sprocket coming to life: squeaky robot beeps (hz37, freesound.org, CC0), a different stretch of the recording each time
+  sprocketBeeps(len = 2.4, vol = .7) {
+    if (!AC) return;
+    const go = buf => { const s = AC.createBufferSource(), g = AC.createGain(), t = AC.currentTime, st = Math.random() * Math.max(0, buf.duration - len);
+      s.buffer = buf; s.playbackRate.value = .97 + Math.random() * .08; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .03);
+      g.gain.setValueAtTime(vol, t + len - .25); g.gain.linearRampToValueAtTime(0, t + len);
+      const an = AC.createAnalyser(); an.fftSize = 256; s.connect(an); an.connect(g); g.connect(sfxGain); s.start(t, st, len);
+      // his red antenna ball glows with each beep
+      const m = M.Rob_antenna, d = new Float32Array(256), end = performance.now() + len * 1000 + 100;
+      const tick = () => { if (!m) return; if (performance.now() > end) { m.emissiveIntensity = 0; return; }
+        an.getFloatTimeDomainData(d); let e = 0; for (const v of d) e = Math.max(e, Math.abs(v)); const want = Math.min(3, e / (buf._peak || (buf._peak = Math.max(.01, ...buf.getChannelData(0).filter((_, i) => i % 64 === 0).map(Math.abs)))) * 3.2), cur = m.emissiveIntensity; m.emissiveIntensity = want > cur ? cur + (want - cur) * .7 : cur * .82; requestAnimationFrame(tick); };
+      requestAnimationFrame(tick); };
+    if (SFX._beepBuf) return go(SFX._beepBuf);
+    fetch('sounds/sprocket-beeps.mp3').then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(a => AC.decodeAudioData(a)).then(buf => { SFX._beepBuf = buf; go(buf); }).catch(() => {});
+  },
   // Gus winding Sprocket's key: a real wind-up ratchet (timgormly, freesound.org, CC0), one click-turn per twist of his wrist
   wind(turns = 4) {
     if (!AC) return;
@@ -7592,7 +7614,8 @@ async function doAction(p, act) {
     }
     case 'wind': {
       if (p.held() !== 'sprocket') await doAction(p, 'take_sprocket');
-      p.play('wind'); SFX.wind(); usedProp('sprocket'); await sleep(2000); return;
+      p.play('wind'); SFX.wind(); usedProp('sprocket'); await sleep(2100);
+      SFX.sprocketBeeps(); sprocketWiggle(p, 2.4); await sleep(600); return;   // wound up, Sprocket beeps and jiggles in Gus's hand
     }
     case 'read': {
       if (p.held() !== 'book') await doAction(p, 'take_book');
@@ -7845,6 +7868,13 @@ async function performLine(L) {
   if (ABORT.on) throw new Error('stopped by the watchdog');
   if (!L || !L.say) return;
   const p = L.who === 'Wendell' ? WEN : L.who === 'Gus' ? GUS : null, famIdx = FAMILY.findIndex(f => f.key === L.who);
+  // Gus only says what Sprocket "says" when Sprocket is with him: written skit lines fetch him first, passing remarks are skipped
+  if (L.who === 'Gus' && L.say && SPROCKET_SAYS.test(L.say) && !sprocketNear(GUS)) {
+    if (!L.scripted) return;
+    try { await withTimeout(doAction(GUS, 'take_sprocket'), 15000); } catch {}
+    if (!sprocketNear(GUS)) return;
+  }
+  if (L.who === 'Gus' && L.say && SPROCKET_SAYS.test(L.say)) setTimeout(() => { SFX.sprocketBeeps(1.4, .35); }, 150);   // and Sprocket chimes in
   SHOW.recentSay = [...(SHOW.recentSay || []).slice(-3), L.say || ''];
   KOKO.prefetch([L]);                 // start making the voice now, while any walking or action before the line happens
   if (L.a && p) { try { await withTimeout(doAction(p, L.a), /^(play|stop)\b/.test(L.a) ? 120000 : 25000); } catch (e) { diag(`Action ${L.a} failed: ${e.message}`); } }
@@ -8075,6 +8105,15 @@ async function runStoryline(st) {
   if (st.planterUsed || st.element === 'planter') MEM.journal.push({ t: Date.now(), note: `Big Gus visited about "${st.title}".` });
   saveMem();
 }
+// is Sprocket with Gus right now: in his hand, or close by in the same room?
+function sprocketNear(p) {
+  const it = ITEMS.sprocket; if (!it || it.gone) return false; if (it.holder === p) return true;
+  const w = it.obj.getWorldPosition(new THREE.Vector3()), q = root.worldToLocal(w), g = p.pos();
+  return roomOf(q.x, q.y) === roomOf(g.x, g.y) && Math.hypot(q.x - g.x, q.y - g.y) < 2.2;
+}
+const SPROCKET_SAYS = /\bSprocket(?:'s)?\s+(?:says|said|thinks|agrees|wants|likes|loves|votes|beeps|beeped|squeaks|squeaked|is (?:beeping|squeaking|saying)|told|vote|idea)\b/i;
+// a wound-up Sprocket buzzes in Gus's hand for a moment: small quick jiggles, then still again
+function sprocketWiggle(p, secs) { const it = ITEMS.sprocket; if (it && it.holder === p) it.wiggle = { t0: performance.now(), secs }; }
 async function leavePlanter() { SHOW.planter = false; GUS.root.position.z = 0; await GUS.walkPath([NODES.window]); GUS.look = WEN; }
 async function handleChat() {
   if (!CHAT.q.length) return;
@@ -9747,7 +9786,7 @@ function init() {
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { KOKO, KLAB, speak, wrongSleeveSkit, albumNamed, previewDreamOnly, recResetInstant, REC, RC, playRecordCareful, stopRecordCareful, putRecordAway, startAlbumMusic, biscuitRecordSkit, biscuitDream, FANT, HOWL, REAL, fantLoad, recShot, laserGrab, laserDrop, bedQuilt, pressMagicButton, CREAK: CREAK_OGG, SFX, BG, BG_TUNE, JAZZ, bgMusicTick, TVS, parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, freeSpot, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { KOKO, sprocketNear, performLine, M, KLAB, speak, wrongSleeveSkit, albumNamed, previewDreamOnly, recResetInstant, REC, RC, playRecordCareful, stopRecordCareful, putRecordAway, startAlbumMusic, biscuitRecordSkit, biscuitDream, FANT, HOWL, REAL, fantLoad, recShot, laserGrab, laserDrop, bedQuilt, pressMagicButton, CREAK: CREAK_OGG, SFX, BG, BG_TUNE, JAZZ, bgMusicTick, TVS, parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, freeSpot, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
