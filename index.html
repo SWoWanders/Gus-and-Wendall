@@ -3072,6 +3072,8 @@ const SNORE = {
       el.addEventListener('loadedmetadata', () => { this.mode = 'element'; diag('Snore ready (simple mode)'); }); el.addEventListener('error', () => { this.mode = 'none'; }); this.el = el;
     } catch (e) { diag('Real snore unavailable, using the made-up one'); }
   },
+  // hush any snore still going (on waking up)
+  stop() { this.endAt = null; clearTimeout(this.stopT); try { if (this.el) this.el.pause(); } catch (e) { } },
   // plays one snore; returns false if there's no recording (so the made-up snore plays instead)
   play() {
     if (!AC) return false;
@@ -3085,8 +3087,11 @@ const SNORE = {
     }
     if (this.mode === 'element' && this.el && this.el.duration) {
       const el = this.el; if (this.pos + 3.6 > el.duration) this.pos = 0;
-      try { el.pause(); el.currentTime = this.pos; el.playbackRate = rate; el.volume = Math.min(1, vol); el.play().catch(() => {}); } catch (e) { return false; }
-      this.pos += 3.8; clearTimeout(this.stopT); this.stopT = setTimeout(() => el.pause(), 3.4 / rate * 1000); return true;
+      // one snore only: stop it 3.4 s of recording after it really starts, however late the phone starts playing it
+      const from = this.pos, endAt = from + 3.4;
+      try { el.pause(); el.currentTime = from; el.playbackRate = rate; el.volume = Math.min(1, vol); el.play().catch(() => {}); } catch (e) { return false; }
+      if (!el.__snoreGuard) { el.__snoreGuard = true; el.addEventListener('timeupdate', () => { if (SNORE.endAt != null && el.currentTime >= SNORE.endAt) { el.pause(); SNORE.endAt = null; } }); }
+      this.endAt = endAt; this.pos += 3.8; clearTimeout(this.stopT); this.stopT = setTimeout(() => { if (el.currentTime >= endAt - .2 || el.paused) el.pause(); }, 3.4 / rate * 1000 + 400); return true;
     }
     return false;
   }
@@ -8351,7 +8356,7 @@ const STORY_BRIDGES = [
 ];
 async function runStoryline(st) {
   SHOW.story = st; st.usedElement = false; st.usedProp = false;
-  MEM.log.push({ t: Date.now(), title: st.title, premise: st.premise, lesson: st.lesson, element: st.element, prop: st.prop, script: st.script || null, score: 0, src: st.src });
+  if (!PREVIEW) MEM.log.push({ t: Date.now(), title: st.title, premise: st.premise, lesson: st.lesson, element: st.element, prop: st.prop, script: st.script || null, score: 0, src: st.src });
   if (MEM.log.length > 200) MEM.log.splice(0, MEM.log.length - 200); saveMem();
   diag(`Storyline: "${st.title}" (${st.src}; ${st.lesson})`);
   if (st.run) { await st.run(st); return; }        // a skit with its own staging (the record and the biscuit)
@@ -9447,7 +9452,7 @@ async function morningWake() {
     await speakQuick('Wendell', 'Good morning, Gus.');
     gusSnore(); await sleep(1500);
     await speakQuick('Gus', 'Five more minutes...');
-    REF.sky.target = 0; SHOW.mode = 'day'; applyLight();
+    SNORE.stop(); REF.sky.target = 0; SHOW.mode = 'day'; applyLight();
     camBeds(); await outOfBed(WEN);
     GUS.asleep = false; GUS.emotion = 'sleepy'; await sleep(800);
     await outOfBed(GUS);
@@ -9461,7 +9466,9 @@ async function morningWake() {
   for (const p of [WEN, GUS]) { if (p.posture !== 'stand') { p.trans = null; p.stand(); p.root.quaternion.identity(); p.setPlace(BEDS[p.name].sitX, BEDS[p.name].standY, BEDS[p.name].face); p.posture = 'stand'; } capsOn(p, false); p.asleep = false; }
   quilt('Gus', 1, 0); quilt('Wendell', 1, 0); REF.sky.target = 0; WEN.putOnGlasses();
   SHOW.mode = 'day'; SHOW.camLock = false; SHOW.ritual = false; applyLight();
-  WEN.emotion = 'prim'; GUS.emotion = 'sleepy'; REF.portraitTilt = .05 + Math.random() * .05;
+  SNORE.stop(); WEN.emotion = 'prim'; GUS.emotion = 'sleepy'; REF.portraitTilt = .05 + Math.random() * .05;
+  // Gus is groggy for a little while after getting up, then he's properly awake (eyes open, head up)
+  setTimeout(() => { if (GUS.emotion === 'sleepy' && SHOW.mode === 'day') GUS.emotion = 'happy'; }, 20000);
 }
 async function speakQuick(who, say) { const p = who === 'Wendell' ? WEN : GUS; caption({ who, say }); rememberLine({ who, say }); await speak(say, who, p, null, { rateMul: .9 }); await sleep(500); $('#cap').classList.remove('on'); }
 const isNightTime = () => { const h = ottawaNow().hf; return h >= 21.5 || h < 7; };      // opened this late: they're already asleep
@@ -10100,7 +10107,7 @@ function init() {
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { showTitle, hideTitle, titleGag, titleShot, TITLE, KOKO, sprocketNear, performLine, M, KLAB, speak, wrongSleeveSkit, albumNamed, previewDreamOnly, recResetInstant, REC, RC, playRecordCareful, stopRecordCareful, putRecordAway, startAlbumMusic, biscuitRecordSkit, biscuitDream, FANT, HOWL, REAL, fantLoad, recShot, laserGrab, laserDrop, bedQuilt, pressMagicButton, CREAK: CREAK_OGG, SFX, BG, BG_TUNE, JAZZ, bgMusicTick, TVS, parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, freeSpot, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { SFX, tuckIn, morningWake, nightLoop, showTitle, hideTitle, titleGag, titleShot, TITLE, KOKO, sprocketNear, performLine, M, KLAB, speak, wrongSleeveSkit, albumNamed, previewDreamOnly, recResetInstant, REC, RC, playRecordCareful, stopRecordCareful, putRecordAway, startAlbumMusic, biscuitRecordSkit, biscuitDream, FANT, HOWL, REAL, fantLoad, recShot, laserGrab, laserDrop, bedQuilt, pressMagicButton, CREAK: CREAK_OGG, SFX, BG, BG_TUNE, JAZZ, bgMusicTick, TVS, parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, freeSpot, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
