@@ -2162,13 +2162,13 @@ async function buildGusScarf(p) {
   // the wrap's centre line (the scarf model is in centimetres, Y up, tails hanging at the front, +Z)
   let cx = 0, cz = 0, cn = 0; for (const v of V) if (v[1] > 160) { cx += v[0]; cz += v[2]; cn++; } cx /= cn; cz /= cn;
   const s = p.s, C = { x: 0, y: 0, z: s.torso / 2 }, R = [s.torsoR * s.torsoScale[0] + .022, s.torsoR * s.torsoScale[1] + .022, s.torsoR + .022];
-  const TOP = s.torso - .035, NECK = .15;                    // where the middle of the wrap sits, and how snug it is
+  const TOP = s.torso - .035, NECK = .14;                    // where the middle of the wrap sits, and how snug it is
   const HZ = s.torso - .02 + s.neck + s.headR * .15, BY = s.headR * s.headScale[1] * .8, JX = s.jawR * s.jawScale[0], JY = s.jawR * s.jawScale[1];   // his head and jaw hinge
   for (let i = 0; i < pos.length; i += 3) {
     const dx = pos[i] - cx, dz = pos[i + 2] - cz, r = Math.hypot(dx, dz) || 1;
-    const rr = NECK + Math.max(0, r - 4) * .011;            // squeeze the chunky wrap so it hugs him snugly
+    const rr = NECK + Math.max(0, r - 4) * .0075;            // squeeze the chunky wrap so it hugs him snugly
     let x = rr * dx / r, y = -rr * dz / r;
-    const Y = pos[i + 1]; let z = TOP + (Y > 158 ? (Y - 166) * .011 : -8 * .011 + (Y - 158) * .0068) + Math.min(y, 0) * .55 + Math.max(y, 0) * .25;   // the wrap tilts: higher at the back of his neck, lower under his chin
+    const Y = pos[i + 1]; let z = TOP + (Y > 158 ? (Y - 166) * .0075 : -8 * .0075 + (Y - 158) * .0042) + Math.min(y, 0) * .4 + Math.max(y, 0) * .2;   // the wrap tilts: higher at the back of his neck, lower under his chin
     // anything that would sink into his round body is pushed out to lie on it, so the tails drape over his tummy
     const ex = (x - C.x) / R[0], ey = (y - C.y) / R[1], ez = (z - C.z) / R[2], d = Math.hypot(ex, ey, ez);
     if (d < 1) { const k = 1 / Math.max(d, .001); x = C.x + (x - C.x) * k; y = C.y + (y - C.y) * k; z = C.z + (z - C.z) * k; }
@@ -2179,8 +2179,8 @@ async function buildGusScarf(p) {
         if (need > 0 && q < need) { const k = Math.sqrt(need / Math.max(q, 1e-6)); x *= k; y *= k; } }
     }
     // stripes follow the scarf: round the wrap by angle, then down the tails by length (the model's own texture map is too crumpled for crisp stripes)
-    const ang = Math.abs(Math.atan2(dx, dz)), sLen = (Y > 158 ? ang : 1.0 + (ang - 1.0) * Math.max(0, (Y - 150) / 8)) * .17 + Math.max(0, 158 - Y) * .0068;   // down the tails, stripes run straight across
-    uv[i / 3 * 2] = sLen / (.034 * 18); uv[i / 3 * 2 + 1] = .25;
+    const ang = Math.abs(Math.atan2(dx, dz)), sLen = (Y > 158 ? ang : 1.0 + (ang - 1.0) * Math.max(0, (Y - 150) / 8)) * .15 + Math.max(0, 158 - Y) * .0042;   // down the tails, stripes run straight across
+    uv[i / 3 * 2] = sLen / (.026 * 18); uv[i / 3 * 2 + 1] = .25;
     pos[i] = x; pos[i + 1] = y; pos[i + 2] = z;
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals();
