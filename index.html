@@ -4027,13 +4027,46 @@ const ARTIST_FACTS = [
   [/caillebotte/i, 'Gustave Caillebotte was a French painter who showed everyday life in the streets of Paris.'],
   [/homer/i, 'Winslow Homer was an American painter, famous for paintings of the sea, boats and stormy weather.'],
   [/morisot/i, 'Berthe Morisot was a French painter, one of the first women to show her work with the Impressionists.'],
-  [/rousseau/i, 'Henri Rousseau was a French painter who taught himself to paint. He is famous for imaginary jungles full of leaves.'],
+  [/th[eé]odore rousseau/i, 'Théodore Rousseau was a French painter of forests and countryside. He led a group of painters who worked outdoors near the village of Barbizon.'],
+  [/henri rousseau/i, 'Henri Rousseau was a French painter who taught himself to paint. He is famous for imaginary jungles full of leaves.'],
   [/rembrandt/i, 'Rembrandt was a Dutch artist, a master of light and shadow.'],
   [/gauguin/i, 'Paul Gauguin was a French artist known for bold, flat areas of bright colour.'],
   [/thomas cole/i, 'Thomas Cole was an American painter of big, wild landscapes. He started a group of painters called the Hudson River School.'],
   [/thomson/i, 'Tom Thomson was a Canadian painter who loved Algonquin Park in Ontario. His paintings inspired the Group of Seven.'],
   [/macdonald/i, 'J. E. H. MacDonald was a Canadian painter and a member of the Group of Seven, who painted the Canadian landscape.'],
   [/krieghoff/i, 'Cornelius Krieghoff painted everyday life in Quebec in the 1800s, especially snowy winter scenes.']
+  [/pot[eé]mont/i, 'Adolphe Martial Potémont was a French artist who made etchings, pictures printed from a metal plate scratched with fine lines.'],
+  [/schreyer/i, 'Adolf Schreyer was a German painter who loved horses. He painted riders in snow, desert and storm.'],
+  [/van de velde/i, 'Adriaen van de Velde was a Dutch painter of peaceful countryside, cows and sheep, and sunny beaches.'],
+  [/van der spelt/i, 'Adriaen van der Spelt was a Dutch painter of flowers. He is famous for painting a curtain so real that people want to pull it back.'],
+  [/alfred stevens/i, 'Alfred Stevens was a Belgian painter who worked in Paris. He painted fashionable people in beautiful clothes.'],
+  [/legros/i, 'Alphonse Legros was a French artist who moved to England and taught art. He was a master of etching.'],
+  [/anne allen/i, 'Anne Allen was an artist who designed flower prints in the 1700s, often for fabrics and wallpaper.'],
+  [/munch/i, 'Edvard Munch was a painter from Norway. He painted feelings as much as things, and he made the famous picture The Scream.'],
+  [/inness/i, 'George Inness was an American landscape painter. He loved soft, glowing light, especially at sunset and moonrise.'],
+  [/bellows/i, 'George Bellows was an American painter of busy New York City life, from sports to snowy streets.'],
+  [/piranesi/i, 'Giovanni Battista Piranesi was an Italian artist who made huge, dreamy prints of buildings, including imaginary prisons full of stairs that go nowhere.'],
+  [/courbet/i, 'Gustave Courbet was a French painter who wanted to paint real life, just as he saw it, from rocky cliffs to working people.'],
+  [/fantin/i, 'Henri Fantin-Latour was a French painter, famous for his flowers and still lifes, and for paintings of his artist friends.'],
+  [/toulouse/i, 'Henri de Toulouse-Lautrec was a French artist who drew the lively nights of Paris and the circus. He also made famous posters.'],
+  [/daumier/i, 'Honoré Daumier was a French artist who made funny drawings for newspapers, and paintings of everyday people.'],
+  [/brueghel|bruegel/i, 'Jan Brueghel the Elder was a Flemish painter, famous for flower paintings so detailed you can almost smell them.'],
+  [/corot/i, 'Camille Corot was a French painter of gentle, silvery landscapes. He liked to paint outdoors.'],
+  [/cazin/i, 'Jean-Charles Cazin was a French painter of quiet countryside scenes. He also made pottery.'],
+  [/oudry/i, 'Jean-Baptiste Oudry was a French painter of animals. He painted the king\'s hunting dogs and made pictures for fables.'],
+  [/john f\.? francis/i, 'John F. Francis was an American painter who started with portraits and became famous for tables full of fruit and treats.'],
+  [/twachtman/i, 'John Henry Twachtman was an American Impressionist. He especially loved painting snow.'],
+  [/zurbar[aá]n/i, 'Juan de Zurbarán was a Spanish painter of still lifes, with bright fruit and flowers glowing out of dark backgrounds.'],
+  [/utamaro/i, 'Kitagawa Utamaro was a Japanese woodblock print artist, famous for elegant portraits of people.'],
+  [/moillon/i, 'Louise Moillon was a French painter of fruit and vegetables, in the 1600s, when very few women could become artists.'],
+  [/hartley/i, 'Marsden Hartley was an American painter from Maine who painted mountains, the sea and bold, chunky shapes.'],
+  [/heade/i, 'Martin Johnson Heade was an American painter of flowers, hummingbirds and marshes.'],
+  [/redon/i, 'Odilon Redon was a French artist who drew dreamy, magical pictures, and later glowing flowers in bright pastels.'],
+  [/roesen/i, 'Severin Roesen was a German painter who moved to America. He painted tables piled high with fruit and flowers.'],
+  [/kandinsky/i, 'Vasily Kandinsky was a Russian painter, one of the first to make abstract art. He said colours could feel like music.'],
+  [/hollar/i, 'Wenceslaus Hollar was an artist from Bohemia who made thousands of tiny, careful etchings, including insects and cities.'],
+  [/bonnell/i, 'William Bonnell was an American painter of portraits in the early 1800s, before cameras were invented.'],
+  [/trost richards|w\.? ?t\.? richards/i, 'William Trost Richards was an American painter of the sea and the seashore. He painted waves in great detail.'],
 ];
 const stripHtml = s => String(s || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 async function artFetchJSON(url, ms = 9000) { const c = new AbortController(), t = setTimeout(() => c.abort(), ms); try { const r = await fetch(url, { signal: c.signal }); if (!r.ok) throw new Error(r.status); return await r.json(); } finally { clearTimeout(t); } }
@@ -4769,8 +4802,9 @@ async function artTime() {
     WEN.faceToward(4.3, 1.2); GUS.faceToward(3.95, 1.4); WEN.play('reach'); await sleep(500); WEN.take('art_book', -1); WEN.play('read', 4);
     cam([3.05, .95, 1.3], [3.9, 1.6, 1.0]); GUS.look = V(3.9, 1.45, .95);
     if (fact) await say('Wendell', fact, { e: 'happy', g: 'read' });
-    if (a.medium || a.place) await say('Wendell', `This one is ${a.medium ? a.medium.toLowerCase().replace(/\.$/, '') : 'a work of art'}${a.place ? `, from ${a.place}` : ''}.`, { e: 'happy', g: 'read' });
-    if (a.about && a.about.length < 260 && !BANNED.test(a.about)) await say('Wendell', a.about.split(/(?<=\.)\s/).slice(0, 2).join(' '), { e: 'happy', g: 'read' });
+    const med = a.medium ? a.medium.split(/[,;(]| with | on | over | mounted | from | in /i)[0].trim().toLowerCase().replace(/\.$/, '') : '';
+    if (med || a.place) await say('Wendell', `This one is ${med ? (/^oil/.test(med) ? 'an oil painting' : /watercolou?r/.test(med) ? 'a watercolour painting' : /^(pastel|charcoal|graphite|ink)$/.test(med) ? `a ${med} drawing` : (/^[aeiou]/.test(med) ? 'an ' : 'a ') + med.replace('color', 'colour')) : 'a work of art'}${a.place ? `, from ${a.place}` : ''}.`, { e: 'happy', g: 'read' });
+    if (a.about && !BANNED.test(a.about)) { const ss = a.about.split(/(?<=[.!?])\s+/); let t = ''; for (const x of ss) { if ((t + ' ' + x).length > 230) break; t = (t + ' ' + x).trim(); } if (t) await say('Wendell', t, { e: 'happy', g: 'read' }); }
     await say('Gus', pickR(['I never knew that!', 'That book knows everything.', 'Now I like that picture even more.']), { e: 'happy' });
     WEN.putBack('art_book'); GUS.look = null;
     S.camLock = false;                                           // follow them back to the Art Corner
