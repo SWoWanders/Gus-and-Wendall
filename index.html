@@ -2242,8 +2242,8 @@ class Puppet {
     // torso
     this.torso = grp(this.hips);
     const tor = capsule(s.torsoR, s.torso - s.torsoR * 2, M[s.top]); tor.position.z = s.torso / 2; tor.scale.set(...s.torsoScale); this.torso.add(tor);
-    // Gus's trousers come right up over the bottom half of his round tummy
-    if (s.belly) { const k = 1.012, bg = new THREE.SphereGeometry(s.torsoR, 40, 14, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2);
+    // Gus's trousers come up over the bottom of his round tummy
+    if (s.belly) { const k = 1.012, bg = new THREE.SphereGeometry(s.torsoR, 40, 10, 0, Math.PI * 2, Math.PI * 2 / 3, Math.PI / 3);   // the bottom quarter
       const bm = meshOf(bg, M[s.belly]); bm.rotation.x = Math.PI / 2; bm.position.z = s.torso / 2; bm.scale.set(s.torsoScale[0] * k, k, s.torsoScale[1] * k); this.torso.add(bm); }
     this.torsoMesh = tor;
     // arms
