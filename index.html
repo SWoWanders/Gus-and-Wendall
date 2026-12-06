@@ -2472,7 +2472,19 @@ class Puppet {
     this.blinkT -= dt; if (this.blinkT < 0) { this.blink = .15; this.blinkT = 2.5 + Math.random() * 4; }
     if (this.blink > 0) this.blink -= dt;
     const lidAmt = this.posture === 'lie' && this.asleep ? 1 : Math.max(C.lid || 0, this.blink > 0 ? 1 : 0);
+    // eyes that look somewhere other than where the head points (a sideways glance): this.eyeLook = a target, or null to centre
+    let ey = 0, ep = 0;
+    if (this.eyeLook) {
+      const tgt = this.eyeLook.isVector3 ? this.eyeLook : (this.eyeLook.headWorld ? this.eyeLook.headWorld() : null);
+      if (tgt) {
+        const hw = this.headWorld(), loc = this.root.worldToLocal(root.localToWorld(tgt.clone())), hl = this.root.worldToLocal(root.localToWorld(hw.clone())), d = loc.sub(hl);
+        ey = clamp(Math.atan2(d.x, -d.y) - C.headZ, -.75, .75); ep = clamp(Math.atan2(d.z, Math.hypot(d.x, d.y)) + C.headX / .8, -.5, .5);
+      }
+    }
+    const er = 1 - Math.exp(-dt * (this.eyeRate || 14));
+    this.eyeY = (this.eyeY || 0) + (ey - (this.eyeY || 0)) * er; this.eyeP = (this.eyeP || 0) + (ep - (this.eyeP || 0)) * er;
     for (const e of this.eyes) {
+      e.pupil.rotation.z = this.eyeY; e.pupil.rotation.x = -this.eyeP;
       e.lid.rotation.x = -1.87 + lidAmt * 3.44;
       e.pupil.visible = lidAmt < .88;                     // fully closed: nothing pokes through
       e.brow.position.z = this.s.eyeZ + this.s.eyeR + (this.s.browGap ?? .02) + (C.brow || 0) * (this.s.browLift || .02);
@@ -2992,6 +3004,21 @@ const SFX = {
   sigh() { noise(.7, .07, 0, 700, 'bandpass'); },
   crunch() { for (let i = 0; i < 4; i++) noise(.05, .12, i * .12, 2500, 'highpass'); },
   click() { tone(1200, .03, 'square', .06); },
+  // a cartoon blink: a tiny bright "plink" for each blink
+  blink(when = 0) { tone(1700, .07, 'sine', .09, when, sfxGain, 2600); tone(3400, .04, 'sine', .025, when, sfxGain, 4200); },
+  // the classic cartoon side-glance: a slow bowed cello note that creaks upward
+  celloSqueak(dur = 1.3) {
+    if (!AC) return; const t = AC.currentTime, o = AC.createOscillator(), o2 = AC.createOscillator(), f = AC.createBiquadFilter(), g = AC.createGain(), lfo = AC.createOscillator(), lg = AC.createGain();
+    o.type = 'sawtooth'; o2.type = 'sawtooth'; o2.detune.value = 9;
+    o.frequency.setValueAtTime(196, t); o.frequency.exponentialRampToValueAtTime(262, t + dur * .85);
+    o2.frequency.setValueAtTime(196, t); o2.frequency.exponentialRampToValueAtTime(262, t + dur * .85);
+    lfo.frequency.value = 5.5; lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(5, t + dur * .6); lfo.connect(lg); lg.connect(o.frequency); lg.connect(o2.frequency);
+    f.type = 'bandpass'; f.frequency.setValueAtTime(700, t); f.frequency.linearRampToValueAtTime(1100, t + dur); f.Q.value = 2.2;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.16, t + .18); g.gain.setValueAtTime(.16, t + dur * .7); g.gain.linearRampToValueAtTime(0, t + dur);
+    o.connect(f); o2.connect(f); f.connect(g); g.connect(sfxGain);
+    for (const x of [o, o2, lfo]) { x.start(t); x.stop(t + dur + .05); }
+    noise(dur * .9, .03, .05, 3000, 'bandpass');      // a little rosin scratch
+  },
   ding() { tone(1568, .6, 'sine', .08); tone(2093, .8, 'sine', .05, .05); },
   boom() { noise(.6, .3, 0, 250); tone(80, .5, 'sine', .2, 0, sfxGain, 40); },
   scratch() { noise(.35, .25, 0, 2500, 'bandpass'); tone(900, .3, 'sawtooth', .05, 0, sfxGain, 200); },
@@ -6801,7 +6828,7 @@ function showTitle(text) {
       x += wch;
     }
   });
-  TITLE.on = true; titleFade(1, 900);
+  TITLE.on = true; titleFade(1, 1800);
   diag(`Title: "${text}" (${lines.length} line${lines.length > 1 ? 's' : ''})`);
 }
 function titleFade(to, ms) {
@@ -6820,10 +6847,21 @@ async function titleGag() {
   const say = (who, s, g, e) => performLine({ who, say: s, g, e: e || 'happy', scripted: true });
   titleShot();
   await say('Wendell', 'What a peaceful start to the day.', 'nod', 'happy');
-  await say('Gus', 'Wendell, guess what Sprocket did this morning? He went beep, and then he went...', 'point', 'excited');
-  // he stops, mid-sentence, and looks down
-  await sleep(450); GUS.look = TITLE.centre.clone(); await sleep(1400);
+  await say('Gus', 'Wendell, guess what Sprocket did this morning? He went beep, and then...', 'point', 'excited');
+  // he trails off. A long pause. His eyes drop to the letters, then his whole head follows.
+  await sleep(1700);
+  GUS.eyeRate = 18; GUS.eyeLook = TITLE.centre.clone(); await sleep(500);
+  GUS.look = TITLE.centre.clone(); await sleep(1600);
+  // back to Wendell, head turned three-quarters (halfway between Wendell and us)...
+  const wh = WEN.headWorld ? WEN.headWorld() : V(1.62, 1.6, 1.0), cam = root.worldToLocal(camera.position.clone());
+  GUS.eyeLook = null; GUS.look = wh.clone().lerp(cam, .45); await sleep(1100);
+  // ...and, without moving his head, his eyes creep slowly round to the letters (with a creaky cello)...
+  GUS.eyeRate = 2.2; GUS.eyeLook = TITLE.centre.clone(); SFX.celloSqueak(1.4); await sleep(1700);
+  // ...and snap back to Wendell
+  GUS.eyeRate = 40; GUS.eyeLook = WEN; await sleep(450);
+  GUS.eyeLook = null; GUS.eyeRate = 0; GUS.look = WEN; await sleep(200);
   await say('Gus', 'What is that?', 'double_take', 'surprised');
+  GUS.look = TITLE.centre.clone();
   await say('Gus', 'Do you see that, Wendell?', 'point', 'surprised');
   WEN.look = TITLE.centre.clone(); await sleep(500);
   await say('Gus', 'Those letters appeared out of nowhere!', null, 'surprised');
@@ -6833,14 +6871,14 @@ async function titleGag() {
   if (near) {
     GUS.stand(); await sleep(300);
     DIRECTOR.set(V(...TITLE.reveal.P), V(...TITLE.reveal.T), true);
-    const spot = [near.position.x + .01, near.position.y + .33];
+    const spot = [near.position.x + .07, near.position.y + .5];          // far enough back that his head never overlaps the letters
     await GUS.walkPath([[2.05, 2.8], [2.95, 2.98], spot]); GUS.faceToward(spot[0], spot[1] - 1); await sleep(350);
     GUS.look = near.position.clone(); await sleep(500);
-    // pinch the near edge of the letter with the hand on our side
+    // pinch the near edge of the letter with the hand on the couch side
     const hw = near.userData.w / 2 - .01;
-    holdOn(GUS, 1, near, [hw, 0, 0], { grip: .85 }); await handsReady(near);
+    holdOn(GUS, -1, near, [hw, 0, 0], { grip: .85 }); await handsReady(near);
     // lift it up close and turn it this way and that: it really is flat
-    const H = near.userData.home, lift = H.p.clone(); lift.x += .13; lift.y -= .04; lift.z += .12;
+    const H = near.userData.home, gp = GUS.root.position, lift = V(gp.x - .4, gp.y - .32, H.p.z + .1);      // held out beside his face (screen left), never in front of it
     const turn = (deg, axis, base) => (base || H.q).clone().multiply(new THREE.Quaternion().setFromAxisAngle(axis, deg * DEG));
     const toCam = turn(-55, V(0, 1, 0));            // swung round so we see its face from the wide angle
     await tweenTo(near, { p: lift, q: H.q.clone() }, 900);
@@ -6855,10 +6893,13 @@ async function titleGag() {
     await tweenTo(near, { p: lift, q: H.q.clone() }, 800); await tweenTo(near, { p: H.p.clone(), q: H.q.clone() }, 900, null, true);
     letGoAll(GUS); await sleep(350);
   }
-  GUS.look = TITLE.centre.clone(); await hideTitle(); await sleep(900);
-  GUS.blinkT = 9; GUS.blink = .2; await sleep(700); GUS.blink = .2; await sleep(1000);
+  // the words fade. He stares blankly into space... then right at us... blink, blink.
+  GUS.look = TITLE.centre.clone().add(V(.4, 0, .15)); await hideTitle(); await sleep(1300);
+  GUS.look = root.worldToLocal(camera.position.clone()); GUS.blinkT = 99; await sleep(1800);
+  GUS.blink = .16; SFX.blink(); await sleep(420); GUS.blink = .16; SFX.blink(); await sleep(1100);
   titleShot(); WEN.look = GUS; await sleep(250);
-  await say('Wendell', "That's... something!", 'adjust_glasses', 'surprised');
+  await say('Wendell', "Now... that's something!", 'adjust_glasses', 'surprised');
+  GUS.blinkT = 3;
   await sleep(600);
   await GUS.walkPath([[2.95, 2.98], [2.05, 2.8], [2.05, 2.4]]); GUS.faceToward(3, 2.4); await sleep(300); GUS.sit(1.62, 2.4, Math.PI / 2, .55);
   GUS.look = WEN; WEN.look = GUS; SHOW.camLock = false;
