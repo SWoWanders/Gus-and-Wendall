@@ -2142,52 +2142,6 @@ const SPEC = {
   }
 };
 
-// ---- Gus's striped wool scarf: a real scarf model (models/gus_scarf.obj), reshaped to sit round his neck and drape over his round tummy ----
-function scarfStripeTex() {
-  const c = document.createElement('canvas'); c.width = 512; c.height = 64; const x = c.getContext('2d'), n = 18;
-  for (let i = 0; i < n; i++) { x.fillStyle = i % 2 ? '#F3EAD6' : '#C8343B'; x.fillRect(i * c.width / n, 0, c.width / n + 1, c.height); }
-  x.fillStyle = '#C8343B'; x.fillRect(0, 0, c.width, Math.round(c.height * .53));   // the model's little knot pieces (the top of its texture map) are plain red
-  for (let i = 0; i < 2500; i++) { x.fillStyle = `rgba(${Math.random() < .5 ? '255,255,255' : '0,0,0'},${Math.random() * .08})`; x.fillRect(Math.random() * 512, Math.random() * 64, 2, 1); }  // a woolly speckle
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.wrapS = THREE.RepeatWrapping; return t;
-}
-async function buildGusScarf(p) {
-  let txt; try { const r = await fetch('models/gus_scarf.obj'); if (!r.ok) throw new Error('HTTP ' + r.status); txt = await r.text(); }
-  catch (e) { console.warn('Scarf model did not load', e); return; }
-  const V = [], T = [], pos = [], uv = [];
-  for (const line of txt.split('\n')) {
-    const a = line.trim().split(/\s+/);
-    if (a[0] === 'v') V.push([+a[1], +a[2], +a[3]]); else if (a[0] === 'vt') T.push([+a[1], +a[2]]);
-    else if (a[0] === 'f') { const idx = a.slice(1).map(q => q.split('/').map(n => +n - 1)); for (let k = 1; k < idx.length - 1; k++) for (const [vi, ti] of [idx[0], idx[k], idx[k + 1]]) { pos.push(...V[vi]); uv.push(...(T[ti] || [0, 0])); } }
-  }
-  // the wrap's centre line (the scarf model is in centimetres, Y up, tails hanging at the front, +Z)
-  let cx = 0, cz = 0, cn = 0; for (const v of V) if (v[1] > 160) { cx += v[0]; cz += v[2]; cn++; } cx /= cn; cz /= cn;
-  const s = p.s, C = { x: 0, y: 0, z: s.torso / 2 }, R = [s.torsoR * s.torsoScale[0] + .014, s.torsoR * s.torsoScale[1] + .014, s.torsoR + .014];
-  const TOP = s.torso - .035, NECK = .125;                    // where the middle of the wrap sits, and how snug it is
-  const HZ = s.torso - .02 + s.neck + s.headR * .15, BY = s.headR * s.headScale[1] * .8, JX = s.jawR * s.jawScale[0], JY = s.jawR * s.jawScale[1];   // his head and jaw hinge
-  for (let i = 0; i < pos.length; i += 3) {
-    const dx = pos[i] - cx, dz = pos[i + 2] - cz, r = Math.hypot(dx, dz) || 1;
-    const rr = NECK + Math.max(0, r - 4) * .0055;            // squeeze the chunky wrap so it hugs him snugly
-    let x = rr * dx / r, y = -rr * dz / r;
-    const Y = pos[i + 1]; let z = TOP + (Y > 158 ? (Y - 166) * .0062 : -8 * .0062 + (Y - 158) * .0034) + Math.min(y, 0) * .4 + Math.max(y, 0) * .2;   // the wrap tilts: higher at the back of his neck, lower under his chin
-    // anything that would sink into his round body is pushed out to lie on it, so the tails drape over his tummy
-    const ex = (x - C.x) / R[0], ey = (y - C.y) / R[1], ez = (z - C.z) / R[2], d = Math.hypot(ex, ey, ez);
-    if (d < 1) { const k = 1 / Math.max(d, .001); x = C.x + (x - C.x) * k; y = C.y + (y - C.y) * k; z = C.z + (z - C.z) * k; }
-    // under his jaw, keep the scarf below where the floor of his mouth goes when it opens wide, so no stripes ever show inside his mouth
-    if ((x / (JX + .03)) ** 2 + (y / (JY + .03)) ** 2 < 1) {
-      const lim = HZ - (BY - y) * Math.sin(s.jawMax || .7) - .015;
-      if (z > lim) { z = lim; const rz = (z - C.z) / R[2], q = (x / R[0]) ** 2 + (y / R[1]) ** 2, need = 1 - rz * rz;
-        if (need > 0 && q < need) { const k = Math.sqrt(need / Math.max(q, 1e-6)); x *= k; y *= k; } }
-    }
-    // stripes follow the scarf: round the wrap by angle, then down the tails by length (the model's own texture map is too crumpled for crisp stripes)
-    const ang = Math.abs(Math.atan2(dx, dz)), sLen = (Y > 158 ? ang : 1.0 + (ang - 1.0) * Math.max(0, (Y - 150) / 8)) * .15 + Math.max(0, 158 - Y) * .0042;   // down the tails, stripes run straight across
-    uv[i / 3 * 2] = sLen / (.026 * 18); uv[i / 3 * 2 + 1] = .25;
-    pos[i] = x; pos[i + 1] = y; pos[i + 2] = z;
-  }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals();
-  const m = M.G_scarfStripe || (M.G_scarfStripe = new THREE.MeshStandardMaterial({ map: scarfStripeTex(), roughness: .95, side: THREE.DoubleSide }));
-  const mesh = new THREE.Mesh(g, m); mesh.castShadow = true; mesh.receiveShadow = true; mesh.name = 'Gus_Scarf';
-  p.torso.add(mesh); p.scarf = mesh;
-}
 function meshOf(geo, m) { const me = new THREE.Mesh(geo, m); me.castShadow = true; me.receiveShadow = true; return me; }
 function capsule(r, len, m) { const g = new THREE.CapsuleGeometry(r, Math.max(.001, len), 6, 12); g.rotateX(Math.PI / 2); return meshOf(g, m); }
 function ball(r, m, segs = 18, rings = 12) { const g = new THREE.SphereGeometry(r, segs, rings); return meshOf(g, m); }
@@ -2408,7 +2362,6 @@ class Puppet {
         fr.sphere([side * x, y, z], .006, M.G_freckle, { segs: 6, rings: 4 });
       }
       fr.build('cast', { parent: this.head });
-      buildGusScarf(this);           // his red and white striped wool scarf (a model, loaded in a moment)
     }
   }
   pos() { return this.root.position; }
