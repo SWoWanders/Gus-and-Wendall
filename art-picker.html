@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Art Picker · Wendell &amp; Gus</title>
+<style>
+  :root { --bg: #2b1d33; --card: #3a2845; --ink: #fff4e0; --dim: #cbb8d6; --gold: #e8b64a; --keep: #4fb477; --no: #d9485f; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 "Trebuchet MS", system-ui, sans-serif; }
+  header { position: sticky; top: 0; z-index: 5; background: #22172a; padding: 10px 12px 8px; box-shadow: 0 2px 8px #0006; }
+  h1 { margin: 0 0 6px; font-size: 19px; color: var(--gold); }
+  h1 small { color: var(--dim); font-weight: normal; font-size: 13px; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 8px; }
+  .tab { flex: 1; padding: 8px; border: 0; border-radius: 10px; background: var(--card); color: var(--ink); font: inherit; font-weight: bold; }
+  .tab.on { background: var(--gold); color: #2b1d33; }
+  form { display: flex; gap: 6px; }
+  input[type=search] { flex: 1; min-width: 0; padding: 9px 11px; border-radius: 10px; border: 0; font: inherit; }
+  select, button { font: inherit; }
+  .btn { padding: 8px 12px; border-radius: 10px; border: 0; background: var(--card); color: var(--ink); font-weight: bold; }
+  .btn.pri { background: var(--gold); color: #2b1d33; }
+  .opts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 7px; font-size: 13px; color: var(--dim); }
+  .opts select { padding: 4px 6px; border-radius: 8px; border: 0; }
+  .chips { display: flex; gap: 6px; overflow-x: auto; padding: 8px 0 2px; scrollbar-width: none; }
+  .chip { flex: none; padding: 5px 11px; border-radius: 99px; border: 1px solid #ffffff33; background: transparent; color: var(--ink); font-size: 13px; }
+  main { padding: 10px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .card { background: var(--card); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; }
+  .card .pic { aspect-ratio: 1; background: #1b1220 center/contain no-repeat; cursor: zoom-in; }
+  .card .meta { padding: 6px 8px; font-size: 12.5px; flex: 1; }
+  .card .meta b { display: block; font-size: 13.5px; }
+  .card .meta span { color: var(--dim); }
+  .card .acts { display: flex; }
+  .card .acts button { flex: 1; border: 0; padding: 9px 0; font-weight: bold; color: #fff; font: inherit; font-weight: bold; }
+  .k { background: var(--keep); } .n { background: var(--no); }
+  .card.kept { outline: 3px solid var(--keep); } .card.kept .k { opacity: .55; }
+  .badge { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 6px; background: #ffffff22; margin-top: 3px; }
+  .status { color: var(--dim); text-align: center; padding: 14px; }
+  .more { display: block; margin: 14px auto; }
+  #view { position: fixed; inset: 0; background: #000d; z-index: 20; display: none; flex-direction: column; align-items: center; justify-content: center; padding: 14px; }
+  #view img { max-width: 100%; max-height: 72vh; object-fit: contain; border: 6px solid #5b2d6e; outline: 3px solid var(--gold); }
+  #view .cap { margin: 10px 0; text-align: center; max-width: 640px; }
+  #view .row { display: flex; gap: 8px; }
+  .toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: #000c; padding: 8px 14px; border-radius: 10px; display: none; z-index: 30; }
+  .note { font-size: 13px; color: var(--dim); margin: 6px 0 12px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+  a { color: var(--gold); }
+</style>
+</head>
+<body>
+<header>
+  <h1>🖼 Art Picker <small>for the Magic Frame</small></h1>
+  <div class="tabs"><button class="tab on" data-tab="find">Find art</button><button class="tab" data-tab="picks">My picks (<span id="nPicks">0</span>)</button><button class="tab" data-tab="never">Never (<span id="nNever">0</span>)</button></div>
+  <div id="findBar">
+    <form id="f"><input type="search" id="q" placeholder="Try: cats, lighthouse, snow, Hokusai…" enterkeyhint="search"><button class="btn pri">Search</button></form>
+    <div class="opts">
+      <label>Museum <select id="src"><option value="all">All three</option><option value="aic">Art Institute of Chicago</option><option value="met">The Met</option><option value="cma">Cleveland Museum of Art</option></select></label>
+      <label>Kind <select id="kind"><option value="paint">Paintings &amp; prints</option><option value="any">Anything</option></select></label>
+      <label><input type="checkbox" id="fam" checked> Family filter</label>
+    </div>
+    <div class="chips" id="chips"></div>
+  </div>
+</header>
+<main>
+  <section id="find"><div class="grid" id="grid"></div><div class="status" id="st">Pick a theme above, or search for anything.</div><button class="btn more" id="more" hidden>Show more</button></section>
+  <section id="picks" hidden>
+    <div class="note">These are the only pictures the Magic Frame will show on this phone or computer (in this browser). To put them in the show for everyone, tap <b>Save list for the show</b> and send the file to Claude, who will add it to the show as <code>art/art.json</code>.</div>
+    <div class="bar"><button class="btn pri" id="exp">⬇ Save list for the show</button><label class="btn">⬆ Load a list<input type="file" id="imp" accept=".json,application/json" hidden></label></div>
+    <div class="grid" id="pgrid"></div>
+  </section>
+  <section id="never" hidden>
+    <div class="note">The frame will never show these, and they won't come up in searches here. Tap one to give it another chance.</div>
+    <div class="grid" id="ngrid"></div>
+  </section>
+</main>
+<div id="view"><img id="vimg" alt=""><div class="cap" id="vcap"></div><div class="row"><button class="btn k" id="vk">✓ Keep</button><button class="btn n" id="vn">✗ Never</button><button class="btn" id="vx">Close</button></div></div>
+<div class="toast" id="toast"></div>
+<script>
+// Everything here is free: three museum APIs that need no key and no account. Only works the museum itself marks as
+// public domain / CC0 are ever shown, so every picture is free to use for anything, commercial use included.
+const PICKS = 'wg_art_picks', NEVER = 'wg_art_never';
+const load = k => { try { return JSON.parse(localStorage.getItem(k) || '[]'); } catch (e) { return []; } };
+const save = (k, v) => { localStorage.setItem(k, JSON.stringify(v)); counts(); };
+let picks = load(PICKS), never = load(NEVER);
+const isKept = key => picks.some(p => p.key === key), isNever = key => never.some(p => p.key === key);
+const $ = id => document.getElementById(id);
+function counts() { $('nPicks').textContent = picks.length; $('nNever').textContent = never.length; }
+function toast(t) { const e = $('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = 'none', 2200); }
+const strip = s => String(s || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+async function getJSON(url, ms = 12000) { const c = new AbortController(), t = setTimeout(() => c.abort(), ms); try { const r = await fetch(url, { signal: c.signal }); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); } finally { clearTimeout(t); } }
+// a first line of defence only: titles that usually mean nudes or grim subjects. You still have the final say.
+const FAMILY = /\b(nude|nudes|naked|bather|bathers|bathing|bath|toilette|venus|nymph|nymphs|odalisque|leda|danae|susanna|bacchanal|satyr|lovers|kiss|crucifixion|martyrdom|massacre|execution|beheading|corpse|dead|death|skull|hell|torture|battle|war)\b/i;
+const PAINT = /painting|print|drawing|watercolou?r|pastel|woodblock|lithograph|etching|engraving|oil|gouache|tempera|ink/i;
+
+// ---------- the three museums ----------
+const SRC = {
+  aic: { name: 'Art Institute of Chicago', page: 1, async find(q, kind) {
+      const f = 'id,title,artist_title,artist_display,date_display,image_id,medium_display,place_of_origin,is_public_domain,classification_title,short_description';
+      const j = await getJSON(`https://api.artic.edu/api/v1/artworks/search?q=${encodeURIComponent(q)}&query[term][is_public_domain]=true&fields=${f}&limit=24&page=${this.page++}`);
+      return (j.data || []).filter(a => a.is_public_domain && a.image_id && (kind === 'any' || PAINT.test((a.classification_title || '') + ' ' + (a.medium_display || '')))).map(a => ({
+        key: 'aic:' + a.id, source: 'the Art Institute of Chicago', licence: 'CC0',
+        thumb: `https://www.artic.edu/iiif/2/${a.image_id}/full/400,/0/default.jpg`, url: `https://www.artic.edu/iiif/2/${a.image_id}/full/843,/0/default.jpg`,
+        title: a.title || 'Untitled', artist: a.artist_title || (a.artist_display || '').split('\n')[0] || 'Unknown artist', date: a.date_display || '', medium: a.medium_display || '', place: a.place_of_origin || '',
+        about: strip(a.short_description), link: `https://www.artic.edu/artworks/${a.id}` }));
+    } },
+  met: { name: 'The Met', ids: null, at: 0, async find(q, kind) {
+      if (!this.ids) { const j = await getJSON(`https://collectionapi.metmuseum.org/public/collection/v1/search?hasImages=true&q=${encodeURIComponent(q)}`); this.ids = j.objectIDs || []; }
+      const out = [];
+      while (out.length < 12 && this.at < this.ids.length) {
+        const batch = this.ids.slice(this.at, this.at + 12); this.at += 12;
+        const got = await Promise.all(batch.map(id => getJSON(`https://collectionapi.metmuseum.org/public/collection/v1/objects/${id}`).catch(() => null)));
+        for (const a of got) if (a && a.isPublicDomain && a.primaryImageSmall && (kind === 'any' || PAINT.test((a.classification || '') + ' ' + (a.medium || '') + ' ' + (a.objectName || '')))) out.push({
+          key: 'met:' + a.objectID, source: 'The Metropolitan Museum of Art', licence: 'CC0',
+          thumb: a.primaryImageSmall, url: a.primaryImageSmall, title: a.title || 'Untitled', artist: a.artistDisplayName || a.culture || 'Unknown artist', date: a.objectDate || '', medium: a.medium || '',
+          place: a.country || a.culture || '', about: '', link: a.objectURL || '' });
+      }
+      return out;
+    } },
+  cma: { name: 'Cleveland Museum of Art', skip: 0, async find(q, kind) {
+      const j = await getJSON(`https://openaccess-api.clevelandart.org/api/artworks/?q=${encodeURIComponent(q)}&cc0=1&has_image=1&limit=24&skip=${this.skip}`); this.skip += 24;
+      return (j.data || []).filter(a => a.share_license_status === 'CC0' && a.images && a.images.web && (kind === 'any' || PAINT.test((a.type || '') + ' ' + (a.technique || '')))).map(a => ({
+        key: 'cma:' + a.id, source: 'the Cleveland Museum of Art', licence: 'CC0',
+        thumb: a.images.web.url, url: a.images.web.url, title: a.title || 'Untitled', artist: ((a.creators || [])[0] || {}).description ? a.creators[0].description.replace(/\s*\(.*$/, '') : (a.culture || [])[0] || 'Unknown artist',
+        date: a.creation_date || '', medium: a.technique || '', place: (a.culture || [])[0] || '', about: strip(a.wall_description || a.digital_description || ''), link: a.url || '' }));
+    } }
+};
+
+// ---------- searching ----------
+const THEMES = ['Landscapes', 'Cats', 'Dogs', 'Horses', 'Birds', 'Flowers', 'Boats', 'Lighthouse', 'Winter snow', 'Canada', 'Hokusai', 'Hiroshige', 'Still life', 'Fruit', 'Trains', 'Circus', 'Musical instrument', 'Toys', 'Kites', 'Moon', 'Garden', 'Fish', 'Butterflies', 'Mountains', 'Rain', 'Folk art', 'Maps', 'Clocks', 'Hats'];
+$('chips').innerHTML = THEMES.map(t => `<button class="chip" type="button">${t}</button>`).join('');
+$('chips').onclick = e => { if (e.target.classList.contains('chip')) { $('q').value = e.target.textContent; search(); } };
+let cur = { q: '', list: [] }, busy = false;
+$('f').onsubmit = e => { e.preventDefault(); search(); };
+$('more').onclick = () => more();
+$('src').onchange = $('kind').onchange = $('fam').onchange = () => { if (cur.q) search(); };
+function search() {
+  const q = $('q').value.trim(); if (!q) return;
+  cur = { q, list: [] }; SRC.aic.page = 1; SRC.met.ids = null; SRC.met.at = 0; SRC.cma.skip = 0;
+  $('grid').innerHTML = ''; more();
+}
+async function more() {
+  if (busy) return; busy = true; $('more').hidden = true; $('st').textContent = 'Looking in the museums…';
+  const which = $('src').value === 'all' ? ['aic', 'met', 'cma'] : [$('src').value], kind = $('kind').value, fam = $('fam').checked;
+  const res = await Promise.all(which.map(k => SRC[k].find(cur.q, kind).catch(e => { console.warn(k, e); return []; })));
+  // take turns between the museums so one doesn't crowd out the others
+  const mixed = []; for (let i = 0; i < 30; i++) for (const r of res) if (r[i]) mixed.push(r[i]);
+  const shown = new Set(cur.list.map(a => a.key)); let hidden = 0;
+  const fresh = mixed.filter(a => { if (shown.has(a.key) || isNever(a.key)) return false; if (fam && FAMILY.test(a.title)) { hidden++; return false; } return true; });
+  cur.list.push(...fresh); fresh.forEach(a => $('grid').appendChild(card(a)));
+  busy = false;
+  const any = res.some(r => r.length);
+  $('st').textContent = !cur.list.length ? (any ? 'Nothing new here. Try another word.' : 'No public-domain pictures found for that. Try another word.') : (hidden ? `${hidden} hidden by the family filter.` : '');
+  $('more').hidden = !any;
+}
+
+// ---------- cards ----------
+function card(a, where = 'find') {
+  const c = document.createElement('div'); c.className = 'card' + (isKept(a.key) && where === 'find' ? ' kept' : '');
+  c.innerHTML = `<div class="pic" style="background-image:url('${a.thumb || a.url}')"></div>
+    <div class="meta"><b></b><span></span><br><span class="badge">${a.licence || 'CC0'} · ${a.source.replace(/^the /, '').replace('Metropolitan Museum of Art', 'Met').replace('Museum of Art', '').replace('Art Institute of Chicago', 'Art Inst. Chicago')}</span></div>
+    <div class="acts">${where === 'never' ? '<button class="k">↩ Give it a chance</button>' : where === 'picks' ? '<button class="n">Remove</button>' : '<button class="k">✓ Keep</button><button class="n">✗ Never</button>'}</div>`;
+  c.querySelector('b').textContent = a.title; c.querySelector('.meta span').textContent = [a.artist, a.date].filter(Boolean).join(', ');
+  c.querySelector('.pic').onclick = () => openView(a);
+  const k = c.querySelector('.k'), n = c.querySelector('.n');
+  if (where === 'find') { k.onclick = () => keep(a, c); n.onclick = () => { nope(a); c.remove(); }; }
+  if (where === 'picks') n.onclick = () => { picks = picks.filter(p => p.key !== a.key); save(PICKS, picks); c.remove(); toast('Removed from the frame'); };
+  if (where === 'never') k.onclick = () => { never = never.filter(p => p.key !== a.key); save(NEVER, never); c.remove(); };
+  return c;
+}
+// the show draws the picture onto a 3D frame, so the museum has to allow that; check before keeping it
+function canFrame(url) { return new Promise(res => { const im = new Image(); im.crossOrigin = 'anonymous';
+  im.onload = () => { try { const cv = document.createElement('canvas'); cv.width = cv.height = 4; const x = cv.getContext('2d'); x.drawImage(im, 0, 0, 4, 4); x.getImageData(0, 0, 1, 1); res(true); } catch (e) { res(false); } };
+  im.onerror = () => res(false); im.src = url + (url.includes('?') ? '&' : '?') + 'cors=1'; setTimeout(() => res(false), 15000); }); }
+async function keep(a, c) {
+  if (isKept(a.key)) return toast('Already on the frame');
+  toast('Checking it can go on the frame…');
+  if (!(await canFrame(a.url))) return toast("Sorry, that museum won't let this one load in the show. Try another.");
+  picks.push(a); save(PICKS, picks); if (c) c.classList.add('kept'); toast('✓ Added to the Magic Frame');
+}
+function nope(a) { if (!isNever(a.key)) { never.push({ key: a.key, url: a.url, thumb: a.thumb, title: a.title, artist: a.artist, date: a.date, source: a.source, licence: a.licence }); picks = picks.filter(p => p.key !== a.key); save(PICKS, picks); save(NEVER, never); } toast('Never again'); }
+let viewing = null;
+function openView(a) { viewing = a; $('vimg').src = a.url; $('vcap').innerHTML = ''; const b = document.createElement('b'); b.textContent = a.title; $('vcap').append(b, document.createElement('br'), [a.artist, a.date, a.medium].filter(Boolean).join(' · '));
+  if (a.link) { const l = document.createElement('a'); l.href = a.link; l.target = '_blank'; l.rel = 'noopener'; l.textContent = ' See it at the museum ↗'; $('vcap').append(document.createElement('br'), l); }
+  $('view').style.display = 'flex'; }
+$('vx').onclick = () => $('view').style.display = 'none';
+$('vk').onclick = () => { keep(viewing, [...$('grid').children].find(c => c.querySelector('b').textContent === viewing.title)); $('view').style.display = 'none'; };
+$('vn').onclick = () => { nope(viewing); [...$('grid').children].forEach(c => { if (c.querySelector('b').textContent === viewing.title) c.remove(); }); $('view').style.display = 'none'; };
+
+// ---------- tabs, export, import ----------
+document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
+  document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === t));
+  for (const id of ['find', 'picks', 'never']) $(id).hidden = id !== t.dataset.tab; $('findBar').hidden = t.dataset.tab !== 'find';
+  if (t.dataset.tab === 'picks') { $('pgrid').innerHTML = picks.length ? '' : '<div class="status">Nothing yet: keep some art from the Find tab.</div>'; picks.forEach(a => $('pgrid').appendChild(card(a, 'picks'))); }
+  if (t.dataset.tab === 'never') { $('ngrid').innerHTML = ''; never.forEach(a => $('ngrid').appendChild(card(a, 'never'))); }
+});
+$('exp').onclick = () => {
+  const blob = new Blob([JSON.stringify({ note: 'Art for the Magic Frame in Wendell & Gus. Every piece is CC0 (public domain) from the museum named.', artworks: picks, never: never.map(n => n.key) }, null, 1)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'art.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+};
+$('imp').onchange = async e => { try { const j = JSON.parse(await e.target.files[0].text()); let n = 0;
+  for (const a of (j.artworks || [])) if (a.key && a.url && !isKept(a.key)) { picks.push(a); n++; }
+  save(PICKS, picks); toast(`Loaded ${n} new picks`); } catch (err) { toast("That file didn't look like an art list"); } };
+counts();
+</script>
+</body>
+</html>

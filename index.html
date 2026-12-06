@@ -81,6 +81,9 @@
 
 <div class="panel hidden" id="settings">
   <h3>Settings</h3>
+  <h4>The Magic Frame's art</h4>
+  <div class="note">The frame only shows art you have chosen. Every piece comes from a museum that releases it as CC0 (free for any use, commercial too).</div>
+  <div class="row"><a class="btn pri" href="art-picker.html" target="_blank" rel="noopener">🖼 Open the Art Picker</a></div>
   <h4>Smart mode (your free Cloudflare Worker)</h4>
   <label for="wUrl">Worker address</label>
   <input type="text" id="wUrl" placeholder="https://two-minds-smart.yourname.workers.dev" autocomplete="off" inputmode="url">
@@ -4009,13 +4012,7 @@ const ART = {
   binder: [4.86, .97, .85], painter: [5.24, 1.75], helper: [5.7, 2.05], frameSpot: [5.45, .82], hooks: [5.08, 5.38], hookY: 3.8,   // smock hooks: on the bedroom's north wall, behind the hat stand, between it and the bathroom door
   cur: null, queue: [], loading: false, history: [], paper: null, wet: null
 };
-// ---- where the artworks come from (all public domain) ----
-// 1) a curated folder in the repo: art/art.json, a list of { file, title, artist, date, medium, about }
-// 2) the Art Institute of Chicago's open API (only works it marks public domain), some favourites by id plus artist searches
-// 3) Wikimedia Commons, for Canadian paintings that are in the public domain
 const AIC_IDS = [27992, 111442, 90048, 28560, 16568, 20684, 64818];
-const AIC_ARTISTS = ['Claude Monet', 'Vincent van Gogh', 'Georges Seurat', 'Mary Cassatt', 'Katsushika Hokusai', 'Edgar Degas', 'Pierre-Auguste Renoir', 'Paul Cezanne', 'Gustave Caillebotte', 'Winslow Homer', 'Berthe Morisot', 'Utagawa Hiroshige', 'Henri Rousseau', 'Rembrandt', 'Paul Gauguin', 'Thomas Cole'];
-const COMMONS_CANADIAN = ['Tom Thomson The Jack Pine', 'Tom Thomson The West Wind', 'J.E.H. MacDonald The Tangled Garden', 'Cornelius Krieghoff painting winter', 'Tom Thomson Northern River'];
 // kid-sized facts about artists, checked against standard art history (used when the "art book" is looked up)
 const ARTIST_FACTS = [
   [/monet/i, 'Claude Monet was a French painter. He was a leader of Impressionism, and he painted the same places again and again to catch how the light changed.'],
@@ -4040,23 +4037,31 @@ const ARTIST_FACTS = [
 ];
 const stripHtml = s => String(s || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 async function artFetchJSON(url, ms = 9000) { const c = new AbortController(), t = setTimeout(() => c.abort(), ms); try { const r = await fetch(url, { signal: c.signal }); if (!r.ok) throw new Error(r.status); return await r.json(); } finally { clearTimeout(t); } }
+// ---- only art that has been chosen by hand ----
+// 1) picks made in the Art Picker (art-picker.html, same site, so it shares this browser's storage)
+// 2) the repo's art/art.json (picks exported from the Art Picker and added to the show for everyone)
+// 3) until either exists: a small starter set of well-known paintings from the Art Institute of Chicago (CC0)
+// Anything put on the "never show" list in the Art Picker is skipped, wherever it came from.
+const ART_PICKS_KEY = 'wg_art_picks', ART_NEVER_KEY = 'wg_art_never';
+function artLocal(k) { try { return JSON.parse(localStorage.getItem(k) || '[]'); } catch (e) { return []; } }
 async function refillArtQueue() {
   if (ART.loading) return; ART.loading = true; const add = [];
-  try {   // curated folder in the repo, if Stephen has added one
-    const j = await artFetchJSON('art/art.json', 4000);
-    for (const a of (j.artworks || j || [])) if (a.file) add.push({ url: 'art/' + a.file, title: a.title || 'Untitled', artist: a.artist || 'Unknown artist', date: a.date || '', medium: a.medium || '', place: a.place || '', about: a.about || '', source: 'our own art folder' });
-  } catch (e) { }
-  const fields = 'id,title,artist_title,artist_display,date_display,image_id,medium_display,place_of_origin,is_public_domain,classification_title,short_description';
-  const fromAIC = d => d.filter(a => a.is_public_domain && a.image_id).map(a => ({ url: `https://www.artic.edu/iiif/2/${a.image_id}/full/843,/0/default.jpg`, title: a.title, artist: a.artist_title || (a.artist_display || '').split('\n')[0] || 'Unknown artist', date: a.date_display || '', medium: a.medium_display || '', place: a.place_of_origin || '', about: stripHtml(a.short_description), source: 'the Art Institute of Chicago' }));
-  try { if (!ART.seenIds) { ART.seenIds = true; const j = await artFetchJSON(`https://api.artic.edu/api/v1/artworks?ids=${AIC_IDS.join(',')}&fields=${fields}`); add.push(...fromAIC(j.data || [])); } } catch (e) { diag('Art (AIC ids): ' + e.message); }
-  try { const who = pickR(AIC_ARTISTS); const j = await artFetchJSON(`https://api.artic.edu/api/v1/artworks/search?q=${encodeURIComponent(who)}&query[term][is_public_domain]=true&fields=${fields}&limit=12`);
-    add.push(...fromAIC((j.data || []).filter(a => /painting|print|drawing/i.test(a.classification_title || 'painting'))).sort(() => Math.random() - .5).slice(0, 4)); } catch (e) { diag('Art (AIC search): ' + e.message); }
-  try { const q = pickR(COMMONS_CANADIAN); const j = await artFetchJSON(`https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(q)}&gsrnamespace=6&gsrlimit=4&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=800&format=json&origin=*`);
-    for (const pg of Object.values((j.query || {}).pages || {})) { const ii = (pg.imageinfo || [])[0]; if (!ii || !/\.(jpe?g|png)$/i.test(ii.url)) continue; const m = ii.extmetadata || {}, lic = stripHtml((m.LicenseShortName || {}).value);
-      if (!/public domain|PD/i.test(lic)) continue;
-      add.push({ url: ii.thumburl || ii.url, title: stripHtml((m.ObjectName || {}).value) || pg.title.replace(/^File:|\.\w+$/g, ''), artist: stripHtml((m.Artist || {}).value).slice(0, 60) || 'Unknown artist', date: stripHtml((m.DateTimeOriginal || {}).value).slice(0, 30), medium: '', place: 'Canada', about: '', source: 'Wikimedia Commons' }); break; }
-  } catch (e) { diag('Art (Commons): ' + e.message); }
-  const seen = new Set(ART.history.map(a => a.url)); ART.queue.push(...add.filter(a => !seen.has(a.url)).sort(() => Math.random() - .5));
+  const norm = a => ({ url: a.url || ('art/' + a.file), title: a.title || 'Untitled', artist: a.artist || 'Unknown artist', date: a.date || '', medium: a.medium || '', place: a.place || '', about: a.about || '', source: a.source || 'our own art folder', key: a.key || a.url || a.file });
+  for (const a of artLocal(ART_PICKS_KEY)) if (a.url) add.push(norm(a));
+  let repoNever = [];
+  try { const j = await artFetchJSON('art/art.json', 4000); repoNever = j.never || []; for (const a of (j.artworks || j || [])) if (a.file || a.url) add.push(norm(a)); } catch (e) { }
+  if (!add.length) {
+    const fields = 'id,title,artist_title,artist_display,date_display,image_id,medium_display,place_of_origin,is_public_domain,short_description';
+    try { const j = await artFetchJSON(`https://api.artic.edu/api/v1/artworks?ids=${AIC_IDS.join(',')}&fields=${fields}`);
+      for (const a of (j.data || [])) if (a.is_public_domain && a.image_id) add.push({ url: `https://www.artic.edu/iiif/2/${a.image_id}/full/843,/0/default.jpg`, title: a.title, artist: a.artist_title || (a.artist_display || '').split('\n')[0] || 'Unknown artist', date: a.date_display || '', medium: a.medium_display || '', place: a.place_of_origin || '', about: stripHtml(a.short_description), source: 'the Art Institute of Chicago', key: 'aic:' + a.id });
+    } catch (e) { diag('Art (starter set): ' + e.message); }
+  }
+  const never = new Set([...artLocal(ART_NEVER_KEY).map(a => a.key || a.url), ...repoNever]), seen = new Set();
+  const fresh = add.filter(a => !never.has(a.key) && !never.has(a.url) && !seen.has(a.url) && seen.add(a.url));
+  // go round the whole collection before repeating anything
+  const recent = new Set(ART.history.slice(-Math.max(0, fresh.length - 1)).map(a => a.url));
+  ART.queue.push(...fresh.filter(a => !recent.has(a.url)).sort(() => Math.random() - .5));
+  if (!ART.queue.length) ART.queue.push(...fresh.sort(() => Math.random() - .5));
   ART.loading = false;
 }
 // look at the picture itself: its main colours, how warm or cool, how bright
@@ -6636,6 +6641,132 @@ function fantEnd(save) {
   if (FANT.group) { FANT.group.traverse(o => { if (o.geometry && o !== FANT.sconeMesh && !(FANT.noteGeos || []).includes(o.geometry)) o.geometry.dispose(); }); FANT.group.removeFromParent(); FANT.group = null; }
   SHOW.camLock = false; applyLight();
 }
+// ============================================================================
+// EPISODE TITLES — flat cut-out letters standing in the room, lined up with the opening couch shot so that,
+// from the camera, they read like ordinary titles at the bottom of the screen. Every episode gets its own title.
+// In "The Clockwork Dynamo", Gus notices them...
+// ============================================================================
+const TITLE = { on: false, letters: [], centre: null, shot: { P: [4.05, 2.0, 1.22], T: [1.75, 2.0, .8] }, reveal: { P: [3.92, 1.02, 1.38], T: [2.8, 2.5, .66] } };
+const TITLE_PALETTES = [
+  { fill: '#FFF1D2', line: '#5A2E14', shadow: '#E07A2E' },   // cream, brown, orange
+  { fill: '#FFE07A', line: '#3D2A5C', shadow: '#D9485F' },   // sunshine, plum, raspberry
+  { fill: '#E9F7F2', line: '#1F4F5A', shadow: '#3FA796' },   // mint, teal
+  { fill: '#FFD9E2', line: '#5A1E3A', shadow: '#F08A4B' }    // rose, wine, tangerine
+];
+function titleShot() { SHOW.camLock = true; DIRECTOR.set(V(...TITLE.shot.P), V(...TITLE.shot.T), true); }
+// one letter on its own little canvas (outline and a shadow baked in), on a flat cut-out card with see-through edges
+function titleLetterTex(ch, pal, px) {
+  const c = document.createElement('canvas'), x = c.getContext('2d'), font = `900 ${px}px "Trebuchet MS","Avenir Next",system-ui,sans-serif`;
+  x.font = font; const w = Math.ceil(x.measureText(ch).width) + px * .34, h = Math.ceil(px * 1.38);
+  c.width = w; c.height = h; x.font = font; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
+  const cx = w / 2, cy = h / 2 + px * .04;
+  x.fillStyle = pal.shadow; x.fillText(ch, cx + px * .06, cy + px * .07);
+  x.lineWidth = px * .16; x.strokeStyle = pal.line; x.strokeText(ch, cx, cy);
+  x.fillStyle = pal.fill; x.fillText(ch, cx, cy);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  return { tex, aspect: w / h };
+}
+// lay the title out facing the camera, near the bottom of the frame, in front of the couch
+function showTitle(text) {
+  hideTitle(true);
+  const pal = TITLE_PALETTES[[...text].reduce((a, ch) => a + ch.charCodeAt(0), 0) % TITLE_PALETTES.length];
+  const P = V(...TITLE.shot.P), T = V(...TITLE.shot.T), fwd = T.clone().sub(P).normalize();
+  const right = fwd.clone().cross(V(0, 0, 1)).normalize(), up = right.clone().cross(fwd).normalize();
+  // the letters hang in the air just this side of the coffee table, low in the frame, in front of the couch
+  const PLANE_X = 2.92, d = (P.x - PLANE_X) / Math.max(.2, -fwd.x);
+  const tanV = Math.tan(camera.fov * DEG / 2), halfH = d * tanV, halfW = halfH * Math.max(.3, camera.aspect);
+  // two lines when it would not fit across a narrow (phone) screen
+  const words = text.split(' ');
+  let lines = [text];
+  const ratio = s => { let r = 0; for (const ch of s) r += ch === ' ' ? .34 : (ch.match(/[ilI.,'!]/) ? .42 : ch.match(/[mwMW]/) ? 1.02 : .74); return r; };
+  let hLetter = Math.min(.1, halfW * 1.7 / ratio(text));
+  if (hLetter < .085 && words.length > 1) {
+    let best = null; for (let k = 1; k < words.length; k++) { const a = words.slice(0, k).join(' '), b = words.slice(k).join(' '), m = Math.max(ratio(a), ratio(b)); if (!best || m < best.m) best = { a, b, m }; }
+    lines = [best.a, best.b]; hLetter = Math.min(.1, halfW * 1.7 / best.m);
+  }
+  const ndcY = lines.length > 1 ? -.52 : -.6, lineGap = hLetter * 1.2;
+  const C = P.clone().addScaledVector(fwd, d).addScaledVector(up, ndcY * halfH);
+  TITLE.centre = C.clone();
+  const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, up, fwd.clone().negate()));
+  TITLE.letters = [];
+  lines.forEach((ln, li) => {
+    const W = ratio(ln) * hLetter; let x = -W / 2;
+    const off = (lines.length - 1) / 2 - li;
+    for (const ch of ln) {
+      const wch = (ch === ' ' ? .34 : (ch.match(/[ilI.,'!]/) ? .42 : ch.match(/[mwMW]/) ? 1.02 : .74)) * hLetter;
+      if (ch !== ' ') {
+        const { tex, aspect } = titleLetterTex(ch, pal, 140), hh = hLetter * 1.38, ww = hh * aspect;
+        const m = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, toneMapped: false });
+        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(ww, hh), m);
+        mesh.position.copy(C).addScaledVector(right, x + wch / 2).addScaledVector(up, off * lineGap); mesh.quaternion.copy(q);
+        mesh.renderOrder = 5; mesh.userData = { ch, home: { p: mesh.position.clone(), q: mesh.quaternion.clone() }, w: ww, h: hh };
+        root.add(mesh); TITLE.letters.push(mesh);
+      }
+      x += wch;
+    }
+  });
+  TITLE.on = true; titleFade(1, 900);
+  diag(`Title: "${text}" (${lines.length} line${lines.length > 1 ? 's' : ''})`);
+}
+function titleFade(to, ms) {
+  const from = TITLE.letters.length ? TITLE.letters[0].material.opacity : 0, t0 = performance.now();
+  return new Promise(res => { const step = () => { const k = Math.min(1, (performance.now() - t0) / ms), o = from + (to - from) * (k * k * (3 - 2 * k)); for (const L of TITLE.letters) L.material.opacity = o; if (k < 1) requestAnimationFrame(step); else res(); }; requestAnimationFrame(step); });
+}
+async function hideTitle(now) {
+  if (!TITLE.letters.length) return;
+  if (!now) await titleFade(0, 1400);
+  for (const L of TITLE.letters) { root.remove(L); L.geometry.dispose(); L.material.map.dispose(); L.material.dispose(); }
+  TITLE.letters = []; TITLE.on = false;
+}
+
+// ---- the gag: Gus notices the title, climbs down and picks up a letter ----
+async function titleGag() {
+  const say = (who, s, g, e) => performLine({ who, say: s, g, e: e || 'happy', scripted: true });
+  titleShot();
+  await say('Wendell', 'What a peaceful start to the day.', 'nod', 'happy');
+  await say('Gus', 'Wendell, guess what Sprocket did this morning? He went beep, and then he went...', 'point', 'excited');
+  // he stops, mid-sentence, and looks down
+  await sleep(450); GUS.look = TITLE.centre.clone(); await sleep(1400);
+  await say('Gus', 'What is that?', 'double_take', 'surprised');
+  await say('Gus', 'Do you see that, Wendell?', 'point', 'surprised');
+  WEN.look = TITLE.centre.clone(); await sleep(500);
+  await say('Gus', 'Those letters appeared out of nowhere!', null, 'surprised');
+  // down off the couch and round the end of the coffee table to the right-hand end of the title.
+  // As he gets up we cut to a wider angle: from here the "titles" are plainly little cut-outs hanging in the room.
+  const near = TITLE.letters.filter(L => L.userData.ch.match(/[A-Za-z]/)).sort((a, b) => b.position.y - a.position.y)[0];
+  if (near) {
+    GUS.stand(); await sleep(300);
+    DIRECTOR.set(V(...TITLE.reveal.P), V(...TITLE.reveal.T), true);
+    const spot = [near.position.x + .01, near.position.y + .33];
+    await GUS.walkPath([[2.05, 2.8], [2.95, 2.98], spot]); GUS.faceToward(spot[0], spot[1] - 1); await sleep(350);
+    GUS.look = near.position.clone(); await sleep(500);
+    // pinch the near edge of the letter with the hand on our side
+    const hw = near.userData.w / 2 - .01;
+    holdOn(GUS, 1, near, [hw, 0, 0], { grip: .85 }); await handsReady(near);
+    // lift it up close and turn it this way and that: it really is flat
+    const H = near.userData.home, lift = H.p.clone(); lift.x += .13; lift.y -= .04; lift.z += .12;
+    const turn = (deg, axis, base) => (base || H.q).clone().multiply(new THREE.Quaternion().setFromAxisAngle(axis, deg * DEG));
+    const toCam = turn(-55, V(0, 1, 0));            // swung round so we see its face from the wide angle
+    await tweenTo(near, { p: lift, q: H.q.clone() }, 900);
+    GUS.look = lift.clone();
+    await tweenTo(near, { p: lift, q: turn(80, V(0, 1, 0)) }, 1100); await sleep(450);     // edge on: it's paper thin!
+    await tweenTo(near, { p: lift, q: toCam }, 1200); await sleep(300);
+    await tweenTo(near, { p: lift, q: turn(40, V(1, 0, 0), toCam) }, 900);
+    await say('Gus', 'Huh!', 'thinking', 'surprised');
+    await tweenTo(near, { p: lift, q: toCam }, 700);
+    await say('Gus', 'What do you make of that, Wendell?', null, 'curious');
+    // put it back exactly where it was
+    await tweenTo(near, { p: lift, q: H.q.clone() }, 800); await tweenTo(near, { p: H.p.clone(), q: H.q.clone() }, 900, null, true);
+    letGoAll(GUS); await sleep(350);
+  }
+  GUS.look = TITLE.centre.clone(); await hideTitle(); await sleep(900);
+  GUS.blinkT = 9; GUS.blink = .2; await sleep(700); GUS.blink = .2; await sleep(1000);
+  titleShot(); WEN.look = GUS; await sleep(250);
+  await say('Wendell', "That's... something!", 'adjust_glasses', 'surprised');
+  await sleep(600);
+  await GUS.walkPath([[2.95, 2.98], [2.05, 2.8], [2.05, 2.4]]); GUS.faceToward(3, 2.4); await sleep(300); GUS.sit(1.62, 2.4, Math.PI / 2, .55);
+  GUS.look = WEN; WEN.look = GUS; SHOW.camLock = false;
+}
 
 // ============================================================================
 // THE SHOW — characters, writers' room, guardrails, director
@@ -6925,6 +7056,18 @@ const SCRIPTS = [
     S('Wendell', 'Of course. Every letter is perfectly clear.', 'nod', null, 'prim'), S('Gus', 'Then how can you see so well?', 'point'),
     S('Wendell', 'Because... oh. They are on my nose.', 'facepalm', null, 'sorry'), S('Gus', 'They were on your face the whole time!', 'clap', null, 'excited'),
     S('Wendell', 'Even very tidy people get muddled sometimes.', 'shrug', null, 'happy'), S('Gus', 'I get muddled every day. You are in good company!', 'hug', null, 'happy')] },
+  { id: 'dynamo', title: 'The Clockwork Dynamo', premise: 'Gus asks Wendell how his wind-up robot Sprocket can beep and glow without any batteries', lesson: 'how things work', element: 'sprocket', prop: 'sprocket', lines: [
+    S('Gus', 'Ready for a spin, Sprocket?', 'nod', 'wind_sprocket', 'happy'), S('Gus', "Wendell, how does Sprocket beep? He doesn't have any batteries!", 'thinking', null, 'curious'),
+    S('Wendell', 'Ah. A very good question. Sprocket has a clockwork dynamo inside him.', 'adjust_glasses', null, 'prim'), S('Gus', 'A clock... work... dino-mo?', 'shrug', null, 'confused'),
+    S('Wendell', 'Dy-na-mo. When you turn his key, you wind a spring inside him, tighter and tighter.', 'point'), S('Gus', 'Like twisting a rubber band!', 'point', null, 'excited'),
+    S('Wendell', 'Exactly. A tight spring holds stored-up energy. When you let go, it unwinds and turns little gears.', 'nod'),
+    S('Wendell', 'The gears spin a tiny magnet, right beside a coil of copper wire.', 'thinking'), S('Gus', 'And then what? And then what?', 'jump', null, 'excited'),
+    S('Wendell', 'A magnet spinning beside a coil of wire makes electricity. That is what a dynamo does.', 'point'),
+    S('Wendell', 'The electricity powers his beeper, and lights up the ball on his antenna.', 'nod'), S('Gus', 'So when I wind him up, I am making electricity?', 'thinking', null, 'amazed'),
+    S('Wendell', 'You are. Your arm is the power station. Wind-up radios and wind-up flashlights work the very same way.', 'nod', null, 'happy'),
+    S('Gus', 'I am a power station! Did you hear that, Sprocket?', 'cheer', 'wind_sprocket', 'excited'), S('Gus', 'Sprocket says thank you for the electricity.', 'nod', null, 'happy'),
+    S('Wendell', 'And when the spring runs down, the beeping stops.', 'shrug'), S('Gus', 'Then I will just have to keep winding. For science!', 'cheer', null, 'excited'),
+    S('Wendell', 'For science. Gently, please.', 'nod', null, 'prim')] },
   { id: 'thunder', title: 'The Big Rumble', premise: 'A thunder rumble scares Gus; Wendell explains thunder', lesson: 'weather science', element: 'tv', prop: 'sprocket', lines: [
     S('Gus', 'What a cozy afternoon. Right, Sprocket?', 'nod', 'wind_sprocket', 'happy'), S('Wendell', 'Hush a moment, Gus. Listen.', 'point', 'thunder'),
     S('Gus', 'Something huge just rumbled! Is it a giant?', 'jump', null, 'worried'), S('Wendell', "That was thunder. There's a storm, far away.", 'nod'),
@@ -9229,8 +9372,15 @@ const PUTTER_CHATS = [
   [['Gus', 'What should we name the new plant?'], ['Wendell', 'Something sensible. Like Gerald.'], ['Gus', 'Gerald? How about Captain Leafy?'], ['Wendell', 'Captain Gerald Leafy. A fair compromise.'], ['Gus', 'He looks like a captain already.']],
   [['Wendell', 'I like it when the flat is quiet like this.'], ['Gus', 'I like it when it is noisy.'], ['Wendell', 'Then we take turns.'], ['Gus', 'Quiet now, noisy later?'], ['Wendell', 'Quiet now. Noisy... a little later.']]
 ];
+// each episode's title: a written story's own title, or the one the writers' room gives an idea; a plain one otherwise
+async function episodeTitle(r, plan) {
+  if (!r) return 'A Quiet Afternoon';
+  if (r.kind === 'script') return r.title;
+  try { const p = await withTimeout(Promise.resolve(plan), 4000); if (p && p.title && p.title.length < 40) return p.title; } catch {}
+  return 'Wendell & Gus';
+}
 async function openingChat(r) {
-  const S = SHOW; S.camLock = false;
+  const S = SHOW; if (!S.titleHold) S.camLock = false;
   let lines = null;
   if (aiReady()) {
     try {
@@ -9359,9 +9509,16 @@ async function runEpisode() {
   const rA = pickFromRoster();
   diag(`Episode: ${rA ? `"${rA.title}" (${rA.kind})` : 'no fresh stories left today'}, ${MEM.epUsed.ids.length} of ${rosterAll().length} stories used today`);
   const planA = rA ? planFromRoster(rA).catch(() => null) : null;
-  // 1, 2: on the couch, a short chat
+  // 1, 2: on the couch, a short chat, with the episode's title hanging in the air at the bottom of the opening shot
   await couchSit();
-  await openingChat(rA || { title: 'a quiet afternoon', kind: 'free' });
+  const epTitle = await episodeTitle(rA, planA);
+  titleShot(); showTitle(epTitle); SHOW.titleHold = true;
+  if (rA && rA.id === 's:dynamo') { await sleep(2500); await titleGag(); }      // in this one, Gus notices the letters
+  else {
+    const lift = (async () => { await sleep(7500); await hideTitle(); SHOW.titleHold = false; SHOW.camLock = false; })();
+    await openingChat(rA || { title: 'a quiet afternoon', kind: 'free' }); await lift;
+  }
+  SHOW.titleHold = false; SHOW.camLock = false;
   const parts = [];
   // 3: story A (and story B gets planned while A plays)
   const stA = rA ? await getStory(rA, planA) : null;
@@ -9786,7 +9943,7 @@ function init() {
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { KOKO, sprocketNear, performLine, M, KLAB, speak, wrongSleeveSkit, albumNamed, previewDreamOnly, recResetInstant, REC, RC, playRecordCareful, stopRecordCareful, putRecordAway, startAlbumMusic, biscuitRecordSkit, biscuitDream, FANT, HOWL, REAL, fantLoad, recShot, laserGrab, laserDrop, bedQuilt, pressMagicButton, CREAK: CREAK_OGG, SFX, BG, BG_TUNE, JAZZ, bgMusicTick, TVS, parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, freeSpot, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { showTitle, hideTitle, titleGag, titleShot, TITLE, KOKO, sprocketNear, performLine, M, KLAB, speak, wrongSleeveSkit, albumNamed, previewDreamOnly, recResetInstant, REC, RC, playRecordCareful, stopRecordCareful, putRecordAway, startAlbumMusic, biscuitRecordSkit, biscuitDream, FANT, HOWL, REAL, fantLoad, recShot, laserGrab, laserDrop, bedQuilt, pressMagicButton, CREAK: CREAK_OGG, SFX, BG, BG_TUNE, JAZZ, bgMusicTick, TVS, parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, freeSpot, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
