@@ -3636,7 +3636,7 @@ const KOKO = {
       if (!j.ok) throw new Error('not ready');
       this.voices = Object.fromEntries((j.voices || []).map(id => [id, {}])); this.state = 'ready'; this.cores = 'the Kokoro helper on this computer';
       this.status('Kokoro helper found on this computer. Wendell and Gus are using it.'); diag('Kokoro helper ready: ' + (j.voices || []).length + ' voices');
-      KLAB.render(); this.pump(); return true;
+      KLAB.render(); this.pump(); setTimeout(() => this.warmLocal(), 3000); return true;
     } catch (e) {
       this.state = 'off'; this.mode = null;
       this.status(this.atHelper ? 'The Kokoro helper window was closed. Double-click "Start Kokoro" again; until then the phone voices are used.' : 'This page cannot reach the Kokoro helper (browsers often block a web page from talking to programs on the computer). Double-click "Start Kokoro" in Documents › Kokoro Helper: it opens the show at http://127.0.0.1:8880/, where the helper\'s voices work.');
@@ -3745,6 +3745,22 @@ const KOKO = {
   dropAhead() { this.pending = this.pending.filter(j => { if (j.prio > 0) return true; this.cache.delete(j.key); j.rej(new Error('cancelled')); return false; }); },
   // how many seconds it takes this phone to make one second of speech
   rtf() { const s = this.stats.slice(-6); return s.length ? s.reduce((a, b) => a + b, 0) / s.length : 0; },
+  // every written line in the show (skits, Map Time, the record skits...), found in the page's own script
+  knownLines() {
+    if (this._known) return this._known;
+    const src = [...document.querySelectorAll('script[type=module]')].map(x => x.textContent).join('\n'), out = [], seen = new Set();
+    const re = /(?:\bS\(|\bsay\(|\[)\s*'(Wendell|Gus)'\s*,\s*(['"])((?:\\.|(?!\2)[^\\\n])*?)\2/g;
+    let m; while ((m = re.exec(src))) { const t = m[3].replace(/\\(.)/g, '$1'); if (t.length < 2 || /\$\{/.test(t) || seen.has(m[1] + t)) continue; seen.add(m[1] + t); out.push({ who: m[1], say: t }); }
+    return (this._known = out);
+  },
+  // the helper makes all of them ahead of time while it is idle, and keeps them, so they play at once
+  warmLocal() {
+    if (this.mode !== 'local' || this.state !== 'ready') return;
+    const items = [];
+    for (const L of this.knownLines()) { const s = this.specForLine(L), pitch = clamp(+s.pitch || 1, .6, 1.6), speed = clamp((+s.speed || 1) * this.talkRate() / pitch, .5, 2);
+      for (const t of kSplit(L.say)) items.push({ text: t, parts: s.parts, speed: +speed.toFixed(3) }); }
+    fetch(this.LOCAL + '/warm', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(items) }).then(() => diag('Kokoro helper: ' + items.length + ' written lines sent to be made ahead')).catch(() => {});
+  },
   // the overall talking speed in the show (Settings › Sound), on top of each voice's own speed
   talkRate() { return clamp(+store.get('kRate', 1.1) || 1.1, .8, 1.5); },
   specForLine(L) { const who = L.who === 'Wendell' || L.who === 'Gus' ? L.who : 'family'; let s = this.specFor(who);
@@ -3901,7 +3917,7 @@ const KLAB = {
   },
   lock(who) {
     if (!this.mix.parts.some(p => p.w > 0)) { toast('Turn up at least one voice'); return; }
-    store.set('kVoice_' + who, JSON.parse(JSON.stringify(this.mix))); toast(`🔒 ${who}'s voice is locked in`); this.render(); renderVoiceNow();
+    store.set('kVoice_' + who, JSON.parse(JSON.stringify(this.mix))); toast(`🔒 ${who}'s voice is locked in`); this.render(); renderVoiceNow(); KOKO.warmLocal();
   }
 };
 function renderVoiceNow() { const el = document.getElementById('kNowSet'); if (el) el.innerHTML = `Wendell: ${KOKO.label(KOKO.specFor('Wendell'))}<br>Gus: ${KOKO.label(KOKO.specFor('Gus'))}`; }
@@ -9559,7 +9575,7 @@ function wireUI() {
   $('#ttsEng').value = KOKO.engine(); $('#ttsEng').onchange = e => { store.set('ttsEng', e.target.value); if (e.target.value === 'local') { initAudio(); KOKO.start(); return; } if (e.target.value === 'kokoro') { if (store.get('kFast', true) && !window.crossOriginIsolated && 'serviceWorker' in navigator) { toast('Reloading once to switch on the faster voices…'); setTimeout(() => location.reload(), 1200); return; } initAudio(); KOKO.start(); } KOKO.status(KOKO.msg || ''); };
   $('#kSize').value = store.get('kSize', 'auto'); $('#kSize').onchange = e => { store.set('kSize', e.target.value); if (KOKO.state !== 'off') { KOKO.stop(); KOKO.start(); } };
   $('#kFast').value = String(store.get('kFast', true)); $('#kFast').onchange = e => { store.set('kFast', e.target.value === 'true'); if (e.target.value === 'true' && !window.crossOriginIsolated && KOKO.engine() === 'kokoro') { toast('Reloading once to switch on the faster voices…'); setTimeout(() => location.reload(), 1200); } else if (e.target.value === 'false' && navigator.serviceWorker) navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.unregister())); };
-  $('#kRate').value = KOKO.talkRate(); $('#kRateV').textContent = KOKO.talkRate().toFixed(2) + '×'; $('#kRate').oninput = e => { store.set('kRate', +e.target.value); $('#kRateV').textContent = (+e.target.value).toFixed(2) + '×'; };
+  $('#kRate').value = KOKO.talkRate(); $('#kRateV').textContent = KOKO.talkRate().toFixed(2) + '×'; $('#kRate').oninput = e => { store.set('kRate', +e.target.value); $('#kRateV').textContent = (+e.target.value).toFixed(2) + '×'; }; $('#kRate').onchange = () => KOKO.warmLocal();
   $('#kStartB').onclick = () => { initAudio(); KOKO.start(); }; $('#kRecheck').onclick = () => { store.set('kGood', null); store.set('kBad', []); KOKO.stop(); initAudio(); KOKO.start(); }; $('#kLabB').onclick = () => KLAB.open(); renderVoiceNow();
   $('#vW').onchange = e => store.set('voice_Wendell', e.target.value); $('#vG').onchange = e => store.set('voice_Gus', e.target.value);
   $('#volM').value = store.get('volM', .35); $('#volM').oninput = e => { store.set('volM', +e.target.value); if (musicGain) { musicGain.gain.cancelScheduledValues(0); musicGain.gain.value = +e.target.value; } };
