@@ -2144,10 +2144,11 @@ const SPEC = {
 
 // ---- Gus's striped wool scarf: a real scarf model (models/gus_scarf.obj), reshaped to sit round his neck and drape over his round tummy ----
 function scarfStripeTex() {
-  const c = document.createElement('canvas'); c.width = 512; c.height = 16; const x = c.getContext('2d'), n = 18;
+  const c = document.createElement('canvas'); c.width = 512; c.height = 64; const x = c.getContext('2d'), n = 18;
   for (let i = 0; i < n; i++) { x.fillStyle = i % 2 ? '#F3EAD6' : '#C8343B'; x.fillRect(i * c.width / n, 0, c.width / n + 1, c.height); }
-  for (let i = 0; i < 2500; i++) { x.fillStyle = `rgba(${Math.random() < .5 ? '255,255,255' : '0,0,0'},${Math.random() * .08})`; x.fillRect(Math.random() * 512, Math.random() * 16, 2, 1); }  // a woolly speckle
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+  x.fillStyle = '#C8343B'; x.fillRect(0, 0, c.width, Math.round(c.height * .53));   // the model's little knot pieces (the top of its texture map) are plain red
+  for (let i = 0; i < 2500; i++) { x.fillStyle = `rgba(${Math.random() < .5 ? '255,255,255' : '0,0,0'},${Math.random() * .08})`; x.fillRect(Math.random() * 512, Math.random() * 64, 2, 1); }  // a woolly speckle
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.wrapS = THREE.RepeatWrapping; return t;
 }
 async function buildGusScarf(p) {
   let txt; try { const r = await fetch('models/gus_scarf.obj'); if (!r.ok) throw new Error('HTTP ' + r.status); txt = await r.text(); }
@@ -2161,12 +2162,13 @@ async function buildGusScarf(p) {
   // the wrap's centre line (the scarf model is in centimetres, Y up, tails hanging at the front, +Z)
   let cx = 0, cz = 0, cn = 0; for (const v of V) if (v[1] > 160) { cx += v[0]; cz += v[2]; cn++; } cx /= cn; cz /= cn;
   const s = p.s, C = { x: 0, y: 0, z: s.torso / 2 }, R = [s.torsoR * s.torsoScale[0] + .022, s.torsoR * s.torsoScale[1] + .022, s.torsoR + .022];
-  const TOP = s.torso - .055;                                 // where the middle of the wrap sits on his shoulders
+  const TOP = s.torso - .035, NECK = .15;                    // where the middle of the wrap sits, and how snug it is
   const HZ = s.torso - .02 + s.neck + s.headR * .15, BY = s.headR * s.headScale[1] * .8, JX = s.jawR * s.jawScale[0], JY = s.jawR * s.jawScale[1];   // his head and jaw hinge
   for (let i = 0; i < pos.length; i += 3) {
     const dx = pos[i] - cx, dz = pos[i + 2] - cz, r = Math.hypot(dx, dz) || 1;
-    const rr = .118 + Math.max(0, r - 4) * .0125;            // squeeze the chunky wrap so it hugs him
-    let x = rr * dx / r, y = -rr * dz / r, z = TOP + (pos[i + 1] - 166) * .0068;
+    const rr = NECK + Math.max(0, r - 4) * .011;            // squeeze the chunky wrap so it hugs him snugly
+    let x = rr * dx / r, y = -rr * dz / r;
+    const Y = pos[i + 1]; let z = TOP + (Y > 158 ? (Y - 166) * .011 : -8 * .011 + (Y - 158) * .0068) + Math.min(y, 0) * .55 + Math.max(y, 0) * .25;   // the wrap tilts: higher at the back of his neck, lower under his chin
     // anything that would sink into his round body is pushed out to lie on it, so the tails drape over his tummy
     const ex = (x - C.x) / R[0], ey = (y - C.y) / R[1], ez = (z - C.z) / R[2], d = Math.hypot(ex, ey, ez);
     if (d < 1) { const k = 1 / Math.max(d, .001); x = C.x + (x - C.x) * k; y = C.y + (y - C.y) * k; z = C.z + (z - C.z) * k; }
@@ -2176,6 +2178,9 @@ async function buildGusScarf(p) {
       if (z > lim) { z = lim; const rz = (z - C.z) / R[2], q = (x / R[0]) ** 2 + (y / R[1]) ** 2, need = 1 - rz * rz;
         if (need > 0 && q < need) { const k = Math.sqrt(need / Math.max(q, 1e-6)); x *= k; y *= k; } }
     }
+    // stripes follow the scarf: round the wrap by angle, then down the tails by length (the model's own texture map is too crumpled for crisp stripes)
+    const ang = Math.abs(Math.atan2(dx, dz)), sLen = (Y > 158 ? ang : 1.0 + (ang - 1.0) * Math.max(0, (Y - 150) / 8)) * .17 + Math.max(0, 158 - Y) * .0068;   // down the tails, stripes run straight across
+    uv[i / 3 * 2] = sLen / (.034 * 18); uv[i / 3 * 2 + 1] = .25;
     pos[i] = x; pos[i + 1] = y; pos[i + 2] = z;
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals();
@@ -7778,6 +7783,28 @@ function keepOutOfSolids(p) {
   }
 }
 // a walk target nudged out of the big solids, so nobody aims for a spot inside the fridge and walks on the spot forever
+
+// things held in a hand must not pass through furniture either: if a held thing would poke into a bed, the puppet eases back
+// [x0, x1, y0, y1, top]: the two beds (mattress, footboard and headboard, posts included)
+const HOLD_SOLIDS = [];
+for (const by of [1.05, 2.75]) HOLD_SOLIDS.push([6.42, 8.38, by - .5, by + .5, .55], [6.33, 6.47, by - .6, by + .6, .69], [8.33, 8.47, by - .6, by + .6, 1.07]);
+const _hbox = new THREE.Box3();
+function keepHeldClear(p, dt) {
+  if (!p || p.posture !== 'stand' || p.move || FANT.on || p.scriptedHold) return;
+  const c = p.root.position;
+  for (const side of [-1, 1]) {
+    const key = p.holding[side]; if (!key) continue; const it = ITEMS[key]; if (!it || it.gone || !it.obj) continue;
+    _hbox.setFromObject(it.obj); const mn = root.worldToLocal(_hbox.min.clone()), mx = root.worldToLocal(_hbox.max.clone());
+    const bx0 = Math.min(mn.x, mx.x), bx1 = Math.max(mn.x, mx.x), by0 = Math.min(mn.y, mx.y), by1 = Math.max(mn.y, mx.y), bz0 = Math.min(mn.z, mx.z);
+    for (const [x0, x1, y0, y1, top] of HOLD_SOLIDS) {
+      if (bz0 > top || bx1 < x0 || bx0 > x1 || by1 < y0 || by0 > y1) continue;
+      // how far the held thing pokes in along each side; step back along the shallowest one
+      const opts = [[bx1 - x0, -1, 0], [x1 - bx0, 1, 0], [by1 - y0, 0, -1], [y1 - by0, 0, 1]].sort((a, b) => a[0] - b[0]);
+      const [pen, ux, uy] = opts[0], step = Math.min(pen + .01, dt * .8);
+      c.x += ux * step; c.y += uy * step;
+    }
+  }
+}
 function freeSpot(p, t) {
   const R0 = (p === GUS ? .22 : .15) + .06; let [x, y] = t;
   for (const [x0, x1, y0, y1, gx] of SOLIDS) {
@@ -10028,7 +10055,7 @@ function frame() {
   if (GUS.snoreT && performance.now() - GUS.snoreT < 1400) GUS.punch = Math.sin((performance.now() - GUS.snoreT) / 1400 * Math.PI) * .9;
   if (FANT.on || REC.busy || WEN.walking || GUS.walking || TALK.active || WEN.ukePlay || GUS.ukePlay || (WEN.reach && WEN.reach.on) || (GUS.reach && GUS.reach.on) || PEN.key || (MUSIC.playing && MUSIC.playing.kind === 'binder') || SHOW.mode !== 'day' || document.hidden) SHOW.lastAct = performance.now();
   recPre(dt);
-  WEN.update(dt, t); GUS.update(dt, t); keepApart(); keepOutOfSolids(WEN); keepOutOfSolids(GUS); WEN.syncHeld(); GUS.syncHeld(); WEN.fretIK(); GUS.fretIK(); WEN.strumIK(); GUS.strumIK(); WEN.reachIK(); GUS.reachIK(); recSnap(); updateWater(dt); updateArt(dt); updateLaptop(dt); updateTalk(dt);
+  WEN.update(dt, t); GUS.update(dt, t); keepApart(); keepOutOfSolids(WEN); keepOutOfSolids(GUS); WEN.syncHeld(); GUS.syncHeld(); keepHeldClear(WEN, dt); keepHeldClear(GUS, dt); WEN.fretIK(); GUS.fretIK(); WEN.strumIK(); GUS.strumIK(); WEN.reachIK(); GUS.reachIK(); recSnap(); updateWater(dt); updateArt(dt); updateLaptop(dt); updateTalk(dt);
   // seed-folk: idle bob; the moment Wendell looks toward the flower box (or comes near), they dive underground
   const wNear = Math.hypot(WEN.pos().x - NODES.window[0], WEN.pos().y - NODES.window[1]) < 1.5;
   let wLooks = false;
