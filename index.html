@@ -3711,6 +3711,7 @@ const KOKO = {
     else if (m.type === 'audio' || m.type === 'error') {
       const j = this.jobs.get(m.id); this.busy = null; setTimeout(() => this.pump(), 0); if (!j) return; this.jobs.delete(m.id);
       if (m.type === 'audio') { const sec = m.data.length / (m.sr || 24000), took = (performance.now() - j.t0) / 1000; this.lastMade = { sec, took }; if (sec > .3) this.stats.push(took / sec); if (this.stats.length > 20) this.stats.shift(); }
+      if (m.type === 'audio') m.data = kTrim(m.data, m.sr || 24000);
       if (m.type === 'error') j.rej(new Error(m.msg)); else { if (m.blended != null && this.blendOK == null) { this.blendOK = m.blended; if (!m.blended) diag('Kokoro: voice mixing is not available in this version; the strongest voice in each mix is used'); } j.res({ data: m.data, sr: m.sr, pitch: j.pitch }); }
     }
   },
@@ -3780,6 +3781,20 @@ function kSplit(text) {
   const bits = String(text).match(/[^.!?…]+[.!?…]+["')\]]*\s*|[^.!?…]+$/g) || [text], out = [];
   for (const b of bits.map(x => x.trim()).filter(Boolean)) { if (out.length && (out[out.length - 1].length < 28 || b.length < 12)) out[out.length - 1] += ' ' + b; else out.push(b); }
   return out.length ? out : [text];
+}
+// Kokoro puts a stretch of silence before and after every clip; between sentences and lines that adds up to
+// long, unnatural pauses. Keep only a short breath at each end.
+function kTrim(x, sr) {
+  if (!x || x.length < sr * .3) return x;
+  let peak = 0; for (let i = 0; i < x.length; i++) peak = Math.max(peak, Math.abs(x[i]));
+  const th = Math.max(.004, peak * .04), win = Math.round(sr * .01);
+  const loud = i => { let s = 0; for (let j = i; j < Math.min(x.length, i + win); j++) s = Math.max(s, Math.abs(x[j])); return s > th; };
+  let a = 0; while (a < x.length - win && !loud(a)) a += win;
+  let b = x.length - win; while (b > a && !loud(b)) b -= win;
+  a = Math.max(0, a - Math.round(sr * .04)); b = Math.min(x.length, b + win + Math.round(sr * .09));
+  const y = x.slice(a, b), f = Math.round(sr * .005);
+  for (let i = 0; i < f && i < y.length; i++) { y[i] *= i / f; y[y.length - 1 - i] *= i / f; }   // tiny fades, so the cut never clicks
+  return y;
 }
 // lip sync from the real sound: how loud the voice is right now (0..1)
 const _kBuf = new Float32Array(512);
