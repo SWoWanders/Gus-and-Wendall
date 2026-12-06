@@ -120,6 +120,7 @@
   <div class="row"><button class="btn" id="kStartB" type="button">Download and start Kokoro</button><button class="btn pri" id="kLabB" type="button">🎛 Voice Lab</button><button class="btn" id="kRecheck" type="button">Re-check sound</button></div>
   <label for="kFast">Use all of this device's processor cores for Kokoro (much quicker; the page reloads once)</label>
   <select id="kFast"><option value="true">On</option><option value="false">Off</option></select>
+  <label for="kRate">Kokoro talking speed in the show <span id="kRateV"></span></label><input type="range" id="kRate" min="0.8" max="1.5" step="0.05">
   <div class="note" id="kState">Kokoro is not started. Until it is ready, the phone voices are used.</div>
   <div class="note" id="kNowSet"></div>
   </div>
@@ -3459,10 +3460,11 @@ function speak(text, who, puppet, famIdx, opts = {}) {
     // Kokoro voices (free, on this device) when chosen and ready; the phone's own voices otherwise, or if Kokoro stumbles
     if (typeof KOKO !== 'undefined' && (KOKO.use() || (opts.kSpec && KOKO.state === 'ready')) && !SHOW.muted) {
       const backup = setTimeout(finish, estMs * 3 + 30000);
+      if (TALK.active) TALK.active.waiting = true;          // mouth stays shut until the voice actually starts
       KOKO.speakLine(text, fam ? 'family' : who, { spec: opts.kSpec, pitchMul: fam ? fam.pitch : 1, rateMul: opts.rateMul || 1,
-        onStart: an => { t0 = performance.now(); if (TALK.active) { TALK.active.t0 = t0; TALK.active.an = an; } } })
+        onStart: an => { t0 = performance.now(); if (TALK.active) { TALK.active.t0 = t0; TALK.active.an = an; TALK.active.waiting = false; } } })
         .then(() => { clearTimeout(backup); finish(); }, err => {
-          clearTimeout(backup); diag('Kokoro: ' + err.message + ' (the phone voice says this line)');
+          clearTimeout(backup); diag('Kokoro: ' + err.message + ' (the phone voice says this line)'); if (TALK.active) TALK.active.waiting = false;
           if ('speechSynthesis' in window) { try { say(true); setTimeout(finish, estMs * 2.2 + 4000); return; } catch {} }
           setTimeout(finish, estMs);
         });
@@ -3477,6 +3479,7 @@ function speak(text, who, puppet, famIdx, opts = {}) {
 const TALK = { active: null };
 function updateTalk(dt) {
   const a = TALK.active; if (!a) return;
+  if (a.waiting) { if (a.puppet) a.puppet.jawOpen = 0; return; }
   const t = (performance.now() - a.t0) / 1000, sylRate = 4.2 * a.rate;
   const ph = t * sylRate * Math.PI * 2;
   let open = Math.max(0, Math.sin(ph)) * (.55 + .45 * Math.abs(Math.sin(t * 1.7 + 1))) + a.emph * .25;
@@ -3741,10 +3744,15 @@ const KOKO = {
   dropAhead() { this.pending = this.pending.filter(j => { if (j.prio > 0) return true; this.cache.delete(j.key); j.rej(new Error('cancelled')); return false; }); },
   // how many seconds it takes this phone to make one second of speech
   rtf() { const s = this.stats.slice(-6); return s.length ? s.reduce((a, b) => a + b, 0) / s.length : 0; },
+  // the overall talking speed in the show (Settings › Sound), on top of each voice's own speed
+  talkRate() { return clamp(+store.get('kRate', 1.1) || 1.1, .8, 1.5); },
+  specForLine(L) { const who = L.who === 'Wendell' || L.who === 'Gus' ? L.who : 'family'; let s = this.specFor(who);
+    if (who === 'family') { const f = typeof FAMILY !== 'undefined' && FAMILY.find(x => x.key === L.who); if (f && f.pitch) s = { ...s, pitch: s.pitch * (1 + (f.pitch - 1) * .35) }; }
+    return s; },
   // make the coming lines ahead of time, while the current one is being performed
   prefetch(lines) {
     if (!this.use() || !lines) return;
-    for (const L of lines.slice(0, 8)) { if (!L || !L.say) continue; const who = L.who === 'Wendell' || L.who === 'Gus' ? L.who : 'family'; for (const t of kSplit(L.say)) this.make(t, this.specFor(who), 1, 0).catch(() => {}); }
+    lines.slice(0, 8).forEach((L, i) => { if (!L || !L.say) return; const s = this.specForLine(L); for (const t of kSplit(L.say)) this.make(t, s, this.talkRate(), i === 0 && lines.length === 1 ? 1 : 0).catch(() => {}); });
   },
   async play(clip, onStart) {
     initAudio(); if (AC.state === 'suspended') try { await AC.resume(); } catch {}
@@ -3759,7 +3767,8 @@ const KOKO = {
     const spec = opts.spec || this.specFor(who);
     const s2 = who === 'family' && opts.pitchMul ? { ...spec, pitch: spec.pitch * (1 + (opts.pitchMul - 1) * .35) } : spec;
     const lab = who === 'lab' || opts.spec; if (lab) this.dropAhead();
-    const parts = kSplit(text), made = parts.map(t => this.make(t, s2, opts.rateMul || 1, lab ? 2 : 1));
+    const rate = (opts.rateMul || 1) * (lab ? 1 : this.talkRate());
+    const parts = kSplit(text), made = parts.map(t => this.make(t, s2, rate, lab ? 2 : 1));
     for (let i = 0; i < made.length; i++) {
       const clip = lab ? await made[i] : await Promise.race([made[i], new Promise((_, rej) => setTimeout(() => rej(new Error('took too long')), i ? 30000 : 45000))]);
       await this.play(clip, opts.onStart);
@@ -7776,6 +7785,7 @@ async function performLine(L) {
   if (!L || !L.say) return;
   const p = L.who === 'Wendell' ? WEN : L.who === 'Gus' ? GUS : null, famIdx = FAMILY.findIndex(f => f.key === L.who);
   SHOW.recentSay = [...(SHOW.recentSay || []).slice(-3), L.say || ''];
+  KOKO.prefetch([L]);                 // start making the voice now, while any walking or action before the line happens
   if (L.a && p) { try { await withTimeout(doAction(p, L.a), /^(play|stop)\b/.test(L.a) ? 120000 : 25000); } catch (e) { diag(`Action ${L.a} failed: ${e.message}`); } }
   if (famIdx >= 0 && !SHOW.planter) { SHOW.planter = true; if (GUS.pos().z < .3) await withTimeout(doAction(GUS, 'visit_planter'), 15000); }
   const listener = p ? other(p) : GUS;
@@ -9534,6 +9544,7 @@ function wireUI() {
   $('#ttsEng').value = KOKO.engine(); $('#ttsEng').onchange = e => { store.set('ttsEng', e.target.value); if (e.target.value === 'local') { initAudio(); KOKO.start(); return; } if (e.target.value === 'kokoro') { if (store.get('kFast', true) && !window.crossOriginIsolated && 'serviceWorker' in navigator) { toast('Reloading once to switch on the faster voices…'); setTimeout(() => location.reload(), 1200); return; } initAudio(); KOKO.start(); } KOKO.status(KOKO.msg || ''); };
   $('#kSize').value = store.get('kSize', 'auto'); $('#kSize').onchange = e => { store.set('kSize', e.target.value); if (KOKO.state !== 'off') { KOKO.stop(); KOKO.start(); } };
   $('#kFast').value = String(store.get('kFast', true)); $('#kFast').onchange = e => { store.set('kFast', e.target.value === 'true'); if (e.target.value === 'true' && !window.crossOriginIsolated && KOKO.engine() === 'kokoro') { toast('Reloading once to switch on the faster voices…'); setTimeout(() => location.reload(), 1200); } else if (e.target.value === 'false' && navigator.serviceWorker) navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.unregister())); };
+  $('#kRate').value = KOKO.talkRate(); $('#kRateV').textContent = KOKO.talkRate().toFixed(2) + '×'; $('#kRate').oninput = e => { store.set('kRate', +e.target.value); $('#kRateV').textContent = (+e.target.value).toFixed(2) + '×'; };
   $('#kStartB').onclick = () => { initAudio(); KOKO.start(); }; $('#kRecheck').onclick = () => { store.set('kGood', null); store.set('kBad', []); KOKO.stop(); initAudio(); KOKO.start(); }; $('#kLabB').onclick = () => KLAB.open(); renderVoiceNow();
   $('#vW').onchange = e => store.set('voice_Wendell', e.target.value); $('#vG').onchange = e => store.set('voice_Gus', e.target.value);
   $('#volM').value = store.get('volM', .35); $('#volM').oninput = e => { store.set('volM', +e.target.value); if (musicGain) { musicGain.gain.cancelScheduledValues(0); musicGain.gain.value = +e.target.value; } };
