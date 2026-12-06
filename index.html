@@ -601,7 +601,7 @@ function buildFlowerbox() {
     fl.sphere([head[0] - .01, head[1], head[2]], r * .4, centre, { scale: [.6, 1, 1], segs: 14, rings: 7 });
     for (let k = 0; k < petals; k++) { const a = 2 * Math.PI * k / petals; fl.sphere([head[0], head[1] + r * .8 * Math.cos(a), head[2] + r * .8 * Math.sin(a)], r * .55, petal, { scale: [.3, 1, .6], rot: [a / DEG, 0, 0], segs: 12, rings: 6 }); }
   }
-  buildTulip(fl, xc - .07, 3.67, zt - .04, .19);
+  buildTulip(fl, xc - .07, 3.71, zt - .04, .19);
   REF.flowers = fl.build('ext');
 }
 // one red tulip beside the Thimblewhistles' house: six pointed petals in a cup (three outside, three inside),
@@ -612,7 +612,7 @@ function buildTulip(fl, x, y, z0, hgt) {
   const lean = [x - .03, y + .02, z0 + hgt];                        // the flower head, leaning a little toward the window
   fl.path([[x, y, z0], [x - .004, y + .006, z0 + hgt * .5], [x - .02, y + .016, z0 + hgt * .86], lean], .007, M.Stem);
   // the leaves: long, broad and folded, rising from the soil and curving out
-  for (const [ang, len, tilt] of [[25, .2, 16], [200, .17, 22]]) {
+  for (const [ang, len, tilt] of [[35, .2, 16], [125, .17, 22]]) {   // both leaves turn away from the family's sign
     const d = Math.sin(tilt * DEG) * len * .5;
     fl.sphere([x + Math.cos(ang * DEG) * (.012 + d), y + Math.sin(ang * DEG) * (.012 + d), z0 + len * .48], .05, leaf,
       { scale: [.14, .5, len / .1], rot: [-tilt * Math.sin(ang * DEG), tilt * Math.cos(ang * DEG), 0], segs: 16, rings: 14 });
