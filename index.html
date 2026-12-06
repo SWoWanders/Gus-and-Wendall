@@ -3484,6 +3484,41 @@ function speechTrouble(why) {
 }
 // music dips under the voices with a smooth glide (a sudden jump in volume is heard as a click)
 function duckMusic(k) { if (!musicGain || !AC) return; const g = musicGain.gain, t = AC.currentTime; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.setTargetAtTime(store.get('volM', .35) * k, t, .08); }
+// ---- what the voices actually say (the captions keep the written form) ----
+// Titles like "Mr." are not the end of a sentence, a dash between years means "to", and years are said the way people
+// say them ("eighteen eighty-seven", not "one thousand eight hundred eighty-seven").
+const NUM_ONES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+const NUM_TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+function twoDigits(n) { return n < 20 ? NUM_ONES[n] : NUM_TENS[Math.floor(n / 10)] + (n % 10 ? '-' + NUM_ONES[n % 10] : ''); }
+function yearWords(y) {
+  if (y >= 2000 && y < 2010) return 'two thousand' + (y % 10 ? ' and ' + NUM_ONES[y % 10] : '');
+  const hi = Math.floor(y / 100), lo = y % 100;
+  return twoDigits(hi) + ' ' + (lo === 0 ? 'hundred' : lo < 10 ? 'oh ' + NUM_ONES[lo] : twoDigits(lo));
+}
+function decadeWords(y) {   // 1880s -> eighteen eighties
+  const w = yearWords(y); return w.replace(/(\w+)$/, m => m === 'hundred' ? 'hundreds' : m.replace(/y$/, 'ie') + 's').replace(/oh tens$/, 'tens');
+}
+const isYear = n => n >= 1100 && n <= 2099;
+function speechText(text) {
+  let t = String(text);
+  t = t.replace(/\bMrs\./g, 'Missus').replace(/\bMr\./g, 'Mister').replace(/\bMs\./g, 'Miz').replace(/\bDr\./g, 'Doctor').replace(/\bSt\.(?=\s+[A-Z])/g, 'Saint')
+       .replace(/\bJr\./g, 'Junior').replace(/\bSr\./g, 'Senior').replace(/\bProf\./g, 'Professor').replace(/\be\.g\./gi, 'for example').replace(/\bi\.e\./gi, 'that is')
+       .replace(/\bvs\./gi, 'versus').replace(/\betc\./gi, 'et cetera');
+  // "c. 1866" / "ca. 1866" / "circa 1866": around
+  t = t.replace(/\b(?:c|ca)\.\s*(?=\d)/g, 'around ');
+  // year ranges: 1887-1889, 1884–86, 1830/33, 1850s–60s  ->  "to"
+  t = t.replace(/\b(\d{4})(s?)\s*[-–—\/]\s*(\d{2,4})(s?)\b/g, (m, a, as, b, bs) => {
+    const A = +a; if (!isYear(A)) return m;
+    let B = +b; if (b.length === 2) B = Math.floor(A / 100) * 100 + B; if (b.length === 4 && !isYear(B)) return m;
+    return `${as ? decadeWords(A) : yearWords(A)} to ${b.length === 2 && !bs ? twoDigits(+b) : bs ? decadeWords(B) : yearWords(B)}`;
+  });
+  // other number ranges: 5-10 -> 5 to 10
+  t = t.replace(/\b(\d+)\s*[–—]\s*(\d+)\b/g, '$1 to $2').replace(/\b(\d+)-(\d+)\b/g, '$1 to $2');
+  // decades and single years
+  t = t.replace(/\b(\d{4})s\b/g, (m, a) => isYear(+a) ? decadeWords(+a) : m);
+  t = t.replace(/(^|[^\d.,:$])(\d{4})(?![\d,.:]\d)/g, (m, pre, a) => isYear(+a) ? pre + yearWords(+a) : m);
+  return t;
+}
 function speak(text, who, puppet, famIdx, opts = {}) {
   return new Promise(resolve => {
     const words = text.split(/\s+/).filter(Boolean), syl = words.reduce((a, w) => a + syllables(w), 0);
@@ -3498,7 +3533,7 @@ function speak(text, who, puppet, famIdx, opts = {}) {
     if (puppet) puppet.speaking = true;
     if (musicGain && MUSIC.playing && !opts.keepMusic) duckMusic(MUSIC.playing.kind === 'binder' ? .55 : .35);
     const say = (useVoice) => {
-      const u = new SpeechSynthesisUtterance(text);
+      const u = new SpeechSynthesisUtterance(speechText(text));
       const v = useVoice && !SPEECH.noVoice ? voiceFor(fam ? 'family' : who) : null; if (v) u.voice = v; else u.lang = 'en-US';
       u.pitch = clamp(pitch, 0, 2); u.rate = clamp(rate, .5, 2); u.volume = 1;
       u.onstart = () => { t0 = performance.now(); if (TALK.active) TALK.active.t0 = t0; };
@@ -3849,6 +3884,7 @@ const KOKO = {
 };
 // a line in sentence-sized pieces (very short ones stay with their neighbour), so speech starts sooner
 function kSplit(text) {
+  text = speechText(text);
   const bits = String(text).match(/[^.!?…]+[.!?…]+["')\]]*\s*|[^.!?…]+$/g) || [text], out = [];
   for (const b of bits.map(x => x.trim()).filter(Boolean)) { if (out.length && (out[out.length - 1].length < 28 || b.length < 12)) out[out.length - 1] += ' ' + b; else out.push(b); }
   return out.length ? out : [text];
@@ -4458,7 +4494,7 @@ async function stepToPaper(p, side) {
   const d = p === GUS ? .5 : .42, sh = (p.arm[side].sh.position.x || 0);        // the shoulder's offset across the body
   // facing the paper, the puppet's local +x points along -rt (it faces -n... into the paper)
   const spot = [ex + n[0] * d + rt[0] * sh, ey + n[1] * d + rt[1] * sh];
-  await p.walkPath([spot]); p.faceToward(ex, ey); await sleep(250);
+  easelPan(); await p.walkPath([spot]); p.faceToward(ex, ey); await sleep(250);
 }
 // off the paper, a spot given in the room's coordinates, turned into the easel's
 const ZAX = new THREE.Vector3(0, 0, 1);
@@ -4666,8 +4702,13 @@ async function smockOn(p, on, say) {
   }
   await sleep(300);
 }
+// the camera follows the action round the Art Corner: to the cart for supplies, to the hooks for smocks, back to the paper
+const ART_CAMS = { cart: [[5.0, 3.4, 1.45], [4.95, 2.45, .85]], hooks: [[5.45, 2.0, 1.8], [5.28, 3.55, 1.0]] };
+function artPan(k) { SHOW.camLock = true; const c = ART_CAMS[k]; DIRECTOR.set(V(...c[0]), V(...c[1]), false); }
+function easelPan() { const [ex, ey] = ART.easel; SHOW.camLock = true; DIRECTOR.set(V(5.65, 1.1, 1.3), V(ex, ey, 1.0), false); }
 // take the brush to the cart, and use the water jar, the palette or the towel
 async function atCart(p, key, jobs) {
+  artPan('cart');
   const sp = ART.cartSpot; await p.walkPath([sp]); p.faceToward(ART.cart[0], ART.cart[1]); await sleep(200);
   const [jx, jy, jz] = ART.jar, [tx, ty, tz] = ART.towel, pal = ITEMS.palette.obj, down = new THREE.Vector3(-.25, 0, -1), V0 = (x, y, z) => new THREE.Vector3(x, y, z);
   PEN.atStart = [[jx, jy, jz + .12], down]; penStart(p, key); await sleep(300);
@@ -4739,7 +4780,7 @@ async function paintWatercolour(painter, strokes, neat, say, helperName) {
   }
   return brush;
 }
-async function stepAway(p) { await p.walkPath([ART.cartSpot]); }
+async function stepAway(p) { artPan('cart'); await p.walkPath([ART.cartSpot]); }
 // clean up: every brush gets rinsed and blotted, then laid back on the cart
 async function cleanBrushes(p, held, say, helperName) {
   const pname = p.name;
@@ -4829,7 +4870,7 @@ async function artTime() {
   }
   await say(pname, `I'm going to ${medium === 'paint' ? 'paint' : 'draw'} ${subj.name}!`, { e: 'excited' });
   // talking about the kind of art it is, and learning to see it through the other one's eyes
-  const facts = STYLE_FACTS[style]; if (facts) await say(stretch ? hn0 : pname, pickR(facts), { e: 'happy' });
+  const facts = SUBJECT_FACTS[sk] || STYLE_FACTS[style]; if (facts) await say(stretch ? hn0 : pname, pickR(facts), { e: 'happy' });
   if (!stretch && Math.random() < .7) { const ex = pickR(APPRECIATE[painter === GUS ? 'wenLearns' : 'gusLearns']).map(l => l.replace('{S}', style)); for (const [i, line] of ex.entries()) await say(i % 2 ? pname : hn0, line, { e: i % 2 ? 'happy' : 'thinking' }); }
   await say(pname, `I'm going to ${medium === 'paint' ? 'paint' : 'draw'} ${subj.name}!`, { e: 'excited' });
   if (sk === 'frame') await say(helper === WEN ? 'Wendell' : 'Gus', 'Using the colours from the Magic Frame? Artists learn from other artists all the time.', { e: 'happy' });
@@ -4846,8 +4887,7 @@ async function artTime() {
     await say(pname, pickR([`My plan: big shapes first, then the middle-sized ones, then the little details last.`, `I'm imagining where everything goes. ${S0[0].toUpperCase() + S0.slice(1)} in the middle, with lots of room around it.`, `I want it to feel ${pickR(['calm and sunny', 'cozy', 'bright and cheerful', 'peaceful'])}. So I'll choose colours that feel like that.`]), { e: 'thinking' });
   }
   // a smock first, to keep paint off nice clothes
-  await walkTo(painter, [ART.hooks[painter === WEN ? 0 : 1], 3.3]);
-  cam([5.9, 2.2, 1.35], [4.6, 2.9, 1.0]);
+  artPan('hooks'); await walkTo(painter, [ART.hooks[painter === WEN ? 0 : 1], 3.3]);
   await say(pname, painter === WEN ? pickR(["First, my smock. This cravat is staying perfectly white.", "Smock on. Over the cravat. Not one speck of paint is getting on it."]) : pickR(["Smock time! Paint goes on the smock, not on me.", "My painting smock! It's got paint spots already. That means it's working."]), { e: painter === WEN ? 'prim' : 'excited' });
   await smockOn(painter, true);
   if (painter === WEN) await say('Gus', pickR(['The cravat is safe!', 'Very fancy, Wendell. And very sensible.']), { e: 'happy' });
@@ -4896,7 +4936,7 @@ async function artTime() {
     await say('Wendell', 'Markers dry right away. Straight into the binder.', { e: 'prim' });
     await fileInBinder(WEN, piece, say, walkTo, cam);
   }
-  if (painter.__smockOffLater) { painter.__smockOffLater = false; await walkTo(painter, [ART.hooks[painter === WEN ? 0 : 1], 3.3]); await smockOn(painter, false);
+  if (painter.__smockOffLater) { painter.__smockOffLater = false; artPan('hooks'); await walkTo(painter, [ART.hooks[painter === WEN ? 0 : 1], 3.3]); await smockOn(painter, false);
     await say(pname, pickR(['And the smock goes back on its hook, ready for next time.', 'Smock off. Clean clothes underneath!']), { e: 'happy' }); }
   saveMem();
   MEM.log.push({ t: Date.now(), title: 'Puttering Time: the Art Corner', premise: `They looked at "${a.title}" in the Magic Frame and ${pname} made a ${medium === 'paint' ? 'painting' : 'marker drawing'} of ${subj.name}` }); saveMem();
@@ -5123,6 +5163,16 @@ function mainColour(im) {
 const pageY = side => BINDER.read[1] - .124 + side * .121;   // centre of the left (-1) or right (+1) page
 const pageCam = (cam, side) => cam([BINDER.read[0] + .16, pageY(side), 1.27], [BINDER.read[0] + .01, pageY(side), BINDER.read[2] + .03]);   // the whole page, label and all
 // a little conversation about one picture
+// some subjects share a style with others but need their own words (a flower box is a still life, but has no apples in it)
+const SUBJECT_FACTS = {
+  flowers: ['A still life is a picture of things that keep still, like flowers in a vase or a flower box. Claude Monet loved flowers so much, he grew a whole garden to paint.', 'Vincent van Gogh painted sunflowers again and again. Flowers are a wonderful way to practise colour.'],
+  fruit: STYLE_FACTS['still life'],
+  fish: ['A portrait is a picture of someone special. Pets can have portraits too!', 'Long ago, people had portraits painted of their favourite animals, like dogs, horses and cats.']
+};
+const SUBJECT_TALK = {
+  flowers: ['I looked at the flower box for a long time before I painted a thing.', 'Every petal is a slightly different shape. That is what makes them look alive.'],
+  fish: ['Mr. Fennimore would not hold still, so I painted him partly from memory.', 'The bowl was the tricky part. Glass is see-through!']
+};
 async function talkAbout(g, say) {
   const mn = g.by, other = mn === 'Gus' ? 'Wendell' : 'Gus', S = g.subject, S1 = S[0].toUpperCase() + S.slice(1);
   const days = Math.floor((Date.now() - g.t) / 864e5), when = days < 1 ? 'today' : days < 2 ? 'yesterday' : days < 8 ? `${days} days ago` : 'a while ago';
@@ -5137,7 +5187,7 @@ async function talkAbout(g, say) {
     'still life': ['I looked at the fruit bowl for a long time before I painted a thing.', 'The shadows are what make the apples look round.'],
     portrait: ['Eyes go halfway down the head. People always think they go higher.', 'A portrait is about getting to know someone.'],
     architecture: ['Straight lines, careful lines. Buildings like to stand up properly.', 'I used my ruler for the tower. No shame in a ruler.'] };
-  const mine = ST[g.style] || (g.medium === 'paint'
+  const mine = SUBJECT_TALK[g.key] || ST[g.style] || (g.medium === 'paint'
     ? ['I remember the water doing its own thing on that one. I let it.', 'Look how the colours blended where they touched.', 'If I painted it again, I would leave more white paper.']
     : ['Markers are so bright. I still like those colours.', 'I was very careful with the lines on that one.', 'I made that one fast. I like how it feels quick.']);
   await say(mn, pickR(mine), { e: 'thinking' });
@@ -6220,7 +6270,19 @@ async function previewDreamOnly() {
   await performLine({ who: 'Wendell', say: 'That was... something!', e: 'surprised', scripted: true });
   stopMusic(); await sleep(1500); recResetInstant();
 }
+// ?preview=title: just the opening, Gus noticing the title letters, over and over.
+// ?preview=dynamo: the whole "Clockwork Dynamo" episode opener and story (title gag, then the skit), over and over.
+async function previewDynamo(withSkit) {
+  await couchSit(); titleShot(); showTitle('The Clockwork Dynamo'); SHOW.titleHold = true;
+  await sleep(2500); await titleGag(); SHOW.titleHold = false; SHOW.camLock = false;
+  if (withSkit) { const st = scriptPlan('dynamo', true); if (st) { st.rosterId = 's:dynamo'; st.noSong = true; couchStand(); SHOW.noWarmup = true; try { await runStoryline(st); } finally { SHOW.noWarmup = false; } } else diag('Preview: the dynamo script is missing'); }
+  putterCleanup && putterCleanup();
+}
 async function previewLoop(kind) {
+  if (kind === 'title' || kind === 'dynamo') {
+    previewWake(); diag(kind === 'title' ? 'Preview: the title gag, over and over' : 'Preview: The Clockwork Dynamo, over and over'); await sleep(1500);
+    for (;;) { try { await previewDynamo(kind === 'dynamo'); } catch (e) { diag('Preview recovered from: ' + (e && e.message)); } hideTitle(true); SHOW.camLock = false; await sleep(3000); }
+  }
   previewWake(); diag(`Preview: ${kind === 'dream' ? 'the trip into space' : 'the whole record skit'}, over and over`);
   await sleep(1500);
   for (;;) {
@@ -8231,8 +8293,7 @@ async function runStoryline(st) {
   if (MEM.log.length > 200) MEM.log.splice(0, MEM.log.length - 200); saveMem();
   diag(`Storyline: "${st.title}" (${st.src}; ${st.lesson})`);
   if (st.run) { await st.run(st); return; }        // a skit with its own staging (the record and the biscuit)
-  await maybeJazz();
-  await maybeWater();
+  if (!SHOW.noWarmup) { await maybeJazz(); await maybeWater(); }
   let next = writeBeat(st, 0, SHOW.history.slice());
   let extras = 0;
   for (let b = 0; b < st.beats.length; b++) {
