@@ -2135,7 +2135,7 @@ const SPEC = {
     upper: .25, fore: .23, armR: .04, palm: [.06, .025, .07], finger: .05, fingerR: .009, walk: .7, voicePitch: .85, voiceRate: .92
   },
   Gus: {
-    skin: 'G_skin', top: 'G_skin', sleeve: 'G_skin', pants: 'G_pants', shoe: 'ShoeRed',
+    skin: 'G_skin', top: 'G_skin', sleeve: 'G_skin', pants: 'G_pants', belly: 'G_pants', shoe: 'ShoeRed',
     hipH: .36, hipW: .09, thigh: .18, shin: .16, legR: .05, torso: .38, torsoR: .2, torsoScale: [1.1, .95, 1], neck: .11, neckR: .07, jawMax: .55,
     headR: .24, headScale: [1.15, 1, .78], jawR: .24, jawScale: [1.1, .98, .7], eyeR: .058, eyeSpread: .085, eyeZ: .07, pupil: .026, browGap: .006, browLift: .009, browT: .019, browW: 1.75, browM: 'G_hair',
     upper: .19, fore: .17, armR: .048, palm: [.07, .03, .06], finger: .038, fingerR: .012, walk: .8, voicePitch: 1.35, voiceRate: 1.08
@@ -2242,6 +2242,9 @@ class Puppet {
     // torso
     this.torso = grp(this.hips);
     const tor = capsule(s.torsoR, s.torso - s.torsoR * 2, M[s.top]); tor.position.z = s.torso / 2; tor.scale.set(...s.torsoScale); this.torso.add(tor);
+    // Gus's trousers come right up over the bottom half of his round tummy
+    if (s.belly) { const k = 1.012, bg = new THREE.SphereGeometry(s.torsoR, 40, 14, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2);
+      const bm = meshOf(bg, M[s.belly]); bm.rotation.x = Math.PI / 2; bm.position.z = s.torso / 2; bm.scale.set(s.torsoScale[0] * k, k, s.torsoScale[1] * k); this.torso.add(bm); }
     this.torsoMesh = tor;
     // arms
     this.arm = {};
