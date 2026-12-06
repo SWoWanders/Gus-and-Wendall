@@ -2161,14 +2161,14 @@ async function buildGusScarf(p) {
   }
   // the wrap's centre line (the scarf model is in centimetres, Y up, tails hanging at the front, +Z)
   let cx = 0, cz = 0, cn = 0; for (const v of V) if (v[1] > 160) { cx += v[0]; cz += v[2]; cn++; } cx /= cn; cz /= cn;
-  const s = p.s, C = { x: 0, y: 0, z: s.torso / 2 }, R = [s.torsoR * s.torsoScale[0] + .022, s.torsoR * s.torsoScale[1] + .022, s.torsoR + .022];
-  const TOP = s.torso - .035, NECK = .14;                    // where the middle of the wrap sits, and how snug it is
+  const s = p.s, C = { x: 0, y: 0, z: s.torso / 2 }, R = [s.torsoR * s.torsoScale[0] + .014, s.torsoR * s.torsoScale[1] + .014, s.torsoR + .014];
+  const TOP = s.torso - .035, NECK = .125;                    // where the middle of the wrap sits, and how snug it is
   const HZ = s.torso - .02 + s.neck + s.headR * .15, BY = s.headR * s.headScale[1] * .8, JX = s.jawR * s.jawScale[0], JY = s.jawR * s.jawScale[1];   // his head and jaw hinge
   for (let i = 0; i < pos.length; i += 3) {
     const dx = pos[i] - cx, dz = pos[i + 2] - cz, r = Math.hypot(dx, dz) || 1;
-    const rr = NECK + Math.max(0, r - 4) * .0075;            // squeeze the chunky wrap so it hugs him snugly
+    const rr = NECK + Math.max(0, r - 4) * .0055;            // squeeze the chunky wrap so it hugs him snugly
     let x = rr * dx / r, y = -rr * dz / r;
-    const Y = pos[i + 1]; let z = TOP + (Y > 158 ? (Y - 166) * .0075 : -8 * .0075 + (Y - 158) * .0042) + Math.min(y, 0) * .4 + Math.max(y, 0) * .2;   // the wrap tilts: higher at the back of his neck, lower under his chin
+    const Y = pos[i + 1]; let z = TOP + (Y > 158 ? (Y - 166) * .0062 : -8 * .0062 + (Y - 158) * .0034) + Math.min(y, 0) * .4 + Math.max(y, 0) * .2;   // the wrap tilts: higher at the back of his neck, lower under his chin
     // anything that would sink into his round body is pushed out to lie on it, so the tails drape over his tummy
     const ex = (x - C.x) / R[0], ey = (y - C.y) / R[1], ez = (z - C.z) / R[2], d = Math.hypot(ex, ey, ez);
     if (d < 1) { const k = 1 / Math.max(d, .001); x = C.x + (x - C.x) * k; y = C.y + (y - C.y) * k; z = C.z + (z - C.z) * k; }
