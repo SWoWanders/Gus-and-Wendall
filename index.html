@@ -236,6 +236,7 @@ const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true; controls.enabled = false;
 controls.maxPolarAngle = Math.PI * 0.495; controls.minDistance = 0.6; controls.maxDistance = 30;
 const root = new THREE.Group(); root.rotation.x = -Math.PI / 2; scene.add(root);
+const RW = v => root.localToWorld(v.clone());     // a point in the house (z up) as a world point, for hand targets
 const toW = (x, y, z) => new THREE.Vector3(x, z, -y);          // authoring (Z-up) -> three (Y-up)
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const COLL = {};
@@ -888,11 +889,12 @@ function buildBookcase() {
   regItem('book', bk, "Wendell's book");
 }
 
-function cabinetDoors(p, x0, x1, yFront, z0, z1, count, drawers = false, facing = -1, skip = -1) {
+function cabinetDoors(p, x0, x1, yFront, z0, z1, count, drawers = false, facing = -1, skip = -1, skipDrawer = -1) {
   const gap = .008, w = (x1 - x0) / count, yf = yFront + facing * .011;
   for (let i = 0; i < count; i++) {
     const cx = x0 + w * (i + .5); let top = z1;
-    if (drawers) { p.box([cx, yf, z1 - .08], [w - gap, .022, .14], M.Walnut); p.box([cx, yf + facing * .018, z1 - .06], [.1, .012, .012], M.Chrome); top = z1 - .16; }
+    if (drawers && i !== skipDrawer) { p.box([cx, yf, z1 - .08], [w - gap, .022, .14], M.Walnut); p.box([cx, yf + facing * .018, z1 - .06], [.1, .012, .012], M.Chrome); top = z1 - .16; }
+    else if (drawers) top = z1 - .16;      // this drawer slides out on its own (letters.js)
     if (i === skip) continue;      // this door is built on its own so it can swing open (the foil cupboard)
     p.box([cx, yf, (z0 + top) / 2], [w - gap, .022, top - z0 - gap], M.Walnut);
     p.box([cx + (w / 2 - .05) * (i % 2 ? 1 : -1), yf + facing * .018, top - .1], [.012, .012, .1], M.Chrome);
@@ -903,14 +905,15 @@ function buildKitchen() {
   const c = new Part('Kitchen_Base_Cabinets', .003), x0 = EXT_T / 2, x1 = 2.55, dep = .58;
   c.box([(x0 + x1) / 2, yw - dep / 2, .49], [x1 - x0, dep, .78], M.Walnut);
   c.box([(x0 + x1) / 2, yw - dep / 2 + .04, .05], [x1 - x0, dep - .08, .1], M.Black);
-  cabinetDoors(c, x0, x1, yw - dep, .1, .88, 5, true, -1, 4); c.build('kitchen');
+  cabinetDoors(c, x0, x1, yw - dep, .1, .88, 5, true, -1, 4, 4); c.build('kitchen');
   const top = new Part('Kitchen_Countertop', .006), y0c = yw - .64, sx0 = 1.45, sx1 = 2.05, sy0 = 5.95, sy1 = 6.32;
   for (const [a, b, ya, yb] of [[x0, sx0, y0c, yw], [sx1, x1, y0c, yw], [sx0, sx1, y0c, sy0], [sx0, sx1, sy1, yw]]) top.box([(a + b) / 2, (ya + yb) / 2, .9], [b - a, yb - ya, .04], M.Counter);
   top.box([(x0 + x1) / 2, yw - .012, .98], [x1 - x0, .024, .12], M.Counter); top.build('kitchen');
   const sink = new Part('Kitchen_Sink'), sxc = (sx0 + sx1) / 2, syc = (sy0 + sy1) / 2;
   sink.box([sxc, syc, .72], [sx1 - sx0, sy1 - sy0, .01], M.Chrome);
   for (const [cx, cy, w_, d_] of [[sxc, sy0, sx1 - sx0, .01], [sxc, sy1, sx1 - sx0, .01], [sx0, syc, .01, sy1 - sy0], [sx1, syc, .01, sy1 - sy0]]) sink.box([cx, cy, .81], [w_, d_, .18], M.Chrome);
-  sink.path([[sxc, 6.37, .92], [sxc, 6.37, 1.12], [sxc, 6.2, 1.12], [sxc, 6.2, 1.07]], .012, M.Chrome);
+  sink.path([[2.12, 5.98, .92], [2.12, 5.98, 1.15], [2.1, 6.0, 1.17], [1.85, 6.04, 1.17], [1.8, 6.04, 1.15], [1.8, 6.04, 1.09]], .012, M.Chrome);   // a gooseneck from the side of the sink, its lever within Gus's reach
+  sink.cyl([2.12, 5.98, .93], .022, .02, M.Chrome, { segs: 16 });
   sink.build('kitchen');
   // stove
   const st = new Part('Stove_Avocado', .01), xsc = 2.95, ysc = yw - .31;
@@ -1704,7 +1707,7 @@ function buildWateringCan() {
   const can = c.build('kitchen', { loc: [2.3, 6.12, .92] }); can.rotation.z = Math.PI * .85;
   regItem('watering_can', can, "Gus's watering can");
   // the kitchen tap's own little stream of water
-  REF.kTap = new Part('Kitchen_Tap_Stream').cyl([0, 0, 0], .005, .3, M.Water, { segs: 8 }).build('kitchen', { loc: [1.75, 6.2, .91], shadow: false }); REF.kTap.visible = false;
+  REF.kTap = new Part('Kitchen_Tap_Stream').cyl([0, 0, 0], .005, .3, M.Water, { segs: 8 }).build('kitchen', { loc: [1.8, 6.04, .935], shadow: false }); REF.kTap.visible = false;
 }
 function buildMusicTrunk() {
   const tx = 7.75, ty = 5.62, w = .82, d = .46, hb = .36, lidH = .1;
@@ -2403,7 +2406,7 @@ class Puppet {
     if (this.posture === 'lie') { for (const side of [-1, 1]) { base['shY' + side] = -side * .05; base['elX' + side] = -.1; } base.headX = -.1; }
     // walking cycle
     if (this.walking) {
-      this.phase += dt * 9 * (this.name === 'Gus' ? 1.15 : 1);
+      this.phase += dt * 9 * (this.name === 'Gus' ? 1.15 : 1) * (this.hurry || 1);   // quicker steps when in a hurry
       const sw = Math.sin(this.phase);
       for (const side of [-1, 1]) {
         const ph = side * sw;
@@ -2502,7 +2505,7 @@ class Puppet {
       else {
         this.headingTarget = Math.atan2(dx, -dy);
         let err = this.headingTarget - this.heading; err = Math.atan2(Math.sin(err), Math.cos(err));
-        if (Math.abs(err) < .9) { const st = Math.min(dist, s.walk * dt); p.x += dx / dist * st; p.y += dy / dist * st; }
+        if (Math.abs(err) < .9) { const st = Math.min(dist, s.walk * (this.hurry || 1) * dt); p.x += dx / dist * st; p.y += dy / dist * st; }
         this.walking = true;
       }
     }
@@ -3528,8 +3531,19 @@ function decadeWords(y) {   // 1880s -> eighteen eighties
   const w = yearWords(y); return w.replace(/(\w+)$/, m => m === 'hundred' ? 'hundreds' : m.replace(/y$/, 'ie') + 's').replace(/oh tens$/, 'tens');
 }
 const isYear = n => n >= 1100 && n <= 2099;
+// lines as said and shown: no "hmm"/"mmm" (the voices stumble on them), and "puttering", never "pottering"
+const HUM_RE = /(^|[\s(\-–—"'])(?:h+m+|m{2,}|mm-?h+m+|uh-?h+u+h|hm+-?hm+)(?:\s+(?:h+m+|m{2,}))*\b[.!?,…:;]*/gi;
+function tidySay(text) {
+  let t = String(text || '');
+  t = t.replace(/\bpotter(ing|ed|s)\b/gi, (m, e) => (m[0] === 'P' ? 'Putter' : 'putter') + e.toLowerCase());
+  t = t.replace(HUM_RE, '$1\u0001').replace(/([.!?…]\s*)\u0001\s*([a-z])/g, (m, a, c) => a + c.toUpperCase()).replace(/[,;:]?\s*\u0001\s*$/, '.').replace(/\u0001/g, '').replace(/\s{2,}/g, ' ').replace(/^[\s,.…!?:;\-–—]+/, '').replace(/\s+([,.!?…])/g, '$1').trim();
+  if (t && !/[a-z0-9]/i.test(t)) t = '';
+  return t ? t.replace(/^(["'(]?)([a-z])/, (m, q, c) => q + c.toUpperCase()) : '';
+}
 function speechText(text) {
-  let t = String(text);
+  let t = tidySay(text);
+  // Kokoro says "putter" like "pooter": spell it the way it sounds
+  t = t.replace(/\b([Pp])utter(ing|ed|s)?\b/g, (m, p, e) => p + 'udder' + (e || ''));
   t = t.replace(/\bMrs\./g, 'Missus').replace(/\bMr\./g, 'Mister').replace(/\bMs\./g, 'Miz').replace(/\bDr\./g, 'Doctor').replace(/\bSt\.(?=\s+[A-Z])/g, 'Saint')
        .replace(/\bJr\./g, 'Junior').replace(/\bSr\./g, 'Senior').replace(/\bProf\./g, 'Professor').replace(/\be\.g\./gi, 'for example').replace(/\bi\.e\./gi, 'that is')
        .replace(/\bvs\./gi, 'versus').replace(/\betc\./gi, 'et cetera');
@@ -3908,6 +3922,7 @@ const KOKO = {
     for (let i = 0; i < made.length; i++) {
       const clip = lab ? await made[i] : await Promise.race([made[i], new Promise((_, rej) => setTimeout(() => rej(new Error('took too long')), i ? 30000 : 45000))]);
       await this.play(clip, opts.onStart);
+      if (i < made.length - 1) await sleep(/[!?]$/.test(parts[i]) ? 300 : 360);   // a breath between sentences, so they don't run together
     }
   }
 };
@@ -3915,7 +3930,7 @@ const KOKO = {
 function kSplit(text) {
   text = speechText(text);
   const bits = String(text).match(/[^.!?…]+[.!?…]+["')\]]*\s*|[^.!?…]+$/g) || [text], out = [];
-  for (const b of bits.map(x => x.trim()).filter(Boolean)) { if (out.length && (out[out.length - 1].length < 28 || b.length < 12)) out[out.length - 1] += ' ' + b; else out.push(b); }
+  for (const b of bits.map(x => x.trim()).filter(Boolean)) { if (out.length && (out[out.length - 1].length < 10 || b.length < 8)) out[out.length - 1] += ' ' + b; else out.push(b); }
   return out.length ? out : [text];
 }
 // Kokoro puts a stretch of silence before and after every clip; between sentences and lines that adds up to
@@ -5670,11 +5685,16 @@ const boardWords = () => (MEM.board || []).length ? 'the fridge whiteboard says:
 // ============================================================================
 const KX = { yw: D - EXT_T / 2, door: 0, doorTarget: 0 };
 KX.stoolHome = { x: .42, y: 5.62, yaw: Math.PI / 2 };     // tucked against the counter, by the window end of the kitchen
-KX.stoolSink = { x: 1.75, y: 5.6, yaw: 0 };              // in front of the sink
+KX.stoolSink = { x: 1.88, y: 5.6, yaw: 0 };              // in front of the sink, a little toward the tap
+KX.stream = V(1.8, 6.04, 1.085);                          // where the kitchen tap's water comes out
+KX.leverAt = V(2.12, 5.98, 1.03);                         // the tap's lever, on the faucet's column beside the sink
 KX.basket = [4.78, 2.52];  // under the art cart, between its wheels                                 
 KX.jarSpot = V(2.28, 6.05, .92);                          // a clear bit of counter beside the sink
 
 function buildKitchenExtras() {
+  // ---- the kitchen tap's lever: on the side of the faucet column, it swings to turn the water on ----
+  { const piv = new THREE.Group(); piv.position.copy(KX.leverAt); COLL.kitchen.add(piv); KX.lever = piv;
+    new Part('Tap_Lever', .002).cyl([0, 0, 0], .016, .02, M.Chrome, { segs: 14 }).rod([0, 0, .004], [0, -.075, .012], .0055, M.Chrome, 8).sphere([0, -.077, .012], .0095, M.Chrome, { segs: 10, rings: 8 }).build('kitchen', { parent: piv }); }
   // ---- Gus's footstool: a little red step stool ----
   const fs = new Part('Footstool', .003), red = mat('StoolRed', '#C8473B', .55);
   fs.box([0, 0, .205], [.34, .22, .03], red);
@@ -5767,13 +5787,43 @@ async function returnStool(p) {
   const s = KX.stoolSink; p.faceToward(s.x, s.y); p.play('reach'); await sleep(350); p.take('footstool', 1);
   const h = KX.stoolHome; await p.walkPath([[h.x + .38, h.y - .2]]); p.faceToward(h.x, h.y); p.play('reach'); await sleep(350); p.putBack('footstool'); SFX.click(); await sleep(200); camFree();
 }
-// the jam lid under the running tap
+// ---- the kitchen tap: a hand on the lever swings it, and the water runs (down to whatever is under it) ----
+async function kitchenTap(p, side, on) {
+  const piv = KX.lever, to = on ? .95 : 0;
+  holdOn(p, side, piv, [0, -.077, .02], { grip: .85, lean: .45 }); await handsReady(piv); await sleep(150);
+  const from = piv.rotation.z, t0 = performance.now();
+  while (performance.now() - t0 < 450) { piv.rotation.z = from + (to - from) * Math.min(1, (performance.now() - t0) / 450); await sleep(25); }
+  piv.rotation.z = to; REF.kTapOn = on ? 999 : 0; if (on) SFX.splash && SFX.splash();
+  await sleep(200); letGo(p, side);
+}
+// hold a carried thing so that one point of it (a watering can's fill hole, the middle of a lid) sits right under
+// the tap: the hand keeps adjusting until it does. Returns a stop function.
+function holdUnderTap(p, item, localPt, z, wobble = 0) {
+  const it = ITEMS[item], side = p.holding[1] === item ? 1 : -1, key = side === 1 ? 'reach' : 'reach2';
+  const want = V(KX.stream.x, KX.stream.y, z), tgt = want.clone(); let on = true;
+  p[key] = { side, on: true, grip: 1, target: RW(tgt), lean: .5 };
+  (async () => { while (on && it.holder === p) {
+    it.obj.updateWorldMatrix(true, false); const at = root.worldToLocal(it.obj.localToWorld(localPt.clone())), w = want.clone();
+    if (wobble) w.x += Math.sin(performance.now() / 120) * wobble;
+    const d = w.sub(at); d.clampLength(0, .03); tgt.addScaledVector(d, .5); p[key].target.copy(RW(tgt)); REF.kTapBottom = at.z + .006; await sleep(40); } })();
+  return () => { on = false; if (p[key]) p[key].on = false; REF.kTapBottom = null; };
+}
+// looking across the sink from the window corner: the tap, the water, the thing under it, and Gus's face
+function tapCam() { if (store.get('cam', 'director') === 'director') { DIRECTOR.set(V(1.1, 6.33, 1.72), V(1.9, 5.85, .95), true); SHOW.camLock = true; KX.cam = true; } }
+// the jam lid under the running tap: the lid in one hand, the lever in the other
 async function underTap(p, secs, sound = true) {
-  REF.kTapOn = secs; if (sound) SFX.splash && SFX.splash();
-  const t0 = performance.now(), side = p.holding[-1] === 'jam_lid' ? -1 : 1, key = side === 1 ? 'reach' : 'reach2';
-  p[key] = { side, on: true, grip: 1, target: V(1.75, 6.15, 1.0), lean: .2 };
-  while (performance.now() - t0 < secs * 1000) { p[key].target.set(1.75 + Math.sin(performance.now() / 120) * .03, 6.15, .98); await sleep(40); }
-  p[key].on = false;
+  if (p.holding[-1] === 'jam_lid') p.toRight('jam_lid');
+  tapCam(); p.look = KX.stream.clone(); const stop = holdUnderTap(p, 'jam_lid', V(0, 0, .012), .99, .02); await sleep(650);
+  await kitchenTap(p, -1, true); if (!sound) SFX.splash && SFX.splash(); await sleep(secs * 1000); await kitchenTap(p, -1, false);
+  await sleep(200); stop();
+}
+// Gus fills his watering can: up on his footstool, the can's fill hole right under the tap, the lever on and off
+async function fillCanAtSink(p) {
+  if (p.holding[-1] === 'watering_can') p.toRight('watering_can');
+  GRIP_YAW.watering_can = Math.PI;           // turned round in the hand, so the fill hole is the near side of the tap
+  tapCam(); p.look = KX.stream.clone(); const stop = holdUnderTap(p, 'watering_can', V(0, .02, .118), .99); await sleep(800);
+  await kitchenTap(p, -1, true); teaSFX.pour ? teaSFX.pour(2.4) : 0; await sleep(2600); await kitchenTap(p, -1, false);
+  await sleep(250); stop(); delete GRIP_YAW.watering_can;
 }
 
 // ---- Sally's Bigger Bowl, step by step (each step is one action in the script) ----
@@ -5801,10 +5851,10 @@ async function sallyStep(p, step) {
       await doAction(G, 'visit_planter'); if (REF.sash) REF.sash.target = 1; SFX.creak && SFX.creak(); await sleep(700);
       ensureOldBowl(); const to = sallyBowlPos(), lid = ITEMS.jam_lid, ob = ITEMS.sally_old_bowl;
       // pick up the old bowl
-      G.reach = { side: 1, on: true, grip: 0, target: to.clone().add(V(0, 0, .06)), lean: .35 }; await sleep(700);
+      G.reach = { side: 1, on: true, grip: 0, target: RW(to.clone().add(V(0, 0, .06))), lean: .35 }; await sleep(700);
       for (const m of REF.sally.bowlMeshes) m.visible = false; ob.obj.visible = true; G.take('sally_old_bowl', 1); await sleep(300);
       // and set the lid down in its place, a little splash of water inside
-      G.reach2 = { side: -1, on: true, grip: 1, target: to.clone().add(V(0, 0, .07)), lean: .35 }; await sleep(700);
+      G.reach2 = { side: -1, on: true, grip: 1, target: RW(to.clone().add(V(0, 0, .07))), lean: .35 }; await sleep(700);
       setDown(G, 'jam_lid', to.clone(), 0); G.reach2.on = false; SFX.click(); MEM.sallyLid = true; saveMem(); await sleep(300); G.reach.on = false;
       if (REF.sash) REF.sash.target = 0; return;
     }
@@ -5820,7 +5870,7 @@ async function sallyStep(p, step) {
       if (store.get('cam', 'director') === 'director') { DIRECTOR.set(V(1.15, 5.0, 1.4), V(2.25, 5.85, .62), false); SHOW.camLock = true; KX.cam = true; } await G.walkPath([[fpos.x + .05, fpos.y - .45]]); G.faceToward(fpos.x, fpos.y);
       G.play('reach'); KX.doorTarget = 1; SFX.creak && SFX.creak(); await sleep(700); G.play('reach'); await sleep(350); G.take('foil', 1); SFX.click();
       await G.walkPath([[KX.jarSpot.x, KX.jarSpot.y - .62]]); G.faceToward(KX.jarSpot.x, KX.jarSpot.y); G.look = KX.jarSpot.clone();
-      G.reach2 = { side: -1, on: true, grip: .6, target: KX.jarSpot.clone().add(V(0, -.05, .12)), lean: .3 }; await sleep(500);
+      G.reach2 = { side: -1, on: true, grip: .6, target: RW(KX.jarSpot.clone().add(V(0, -.05, .12))), lean: .3 }; await sleep(500);
       for (let i = 0; i < 4; i++) { SFX.crinkle ? SFX.crinkle() : noise(.18, .06, 0, 5000, 'highpass'); await sleep(220); }
       KX.foilCap.visible = true; MEM.jarFoil = true; saveMem(); G.reach2.on = false; await sleep(250);
       await G.walkPath([[fpos.x + .05, fpos.y - .45]]); G.faceToward(fpos.x, fpos.y); G.play('reach'); await sleep(400); G.putBack('foil'); KX.doorTarget = 0; SFX.click(); await sleep(400);
@@ -5921,14 +5971,14 @@ async function teaStep(p, step) {
     case 'kettle': await (TEA.kettleP || teaStep(p, 'kettle_do')); TEA.kettleP = null; return;
     case 'kettle_do': {  // Wendell fills the kettle at the sink and puts it on the stove
       await goTo(W, 'stove'); W.faceToward(S.burner.x, S.burner.y); W.play('reach'); await sleep(450); W.take('kettle', 1); SFX.click();
-      await goTo(W, 'sink'); W.faceToward(1.75, 6.2); W.reach = { side: 1, on: true, grip: 1, target: V(1.75, 6.12, .98), lean: .3 }; REF.kTapOn = 2.4; teaSFX.pour(2.2); await sleep(2400); W.reach.on = false;
+      await goTo(W, 'sink'); W.faceToward(KX.stream.x, KX.stream.y + .2); W.look = KX.stream.clone(); { const stop = holdUnderTap(W, 'kettle', V(0, 0, .16), 1.0); await sleep(600); await kitchenTap(W, -1, true); teaSFX.pour(2.2); await sleep(2200); await kitchenTap(W, -1, false); stop(); }
       await goTo(W, 'stove'); W.faceToward(S.burner.x, S.burner.y); W.play('reach'); await sleep(400); W.putBack('kettle'); SFX.click();
       W.play('reach'); await sleep(300); SFX.click(); S.burnerOn = true; burnerGlow(true); await sleep(300);
       await W.walkPath([S.wenAt]); W.faceToward(S.station.x, S.station.y); return;
     }
     case 'bags': {    // one tea bag for each cup, and one for the pot
-      G.look = S.station.clone(); G.reach = { side: 1, on: true, grip: 1, target: V(.2, 6.12, 1.0), lean: .35 }; await sleep(600);
-      for (let i = 0; i < 3; i++) { G.reach.target.set(.2, 6.12, 1.0); await sleep(450); G.reach.target.copy(S.station).add(V(0, 0, .2)); await sleep(500); SFX.click(); }
+      G.look = S.station.clone(); G.reach = { side: 1, on: true, grip: 1, target: RW(V(.2, 6.12, 1.0)), lean: .35 }; await sleep(600);
+      for (let i = 0; i < 3; i++) { G.reach.target.copy(RW(V(.2, 6.12, 1.0))); await sleep(450); G.reach.target.copy(RW(S.station.clone().add(V(0, 0, .2)))); await sleep(500); SFX.click(); }
       S.tag.visible = true; G.reach.on = false; return;
     }
     case 'whistle': { // the kettle sings; Wendell turns it off and pours, carefully
@@ -5936,65 +5986,65 @@ async function teaStep(p, step) {
     }
     case 'pour': {
       await goTo(W, 'stove'); W.faceToward(S.burner.x, S.burner.y); W.play('reach'); await sleep(300); SFX.click(); burnerGlow(false); await sleep(200); W.take('kettle', 1);
-      await W.walkPath([S.wenAt]); W.faceToward(S.station.x, S.station.y); W.reach = { side: 1, on: true, grip: 1, target: S.station.clone().add(V(.08, -.1, .32)), lean: .3 }; await sleep(700);
+      await W.walkPath([S.wenAt]); W.faceToward(S.station.x, S.station.y); W.reach = { side: 1, on: true, grip: 1, target: RW(S.station.clone().add(V(.08, -.1, .32))), lean: .3 }; await sleep(700);
       const it = ITEMS.kettle; for (let k = 0; k <= 10; k++) { it.tilt = k * .06; await sleep(40); }
       teaSFX.pour(2.4); teaStream(spoutOf('kettle', .16), S.station.clone().add(V(0, 0, .14)), 2.4, '#DDEEFF'); steamPuff(S.station.clone().add(V(0, 0, .16)), 8); await sleep(2400);
       for (let k = 10; k >= 0; k--) { it.tilt = k * .06; await sleep(30); }
-      W.reach.target.set(1.0, 5.98, 1.05); await sleep(500); setDown(W, 'kettle', V(1.0, 5.98, .92), 0); W.reach.on = false; SFX.click(); return;   // set down on the counter to cool
+      W.reach.target.copy(RW(V(1.0, 5.98, 1.05))); await sleep(500); setDown(W, 'kettle', V(1.0, 5.98, .92), 0); W.reach.on = false; SFX.click(); return;   // set down on the counter to cool
     }
     case 'cosy': {    // Gus pops the cosy on: a woolly hat for the teapot
-      const cz = ITEMS.tea_cosy; G.reach = { side: 1, on: true, grip: 0, target: cz.obj.position.clone().add(V(0, 0, .08)), lean: .3 }; await sleep(600);
-      G.take('tea_cosy', 1); await sleep(200); G.reach.target.copy(S.station).add(V(0, 0, .25)); await sleep(500);
+      const cz = ITEMS.tea_cosy; G.reach = { side: 1, on: true, grip: 0, target: RW(cz.obj.position.clone().add(V(0, 0, .08))), lean: .3 }; await sleep(600);
+      G.take('tea_cosy', 1); await sleep(200); G.reach.target.copy(RW(S.station.clone().add(V(0, 0, .25)))); await sleep(500);
       setDown(G, 'tea_cosy', S.station.clone().add(V(0, 0, .0)), 0); G.reach.on = false; SFX.click(); return;
     }
     case 'milk': {    // Wendell brings the milk jug, and snips the corner off the pouch with the scissors
       await goTo(W, 'fridge'); W.faceToward(3.95, 6.0); W.play('reach'); REF.fridgeTarget = 1; SFX.fridge(); await sleep(600); W.take('milk_jug', 1); await sleep(300); REF.fridgeTarget = 0; SFX.fridge();
       if (KX.cam) teaCam(); await goTo(W, 'toaster'); await W.walkPath([S.wenAt]); W.faceToward(S.station.x, S.station.y);
-      W.reach = { side: 1, on: true, grip: 1, target: S.cups[1].clone().add(V(.12, -.08, .12)), lean: .3 }; await sleep(600);
+      W.reach = { side: 1, on: true, grip: 1, target: RW(S.cups[1].clone().add(V(.12, -.08, .12))), lean: .3 }; await sleep(600);
       setDown(W, 'milk_jug', S.cups[1].clone().add(V(.15, -.06, 0)), Math.PI); W.reach.on = false; await sleep(200);
       await W.walkPath([[1.25, 5.45]]); W.faceToward(S.crock.x, S.crock.y); W.play('reach'); await sleep(400); W.take('scissors', 1); SFX.click();
       await W.walkPath([S.wenAt]); W.faceToward(S.station.x, S.station.y); W.look = spoutOf('milk_jug', 0);
       return;
     }
     case 'snip': {
-      W.reach = { side: 1, on: true, grip: 1, target: ITEMS.milk_jug.obj.position.clone().add(V(0, -.04, .26)), lean: .3 }; await sleep(700);
+      W.reach = { side: 1, on: true, grip: 1, target: RW(ITEMS.milk_jug.obj.position.clone().add(V(0, -.04, .26))), lean: .3 }; await sleep(700);
       teaSFX.snip(); S.cut.visible = true; await sleep(500); W.reach.on = false;
       await W.walkPath([[1.25, 5.45]]); W.faceToward(S.crock.x, S.crock.y); W.play('reach'); await sleep(400); W.putBack('scissors'); SFX.click();
       await W.walkPath([S.wenAt]); W.faceToward(S.station.x, S.station.y); return;
     }
     case 'cups': {    // cosy off, and Wendell pours the tea into both cups
-      const cz = ITEMS.tea_cosy; G.reach = { side: 1, on: true, grip: 0, target: S.station.clone().add(V(0, 0, .2)), lean: .3 }; await sleep(500); G.take('tea_cosy', 1);
+      const cz = ITEMS.tea_cosy; G.reach = { side: 1, on: true, grip: 0, target: RW(S.station.clone().add(V(0, 0, .2))), lean: .3 }; await sleep(500); G.take('tea_cosy', 1);
       setDown(G, 'tea_cosy', cz.home.pos.clone(), 0); G.reach.on = false; SFX.click();
-      W.reach = { side: 1, on: true, grip: 0, target: S.station.clone().add(V(0, .06, .1)), lean: .35 }; await sleep(600); W.take('teapot', 1); W.reach.on = false;
+      W.reach = { side: 1, on: true, grip: 0, target: RW(S.station.clone().add(V(0, .06, .1))), lean: .35 }; await sleep(600); W.take('teapot', 1); W.reach.on = false;
       for (const i of [1, 0]) {
-        W.reach = { side: 1, on: true, grip: 1, target: S.cups[i].clone().add(V(0, .1, .2)), lean: .35 }; await sleep(700);
+        W.reach = { side: 1, on: true, grip: 1, target: RW(S.cups[i].clone().add(V(0, .1, .2))), lean: .35 }; await sleep(700);
         const it = ITEMS.teapot; for (let k = 0; k <= 8; k++) { it.tilt = k * .07; await sleep(40); }
         teaSFX.pour(1.6); teaStream(spoutOf('teapot', .12), S.cups[i].clone().add(V(0, 0, .06)), 1.6); await sleep(1500); S.cupTea[i].visible = true;
         for (let k = 8; k >= 0; k--) { it.tilt = k * .07; await sleep(30); }
       }
-      W.reach.target.copy(S.station).add(V(0, 0, .2)); await sleep(500); setDown(W, 'teapot', S.station.clone(), 0); W.reach.on = false; SFX.click(); return;
+      W.reach.target.copy(RW(S.station.clone().add(V(0, 0, .2)))); await sleep(500); setDown(W, 'teapot', S.station.clone(), 0); W.reach.on = false; SFX.click(); return;
     }
     case 'addmilk': { // Gus pours a splash of milk into each cup, and the tea turns a lovely light brown
-      const jug = ITEMS.milk_jug; G.reach = { side: 1, on: true, grip: 1, target: jug.obj.position.clone().add(V(0, 0, .12)), lean: .35 }; await sleep(600); G.take('milk_jug', 1);
+      const jug = ITEMS.milk_jug; G.reach = { side: 1, on: true, grip: 1, target: RW(jug.obj.position.clone().add(V(0, 0, .12))), lean: .35 }; await sleep(600); G.take('milk_jug', 1);
       for (const i of [0, 1]) {
-        G.reach.target.copy(S.cups[i]).add(V(0, .08, .2)); await sleep(700);
+        G.reach.target.copy(RW(S.cups[i].clone().add(V(0, .08, .2)))); await sleep(700);
         for (let k = 0; k <= 8; k++) { jug.tilt = k * .08; await sleep(40); }
         teaSFX.pour(.9); teaStream(spoutOf('milk_jug', .05), S.cups[i].clone().add(V(0, 0, .06)), .9, '#FFFFFF'); await sleep(900); S.cupTea[i].material.color.set('#B07A4A');
         for (let k = 8; k >= 0; k--) { jug.tilt = k * .08; await sleep(30); }
       }
-      G.reach.target.copy(S.cups[1]).add(V(.15, -.06, .15)); await sleep(500); setDown(G, 'milk_jug', S.cups[1].clone().add(V(.15, -.06, 0)), Math.PI); G.reach.on = false; return;
+      G.reach.target.copy(RW(S.cups[1].clone().add(V(.15, -.06, .15)))); await sleep(500); setDown(G, 'milk_jug', S.cups[1].clone().add(V(.15, -.06, 0)), Math.PI); G.reach.on = false; return;
     }
     case 'stir': {    // tink, tink, tink
       G.take('teaspoon', 1);
-      for (const i of [0, 1]) { G.reach = { side: 1, on: true, grip: 1, target: S.cups[i].clone().add(V(0, 0, .1)), lean: .35 }; for (let k = 0; k < 12; k++) { G.reach.target.set(S.cups[i].x + Math.cos(k) * .02, S.cups[i].y + Math.sin(k) * .02, S.cups[i].z + .1); if (k % 3 === 0) teaSFX.tink(); await sleep(90); } }
+      for (const i of [0, 1]) { G.reach = { side: 1, on: true, grip: 1, target: RW(S.cups[i].clone().add(V(0, 0, .1))), lean: .35 }; for (let k = 0; k < 12; k++) { G.reach.target.copy(RW(V(S.cups[i].x + Math.cos(k) * .02, S.cups[i].y + Math.sin(k) * .02, S.cups[i].z + .1))); if (k % 3 === 0) teaSFX.tink(); await sleep(90); } }
       G.putBack('teaspoon'); G.reach.on = false; return;
     }
     case 'sip': {     // a sip each
-      for (const [p, i] of [[G, 0], [W, 1]]) { p.reach = { side: 1, on: true, grip: 1, target: S.cups[i].clone().add(V(0, -.06, .25)), lean: .3 }; }
+      for (const [p, i] of [[G, 0], [W, 1]]) { p.reach = { side: 1, on: true, grip: 1, target: RW(S.cups[i].clone().add(V(0, -.06, .25))), lean: .3 }; }
       await sleep(900); G.play('nod'); W.play('nod'); await sleep(900); G.reach.on = false; W.reach.on = false; return;
     }
     case 'tidy': {    // milk back in the fridge; Gus down off his stool and the stool put away
-      await W.walkPath([S.wenAt]); W.reach = { side: 1, on: true, grip: 1, target: ITEMS.milk_jug.obj.position.clone().add(V(0, 0, .12)), lean: .3 }; await sleep(500); W.take('milk_jug', 1); W.reach.on = false;
+      await W.walkPath([S.wenAt]); W.reach = { side: 1, on: true, grip: 1, target: RW(ITEMS.milk_jug.obj.position.clone().add(V(0, 0, .12))), lean: .3 }; await sleep(500); W.take('milk_jug', 1); W.reach.on = false;
       const ws = (async () => { await goTo(W, 'fridge'); W.faceToward(3.95, 6.0); W.play('reach'); REF.fridgeTarget = 1; SFX.fridge(); await sleep(600); W.putBack('milk_jug'); await sleep(300); REF.fridgeTarget = 0; SFX.fridge(); })();
       G.root.position.z = .11; G.root.position.y = S.stoolAt.y - .18; await sleep(220); G.root.position.z = 0; G.root.position.y = S.stoolAt.y - .32; G.scriptedHold = false; await sleep(250);
       G.faceToward(S.stoolAt.x, S.stoolAt.y); G.play('reach'); await sleep(350); G.take('footstool', 1);
@@ -6006,46 +6056,255 @@ function burnerGlow(on) {
   if (!TEA.glow) { const g = new THREE.Mesh(new THREE.TorusGeometry(.06, .008, 6, 24), mat('BurnerGlow', '#FF5A1F', .4, 0, { emissive: '#FF3A0A', ei: 2 })); g.position.set(TEA.burner.x, TEA.burner.y, TEA.burner.z - .002); COLL.kitchen.add(g); TEA.glow = g; }
   TEA.glow.visible = on;
 }
+// ============================================================================
+// LETTERS: the Thimblewhistles' letter on a leaf (too small for Gus to read, so Fennel reads it out), and Gus's
+// letter back: notepaper and a pen from a kitchen drawer, written at the coffee table, handed in at the window.
+// ============================================================================
+const LET = { cx: EXT_T / 2 + (2.55 - EXT_T / 2) / 5 * 4.5, out: 0, stand: [0, 5.5], table: V(2.55, 1.58, .442), tableStand: [2.55, 1.27] };
+LET.stand[0] = LET.cx;
+const NOTE = { W: .15, H: .11, cw: 512, ch: 376, lines: ['Dear Thimblewhistles,', 'You are the best', 'neighbours.', '          Love, Gus'] };
+
+function buildLetters() {
+  // ---- the drawer: its front matches the others; it slides out on its own, with notepaper and a pen inside ----
+  const yw = D - EXT_T / 2, yf = yw - .58 - .011, w = (2.55 - EXT_T / 2) / 5, gap = .008, dw = w - gap;
+  const dr = new THREE.Group(); dr.position.set(LET.cx, yf, 0); COLL.kitchen.add(dr); LET.drawer = dr; LET.yf = yf;
+  const inside = mat('DrawerInside', '#C9A877', .85);
+  new Part('Note_Drawer', .002).box([0, 0, .80], [dw, .022, .14], M.Walnut).box([0, -.018, .82], [.1, .012, .012], M.Chrome)
+    .box([0, .2, .738], [dw - .04, .38, .01], inside).box([-(dw - .04) / 2, .2, .78], [.01, .38, .08], inside).box([(dw - .04) / 2, .2, .78], [.01, .38, .08], inside)
+    .box([0, .39, .78], [dw - .04, .01, .08], inside).build('kitchen', { parent: dr });
+  // a pad of notepaper, and the pen lying beside it
+  new Part('Note_Pad', .002).box([-.05, .2, .748], [.15, .11, .012], mat('NotePad', '#FBF8EE', .9)).build('kitchen', { parent: dr });
+  const pen = new Part('Pen', .002).cyl([0, 0, .006], .0016, .012, M.Black, { segs: 8, r2: .0045 }).cyl([0, 0, .07], .0048, .118, mat('PenBlue', '#2C5BB8', .4), { segs: 10 })
+    .cyl([0, 0, .133], .0052, .012, M.Black, { segs: 10 }).box([.006, 0, .11], [.003, .002, .04], M.Chrome).build('kitchen', { parent: dr });
+  pen.position.set(.08, .2, .748); pen.rotation.set(0, Math.PI / 2, .3); regItem('pen', pen, 'the pen');
+  // the sheet of notepaper Gus writes on (drawn as he writes)
+  const { ctx, tex, cv } = canvasTex(NOTE.cw, NOTE.ch); LET.pctx = ctx; LET.ptex = tex;
+  const sheet = new THREE.Mesh(new THREE.BoxGeometry(NOTE.W, NOTE.H, .0012), [M.Ivory, M.Ivory, M.Ivory, M.Ivory, new THREE.MeshStandardMaterial({ map: tex, roughness: .9 }), M.Ivory]);
+  sheet.position.z = .0006; sheet.castShadow = true;
+  const paper = new THREE.Group(); paper.add(sheet); dr.add(paper); paper.position.set(-.05, .2, .755); regItem('letter_paper', paper, 'the letter');
+  drawPaper(0);
+  // ---- the leaf letter: the biggest leaf the Thimblewhistles could find, written all over in very tiny writing ----
+  const lt = canvasTex(256, 160); LET.lctx = lt.ctx; drawLeaf(lt.ctx, 256, 160); lt.tex.needsUpdate = true;
+  const sh = new THREE.Shape(); sh.moveTo(-.05, 0); sh.bezierCurveTo(-.03, .032, .02, .03, .05, 0); sh.bezierCurveTo(.02, -.03, -.03, -.032, -.05, 0);
+  const lg = new THREE.ShapeGeometry(sh, 14), uv = lg.attributes.uv, pp = lg.attributes.position;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, (pp.getX(i) + .05) / .1, (pp.getY(i) + .032) / .064);
+  const leaf = new THREE.Group(), lm = new THREE.Mesh(lg, new THREE.MeshStandardMaterial({ map: lt.tex, roughness: .7, side: THREE.DoubleSide })); lm.position.z = .002; leaf.add(lm);
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(.0012, .0016, .02, 5), mat('LeafStem', '#5E7A2E', .8)); stem.rotation.z = Math.PI / 2; stem.position.set(-.058, 0, .002); leaf.add(stem);
+  root.add(leaf); leaf.visible = false; regItem('leaf_letter', leaf, 'the leaf letter');
+}
+function drawLeaf(c, W, H) {
+  const g = c.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#6DAA3E'); g.addColorStop(1, '#4F8A2C'); c.fillStyle = g; c.fillRect(0, 0, W, H);
+  c.strokeStyle = 'rgba(220,240,180,.7)'; c.lineWidth = 3; c.beginPath(); c.moveTo(0, H / 2); c.lineTo(W, H / 2); c.stroke(); c.lineWidth = 1.5;
+  for (let i = 1; i < 7; i++) { const x = i * W / 7; c.beginPath(); c.moveTo(x - 18, H / 2); c.quadraticCurveTo(x, H / 2 - 30, x + 14, 18); c.moveTo(x - 18, H / 2); c.quadraticCurveTo(x, H / 2 + 30, x + 14, H - 18); c.stroke(); }
+  // the tiniest handwriting: rows of little brown squiggles
+  c.strokeStyle = '#4A2E14'; c.lineWidth = .9;
+  for (let row = 0; row < 7; row++) { const y = 42 + row * 12; let x = 52 + (row % 2) * 4; const end = W - 52 - Math.abs(row - 3) * 12;
+    while (x < end) { const n = 2 + Math.floor(Math.random() * 4); c.beginPath(); c.moveTo(x, y); for (let k = 0; k < n; k++) { c.quadraticCurveTo(x + 1.5, y - 4, x + 3, y); x += 3; } c.stroke(); x += 4; } }
+}
+// the notepaper, with the first n letters of Gus's letter written on it; returns where the pen is (0..1 across, 0..1 down)
+function drawPaper(n) {
+  const c = LET.pctx, W = NOTE.cw, H = NOTE.ch; c.fillStyle = '#FBF8EE'; c.fillRect(0, 0, W, H);
+  c.strokeStyle = 'rgba(90,140,210,.35)'; c.lineWidth = 2; for (let y = 86; y < H; y += 62) { c.beginPath(); c.moveTo(18, y); c.lineTo(W - 18, y); c.stroke(); }
+  c.strokeStyle = 'rgba(220,90,90,.4)'; c.beginPath(); c.moveTo(44, 0); c.lineTo(44, H); c.stroke();
+  c.fillStyle = '#123078'; c.font = "700 50px 'Comic Sans MS', 'Chalkboard SE', 'Segoe Print', cursive"; c.textBaseline = 'alphabetic';
+  let left = n, at = [.12, .2];
+  NOTE.lines.forEach((ln, i) => { if (left <= 0) return; const s = ln.slice(0, left); left -= ln.length; const y = 80 + i * 62; c.fillText(s, 58, y); at = [(58 + c.measureText(s).width) / W, (y - 10) / H]; });
+  // a little heart after his name, once it is all written
+  if (n >= NOTE.lines.join('').length) { c.fillStyle = '#E0457B'; c.beginPath(); const x = 58 + c.measureText(NOTE.lines[3]).width + 26, y = 80 + 3 * 62 - 14; c.moveTo(x, y + 8); c.bezierCurveTo(x - 16, y - 6, x - 6, y - 16, x, y - 6); c.bezierCurveTo(x + 6, y - 16, x + 16, y - 6, x, y + 8); c.fill(); }
+  LET.ptex.needsUpdate = true; return at;
+}
+// steer a carried thing so one point of it goes where it should (the pen's tip on the paper, a leaf up to the eyes)
+function steerHeld(p, item, localPt, wantFn, gain = .5, lean = .5) {
+  const it = ITEMS[item], side = p.holding[1] === item ? 1 : -1, key = side === 1 ? 'reach' : 'reach2';
+  const tgt = wantFn().clone(); let on = true;
+  p[key] = { side, on: true, grip: 1, target: RW(tgt), lean };
+  (async () => { while (on && it.holder === p) {
+    it.obj.updateWorldMatrix(true, false); const at = root.worldToLocal(it.obj.localToWorld(localPt.clone())), d = wantFn().clone().sub(at);
+    d.clampLength(0, .04); tgt.addScaledVector(d, gain); p[key].target.copy(RW(tgt)); await sleep(35); } })();
+  return () => { on = false; if (p[key]) p[key].on = false; };
+}
+async function slideDrawer(p, side, to) {
+  const dr = LET.drawer; holdOn(p, side, dr, [0, -.03, .82], { grip: .9, lean: .45 }); await handsReady(dr); await sleep(120);
+  const from = LET.out, t0 = performance.now(); SFX.click && SFX.click();
+  while (performance.now() - t0 < 600) { LET.out = from + (to - from) * Math.min(1, (performance.now() - t0) / 600); dr.position.y = LET.yf - LET.out; await sleep(25); }
+  LET.out = to; dr.position.y = LET.yf - to; await sleep(120); letGo(p, side);
+}
+function planterCam() { if (store.get('cam', 'director') === 'director') { DIRECTOR.set(V(-1.0, 3.36, 2.08), V(-.2, 3.4, 1.7), true); SHOW.camLock = true; KX.cam = true; } }   // into the flower box, the letters front and centre
+function drawerCam() { if (store.get('cam', 'director') === 'director') { DIRECTOR.set(V(LET.cx - .8, 5.22, 1.3), V(LET.cx + .05, 5.78, .74), true); SHOW.camLock = true; KX.cam = true; } }
+function writeCam() { if (store.get('cam', 'director') === 'director') { DIRECTOR.set(V(2.62, 2.3, 1.0), V(2.55, 1.45, .62), true); SHOW.camLock = true; KX.cam = true; } }
+// standing up on edge, its written side toward the garden (and the camera out there): first a quarter turn flat, then stood up
+const faceGarden = yaw => new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), yaw).multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), -Math.PI / 2)).multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), -Math.PI / 2));
+const famBy = key => FAMILY.find(f => f.key === key);
+// a Thimblewhistle scurries along the flower box (little hops), and later back to their own spot
+async function famGo(key, y, ms = 900, dx = 0) {
+  const f = famBy(key); if (!f) return; if (f.home0 == null) { f.home0 = f.g.position.y; f.homeX = f.g.position.x; }
+  const y0 = f.g.position.y, x0 = f.g.position.x, x1 = f.homeX + dx, z0 = f.base.z, t0 = performance.now();
+  while (performance.now() - t0 < ms) { const k = Math.min(1, (performance.now() - t0) / ms); f.g.position.y = y0 + (y - y0) * k; f.g.position.x = x0 + (x1 - x0) * k; f.base.z = z0 + Math.abs(Math.sin(k * Math.PI * 4)) * .012; await sleep(25); }
+  f.g.position.y = y; f.g.position.x = x1; f.base.z = z0;
+}
+function famHomeAll() { for (const f of FAMILY) if (f.home0 != null) { f.g.position.y = f.home0; f.g.position.x = f.homeX; } }
+// a thing in a Thimblewhistle's hands, held up in front of them
+function famHold(key, item, up = 1) {
+  const f = famBy(key), it = ITEMS[item]; if (!f || !it) return;
+  if (it.holder) it.holder.dropRef(item); it.holder = null;
+  f.g.add(it.obj); it.obj.visible = true; it.obj.scale.setScalar(1 / (f.g.scale.x || 1));
+  it.obj.position.set(-.012, -.075, f.h * (.55 + .35 * up)); it.obj.quaternion.copy(faceGarden(-f.g.rotation.z));    // held up beside them, the writing toward the garden (and us)
+}
+// the letters left lying in the flower box, by the yogurt-cup house
+function famKeep(item, dy) {
+  const it = ITEMS[item]; if (!it) return; if (it.holder && it.holder.dropRef) it.holder.dropRef(item); it.holder = null;
+  COLL.ext.add(it.obj); it.obj.scale.set(1, 1, 1); it.obj.position.set(PLANTER.xIn - PLANTER.dep / 2 + .06, 3.62 + dy, PLANTER.zt - .028); it.obj.quaternion.setFromAxisAngle(V(0, 0, 1), .4 + dy * 3);
+}
+function lettersReset() {
+  const lf = ITEMS.leaf_letter; if (lf) { if (lf.holder && lf.holder.dropRef) lf.holder.dropRef('leaf_letter'); lf.holder = null; root.add(lf.obj); lf.obj.visible = false; lf.obj.scale.set(1, 1, 1); }
+  const pa = ITEMS.letter_paper; if (pa) { if (pa.holder && pa.holder.dropRef) pa.holder.dropRef('letter_paper'); pa.holder = null; pa.home.parent.add(pa.obj); pa.obj.position.copy(pa.home.pos); pa.obj.quaternion.copy(pa.home.quat); pa.obj.scale.set(1, 1, 1); drawPaper(0); }
+  const pn = ITEMS.pen; if (pn && pn.holder !== GUS && pn.holder !== WEN) { pn.holder = null; pn.home.parent.add(pn.obj); pn.obj.position.copy(pn.home.pos); pn.obj.quaternion.copy(pn.home.quat); }
+  const f = famBy('Fennel'); if (f) f.g.rotation.z = f.rot0 ?? f.g.rotation.z;
+  famHomeAll();
+}
+async function letterStep(p, step) {
+  const G = GUS;
+  switch (step) {
+    case 'leafup': {      // Sprig and Hazel hold up the leaf between them
+      lettersReset(); planterCam(); if (REF.sash && REF.sash.target < 1) { G.play('reach'); REF.sash.target = 1; SFX.creak && SFX.creak(); await sleep(900); }      // window up first
+      const lf = ITEMS.leaf_letter, sp = famBy('Sprig'), hz = famBy('Hazel');
+      // the two of them carry it over, right in front of Big Gus, and hold it up
+      COLL.ext.add(lf.obj); lf.obj.visible = true; const x = sp.base.x - .035, yc = 3.36;
+      lf.obj.quaternion.copy(faceGarden(0));
+      const carry = (async () => { const t0 = performance.now(), ys = (sp.g.position.y + hz.g.position.y) / 2; while (performance.now() - t0 < 1100) { const k = Math.min(1, (performance.now() - t0) / 1100); lf.obj.position.set(x, ys + (yc - ys) * k, sp.base.z + .03); await sleep(25); } })();
+      await Promise.all([famGo('Sprig', yc - .062, 1100, -.04), famGo('Hazel', yc + .062, 1100, -.04), carry]);
+      for (let k = 0; k <= 12; k++) { lf.obj.position.set(x, yc, sp.base.z + .03 + k / 12 * .07); await sleep(40); }
+      SFX.bubble && SFX.bubble(); return;
+    }
+    case 'takeleaf': {    // Gus reaches down into the box and takes it
+      const lf = ITEMS.leaf_letter; G.look = lf.obj.getWorldPosition(V()).applyMatrix4(_inv(root)); G.reach = { side: 1, on: true, grip: 0, target: lf.obj.getWorldPosition(V()), lean: .45 }; await sleep(700);
+      G.take('leaf_letter', 1); G.reach.grip = 1; await sleep(250); G.reach.on = false; await sleep(300); return;
+    }
+    case 'squint': {      // up close to his eyes... closer... it's no good
+      const it = ITEMS.leaf_letter; it.tilt = -1.35; G.emotion = 'thinking';
+      const eye = () => { const h = root.worldToLocal(G.headWorld().clone()), f = V(Math.sin(G.heading), -Math.cos(G.heading), 0); return h.addScaledVector(f, .13).add(V(0, 0, -.02)); };
+      const stop = steerHeld(G, 'leaf_letter', V(0, 0, 0), eye); let d = .13;
+      for (let k = 0; k < 3; k++) { await sleep(600); d -= .025; } await sleep(500); stop(); it.tilt = 0; return;
+    }
+    case 'fennelreads': { // Gus holds it down to Fennel, who takes it and holds it up to read
+      const f = famBy('Fennel'); f.rot0 = f.rot0 ?? f.g.rotation.z;
+      await Promise.all([famGo('Sprig', famBy('Sprig').home0 ?? 3.79, 700), famGo('Hazel', famBy('Hazel').home0 ?? 3.89, 800), famGo('Fennel', 3.33, 1000, -.035)]);
+      G.reach = { side: 1, on: true, grip: 1, target: RW(V(f.g.position.x, f.g.position.y, f.base.z).add(V(.06, 0, .12))), lean: .45 }; await sleep(800);
+      famHold('Fennel', 'leaf_letter', 1); G.reach.on = false; SFX.bubble && SFX.bubble(); await sleep(400); return;
+    }
+    case 'getpaper': {    // from the kitchen drawer: a sheet of notepaper and the pen
+      if (SHOW.planter) await leavePlanter();
+      { const lf = ITEMS.leaf_letter, f = famBy('Fennel'); if (lf && f && lf.obj.parent === f.g) { famKeep('leaf_letter', -.07); if (f.rot0 != null) f.g.rotation.z = f.rot0; } famHomeAll(); }
+      camFree(); G.hurry = 1.6; await putAwayHeld(G); performLine({ who: 'Gus', say: pickR(['Paper, paper... the kitchen drawer!', 'I need paper. And a pen!']), e: 'excited' }).catch(() => {});
+      await goTo(G, 'kMid'); drawerCam(); await G.walkPath([LET.stand]); G.faceToward(LET.cx, 6.2); await sleep(200);
+      await slideDrawer(G, 1, .2);
+      G.look = LET.drawer.localToWorld(V(0, .2, .75)).applyMatrix4(_inv(root));
+      G.reach2 = { side: -1, on: true, grip: 0, target: ITEMS.letter_paper.obj.getWorldPosition(V()), lean: .5 }; await sleep(650); G.take('letter_paper', -1); G.reach2.grip = 1; await sleep(200); G.reach2.on = false;
+      G.reach = { side: 1, on: true, grip: 0, target: ITEMS.pen.obj.getWorldPosition(V()), lean: .5 }; await sleep(650); G.take('pen', 1); G.reach.grip = 1; await sleep(200); G.reach.on = false; SFX.click && SFX.click();
+      performLine({ who: 'Gus', say: pickR(['A sheet of notepaper, and a pen!', 'Paper. Pen. Perfect!']), e: 'happy' }).catch(() => {});
+      await sleep(300); await slideDrawer(G, 1, 0); camFree();
+      await goTo(G, 'sofa1'); await G.walkPath([[2.12, 1.2], LET.tableStand]); G.faceToward(LET.table.x, LET.table.y + .5); await sleep(200);
+      G.hurry = 1; G.play('reach'); await sleep(350); setDown(G, 'letter_paper', LET.table.clone(), 0); SFX.click && SFX.click(); await sleep(200); return;
+    }
+    case 'write': {       // the pen on the paper, letter by letter
+      writeCam(); const G2 = G, total = NOTE.lines.join('').length, P = LET.table; G2.look = P.clone(); G2.emotion = 'thinking';
+      let n = 0, at = [.12, .2], lift = 0;
+      const want = () => V(P.x + (at[0] - .5) * NOTE.W, P.y + (.5 - at[1]) * NOTE.H, P.z + .002 + lift);
+      const stop = steerHeld(G2, 'pen', V(0, 0, 0), want, .6, .25);
+      await sleep(700);
+      const scr = setInterval(() => { if (Math.random() < .5) SFX.click && SFX.click(); }, 380);
+      while (n < total) { n++; at = drawPaper(n); lift = (n % 3 === 0) ? .006 : 0; const ch = NOTE.lines.join('')[n - 1]; await sleep(ch === ' ' ? 60 : 135); if (NOTE.lines.slice(0, -1).reduce((a, l, i) => (a.push((a[i - 1] || 0) + l.length), a), []).includes(n)) { lift = .02; await sleep(260); } }
+      clearInterval(scr); lift = .03; await sleep(400); stop(); G2.emotion = 'happy'; camFree(); return;
+    }
+    case 'putpen': {      // pen down beside the paper; the letter picked up
+      G.play('reach'); await sleep(300); setDown(G, 'pen', V(LET.table.x + .13, LET.table.y, .445), .3); SFX.click && SFX.click();
+      G.reach = { side: 1, on: true, grip: 0, target: RW(LET.table.clone().add(V(0, -.03, .02))), lean: .5 }; await sleep(600); G.take('letter_paper', 1); G.reach.on = false; await sleep(200); return;
+    }
+    case 'deliver': {     // up at the window, sash up, and the letter handed to Fennel
+      if (!ITEMS.letter_paper.holder) G.take('letter_paper', 1);
+      await doAction(G, 'visit_planter'); planterCam();
+      if (REF.sash) REF.sash.target = 1; SFX.creak && SFX.creak(); await sleep(900);
+      const f = famBy('Fennel'); f.rot0 = f.rot0 ?? f.g.rotation.z; await famGo('Fennel', 3.33, 900, -.035);
+      G.reach = { side: 1, on: true, grip: 1, target: RW(V(f.g.position.x, f.g.position.y, f.base.z).add(V(.07, 0, .14))), lean: .5 }; await sleep(900);
+      famHold('Fennel', 'letter_paper', 1.25); G.reach.on = false; SFX.bubble && SFX.bubble();
+      { const lf = ITEMS.leaf_letter; if (lf.obj.parent === famBy('Fennel').g) famKeep('leaf_letter', -.07); }
+      await sleep(500); return;
+    }
+    case 'tidy': {        // the letter is kept by the yogurt-cup house; the window goes down; the pen goes back in its drawer
+      famKeep('letter_paper', .06); { const f = famBy('Fennel'); if (f && f.rot0 != null) f.g.rotation.z = f.rot0; } await famGo('Fennel', famBy('Fennel').home0 ?? 3.18, 900);
+      if (REF.sash) REF.sash.target = 0; SFX.creak && SFX.creak(); await sleep(700);
+      const pn = ITEMS.pen; if (!pn || pn.holder) return;
+      camFree(); G.hurry = 1.6; if (SHOW.planter) await leavePlanter();
+      await goTo(G, 'sofa1'); await G.walkPath([[2.12, 1.2], LET.tableStand]); G.faceToward(LET.table.x, LET.table.y + .5); G.play('reach'); await sleep(400); G.take('pen', 1);
+      performLine({ who: 'Gus', say: pickR(['Pen, pen, back you go.', 'Everything in its right place. Even pens.']), e: 'happy' }).catch(() => {});
+      await goTo(G, 'kMid'); drawerCam(); await G.walkPath([LET.stand]); G.faceToward(LET.cx, 6.2); await slideDrawer(G, -1, .2);
+      G.reach = { side: 1, on: true, grip: 1, target: LET.drawer.localToWorld(V(.08, .2, .8)), lean: .5 }; await sleep(600); G.putBack('pen'); G.reach.on = false; SFX.click && SFX.click();
+      await slideDrawer(G, -1, 0); camFree(); G.hurry = 1;
+      return;
+    }
+  }
+}
+const _invM = new THREE.Matrix4();
+function _inv(o) { o.updateMatrixWorld(true); return _invM.copy(o.matrixWorld).invert(); }
 
 // ============================================================================
-// THE BATHTUB: a Victorian clawfoot tub (CC0 model, made lighter for phones: models/tub.bin) with a tub filler
-// in the middle of its long side. The two tap wheels really turn, under a hand. Bubble bath comes from a bottle,
-// bubbles form on the water, pile up, and a few float off around the bathroom.
+// THE BATHTUB: a Victorian clawfoot tub, all drawn here: a white slipper tub with a rolled rim on four brass
+// lion's-claw-and-ball feet, and a brass tub filler in the middle of its long side. The two tap wheels really
+// turn, under a hand (red for hot, blue for cold). Bubble bath comes from a bottle, bubbles form on the water,
+// pile up, and a few float off around the bathroom.
 // ============================================================================
 const BATH = { c: V(6.03, 6.0, 0), wheels: {}, ready: false, level: 0 };
-async function buildTub() {
+function buildTub() {
   const g = new THREE.Group(); g.position.copy(BATH.c); COLL.bath.add(g); BATH.g = g;
-  let buf; try { const r = await fetch('models/tub.bin'); if (!r.ok) throw new Error('HTTP ' + r.status); buf = await r.arrayBuffer(); }
-  catch (e) { diag && diag('Bathtub model did not load: ' + e.message); return; }
-  const hl = new Uint32Array(buf, 0, 1)[0], H = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl))); let o = 4 + hl;
-  const mats = {
-    porcelain: new THREE.MeshStandardMaterial({ color: '#FBFAF6', roughness: .3, metalness: 0, side: THREE.DoubleSide }),
-    metal: new THREE.MeshStandardMaterial({ color: '#D4B46A', roughness: .32, metalness: .85, side: THREE.DoubleSide })   // polished brass, Victorian
-  };
-  for (const name of ['porcelain', 'metal', 'wheelL', 'wheelR']) {
-    const P = H.parts[name], pos = new Float32Array(buf, o, P.verts * 3); o += P.verts * 12;
-    const col = new Uint8Array(buf, o, P.verts * 4); o += P.verts * 4;
-    const idx = new Uint32Array(buf, o, P.tris * 3); o += P.tris * 12;
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos.slice(), 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(col.slice(), 4, true)); geo.setIndex(new THREE.BufferAttribute(idx.slice(), 1)); smoothNormals(geo);
-    const m = new THREE.Mesh(geo, name === 'porcelain' ? mats.porcelain : mats.metal); m.castShadow = true; m.receiveShadow = true; m.name = 'Tub_' + name;
-    if (name === 'porcelain') continue;      // the white tub itself is drawn smooth below (the model's porcelain was too lumpy once made light)
-    if (P.pivot) { const piv = new THREE.Group(); piv.position.set(...P.pivot); piv.add(m); g.add(piv); BATH.wheels[name] = piv; }
-    else g.add(m);
+  const porcelain = new THREE.MeshStandardMaterial({ color: '#FBFAF6', roughness: .28, metalness: 0, side: THREE.DoubleSide });
+  const brass = new THREE.MeshStandardMaterial({ color: '#D9B45A', roughness: .28, metalness: .9 });
+  g.add(tubShell(porcelain));
+  // four feet, each turned a little outward, under the rounded bottom near the ends
+  const foot = brassFoot();
+  for (const [x, y] of [[-.34, -.15], [.34, -.15], [-.34, .15], [.34, .15]]) {
+    const m = new THREE.Mesh(foot, brass); m.position.set(x, y, 0); m.rotation.z = Math.atan2(y * 1.6, x); m.castShadow = true; g.add(m);
   }
-  g.add(tubShell(mats.porcelain)); BATH.ready = true;
+  // the tub filler: two pipes up from the floor, a bridge, valves, and a gooseneck spout over the rim
+  const P = [], wx = .0792, wy = -.377, wz = .734, pipe = (a, b, r, segs = 14) => { const d = b.clone().sub(a), L = d.length(), c = new THREE.CylinderGeometry(r, r, L, segs);
+    c.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d.normalize())); c.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); P.push(c); };
+  for (const s of [-1, 1]) {
+    pipe(V(s * wx, wy, 0), V(s * wx, wy, .69), .011);
+    { const f = new THREE.CylinderGeometry(.03, .034, .012, 20); f.rotateX(Math.PI / 2); f.translate(s * wx, wy, .006); P.push(f); }          // floor flange
+    { const r = new THREE.CylinderGeometry(.017, .017, .014, 16); r.rotateX(Math.PI / 2); r.translate(s * wx, wy, .3); P.push(r); }         // a collar half way up
+    { const v = new THREE.CylinderGeometry(.019, .022, .05, 18); v.rotateX(Math.PI / 2); v.translate(s * wx, wy, .7); P.push(v); }          // valve body
+    { const st = new THREE.CylinderGeometry(.006, .006, .03, 8); st.rotateX(Math.PI / 2); st.translate(s * wx, wy, .728); P.push(st); }   // valve stem
+  }
+  pipe(V(-wx, wy, .66), V(wx, wy, .66), .012);                                                                                            // the bridge
+  { const ball = new THREE.SphereGeometry(.02, 16, 12); ball.translate(0, wy, .66); P.push(ball); }
+  { const curve = new THREE.CatmullRomCurve3([V(0, wy, .66), V(0, wy, .8), V(0, wy + .02, .9), V(0, wy + .09, .95), V(0, -.2, .925), V(0, -.172, .875)]);
+    P.push(new THREE.TubeGeometry(curve, 40, .0115, 12, false));
+    const mouth = new THREE.CylinderGeometry(.015, .013, .03, 14); mouth.rotateX(Math.PI / 2); mouth.translate(0, -.168, .86); P.push(mouth); }
+  const fil = new THREE.Mesh(mergeGeometries(P, false), brass); fil.castShadow = true; g.add(fil);
+  // the tap wheels: five spokes with little knobs, a cap in the middle (pivots where a hand takes hold)
+  for (const [name, s, cap] of [['wheelR', -1, '#D9443A'], ['wheelL', 1, '#3B7BD9']]) {
+    const piv = new THREE.Group(); piv.position.set(s * wx, wy, wz); g.add(piv); BATH.wheels[name] = piv;
+    const W = [], ring = new THREE.TorusGeometry(.03, .0045, 8, 28); ring.translate(0, 0, .012); W.push(ring);
+    for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2, sp = new THREE.CylinderGeometry(.003, .004, .03, 6); sp.rotateZ(Math.PI / 2); sp.translate(.015, 0, 0); sp.rotateZ(a); sp.translate(0, 0, .012); W.push(sp);
+      const kn = new THREE.SphereGeometry(.0065, 10, 8); kn.translate(Math.cos(a) * .034, Math.sin(a) * .034, .012); W.push(kn); }
+    const hub = new THREE.CylinderGeometry(.009, .011, .016, 14); hub.rotateX(Math.PI / 2); hub.translate(0, 0, .01); W.push(hub);
+    const wm = new THREE.Mesh(mergeGeometries(W, false), brass); wm.castShadow = true; piv.add(wm);
+    const c = new THREE.Mesh(new THREE.CylinderGeometry(.008, .008, .004, 14), new THREE.MeshStandardMaterial({ color: cap, roughness: .3 })); c.rotation.x = Math.PI / 2; c.position.z = .019; piv.add(c);
+  }
+  BATH.ready = true;
 }
-// the reduced model has some flipped triangles: average normals with every face pointing away from the model's middle
-function smoothNormals(geo) {
-  const p = geo.attributes.position.array, ix = geo.index.array, n = new Float32Array(p.length), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), f = new THREE.Vector3(), m = new THREE.Vector3();
-  geo.computeBoundingBox(); const ctr = geo.boundingBox.getCenter(new THREE.Vector3()); ctr.z = Math.max(ctr.z, .45);
-  for (let i = 0; i < ix.length; i += 3) {
-    a.fromArray(p, ix[i] * 3); b.fromArray(p, ix[i + 1] * 3); c.fromArray(p, ix[i + 2] * 3);
-    f.subVectors(c, b).cross(m.subVectors(a, b)); m.copy(a).add(b).add(c).multiplyScalar(1 / 3).sub(ctr); if (f.dot(m) < 0) f.negate();
-    for (const k of [ix[i], ix[i + 1], ix[i + 2]]) { n[k * 3] += f.x; n[k * 3 + 1] += f.y; n[k * 3 + 2] += f.z; }
+// a lion's-claw-and-ball foot: a leg flaring up to the tub, three toes and a back toe gripping a ball
+function brassFoot() {
+  const G = [];
+  const prof = [[.001, .055], [.024, .055], [.03, .07], [.024, .095], [.019, .12], [.022, .145], [.03, .17], [.042, .195], [.05, .215], [.052, .235], [.001, .235]].map(([r, z]) => new THREE.Vector2(r, z));
+  const leg = new THREE.LatheGeometry(prof, 20); leg.rotateX(Math.PI / 2); leg.scale(1, .8, 1); G.push(leg);
+  const ball = new THREE.SphereGeometry(.03, 18, 14); ball.translate(.012, 0, .03); G.push(ball);
+  for (const a of [-.75, 0, .75, Math.PI]) {
+    const d = V(Math.cos(a), Math.sin(a), 0), r = a === Math.PI ? .026 : .034, o = V(.012, 0, 0);
+    const curve = new THREE.CatmullRomCurve3([o.clone().add(V(0, 0, .065)), o.clone().addScaledVector(d, r * .75).add(V(0, 0, .058)), o.clone().addScaledVector(d, r * 1.12).add(V(0, 0, .035)), o.clone().addScaledVector(d, r * 1.05).add(V(0, 0, .01)), o.clone().addScaledVector(d, r * .82).add(V(0, 0, .002))]);
+    G.push(new THREE.TubeGeometry(curve, 16, a === Math.PI ? .0075 : .0095, 8, false));
+    const k = new THREE.SphereGeometry(a === Math.PI ? .0085 : .0105, 10, 8); const p0 = curve.getPoint(.22); k.translate(p0.x, p0.y, p0.z + .002); G.push(k);     // the knuckle
   }
-  for (let i = 0; i < n.length; i += 3) { const L = Math.hypot(n[i], n[i + 1], n[i + 2]) || 1; n[i] /= L; n[i + 1] /= L; n[i + 2] /= L; }
-  geo.setAttribute('normal', new THREE.BufferAttribute(n, 3));
+  return mergeGeometries(G.map(x => x.index ? x.toNonIndexed() : x), false);
 }
 // the tub: a slipper-shaped shell fitted to the model (wider and higher at the ends), with a rolled rim and an inside
 function tubShell(mat) {
@@ -6088,11 +6347,11 @@ async function turnTaps(p, on) {
   bathCam(); await goTo(p, 'tub'); p.faceToward(BATH.c.x, BATH.c.y); p.look = BATH.spout(); await putAwayHeld(p);
   const L = BATH.wheels.wheelL, R = BATH.wheels.wheelR;        // wheelL sits at +x, wheelR at -x (as we look at the taps)
   // facing the taps (+y), the left hand (side 1) is on the -x side
-  holdOn(p, 1, R, [0, -.02, .018], { grip: .9, lean: .25 }); holdOn(p, -1, L, [0, -.02, .018], { grip: .9, lean: .25 }); await handsReady(R); await handsReady(L); await sleep(350);
+  holdOn(p, 1, R, [0, -.03, .014], { grip: .9, lean: .25 }); holdOn(p, -1, L, [0, -.03, .014], { grip: .9, lean: .25 }); await handsReady(R); await handsReady(L); await sleep(350);
   SFX.squeak ? SFX.squeak() : tone(900, .25, 'triangle', .04, 0, sfxGain, 1300);
   const dir = on ? 1 : -1, t0 = performance.now();
-  while (performance.now() - t0 < 1700) { const k = (performance.now() - t0) / 1700; L.rotation.y = (BATH.turn || 0) + dir * k * 2.4; R.rotation.y = -((BATH.turn || 0) + dir * k * 2.4); await sleep(30); }
-  BATH.turn = (BATH.turn || 0) + dir * 2.4; L.rotation.y = BATH.turn; R.rotation.y = -BATH.turn;
+  while (performance.now() - t0 < 1700) { const k = (performance.now() - t0) / 1700; L.rotation.z = (BATH.turn || 0) + dir * k * 1.4; R.rotation.z = -((BATH.turn || 0) + dir * k * 1.4); await sleep(30); }
+  BATH.turn = (BATH.turn || 0) + dir * 1.4; L.rotation.z = BATH.turn; R.rotation.z = -BATH.turn;
   if (on) { REF.tapOn = 99; SFX.splash && SFX.splash(); } else { REF.tapOn = 0; }
   await sleep(250); letGoAll(p); await sleep(200);
 }
@@ -6100,8 +6359,8 @@ async function turnTaps(p, on) {
 async function pourBubbleBath(p, amount = 1) {
   bathCam(); await goTo(p, 'tub'); p.faceToward(BATH.c.x, BATH.c.y);
   const it = ITEMS.bubble_bath; if (!it) return;
-  p.reach = { side: 1, on: true, grip: 0, target: it.obj.position.clone().add(V(0, 0, .12)), lean: .35 }; await sleep(600); p.take('bubble_bath', 1);
-  p.reach.target.copy(BATH.c).setZ(.85).add(V(.12, -.18, 0)); p.look = V(BATH.c.x, BATH.c.y, .5); await sleep(700);
+  p.reach = { side: 1, on: true, grip: 0, target: RW(it.obj.position.clone().add(V(0, 0, .12))), lean: .35 }; await sleep(600); p.take('bubble_bath', 1);
+  p.reach.target.copy(RW(BATH.c.clone().setZ(.85).add(V(.12, -.18, 0)))); p.look = V(BATH.c.x, BATH.c.y, .5); await sleep(700);
   for (let k = 0; k <= 10; k++) { it.tilt = k * .14; await sleep(35); }
   const n = Math.round(1 + amount * 2);
   for (let i = 0; i < n; i++) {
@@ -6110,7 +6369,7 @@ async function pourBubbleBath(p, amount = 1) {
     await sleep(1200);
   }
   for (let k = 10; k >= 0; k--) { it.tilt = k * .14; await sleep(30); }
-  p.reach.target.copy(it.home.pos).add(V(0, 0, .12)); await sleep(600); p.putBack('bubble_bath'); it.tilt = 0; p.reach.on = false;
+  p.reach.target.copy(RW(it.home.pos.clone().add(V(0, 0, .12)))); await sleep(600); p.putBack('bubble_bath'); it.tilt = 0; p.reach.on = false;
 }
 
 // ---- the bubbles ----
@@ -7695,7 +7954,7 @@ const SCRIPTS = [
     S('Wendell', 'Seeing first and dreaming first. That is a tricky one.', 'thinking'), S('Gus', 'Maybe we could arm-wrestle for it?', 'shrug', null, 'silly'),
     S('Wendell', 'Absolutely not. My arms are for turning pages.', 'head_shake', null, 'prim'), S('Gus', 'Then what if we cut it right down the middle?', 'thinking'),
     S('Wendell', 'Half for you and half for me. That is perfectly fair.', 'nod', null, 'happy'), S('Gus', 'And can I have the half with the stem?', 'point', null, 'excited'),
-    S('Wendell', 'You may. Here you go.', 'nod', 'give'), S('Gus', 'Mmm! Sharing makes half an apple taste like a whole one.', 'nod', 'eat', 'happy'),
+    S('Wendell', 'You may. Here you go.', 'nod', 'give'), S('Gus', 'Yum! Sharing makes half an apple taste like a whole one.', 'nod', 'eat', 'happy'),
     S('Wendell', 'Next time I shall buy two.', 'nod', null, 'happy'), S('Gus', 'Or three. One extra, just for sharing!', 'cheer', null, 'excited')] },
   { id: 'fasttoast', title: 'The Speedy Toast Plan', premise: 'Gus tries to make toast "faster" by pressing every button', lesson: 'patience', element: 'toaster', prop: 'toast', lines: [
     S('Gus', "I'm so hungry. Toast, please hurry!", 'point', 'make_toast', 'excited'), S('Wendell', 'Toast takes about two minutes, Gus.', 'nod'),
@@ -7756,7 +8015,7 @@ const SCRIPTS = [
     S('Wendell', 'And Carrot?', 'point'), S('Gus', 'Carrot can go back in the fridge. He likes it cold.', 'shrug', 'put_back', 'silly')] },
   { id: 'quiet', title: 'Shh, Wendell Is Reading', premise: 'Wendell wants complete silence to read; Gus tries to be quiet', lesson: 'considering others', element: 'records', prop: 'book', lines: [
     S('Wendell', 'I would like a quiet hour with my book, please.', 'nod', 'take_book'), S('Gus', 'Quiet as a mouse. I promise.', 'nod'),
-    S('Gus', 'Hmm hmm hmmm, hmm hmm...', 'nod', 'hum'), S('Wendell', 'Gus. That is humming.', 'thinking', null, 'prim'),
+    S('Gus', 'Doo doo dooo, dee dee dum...', 'nod', 'hum'), S('Wendell', 'Gus. That is humming.', 'thinking', null, 'prim'),
     S('Gus', 'Oops. Sorry! Humming is not quiet.', 'shrug', null, 'sorry'), S('Gus', "I'll just wind up Sprocket instead. Quietly.", 'nod', 'wind_sprocket'),
     S('Wendell', 'Sprocket is squeaking, Gus.', 'head_shake'), S('Gus', 'Oh no. Even my toys are noisy.', 'facepalm', null, 'sorry'),
     S('Gus', 'It is hard to be quiet when I feel all fizzy inside.', 'shrug', null, 'sad'), S('Wendell', 'I know it is hard for you. Thank you for trying.', 'nod', null, 'happy'),
@@ -7783,14 +8042,17 @@ const SCRIPTS = [
     S('Gus', 'Next week: Mr. Fennimore juggles!', 'cheer', null, 'silly'), S('Wendell', 'Let us not get ahead of ourselves.', 'hand_on_hip', null, 'prim')] },
   { id: 'leafletter', title: 'A Letter on a Leaf', premise: 'A letter for the Thimblewhistles arrives on a leaf', lesson: 'writing to a friend', element: 'planter', prop: 'pencil', lines: [
     S('Gus', 'I think I heard a tiny squeak at the window.', 'thinking', 'visit_planter'), S('Wendell', 'Probably the radiator.', 'nod', 'read'),
-    S('Sprig', 'Big Gus! Big Gus! We wrote you a letter!'), S('Hazel', 'On a leaf! The biggest leaf we could find!'),
-    S('Gus', 'A letter? For me? Nobody ever writes me letters.', 'double_take', null, 'surprised'), S('Clover', 'Read it out loud, dear. Fennel wrote it in his very best writing.'),
-    S('Gus', 'The writing is SO tiny. I can not read it.', 'thinking', null, 'worried'), S('Fennel', 'Ahem. It says: Thank you for our yogurt house. It keeps the rain off our heads.'),
+    S('Sprig', 'Big Gus! Big Gus! We wrote you a letter!', null, 'letter_leafup'), S('Hazel', 'On a leaf! The biggest leaf we could find!'),
+    S('Gus', 'A letter? For me? Nobody ever writes me letters.', 'double_take', 'letter_takeleaf', 'surprised'), S('Clover', 'Read it out loud, dear. Fennel wrote it in his very best writing.'),
+    S('Gus', 'The writing is SO tiny. I can not read it.', 'thinking', 'letter_squint', 'worried'), S('Fennel', 'Allow me, Big Gus. Ahem. It says: Thank you for our yogurt house. It keeps the rain off our heads.', null, 'letter_fennelreads'),
     S('Nub', 'Squeak!'), S('Gus', 'Aww. You are welcome. Can I write back?', 'hug', null, 'happy'),
-    S('Gus', 'Wendell, how do you write a letter?', 'point', 'go_sofa'), S('Wendell', 'You start with Dear, and the name of your friend.', 'adjust_glasses'),
-    S('Wendell', 'Then you tell them something nice, and you sign your name at the bottom.', 'nod'), S('Gus', 'Dear Thimblewhistles. You are the best neighbours. Love, Gus.', 'nod', 'take_pencil', 'happy'),
-    S('Wendell', 'Who are the Thimblewhistles?', 'thinking'), S('Gus', 'Um. Pen pals. Very small pen pals.', 'shrug', 'put_back', 'silly'),
-    S('Gus', 'Special delivery!', 'wave', 'visit_planter', 'excited'), S('Hazel', 'Another letter! Read it again, Papa! Read it again!')] },
+    S('Gus', 'All ready to write!', 'nod', 'letter_getpaper', 'happy'), S('Gus', 'Wendell, how do you write a letter?', 'point'),
+    S('Wendell', 'You start with Dear, and the name of your friend.', 'adjust_glasses'),
+    S('Wendell', 'Then you tell them something nice, and you sign your name at the bottom.', 'nod'), S('Gus', 'Dear Thimblewhistles. You are the best neighbours. Love, Gus.', 'nod', 'letter_write', 'happy'),
+    S('Wendell', 'Who are the Thimblewhistles?', 'thinking'), S('Gus', 'Um. Pen pals. Very small pen pals.', 'shrug', 'letter_putpen', 'silly'),
+    S('Gus', 'Special delivery!', 'wave', 'letter_deliver', 'excited'), S('Fennel', 'Dear Thimblewhistles. You are the best neighbours. Love, Gus.'),
+    S('Hazel', 'Another letter! Read it again, Papa! Read it again!'), S('Wendell', 'Pen back in the drawer, please, Gus. Everything in its right place.', 'nod'),
+    S('Gus', 'There. Back where it lives!', 'nod', 'letter_tidy', 'happy')] },
   { id: 'skip', title: 'The Secret Message', premise: "Wendell's record skips, and Gus thinks it's a secret message", lesson: 'taking care of your things', element: 'records', prop: 'book', lines: [
     S('Wendell', 'A little jazz for a quiet afternoon.', 'conduct', 'play_jazz', 'happy'), S('Gus', 'Ooh, I like this bit. Bop, bop, bop...', 'nod'),
     S('Gus', 'Bop, bop, bop... bop, bop, bop... It keeps saying the same thing!', 'double_take', null, 'surprised'), S('Wendell', 'Oh dear. The record is skipping.', 'facepalm', 'stop_music'),
@@ -7857,7 +8119,7 @@ const SCRIPTS = [
     S('Wendell', 'Just about. Tea cosy off, please, and I will pour.', 'nod', 'tea_cups'),
     S('Gus', 'And now a splash of milk. Not too much!', 'nod', 'tea_addmilk', 'happy'), S('Gus', 'Stir, stir. Tink, tink!', 'cheer', 'tea_stir', 'excited'),
     S('Wendell', 'There. A perfect cup of tea. Careful, it is still hot. Let it cool a little first.', 'nod', 'tea_sip', 'happy'),
-    S('Gus', 'Mmm! I made tea! Well. WE made tea.', 'cheer', null, 'happy'),
+    S('Gus', 'Yum! I made tea! Well. WE made tea.', 'cheer', null, 'happy'),
     S('Wendell', 'And now we tidy up. Milk back in the fridge, and your stool back in its place.', 'nod', 'tea_tidy'),
     S('Gus', 'Everybody at home, ask a grown-up to make a cup with you!', 'turn_to_camera', null, 'happy')] },
   // ---- mealtime skits: one of these plays in whichever episode is on at 8 am, noon and 5:30 pm (Ottawa time) ----
@@ -7880,7 +8142,7 @@ const SCRIPTS = [
     S('Wendell', 'Yesterday\'s stew. Stew often tastes even better the next day. The flavours have time to mingle.', 'adjust_glasses', 'take_leftovers'),
     S('Gus', 'Mingle! The carrots and the potatoes had a party overnight!', 'cheer', null, 'excited'), S('Wendell', 'In a manner of speaking. We warm it up on the stove, nice and hot all the way through.', 'nod', 'go_stove'),
     S('Gus', 'And no food goes in the garbage. The stew gets a second chance!', 'clap', null, 'happy'), S('Wendell', 'Exactly. Saving leftovers means less waste.', 'nod', null, 'happy'),
-    S('Gus', 'Mmm. Party stew.', 'cheer', 'eat', 'happy'), S('Wendell', 'Enjoy your lunch, everyone.', 'turn_to_camera', 'put_back', 'happy')] },
+    S('Gus', 'Yum. Party stew.', 'cheer', 'eat', 'happy'), S('Wendell', 'Enjoy your lunch, everyone.', 'turn_to_camera', 'put_back', 'happy')] },
   { id: 'meal_picnic', meal: 'lunch', title: 'Lunch Time: The Indoor Picnic', premise: 'Lunch time: Gus makes an indoor picnic on the living-room floor', lesson: 'sharing', element: 'fridge', prop: 'cheese', lines: [
     S('Gus', 'Wendell, it is lunch time, and I have an idea. An indoor picnic!', 'jump', null, 'excited'), S('Wendell', 'Indoors? Picnics are usually outdoors, Gus.', 'thinking', null, 'thinking'),
     S('Gus', 'But indoors there are no ants. And no rain. And the couch is right there!', 'point', null, 'silly'), S('Wendell', 'I cannot argue with that.', 'shrug', null, 'happy'),
@@ -7899,7 +8161,7 @@ const SCRIPTS = [
     S('Gus', 'Can I help? I am a VERY good helper.', 'point', null, 'excited'), S('Wendell', 'You can fetch the cheese from the fridge. I will do the toaster.', 'nod', 'make_toast', 'happy'),
     S('Gus', 'One block of cheese, coming up!', 'cheer', 'take_cheese', 'happy'), S('Wendell', 'Thank you, Gus. A good helper makes supper twice as nice.', 'nod', null, 'happy'),
     S('Gus', 'The cheese goes all melty and stretchy!', 'jump', null, 'excited'), S('Wendell', 'Heat melts cheese. It goes soft and gooey.', 'adjust_glasses', 'take_toast'),
-    S('Gus', 'Mmm. Gooey supper is the best supper.', 'cheer', 'eat', 'happy'), S('Wendell', 'Good night soon, everybody. Enjoy your supper.', 'turn_to_camera', 'put_back', 'happy')] },
+    S('Gus', 'Yum. Gooey supper is the best supper.', 'cheer', 'eat', 'happy'), S('Wendell', 'Good night soon, everybody. Enjoy your supper.', 'turn_to_camera', 'put_back', 'happy')] },
   { id: 'canadaday', title: 'The Canada Day Kitchen Parade', premise: 'A Canada Day kitchen parade', lesson: 'Canadian celebrations', element: 'toaster', prop: 'toast', when: 'canadaday', lines: [
     S('Gus', 'Wendell! Wendell! It is Canada Day!', 'jump', null, 'excited'), S('Wendell', 'Happy Canada Day, Gus. Canada\'s birthday, the first of July.', 'nod', null, 'happy'),
     S('Gus', 'How old is Canada?', 'thinking'), S('Wendell', 'On July the first, 1867, some of the provinces joined together as one country. So, quite old.', 'adjust_glasses'),
@@ -8068,7 +8330,7 @@ const CONTINUITY = `CONTINUITY (most important of all):
 - Only talk about things that are really there or really happened in the lines above. No jokes that come from nowhere.
 - A child watching must be able to retell it: first this happened, then that, so in the end...
 - Keep the same facts: if something was said or done above, it stays true.`;
-const RULES = `HOUSE RULES: nobody is perfect: in every storyline at least one of them has something small to work on (a habit, a worry, a blind spot) and gets a little better by the end, never all the way, so there is always room to grow next time; gentle, kind, funny; nobody is ever mean; nothing scary or unsafe; simple words a 5-year-old knows; short lines (3 to 14 words); show the lesson through what happens, never say "today we learned"; stay in character; never mention being puppets, AI, a show or a script; no brand names, no real songs, no real celebrities.`;
+const RULES = `HOUSE RULES: never write "hmm", "mmm" or "mm-hmm" (the voices cannot say them), and it is "puttering", never "pottering". nobody is perfect: in every storyline at least one of them has something small to work on (a habit, a worry, a blind spot) and gets a little better by the end, never all the way, so there is always room to grow next time; gentle, kind, funny; nobody is ever mean; nothing scary or unsafe; simple words a 5-year-old knows; short lines (3 to 14 words); show the lesson through what happens, never say "today we learned"; stay in character; never mention being puppets, AI, a show or a script; no brand names, no real songs, no real celebrities.`;
 const FORMAT = (fam) => `FORMAT: one line per row, nothing else (no narration, no stage directions, no blank lines):\nW: what Wendell says #gesture @action\nG: what Gus says #gesture @action\n${fam ? 'For the family use F: Fennel, C: Clover, S: Sprig, H: Hazel, N: Nub (they have no #gesture or @action).\n' : ''}#gesture is optional, one of: ${GESTURES.join(', ')}.\n@action is optional, one of: ${ACTIONS.join(', ')}. Places: ${PLACE_LIST.join(', ')}. Items: ${ITEM_LIST.join(', ')}.\nPut +laugh at the very end of a line that is a real punchline (at most 2 per beat, never on a sorry or a kind moment).`;
 async function planStoryline() {
   const o = ottawaNow(), hf = o.hf;
@@ -8430,7 +8692,7 @@ async function doAction(p, act) {
   const [verb, ...rest] = act.split('_'), arg = rest.join('_');
   const story = SHOW.story;
   // Gus is up on the step at the window: he climbs down before going anywhere else
-  if (p === GUS && SHOW.planter && !['visit', 'beanie', 'hum', 'gag', 'sb'].includes(verb) && !(verb === 'go' && (arg === 'window' || arg === 'planter'))) await leavePlanter();
+  if (p === GUS && SHOW.planter && !['visit', 'beanie', 'hum', 'gag', 'sb', 'letter'].includes(verb) && !(verb === 'go' && (arg === 'window' || arg === 'planter'))) await leavePlanter();
   const used = el => { if (story && story.element === el) story.usedElement = true; };
   const usedProp = it => { if (story && story.prop === it) story.usedProp = true; };
   switch (verb) {
@@ -8465,6 +8727,7 @@ async function doAction(p, act) {
       if (n === 'fridge') { REF.fridgeTarget = 1; SFX.fridge(); used('fridge'); await sleep(500); }
       p.faceToward(...(() => { const v = V(); it.obj.getWorldPosition(v); const a = root.worldToLocal(v); return [a.x, a.y]; })());
       p.play('reach'); await sleep(500); p.take(key, 1); usedProp(key); SFX.click();
+      if (key === 'watering_can' && p === GUS && !WATER.full) { p.toRight('watering_can'); await fetchStool(GUS); await stoolUp(GUS); await fillCanAtSink(GUS); WATER.full = true; await stoolDown(GUS); await returnStool(GUS); }   // a watering can is filled at the sink, from his footstool
       if (n === 'fridge') { await sleep(300); REF.fridgeTarget = 0; }
       return;
     }
@@ -8533,7 +8796,7 @@ async function doAction(p, act) {
       else if (arg === 'off') { await turnTaps(p, false); }
       else if (arg === 'bubbles') { REF.tubTarget = Math.max(REF.tubTarget || 0, .8); await pourBubbleBath(p, 1); }
       else if (arg === 'lots') { REF.tubTarget = Math.max(REF.tubTarget || 0, .8); await pourBubbleBath(p, 3); REF.bubbleTarget = BUB.max; BUB.escape = 1; }
-      else if (arg === 'drain') { await goTo(p, 'tub'); p.faceToward(BATH.c.x, BATH.c.y); p.reach = { side: 1, on: true, grip: 1, target: V(BATH.c.x - .3, BATH.c.y, .35), lean: .5 }; await sleep(900); SFX.splash && SFX.splash(); REF.tubTarget = 0; REF.bubbleTarget = 0; p.reach.on = false; await sleep(400); }
+      else if (arg === 'drain') { await goTo(p, 'tub'); p.faceToward(BATH.c.x, BATH.c.y); p.reach = { side: 1, on: true, grip: 1, target: RW(V(BATH.c.x - .32, BATH.c.y - .22, .62)), lean: .5 }; await sleep(900); SFX.splash && SFX.splash(); REF.tubTarget = 0; REF.bubbleTarget = 0; p.reach.on = false; await sleep(400); }
       setTimeout(camFree, 1500); return;
     }
     case 'brush': {
@@ -8559,6 +8822,7 @@ async function doAction(p, act) {
       blankPaper(); p.take('marker', 1); await drawOut(p, st2.filter(s => s.t !== 'dab'), .3, p === WEN); signArt(p === WEN ? 'Wendell' : 'Gus'); p.putBack('marker'); return; }
     case 'water': if (p === GUS) await waterFlowers(); else { await goTo(p, 'window'); p.faceToward(0, 3.5); p.play('point'); } return;
     case 'hum': p.play('nod'); SFX.hum && SFX.hum(); return;
+    case 'letter': await letterStep(p, arg); used('planter'); return;
     case 'thunder': lightning(true); await sleep(400); return;
   }
 }
@@ -8610,7 +8874,8 @@ function updateWater(dt) {
   for (const f of FAMILY) { const U = f.umb; if (!U) continue; const lag = FAMILY.indexOf(f) * .12;
     U.k += ((want ? 1 : 0) - U.k) * (1 - Math.exp(-dt * (want ? 5 - lag * 8 : 3)));
     U.u.visible = U.k > .02; const o = .12 + .88 * U.k; U.cg.scale.set(o, o, 1 + (1 - U.k) * 1.6); U.u.position.z = -U.k * 0 ; U.spin += dt * (.4 + U.k); U.cg.rotation.z = U.spin; U.u.rotation.x = .22 + Math.sin(U.spin * .7) * .06 * U.k; }
-  if (REF.kTap) { REF.kTap.visible = (REF.kTapOn || 0) > 0; REF.kTapOn = Math.max(0, (REF.kTapOn || 0) - dt); }
+  if (REF.kTap) { REF.kTap.visible = (REF.kTapOn || 0) > 0; REF.kTapOn = Math.max(0, (REF.kTapOn || 0) - dt);
+    const top = 1.085, bot = REF.kTapBottom != null ? Math.min(top - .02, REF.kTapBottom) : .785; REF.kTap.scale.z = (top - bot) / .3; REF.kTap.position.z = (top + bot) / 2; }   // the stream ends on whatever is under it
 }
 async function famSay(who, say) { const i = FAMILY.findIndex(f => f.key === who), L = guardLine({ who, say }, null); if (!L || i < 0) return; caption(L); rememberLine(L); TALK.active = null; await speak(L.say, who, null, i); }
 const WATER_LINES = {
@@ -8629,9 +8894,10 @@ async function waterFlowers() {
     if (Math.random() < .6) await L('Wendell', pickR(WATER_LINES.wendell), 'prim');
     // fetch the can from the counter and fill it at the sink
     await goTo(GUS, 'sink'); GUS.faceToward(2.3, 6.12); GUS.play('reach'); await sleep(450); GUS.take('watering_can', 1); GUS.toRight('watering_can');
-    await fetchStool(GUS); await stoolUp(GUS);                                              // he needs his footstool to reach the tap
-    GUS.faceToward(1.75, 6.15); GUS.play('reach'); REF.kTapOn = 2.8; SFX.splash && SFX.splash(); await sleep(1400);
-    await L('Gus', pickR(WATER_LINES.sink), 'thinking'); await stoolDown(GUS); await returnStool(GUS); await sleep(300);
+    if (!WATER.full) { await fetchStool(GUS); await stoolUp(GUS);                          // he needs his footstool to reach the tap
+    await fillCanAtSink(GUS);
+    await L('Gus', pickR(WATER_LINES.sink), 'thinking'); await stoolDown(GUS); await returnStool(GUS); await sleep(300); }
+    WATER.full = false;
     // up the stepladder, window up
     await goTo(GUS, 'window'); await GUS.walkPath([NODES.windowStool]);
     GUS.heading = GUS.headingTarget = -Math.PI / 2; GUS.root.position.z = .47; await sleep(260); GUS.root.position.z = .98; S.planter = true; if (S.story && S.story.element === 'planter') S.story.usedElement = true;
@@ -8747,7 +9013,7 @@ function business() {
   if (p.posture === 'lie') { SFX.snore(); return; }
   list[i](p); setTimeout(() => { if (p.look && p.look.isVector3) p.look = other(p); }, 2500);
 }
-const THINKING = { Wendell: ['Hmm.', 'Now then...', 'Let me think.', 'Mm-hm.'], Gus: ['Hmmm...', 'Ooh, let me think.', 'Thinking, thinking...', 'Mm-hmm.'] };
+const THINKING = { Wendell: ['Well, now.', 'Now then...', 'Let me think.', 'Ah, yes.'], Gus: ['Ooh...', 'Ooh, let me think.', 'Thinking, thinking...', 'Okay, okay!'] };
 async function waitWithBusiness(promise, maxMs = 25000) {
   let settled = false, value = null;
   promise.then(v => { settled = true; value = v; }, () => { settled = true; value = null; });
@@ -8777,6 +9043,7 @@ function caption(L) {
 async function performLine(L) {
   if (ABORT.on) throw new Error('stopped by the watchdog');
   if (!L || !L.say) return;
+  L.say = tidySay(L.say); if (!L.say) return;
   const p = L.who === 'Wendell' ? WEN : L.who === 'Gus' ? GUS : null, famIdx = FAMILY.findIndex(f => f.key === L.who);
   // Gus only says what Sprocket "says" when Sprocket is with him: written skit lines fetch him first, passing remarks are skipped
   if (L.who === 'Gus' && L.say && SPROCKET_SAYS.test(L.say) && !sprocketNear(GUS)) {
@@ -8787,7 +9054,8 @@ async function performLine(L) {
   if (L.who === 'Gus' && L.say && SPROCKET_SAYS.test(L.say)) setTimeout(() => { SFX.sprocketBeeps(1.4, .35); }, 150);   // and Sprocket chimes in
   SHOW.recentSay = [...(SHOW.recentSay || []).slice(-3), L.say || ''];
   KOKO.prefetch([L]);                 // start making the voice now, while any walking or action before the line happens
-  if (L.a && p) { try { await withTimeout(doAction(p, L.a), /^(play|stop|sb|tea|bath)_/.test(L.a) ? 120000 : 25000); } catch (e) { diag(`Action ${L.a} failed: ${e.message}`); } }
+  const actor = p || (famIdx >= 0 && L.a ? GUS : null);      // a Thimblewhistle's line can move a prop too (Gus does the walking)
+  if (L.a && actor) { try { await withTimeout(doAction(actor, L.a), /^(play|stop|sb|tea|bath|letter)_/.test(L.a) ? 120000 : 25000); } catch (e) { diag(`Action ${L.a} failed: ${e.message}`); } }
   if (famIdx >= 0 && !SHOW.planter) { SHOW.planter = true; if (GUS.pos().z < .3) await withTimeout(doAction(GUS, 'visit_planter'), 15000); }
   const listener = p ? other(p) : GUS;
   if (p) {
@@ -8824,7 +9092,7 @@ async function performLine(L) {
     if (hold && listener && p && Math.random() < .5) setTimeout(() => (Math.random() < .5 ? p : listener).play(Math.random() < .5 ? 'shrug' : 'nod', 1), 300);
   }
   if ((hold || L.joke) && p && listener && listener !== p && Math.random() < .35) doTake(listener, p);
-  await sleep(hold ? hold * 420 : 140 + Math.random() * 220 + (L.joke ? 200 : 0));
+  await sleep(hold ? hold * 330 : 50 + Math.random() * 120 + (L.joke ? 160 : 0));
 }
 // a reaction "take" after a funny line, in each character's own style
 let lastTake = '';
@@ -9163,7 +9431,7 @@ const LOST_PIECE = {
 };
 // before a move: a little thinking out loud
 const BEFORE_MOVE = {
-  Gus: ["Is it my turn?", "My turn? My turn!", "Okay, okay, okay...", "Hmmm...", "Here I go!", "Which one, which one...", "Ready, set..."],
+  Gus: ["Is it my turn?", "My turn? My turn!", "Okay, okay, okay...", "Ooh, ooh...", "Here I go!", "Which one, which one...", "Ready, set..."],
   Wendell: ["Let me see...", "Now then.", "Hmm. Let me think.", "Patience, Wendell.", "One moment.", "Ah. Yes, I think so."]
 };
 // after an ordinary move
@@ -9318,8 +9586,12 @@ async function playChess() {
   // a speaker is shot from across the table, over the other player's shoulder, so we see their face
   const faceShot = p => { if (store.get('cam', 'director') !== 'director') return; const h = p.headWorld(), across = p === WEN ? V(3.05, 1.45, h.z + .12) : V(2.05, 1.45, h.z + .12); DIRECTOR.set(across, h.clone().add(V(0, 0, -.05)), true); };
   const say = async L => { if (!L) return; const p = L.who === 'Wendell' ? WEN : GUS; if (Math.random() < .7) faceShot(p); else tableShot(); await performLine(L); };
+  // straight down from the ceiling: the board between the two of them
+  const overShot = () => { if (store.get('cam', 'director') === 'director') { DIRECTOR.set(V(2.44, 2.001, 2.5), V(2.44, 2.0, .45), true); DIRECTOR.overhead = true; } };
+  const overAt = 3 + Math.floor(Math.random() * 6); let overN = 0;
   SHOW.camLock = true; tableShot();
   while (SHOW.mode === 'day' && !result) {
+    if (S.ply === overAt || (S.ply > overAt + 8 && Math.random() < .07 && overN < 3)) { overShot(); overN++; }
     await handleChat();
     const who = S.turn === 'w' ? WEN : GUS, m = CH.choose(S, who === WEN ? (Math.random() < .25 ? 'bold' : 'careful') : (Math.random() < gusSharp ? 'careful' : 'bold'));
     if (!m) { result = CH.inCheck(S, S.turn) ? (S.turn === 'w' ? 'Gus' : 'Wendell') : 'stalemate'; break; }
@@ -9327,7 +9599,7 @@ async function playChess() {
     if (Math.random() < .14) await say({ who: who.name, say: pickFresh(BEFORE_MOVE[who.name], 'pre' + who.name), e: 'thinking' });
     await sleep(700 + Math.random() * (who === WEN ? 1300 : 500));
     const big = !!(m.cap || m.castle || m.promo || CH.inCheck(CH.apply(S, m), S.turn === 'w' ? 'b' : 'w'));
-    const close = big || Math.random() < .6;
+    const close = !DIRECTOR.overhead && (big || Math.random() < .6);      // from overhead, the move is watched from above
     await chessStand(who);
     await chessMoveAnim(m, S, S.turn, close, who);
     if (close) await sleep(big ? 900 : 550);                                   // hold on the piece where it landed
@@ -10463,7 +10735,7 @@ const ANCH = {
 const _camRay = new THREE.Raycaster();
 const DIRECTOR = {
   pos: V(2.2, -1.7, 2.0), look: V(2.5, 2, .9), goalPos: V(2.2, -1.7, 2.0), goalLook: V(2.5, 2, .9), drift: 0, lastTypes: [], reactUntil: 0, reactTarget: null,
-  set(pos, look, cut = true) { this.goalPos.copy(pos); this.goalLook.copy(look); if (cut) { this.pos.copy(pos); this.look.copy(look); } this.drift = 0; },
+  set(pos, look, cut = true) { this.overhead = false; this.goalPos.copy(pos); this.goalLook.copy(look); if (cut) { this.pos.copy(pos); this.look.copy(look); } this.drift = 0; },
   shot(name) {
     if (name === 'planter') this.set(V(-1.05, 3.5, 2.15), V(-.2, 3.5, 1.72));   // looking down into the box: the house, Sally's hole and bowl, the tulip, and Gus at the window
     if (name === 'bedroomWide') this.set(V(5.3, .35, 1.35), V(7.5, 2.0, .75));
@@ -10578,9 +10850,11 @@ const DIRECTOR = {
     const k = 1 - Math.exp(-dt * 2.5);
     this.pos.lerp(this.goalPos, k); this.look.lerp(this.goalLook, k);
     this.drift += dt;
-    const push = this.look.clone().sub(this.pos).multiplyScalar(Math.min(.06, this.drift * .006));
+    const push = this.look.clone().sub(this.pos).multiplyScalar(this.overhead ? 0 : Math.min(.06, this.drift * .006));
     const P = this.keepOutOfBodies(this.pos.clone().add(push));
     camera.position.copy(toW(...P.toArray()));
+    camera.up.set(this.overhead ? 1 : 0, this.overhead ? 0 : 1, 0);
+    { const f = (innerWidth < innerHeight ? 62 : 45) + (this.overhead ? 14 : 0); if (camera.fov !== f) { camera.fov = f; camera.updateProjectionMatrix(); } }   // looking straight down: the table runs up the screen
     camera.lookAt(toW(...this.look.toArray()));
   }
 };
@@ -10675,7 +10949,7 @@ function frame() {
   if (GUS.snoreT && performance.now() - GUS.snoreT < 1400) GUS.punch = Math.sin((performance.now() - GUS.snoreT) / 1400 * Math.PI) * .9;
   if (FANT.on || REC.busy || WEN.walking || GUS.walking || TALK.active || WEN.ukePlay || GUS.ukePlay || (WEN.reach && WEN.reach.on) || (GUS.reach && GUS.reach.on) || PEN.key || (MUSIC.playing && MUSIC.playing.kind === 'binder') || SHOW.mode !== 'day' || document.hidden) SHOW.lastAct = performance.now();
   recPre(dt);
-  WEN.update(dt, t); GUS.update(dt, t); keepApart(); keepOutOfSolids(WEN); keepOutOfSolids(GUS); WEN.syncHeld(); GUS.syncHeld(); keepHeldClear(WEN, dt); keepHeldClear(GUS, dt); WEN.fretIK(); GUS.fretIK(); WEN.strumIK(); GUS.strumIK(); WEN.reachIK(); GUS.reachIK(); recSnap(); updateWater(dt); updateArt(dt); updateLaptop(dt); updateTalk(dt);
+  WEN.update(dt, t); GUS.update(dt, t); keepApart(); keepOutOfSolids(WEN); keepOutOfSolids(GUS); WEN.syncHeld(); GUS.syncHeld(); keepHeldClear(WEN, dt); keepHeldClear(GUS, dt); WEN.fretIK(); GUS.fretIK(); WEN.strumIK(); GUS.strumIK(); WEN.reachIK(); GUS.reachIK(); if (WEN.reachK > .01 || WEN.reach2K > .01) WEN.syncHeld(); if (GUS.reachK > .01 || GUS.reach2K > .01) GUS.syncHeld(); recSnap();   // a held thing goes where the reaching hand went updateWater(dt); updateArt(dt); updateLaptop(dt); updateTalk(dt);
   // seed-folk: idle bob; the moment Wendell looks toward the flower box (or comes near), they dive underground
   const wNear = Math.hypot(WEN.pos().x - NODES.window[0], WEN.pos().y - NODES.window[1]) < 1.5;
   let wLooks = false;
@@ -10746,7 +11020,7 @@ function init() {
   buildMaterials(); buildPropMaterials(); rand = mulberry32(1974);
   buildArchitecture(); buildExterior(); buildLivingRoom(); buildKitchen(); buildBedroom(); buildBathroom(); buildFamily(); buildPrecip(); buildLighting();
   rand = Math.random;
-  WEN = new Puppet('Wendell'); GUS = new Puppet('Gus'); setInterval(() => { try { bgMusicTick(); } catch {} }, 3000); try { buildCanadaMap(); } catch (e) { diag("Map: " + e.message); } try { buildWhiteboard(); } catch (e) { diag("Whiteboard: " + e.message); } try { buildKitchenExtras(); } catch (e) { diag('Kitchen extras: ' + e.message); } try { buildTea(); } catch (e) { diag('Tea things: ' + e.message); } try { buildBubbles(); buildBubbleBottle(); buildTub(); } catch (e) { diag('Bathtub: ' + e.message); } try { makeSmock(WEN); makeSmock(GUS); } catch (e) { diag('Smocks: ' + e.message); } try { localStorage.removeItem('wg_liked'); localStorage.removeItem('wg_disliked'); } catch {}   // the thumbs buttons are gone
+  WEN = new Puppet('Wendell'); GUS = new Puppet('Gus'); setInterval(() => { try { bgMusicTick(); } catch {} }, 3000); try { buildCanadaMap(); } catch (e) { diag("Map: " + e.message); } try { buildWhiteboard(); } catch (e) { diag("Whiteboard: " + e.message); } try { buildKitchenExtras(); } catch (e) { diag('Kitchen extras: ' + e.message); } try { buildLetters(); } catch (e) { diag('Letters: ' + e.message); } try { buildTea(); } catch (e) { diag('Tea things: ' + e.message); } try { buildBubbles(); buildBubbleBottle(); buildTub(); } catch (e) { diag('Bathtub: ' + e.message); } try { makeSmock(WEN); makeSmock(GUS); } catch (e) { diag('Smocks: ' + e.message); } try { localStorage.removeItem('wg_liked'); localStorage.removeItem('wg_disliked'); } catch {}   // the thumbs buttons are gone
   // pages filed before pictures were kept (names only) are cleared out, along with an old picture-less painting on the line
   { const n = (MEM.gallery || []).length; MEM.gallery = (MEM.gallery || []).filter(g => g.img); if (MEM.drying && !MEM.drying.img) MEM.drying = null;
     // pages filed before there were numbered binders go into binder 1, 2, ... in the order they were made
@@ -10758,7 +11032,7 @@ function init() {
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { turnTaps, pourBubbleBath, BATH, BUB, teaStep, TEA, sallyStep, KX, setDown, ITEMS, wbErase, wbWrite, WB, SFX, tuckIn, morningWake, nightLoop, showTitle, hideTitle, titleGag, titleShot, TITLE, KOKO, sprocketNear, performLine, M, KLAB, speak, wrongSleeveSkit, albumNamed, previewDreamOnly, recResetInstant, REC, RC, playRecordCareful, stopRecordCareful, putRecordAway, startAlbumMusic, biscuitRecordSkit, biscuitDream, FANT, HOWL, REAL, fantLoad, recShot, laserGrab, laserDrop, bedQuilt, pressMagicButton, CREAK: CREAK_OGG, SFX, BG, BG_TUNE, JAZZ, bgMusicTick, TVS, parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, freeSpot, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { letterStep, LET, lettersReset, fillCanAtSink, kitchenTap, waterFlowers, stoolUp, stoolDown, fetchStool, returnStool, turnTaps, pourBubbleBath, BATH, BUB, teaStep, TEA, sallyStep, KX, setDown, ITEMS, wbErase, wbWrite, WB, SFX, tuckIn, morningWake, nightLoop, showTitle, hideTitle, titleGag, titleShot, TITLE, KOKO, sprocketNear, performLine, M, KLAB, speak, wrongSleeveSkit, albumNamed, previewDreamOnly, recResetInstant, REC, RC, playRecordCareful, stopRecordCareful, putRecordAway, startAlbumMusic, biscuitRecordSkit, biscuitDream, FANT, HOWL, REAL, fantLoad, recShot, laserGrab, laserDrop, bedQuilt, pressMagicButton, CREAK: CREAK_OGG, SFX, BG, BG_TUNE, JAZZ, bgMusicTick, TVS, parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, freeSpot, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
