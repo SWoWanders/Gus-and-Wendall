@@ -3533,8 +3533,8 @@ function decadeWords(y) {   // 1880s -> eighteen eighties
   const w = yearWords(y); return w.replace(/(\w+)$/, m => m === 'hundred' ? 'hundreds' : m.replace(/y$/, 'ie') + 's').replace(/oh tens$/, 'tens');
 }
 const isYear = n => n >= 1100 && n <= 2099;
-// lines as said and shown: no "hmm"/"mmm" (the voices stumble on them), and "puttering", never "pottering"
-const HUM_RE = /(^|[\s(\-–—"'])(?:h+m+|m{2,}|mm-?h+m+|uh-?h+u+h|hm+-?hm+)(?:\s+(?:h+m+|m{2,}))*\b[.!?,…:;]*/gi;
+// lines as said and shown: no "hmm"/"mmm"/"hmph" (the voices stumble on them), and "puttering", never "pottering"
+const HUM_RE = /(^|[\s(\-–—"'])(?:hu?m+p+h+|h+m+|m{2,}|mm-?h+m+|uh-?h+u+h|hm+-?hm+)(?:\s+(?:h+m+|m{2,}))*\b[.!?,…:;]*/gi;
 function tidySay(text) {
   let t = String(text || '');
   t = t.replace(/\bpotter(ing|ed|s)\b/gi, (m, e) => (m[0] === 'P' ? 'Putter' : 'putter') + e.toLowerCase());
@@ -8488,7 +8488,7 @@ const CONTINUITY = `CONTINUITY (most important of all):
 - Only talk about things that are really there or really happened in the lines above. No jokes that come from nowhere.
 - A child watching must be able to retell it: first this happened, then that, so in the end...
 - Keep the same facts: if something was said or done above, it stays true.`;
-const RULES = `HOUSE RULES: never write "hmm", "mmm" or "mm-hmm" (the voices cannot say them), and it is "puttering", never "pottering". nobody is perfect: in every storyline at least one of them has something small to work on (a habit, a worry, a blind spot) and gets a little better by the end, never all the way, so there is always room to grow next time; gentle, kind, funny; nobody is ever mean; nothing scary or unsafe; simple words a 5-year-old knows; short lines (3 to 14 words); show the lesson through what happens, never say "today we learned"; stay in character; never mention being puppets, AI, a show or a script; no brand names, no real songs, no real celebrities.`;
+const RULES = `HOUSE RULES: never write "hmm", "mmm", "mm-hmm" or "hmph" (the voices cannot say them), and it is "puttering", never "pottering". nobody is perfect: in every storyline at least one of them has something small to work on (a habit, a worry, a blind spot) and gets a little better by the end, never all the way, so there is always room to grow next time; gentle, kind, funny; nobody is ever mean; nothing scary or unsafe; simple words a 5-year-old knows; short lines (3 to 14 words); show the lesson through what happens, never say "today we learned"; stay in character; never mention being puppets, AI, a show or a script; no brand names, no real songs, no real celebrities.`;
 const FORMAT = (fam) => `FORMAT: one line per row, nothing else (no narration, no stage directions, no blank lines):\nW: what Wendell says #gesture @action\nG: what Gus says #gesture @action\n${fam ? 'For the family use F: Fennel, C: Clover, S: Sprig, H: Hazel, N: Nub (they have no #gesture or @action).\n' : ''}#gesture is optional, one of: ${GESTURES.join(', ')}.\n@action is optional, one of: ${ACTIONS.join(', ')}. Places: ${PLACE_LIST.join(', ')}. Items: ${ITEM_LIST.join(', ')}.\nPut +laugh at the very end of a line that is a real punchline (at most 2 per beat, never on a sorry or a kind moment).`;
 async function planStoryline() {
   const o = ottawaNow(), hf = o.hf;
@@ -9593,7 +9593,7 @@ const CAPTURE = {
 };
 // what the other one says after losing a piece (sometimes)
 const LOST_PIECE = {
-  Gus: ["Aww, not my {theirs}!", "Hey! I liked that {theirs}!", "Oh no! Goodbye, {theirs}. You were very brave.", "Wait, I wasn't ready!", "Hmph. I'll get you back.", "My poor {theirs}!", "That's okay. I have more pieces. I think."],
+  Gus: ["Aww, not my {theirs}!", "Hey! I liked that {theirs}!", "Oh no! Goodbye, {theirs}. You were very brave.", "Wait, I wasn't ready!", "Just you wait. I'll get you back.", "My poor {theirs}!", "That's okay. I have more pieces. I think."],
   Wendell: ["Oh dear. I didn't see that.", "Well done, Gus. Well done indeed.", "Hmm. I should have guarded that.", "Ah. Fair enough.", "Goodness. You're getting good at this.", "A very clever move, Gus."]
 };
 // before a move: a little thinking out loud
