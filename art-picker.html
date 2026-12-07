@@ -54,7 +54,7 @@
   <div id="findBar">
     <form id="f"><input type="search" id="q" placeholder="Try: cats, lighthouse, snow, Hokusai…" enterkeyhint="search"><button class="btn pri">Search</button></form>
     <div class="opts">
-      <label>Museum <select id="src"><option value="all">All three</option><option value="aic">Art Institute of Chicago</option><option value="met">The Met</option><option value="cma">Cleveland Museum of Art</option></select></label>
+      <label>Museum <select id="src"><option value="all">All four</option><option value="aic">Art Institute of Chicago</option><option value="met">The Met</option><option value="cma">Cleveland Museum of Art</option><option value="nga">National Gallery of Art (Washington)</option></select></label>
       <label>Kind <select id="kind"><option value="paint">Paintings &amp; prints</option><option value="any">Anything</option></select></label>
       <label><input type="checkbox" id="fam" checked> Family filter</label>
     </div>
@@ -122,8 +122,21 @@ const SRC = {
         key: 'cma:' + a.id, source: 'the Cleveland Museum of Art', licence: 'CC0',
         thumb: a.images.web.url, url: a.images.web.url, title: a.title || 'Untitled', artist: ((a.creators || [])[0] || {}).description ? a.creators[0].description.replace(/\s*\(.*$/, '') : (a.culture || [])[0] || 'Unknown artist',
         date: a.creation_date || '', medium: a.technique || '', place: (a.culture || [])[0] || '', about: strip(a.wall_description || a.digital_description || ''), link: a.url || '' }));
+    } },
+  // the National Gallery of Art in Washington: its open-access paintings (CC0), from the gallery's own open data
+  // (github.com/NationalGalleryOfArt/opendata), boiled down into art/nga.json and searched right here
+  nga: { name: 'National Gallery of Art', at: 0, list: null, async find(q, kind) {
+      if (!NGA) NGA = await getJSON('art/nga.json', 30000);
+      if (!this.list) { const w = q.toLowerCase().split(/\s+/).filter(Boolean).map(x => x.replace(/s$/, ''));
+        this.list = NGA.filter(r => { const h = (r[1] + ' ' + r[2] + ' ' + r[4] + ' ' + r[7]).toLowerCase(); return w.every(x => h.includes(x)); }); }
+      const got = this.list.slice(this.at, this.at + 24); this.at += 24;
+      return got.map(r => ({ key: 'nga:' + r[0], source: 'the National Gallery of Art, Washington', licence: 'CC0',
+        thumb: `https://api.nga.gov/iiif/${r[5]}/full/!400,400/0/default.jpg`, url: `https://api.nga.gov/iiif/${r[5]}/full/!843,843/0/default.jpg`,
+        title: r[1] || 'Untitled', artist: (r[2] || 'Unknown artist').replace(/^(.*), (.*)$/, '$2 $1'), date: r[3] || '', medium: r[4] || '', place: '',
+        about: r[7] || '', link: `https://www.nga.gov/collection/art-object-page.${r[0]}.html` }));
     } }
 };
+let NGA = null;
 
 // ---------- searching ----------
 const THEMES = ['Landscapes', 'Cats', 'Dogs', 'Horses', 'Birds', 'Flowers', 'Boats', 'Lighthouse', 'Winter snow', 'Canada', 'Hokusai', 'Hiroshige', 'Still life', 'Fruit', 'Trains', 'Circus', 'Musical instrument', 'Toys', 'Kites', 'Moon', 'Garden', 'Fish', 'Butterflies', 'Mountains', 'Rain', 'Folk art', 'Maps', 'Clocks', 'Hats'];
@@ -135,12 +148,12 @@ $('more').onclick = () => more();
 $('src').onchange = $('kind').onchange = $('fam').onchange = () => { if (cur.q) search(); };
 function search() {
   const q = $('q').value.trim(); if (!q) return;
-  cur = { q, list: [] }; SRC.aic.page = 1; SRC.met.ids = null; SRC.met.at = 0; SRC.cma.skip = 0;
+  cur = { q, list: [] }; SRC.aic.page = 1; SRC.met.ids = null; SRC.met.at = 0; SRC.cma.skip = 0; SRC.nga.list = null; SRC.nga.at = 0;
   $('grid').innerHTML = ''; more();
 }
 async function more() {
   if (busy) return; busy = true; $('more').hidden = true; $('st').textContent = 'Looking in the museums…';
-  const which = $('src').value === 'all' ? ['aic', 'met', 'cma'] : [$('src').value], kind = $('kind').value, fam = $('fam').checked;
+  const which = $('src').value === 'all' ? ['aic', 'met', 'cma', 'nga'] : [$('src').value], kind = $('kind').value, fam = $('fam').checked;
   const res = await Promise.all(which.map(k => SRC[k].find(cur.q, kind).catch(e => { console.warn(k, e); return []; })));
   // take turns between the museums so one doesn't crowd out the others
   const mixed = []; for (let i = 0; i < 30; i++) for (const r of res) if (r[i]) mixed.push(r[i]);
