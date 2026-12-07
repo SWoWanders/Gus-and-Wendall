@@ -8072,7 +8072,7 @@ const SCRIPTS = [
     S('Wendell', '...One dot. A small one.', 'thinking'), S('Gus', 'A small one! Yes!', 'cheer', null, 'excited'),
     S('Wendell', "Hmm. That's actually rather nice.", 'nod', 'eat'), S('Gus', 'Told you! Toast likes jam.', 'clap'),
     S('Wendell', 'Next time, ask. And next time... two dots.', 'nod', null, 'happy')] },
-  { id: 'swap', title: 'The Television Swap', lesson: 'taking turns', element: 'tv', prop: 'sprocket', when: 'tv', lines: [
+  { id: 'swap', title: 'Television Time', lesson: 'taking turns', element: 'tv', prop: 'sprocket', when: 'tv', meal: 'tv', lines: [
     S('Wendell', "Let's have some television time.", 'point', 'sit'), S('Gus', 'Ooh, yes! Television time!', 'jump', 'sit', 'excited'),
     S('Wendell', "I'd like to watch my favourite show, Professor Plinth!", 'point', 'tv_plinth'), S('Gus', 'No way! Captain Kaboom is on!', 'jump', 'tv_kaboom'),
     S('Wendell', "Gus, today's rock is very important.", 'hand_on_hip', 'tv_plinth'), S('Gus', 'And today a rocket goes in a bathtub!', 'cheer', 'tv_kaboom'),
@@ -10695,8 +10695,8 @@ async function afterStoryActivity(st) {
 // Stories are written by the AI writers inside the guardrails; with no writers, the premade scripts play exactly as written.
 // No story or script repeats in the same Ottawa day: when they run out, that slot becomes another Puttering activity.
 // ============================================================================
-const ACTS = { chess: ['a game of chess', () => playChess()], ukuleles: ['the ukuleles', () => ukuleleTime()], art: ['the Art Corner', () => artTime()], map: ['Map Time at the map of Canada', () => mapTime()], tv: ['Television Time', () => tvTime()] };
-// Television Time (one of the Puttering Time picks, any time of day): one remote, two favourite shows
+const ACTS = { chess: ['a game of chess', () => playChess()], ukuleles: ['the ukuleles', () => ukuleleTime()], art: ['the Art Corner', () => artTime()], map: ['Map Time at the map of Canada', () => mapTime()] };
+// Television Time: at four o'clock, when both favourite shows come on (started like a mealtime, see MEALS)
 async function tvTime() {
   const s = SCRIPTS.find(x => x.id === 'swap'); if (!s) return;
   for (const L of s.lines) { if (SHOW.mode !== 'day') break; await performLine({ ...L }); }
@@ -10766,7 +10766,7 @@ async function emptyHandsToCouch() {
 }
 
 // ---- mealtimes: whichever episode is on at 8 am, noon or 5:30 pm (Ottawa time) gets a Breakfast, Lunch or Supper Time skit ----
-const MEALS = [{ key: 'breakfast', h: 8 }, { key: 'lunch', h: 12 }, { key: 'supper', h: 17.5 }];
+const MEALS = [{ key: 'breakfast', h: 8 }, { key: 'lunch', h: 12 }, { key: 'tv', h: 16 }, { key: 'supper', h: 17.5 }];   // (tv: Television Time, when Professor Plinth and Captain Kaboom are both on)
 async function mealIfDue(parts) {
   if (SHOW.mode !== 'day') return false;
   const h = ottawaNow().hf, m = MEALS.find(m => h >= m.h - .05 && h < m.h + .75 && !doneToday('meal:' + m.key)); if (!m) return false;
