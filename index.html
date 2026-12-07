@@ -3932,11 +3932,11 @@ const KOKO = {
       try { data = singify(clip.data, clip.sr, opts.sing, { stretch, rate: pr }); } catch (e) { diag('Singing: ' + e.message + ' (said instead)'); }
       await this.play({ ...clip, data }, opts.onStart); return;
     }
-    const parts = kSplit(text), made = parts.map(t => this.make(t, s2, rate, lab ? 2 : 1));
+    const parts = kSplit(text), made = parts.map((t, i) => this.make(t, s2, rate, lab ? 2 : i < 2 ? 3 : 2));   // this line's sentences jump the queue
     for (let i = 0; i < made.length; i++) {
       const clip = lab ? await made[i] : await Promise.race([made[i], new Promise((_, rej) => setTimeout(() => rej(new Error('took too long')), i ? 30000 : 45000))]);
       await this.play(clip, opts.onStart);
-      if (i < made.length - 1) await sleep(/[!?]$/.test(parts[i]) ? 300 : 360);   // a breath between sentences, so they don't run together
+      if (i < made.length - 1) await sleep(/[!?]$/.test(parts[i]) ? 140 : 190);   // a breath between sentences, so they don't run together
     }
   }
 };
@@ -3944,7 +3944,7 @@ const KOKO = {
 function kSplit(text) {
   text = speechText(text);
   const bits = String(text).match(/[^.!?…]+[.!?…]+["')\]]*\s*|[^.!?…]+$/g) || [text], out = [];
-  for (const b of bits.map(x => x.trim()).filter(Boolean)) { if (out.length && (out[out.length - 1].length < 10 || b.length < 8)) out[out.length - 1] += ' ' + b; else out.push(b); }
+  for (const b of bits.map(x => x.trim()).filter(Boolean)) { if (out.length && (out[out.length - 1].length < 16 || b.length < 10)) out[out.length - 1] += ' ' + b; else out.push(b); }
   return out.length ? out : [text];
 }
 // Kokoro puts a stretch of silence before and after every clip; between sentences and lines that adds up to
