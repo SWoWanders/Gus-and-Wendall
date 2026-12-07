@@ -3522,6 +3522,8 @@ function duckMusic(k) { if (!musicGain || !AC) return; const g = musicGain.gain,
 const NUM_ONES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
 const NUM_TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
 function twoDigits(n) { return n < 20 ? NUM_ONES[n] : NUM_TENS[Math.floor(n / 10)] + (n % 10 ? '-' + NUM_ONES[n % 10] : ''); }
+// the time right now in Ottawa, the way a clock shows it (4:07)
+function clockNow() { const o = ottawaNow(); return `${(Math.floor(o.hf) + 11) % 12 + 1}:${String(Math.floor((o.hf % 1) * 60 + 1e-6)).padStart(2, '0')}`; }
 function yearWords(y) {
   if (y >= 2000 && y < 2010) return 'two thousand' + (y % 10 ? ' and ' + NUM_ONES[y % 10] : '');
   const hi = Math.floor(y / 100), lo = y % 100;
@@ -3544,6 +3546,8 @@ function speechText(text) {
   let t = tidySay(text);
   // Kokoro says "putter" like "pooter": spell it the way it sounds
   t = t.replace(/\b([Pp])utter(ing|ed|s)?\b/g, (m, p, e) => p + 'udder' + (e || ''));
+  // clock times: 4:07 -> four oh seven, 4:00 -> four o'clock, 4:15 -> four fifteen
+  t = t.replace(/\b(1[0-2]|[1-9]):([0-5]\d)\b/g, (m, h, mm) => { const n = +mm; return NUM_ONES[+h] + (n === 0 ? " o'clock" : n < 10 ? ' oh ' + NUM_ONES[n] : ' ' + twoDigits(n)); });
   // the city: Ri-JY-nuh (the i as in eye), not Re-JEE-na
   t = t.replace(/\bRegina\b/g, 'Ri-jyna');
   t = t.replace(/\bMrs\./g, 'Missus').replace(/\bMr\./g, 'Mister').replace(/\bMs\./g, 'Miz').replace(/\bDr\./g, 'Doctor').replace(/\bSt\.(?=\s+[A-Z])/g, 'Saint')
@@ -8074,7 +8078,7 @@ const SCRIPTS = [
     S('Wendell', 'Next time, ask. And next time... two dots.', 'nod', null, 'happy')] },
   { id: 'swap', title: 'Television Time', lesson: 'taking turns', element: 'tv', prop: 'sprocket', when: 'tv', meal: 'tv', lines: [
     S('Wendell', "Let's have some television time.", 'point', 'sit'), S('Gus', 'Ooh, yes! Television time!', 'jump', 'sit', 'excited'),
-    S('Wendell', "I'd like to watch my favourite show, Professor Plinth!", 'point', 'tv_plinth'), S('Gus', 'No way! Captain Kaboom is on!', 'jump', 'tv_kaboom'),
+    S('Wendell', "It's {now}, Professor Plinth is on! My favourite show!", 'point', 'tv_plinth'), S('Gus', 'No way! Captain Kaboom is on!', 'jump', 'tv_kaboom'),
     S('Wendell', "Gus, today's rock is very important.", 'hand_on_hip', 'tv_plinth'), S('Gus', 'And today a rocket goes in a bathtub!', 'cheer', 'tv_kaboom'),
     S('Wendell', "We can't both watch at once.", 'head_shake'), S('Gus', 'Ooh! Sprocket can be our timer. When he stops, we swap!', 'point', 'wind_sprocket'),
     S('Wendell', 'A timer. How very sensible of you.', 'nod'), S('Gus', 'Kaboom first? Please?', 'shrug'), S('Wendell', 'Kaboom first. Then the rock.', 'nod', 'tv_kaboom'),
@@ -9205,7 +9209,7 @@ function caption(L) {
 async function performLine(L) {
   if (ABORT.on) throw new Error('stopped by the watchdog');
   if (!L || !L.say) return;
-  L.say = tidySay(L.say); if (!L.say) return;
+  L.say = tidySay(String(L.say).replace(/\{now\}/g, clockNow())); if (!L.say) return;     // {now}: the clock time in Ottawa as the line is said
   const p = L.who === 'Wendell' ? WEN : L.who === 'Gus' ? GUS : null, famIdx = FAMILY.findIndex(f => f.key === L.who);
   // Gus only says what Sprocket "says" when Sprocket is with him: written skit lines fetch him first, passing remarks are skipped
   if (L.who === 'Gus' && L.say && SPROCKET_SAYS.test(L.say) && !sprocketNear(GUS)) {
