@@ -2204,7 +2204,7 @@ const FINGERING = { C: [[2, 3, 3]], Am: [[1, 0, 2]], F: [[0, 2, 1], [1, 0, 2]], 
   Dm: [[0, 2, 1], [1, 0, 2], [2, 1, 2]], Em: [[0, 3, 2], [1, 2, 3], [2, 1, 4]], Gm: [[0, 3, 1], [1, 1, 2], [2, 2, 3]], C7: [[0, 3, 1]], Bb: [[0, 2.5, 1], [1, 1, 2], [2, 0, 3]] };
 const _fk = { m: new THREE.Matrix4(), a: new THREE.Vector3(), b: new THREE.Vector3(), c: new THREE.Vector3(), d: new THREE.Vector3(), q: new THREE.Quaternion(), x: new THREE.Vector3(), y: new THREE.Vector3(), z: new THREE.Vector3() };
 const UKE_POSE = [-1.0, -.15, -.85, -.3, -.8, -1.0];   // fretting arm reaches along the neck, strumming hand rests over the soundhole
-const GRIP_AT = { kettle: .9, teapot: .62, milk_jug: .62, footstool: .95, tea_cosy: .8, stand_w: .3, stand_g: .22, watering_can: .88, toast: .3, book: .5, toothbrush: .3, carrot: .5, sprocket: .5, leftovers: .5 };   // where on the thing the hand closes (0 bottom, 1 top)
+const GRIP_AT = { pointer: .9, kettle: .9, teapot: .62, milk_jug: .62, footstool: .95, tea_cosy: .8, stand_w: .3, stand_g: .22, watering_can: .88, toast: .3, book: .5, toothbrush: .3, carrot: .5, sprocket: .5, leftovers: .5 };   // where on the thing the hand closes (0 bottom, 1 top)
 const GRIP_YAW = { book: Math.PI / 2, carrot: Math.PI / 2 };
 // ---- sitting properly on the sofa ----
 // The sofa (p3: buildSeating at [1.5, 2.0], turned 90°) has its seat cushions' top at .55 and their front edge at x 1.94; the
@@ -5669,24 +5669,20 @@ async function mapPointAt(p, key) {
   const k = String(key || '').toLowerCase().trim();
   const P = MAP_PLACES[k] || Object.values(MAP_PLACES).find(x => x.name.toLowerCase() === k), cap = Object.values(MAP_PLACES).find(x => x.cap.toLowerCase() === k);
   const uv = MAP_REGIONS[k] || (P && P.uv) || (cap && cap.capUV); if (!uv) return;
-  if (p.held() && typeof putAwayHeld === 'function') await putAwayHeld(p);   // hands free to point: everything in its right place
+  if (CHART.key !== 'canada' || CHART.frac < .95) await chartChange(WEN, 'canada');     // the map of Canada pulled down first
+  if (p.held() && !(p.holding[1] === 'pointer' && !p.holding[-1]) && typeof putAwayHeld === 'function') await putAwayHeld(p);   // hands free to point: everything in its right place
   const here = p.pos(); if (Math.hypot(here.x - (MAPW.x - .3), here.y - MAPW.y) > 1.2) await goTo(p, 'kIn');
   p.look = mapPoint(uv); await touchMap(p, uv, 900); mapCam(uv, .42, p === WEN ? -1 : 1);
   setTimeout(() => { if (p.reach) p.reach.on = false; SHOW.camLock = false; }, 3200);
 }
 const MAP_ORDER = ['on', 'qc', 'bc', 'mb', 'nu', 'ns', 'ab', 'yt', 'nl', 'sk', 'pe', 'nt', 'nb'];
-function mapPoint(uv, out = 0) { return new THREE.Vector3(MAPW.x - out, MAPW.y + (.5 - uv[0]) * MAPW.w, MAPW.z + (.5 - uv[1]) * MAPW.h); }
+function mapPoint(uv, out = 0) { return new THREE.Vector3(MAPW.x - .03 - out, MAPW.y + (.5 - uv[0]) * MAPW.w, MAPW.z + (.5 - uv[1]) * MAPW.h); }
 function buildCanadaMap() {
-  const { x: wallX, y: cy, z: cz, w, h } = MAPW;
-  const tex = new THREE.TextureLoader().load(CANADA_MAP); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
-  const fr = new Part('Canada_Map_Frame', .004), t = .024;
-  fr.box([wallX - .009, cy, cz + h / 2 + t / 2], [.018, w + 2 * t, t], M.Walnut).box([wallX - .009, cy, cz - h / 2 - t / 2], [.018, w + 2 * t, t], M.Walnut)
-    .box([wallX - .009, cy + w / 2 + t / 2, cz], [.018, t, h], M.Walnut).box([wallX - .009, cy - w / 2 - t / 2, cz], [.018, t, h], M.Walnut).box([wallX - .002, cy, cz], [.004, w, h], M.Walnut);
-  fr.build('kitchen');
-  card('kitchen', w, h, tex, [wallX - .0055, cy, cz], FACE_NEG_X, false);
-  // the red pin in Ottawa
+  buildChart();       // the map is printed on the pull-down chart (chart.js)
+  // the red pin in Ottawa (only out when the map of Canada is down)
   const p = mapPoint(MAP_OTTAWA), red = mat('PinRed', '#D01C24', .35);
-  new Part('Ottawa_Pin', .002).rod([p.x - .006, p.y, p.z], [p.x - .03, p.y, p.z + .004], .0016, M.Chrome, 6).sphere([p.x - .034, p.y, p.z + .005], .0085, red, { segs: 14, rings: 10 }).build('kitchen');
+  REF.ottawaPin = new Part('Ottawa_Pin', .002).rod([p.x - .026, p.y, p.z], [p.x - .05, p.y, p.z + .004], .0016, M.Chrome, 6).sphere([p.x - .054, p.y, p.z + .005], .0085, red, { segs: 14, rings: 10 }).build('kitchen');
+  chartApply();
 }
 // a finger on the map: reach out and touch a spot
 // whoever points steps up beside the spot (Wendell on one side, Gus on the other), so nobody stands in front of the map
@@ -5704,6 +5700,7 @@ async function mapTime() {
   const say = (who, s, e = 'happy', g) => performLine({ who, say: s, e, g });
   // hands free before Map Time: everything back in its right place
   if (WEN.held() || GUS.held()) await Promise.all([putAwayHeld(WEN), sleep(400).then(() => putAwayHeld(GUS))]);
+  if (CHART.key !== 'canada' || CHART.frac < .95) { await say('Wendell', 'First, the map of Canada back on the chart.', 'happy'); await chartChange(WEN, 'canada'); await putPointerBack(WEN); }
   const k = MAP_ORDER[(+store.get('mapNext', 0)) % MAP_ORDER.length]; store.set('mapNext', +store.get('mapNext', 0) + 1);
   const P = MAP_PLACES[k];
   await say('Gus', pickR(['Wendell! Can we do Map Time?', 'Map Time! Map Time!', 'Where in Canada shall we go today?']), 'excited');
@@ -5734,6 +5731,312 @@ async function mapTime() {
   await say('Wendell', pickR(['Somewhere new. Canada has ten provinces and three territories, so there is plenty to see.', 'Another one next time. Thirteen in all!']), 'happy');
   SHOW.camLock = false; for (const q of [WEN, GUS]) q.look = null;
   return P.name;
+}
+// ============================================================================
+// THE SOLAR SYSTEM chart (for the pull-down chart): drawn here from real numbers, nothing made up.
+// Orbits: JPL "Approximate Positions of the Planets", Table 1 (Keplerian elements, J2000, valid 1800-2050):
+//   a (AU), e, longitude of perihelion (deg), mean longitude L (deg) and its rate (deg per century).
+// Sizes, distances and years: NASA Planetary Fact Sheet (mean diameter in km, mean distance from the Sun in
+// millions of km, orbital period in days).
+// The two orbit maps are each drawn to scale, as seen from above the Sun's north pole (planets go round
+// anticlockwise), with every planet where it really is on the day the chart is printed.
+// ============================================================================
+const PLANETS = [
+  //  name       a AU         e            peri deg       L deg          L rate/cy         diam km   dist Mkm  period days  type            colour     colour 2
+  ['Mercury', 0.38709927, 0.20563593, 77.45779628, 252.25032350, 149472.67411175, 4879, 57.9, 88.0, 'rocky', '#A8A29A', '#77716B'],
+  ['Venus', 0.72333566, 0.00677672, 131.60246718, 181.97909950, 58517.81538729, 12104, 108.2, 224.7, 'rocky', '#E9D6A2', '#C9AE6E'],
+  ['Earth', 1.00000261, 0.01671123, 102.93768193, 100.46457166, 35999.37244981, 12756, 149.6, 365.2, 'rocky', '#3D7BD9', '#2E9E57'],
+  ['Mars', 1.52371034, 0.09339410, -23.94362959, -4.55343205, 19140.30268499, 6792, 228.0, 687.0, 'rocky', '#D2603A', '#9C3D22'],
+  ['Jupiter', 5.20288700, 0.04838624, 14.72847983, 34.39644051, 3034.74612775, 142984, 778.5, 4331, 'gas giant', '#D9B48A', '#A9774E'],
+  ['Saturn', 9.53667594, 0.05386179, 92.59887831, 49.95424423, 1222.49362201, 120536, 1432.0, 10747, 'gas giant', '#E6CF95', '#C4A766'],
+  ['Uranus', 19.18916464, 0.04725744, 170.95427630, 313.23810451, 428.48202785, 51118, 2867.0, 30589, 'ice giant', '#A6DDE3', '#7FC3CC'],
+  ['Neptune', 30.06992276, 0.00859048, 44.96476227, -55.12002969, 218.45945325, 49528, 4515.0, 59800, 'ice giant', '#3E66D6', '#2A49A8']
+];
+const SUN_DIAM_KM = 1392700;
+const SOLAR_SPOTS = {};      // where things are on the chart (u across, v down), for the pointer
+// where a planet is on a given day: (x, y) in AU, x toward the March equinox direction, seen from the north
+function planetXY(P, date) {
+  const T = (date.getTime() / 86400000 + 2440587.5 - 2451545.0) / 36525, [, a, e, peri, L0, Lr] = P, rad = Math.PI / 180;
+  let M = ((L0 + Lr * T - peri) % 360 + 540) % 360 - 180; M *= rad;
+  let E = M + e * Math.sin(M); for (let i = 0; i < 8; i++) E -= (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E));
+  const xv = a * (Math.cos(E) - e), yv = a * Math.sqrt(1 - e * e) * Math.sin(E), w = peri * rad;
+  return [xv * Math.cos(w) - yv * Math.sin(w), xv * Math.sin(w) + yv * Math.cos(w)];
+}
+// the orbit itself: an ellipse with the Sun at one focus, as points in AU
+function orbitPath(P, n = 240) {
+  const [, a, e, peri] = P, w = peri * Math.PI / 180, b = a * Math.sqrt(1 - e * e), out = [];
+  for (let i = 0; i <= n; i++) { const E = i / n * Math.PI * 2, xv = a * (Math.cos(E) - e), yv = b * Math.sin(E); out.push([xv * Math.cos(w) - yv * Math.sin(w), xv * Math.sin(w) + yv * Math.cos(w)]); }
+  return out;
+}
+function drawPlanetBall(c, P, x, y, r) {
+  const [name] = P, col = P[10], col2 = P[11];
+  c.save();
+  if (name === 'Saturn') {   // the rings behind
+    c.strokeStyle = 'rgba(226,205,150,.85)'; c.lineWidth = Math.max(1, r * .28); c.beginPath(); c.ellipse(x, y, r * 2.15, r * .62, -.35, Math.PI, Math.PI * 2); c.stroke();
+  }
+  const g = c.createRadialGradient(x - r * .35, y - r * .35, r * .1, x, y, r); g.addColorStop(0, col); g.addColorStop(1, col2);
+  c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
+  if ((name === 'Jupiter' || name === 'Saturn') && r > 6) {     // cloud bands
+    c.save(); c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.clip(); c.globalAlpha = .35;
+    for (let k = -3; k <= 3; k++) { c.fillStyle = k % 2 ? col2 : '#F3E7D0'; c.fillRect(x - r, y + k * r * .27 - r * .06, r * 2, r * .12); }
+    if (name === 'Jupiter') { c.globalAlpha = .8; c.fillStyle = '#B5523A'; c.beginPath(); c.ellipse(x + r * .35, y + r * .32, r * .2, r * .11, 0, 0, Math.PI * 2); c.fill(); }
+    c.restore();
+  }
+  if (name === 'Earth' && r > 5) { c.save(); c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.clip(); c.fillStyle = '#2E9E57'; c.beginPath(); c.ellipse(x - r * .3, y - r * .1, r * .35, r * .5, .5, 0, Math.PI * 2); c.fill(); c.beginPath(); c.ellipse(x + r * .4, y + r * .25, r * .3, r * .25, 0, 0, Math.PI * 2); c.fill(); c.restore(); }
+  if (name === 'Saturn') { c.strokeStyle = 'rgba(226,205,150,.9)'; c.lineWidth = Math.max(1, r * .28); c.beginPath(); c.ellipse(x, y, r * 2.15, r * .62, -.35, 0, Math.PI); c.stroke(); }
+  if (name === 'Uranus' && r > 6) { c.strokeStyle = 'rgba(200,235,240,.5)'; c.lineWidth = 1; c.beginPath(); c.ellipse(x, y, r * .45, r * 1.7, .1, 0, Math.PI * 2); c.stroke(); }
+  c.restore();
+}
+function drawSolarChart(c, W, H, date = new Date()) {
+  const font = (w, px, f = 'Georgia, "Times New Roman", serif') => `${w} ${px}px ${f}`, sans = 'system-ui, "Segoe UI", Arial, sans-serif';
+  // the sheet: deep night blue with a soft glow, and a scatter of stars (stars only, nothing that looks like a planet)
+  const bg = c.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#0B1530'); bg.addColorStop(1, '#101B3D'); c.fillStyle = bg; c.fillRect(0, 0, W, H);
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 520; i++) { c.fillStyle = `rgba(255,255,255,${.15 + rnd() * .4})`; c.fillRect(rnd() * W, rnd() * H, rnd() < .9 ? 1.4 : 2.4, rnd() < .9 ? 1.4 : 2.4); }
+  // title
+  c.textAlign = 'center'; c.fillStyle = '#FFF4D6'; c.font = font('700', 88); c.fillText('THE SOLAR SYSTEM', W / 2, 104);
+  c.fillStyle = '#C9D4F2'; c.font = font('italic 400', 34); c.fillText('The Sun and its eight planets', W / 2, 150);
+  // ---- two orbit maps, each to scale ----
+  const panels = [
+    { x: 40, y: 182, w: 970, h: 760, title: 'The inner planets', scaleAU: 1.72, list: PLANETS.slice(0, 4), belt: false },
+    { x: W - 1010, y: 182, w: 970, h: 760, title: 'The outer planets', scaleAU: 31.2, list: PLANETS.slice(4), belt: true }
+  ];
+  for (const pn of panels) {
+    c.save(); c.fillStyle = 'rgba(255,255,255,.04)'; c.strokeStyle = 'rgba(201,212,242,.35)'; c.lineWidth = 2;
+    c.beginPath(); c.roundRect(pn.x, pn.y, pn.w, pn.h, 18); c.fill(); c.stroke();
+    c.fillStyle = '#FFF4D6'; c.font = font('700', 38); c.textAlign = 'left'; c.fillText(pn.title, pn.x + 26, pn.y + 52);
+    c.fillStyle = '#AEB9DA'; c.font = font('400', 22, sans); c.fillText('orbits drawn to scale, seen from above', pn.x + 26, pn.y + 84);
+    const cx = pn.x + pn.w / 2, cy = pn.y + pn.h / 2 + 34, R = Math.min(pn.w, pn.h - 90) / 2 - 18, k = R / pn.scaleAU, P2 = ([X, Y]) => [cx + X * k, cy - Y * k];
+    const spot = (key, x, y) => { SOLAR_SPOTS[key] = [x / W, y / H]; };
+    if (pn.belt) { spot('outer', cx, cy); const a = 2.7 * k * .7; spot('belt', cx - a, cy + a); } else { spot('inner', cx, cy); spot('sun', cx, cy); }
+    c.beginPath(); c.rect(pn.x + 2, pn.y + 92, pn.w - 4, pn.h - 94); c.clip();
+    if (pn.belt) {           // the asteroid belt, between Mars and Jupiter (about 2.2 to 3.2 AU)
+      for (let i = 0; i < 900; i++) { const ang = rnd() * Math.PI * 2, rr = (2.2 + rnd() * 1.0) * k; c.fillStyle = `rgba(190,180,160,${.35 + rnd() * .4})`; c.fillRect(cx + Math.cos(ang) * rr, cy - Math.sin(ang) * rr, 1.6, 1.6); }
+      // the four inner orbits, tiny at this scale
+      for (const Pi of PLANETS.slice(0, 4)) { c.strokeStyle = 'rgba(201,212,242,.45)'; c.lineWidth = 1; c.beginPath(); orbitPath(Pi).forEach((q, i) => { const [x, y] = P2(q); i ? c.lineTo(x, y) : c.moveTo(x, y); }); c.stroke(); }
+    }
+    // the Sun
+    const sr = pn.belt ? 7 : 16, sg = c.createRadialGradient(cx, cy, 1, cx, cy, sr * 3); sg.addColorStop(0, '#FFF6C9'); sg.addColorStop(.35, '#FFD45A'); sg.addColorStop(1, 'rgba(255,170,40,0)');
+    c.fillStyle = sg; c.beginPath(); c.arc(cx, cy, sr * 3, 0, Math.PI * 2); c.fill(); c.fillStyle = '#FFE27A'; c.beginPath(); c.arc(cx, cy, sr, 0, Math.PI * 2); c.fill();
+    if (!pn.belt) { c.fillStyle = '#FFE9A8'; c.font = font('700', 24, sans); c.textAlign = 'left'; c.fillText('Sun', cx + sr + 6, cy - sr - 4); }
+    for (const P of pn.list) {
+      c.strokeStyle = P[10]; c.globalAlpha = .8; c.lineWidth = 2.5; c.beginPath(); orbitPath(P).forEach((q, i) => { const [x, y] = P2(q); i ? c.lineTo(x, y) : c.moveTo(x, y); }); c.stroke(); c.globalAlpha = 1;
+      const [x, y] = P2(planetXY(P, date)), r = pn.belt ? 13 : 11; spot(P[0].toLowerCase(), x, y);
+      drawPlanetBall(c, P, x, y, r);
+      // the label, pushed outward from the Sun so it never sits on an orbit line
+      const dx = x - cx, dy = y - cy, d = Math.hypot(dx, dy) || 1, lx = x + dx / d * (r + 30), ly = y + dy / d * (r + 30) + 10;
+      c.font = font('700', 30, sans); c.textAlign = dx >= 0 ? 'left' : 'right'; c.lineWidth = 6; c.strokeStyle = 'rgba(11,21,48,.85)'; c.strokeText(P[0], lx - (dx >= 0 ? 6 : -6), ly); c.fillStyle = '#FFFFFF'; c.fillText(P[0], lx - (dx >= 0 ? 6 : -6), ly);
+    }
+    if (pn.belt) {        // little labels out in the corner, with lines to what they name
+      const tag = (txt, tx, ty, px, py) => { c.strokeStyle = 'rgba(217,207,184,.8)'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(tx + 4, ty - 8); c.lineTo(px, py); c.stroke();
+        c.fillStyle = '#D9CFB8'; c.font = font('italic 400', 22, sans); c.textAlign = 'right'; c.fillText(txt, tx, ty); };
+      tag('the Sun, and the inner planets', pn.x + 330, pn.y + pn.h - 70, cx - 1.6 * k * .7, cy + 1.6 * k * .7);
+      tag('the asteroid belt', pn.x + 250, pn.y + pn.h - 30, cx - 2.7 * k * .7, cy + 2.7 * k * .7);
+    }
+    // which way they go round
+    c.strokeStyle = '#C9D4F2'; c.fillStyle = '#C9D4F2'; c.lineWidth = 2.5; const ar = R * .96, a0 = -.95, a1 = -.62;
+    c.beginPath(); c.arc(cx, cy, ar, -a0, -a1, true); c.stroke(); const ex = cx + Math.cos(a1) * ar, ey = cy - Math.sin(a1) * ar;
+    c.save(); c.translate(ex, ey); c.rotate(-a1 - Math.PI); c.beginPath(); c.moveTo(0, 0); c.lineTo(14, -8); c.lineTo(14, 8); c.closePath(); c.fill(); c.restore();
+    c.restore();
+  }
+  // ---- sizes, to scale ----
+  const sy = 960, sh = 300, base = sy + 170;
+  c.fillStyle = '#FFF4D6'; c.font = font('700', 34); c.textAlign = 'left'; c.fillText('Their sizes, to scale', 360, sy + 40);
+  const pxPerKm = 120 / 142984;     // Jupiter 240 px across
+  const sunR = SUN_DIAM_KM / 2 * pxPerKm, sg2 = c.createRadialGradient(-sunR + 300, base, sunR * .6, -sunR + 300, base, sunR);
+  c.save(); c.beginPath(); c.rect(0, sy + 4, W, sh - 8); c.clip();
+  sg2.addColorStop(0, '#FFD45A'); sg2.addColorStop(1, '#FFB52E'); c.fillStyle = sg2; c.beginPath(); c.arc(-sunR + 300, base, sunR, 0, Math.PI * 2); c.fill(); c.restore();
+  c.fillStyle = '#5A3500'; c.font = font('700', 30, sans); c.textAlign = 'center'; c.fillText('Sun', 205, base - 6);
+  c.font = font('400', 20, sans); c.fillText('(only its edge', 205, base + 22); c.fillText('fits here!)', 205, base + 46);
+  const at = [390, 505, 615, 720, 900, 1260, 1580, 1740]; SOLAR_SPOTS.sizes = [600 / W, base / H]; SOLAR_SPOTS.size_sun = [200 / W, base / H];
+  PLANETS.forEach((P, i) => {
+    const r = Math.max(2, P[6] / 2 * pxPerKm), x = at[i];
+    drawPlanetBall(c, P, x, base, r); SOLAR_SPOTS['size_' + P[0].toLowerCase()] = [x / W, base / H];
+    c.fillStyle = '#FFFFFF'; c.font = font('700', 25, sans); c.textAlign = 'center'; c.fillText(P[0], x, base + Math.max(r, 20) + 34);
+  });
+  // ---- the facts table ----
+  SOLAR_SPOTS.table = [.5, (sy + sh + 110) / H];
+  const ty = sy + sh + 14, rows = ['Planet', 'Kind', 'Distance from the Sun', 'One trip around the Sun', 'Across'], cw = (W - 80 - 300) / 8;
+  c.fillStyle = 'rgba(255,255,255,.06)'; c.beginPath(); c.roundRect(40, ty - 8, W - 80, 232, 14); c.fill();
+  c.textAlign = 'left'; c.fillStyle = '#AEB9DA'; c.font = font('700', 21, sans);
+  rows.slice(1).forEach((r, i) => c.fillText(r, 58, ty + 68 + i * 44));
+  PLANETS.forEach((P, i) => {
+    const cx = 340 + cw * i + cw / 2, yrs = P[8] / 365.25;
+    c.textAlign = 'center'; c.fillStyle = P[10] === '#3E66D6' ? '#8FA9F2' : P[10]; c.font = font('700', 27, sans); c.fillText(P[0], cx, ty + 26);
+    c.fillStyle = '#FFFFFF'; c.font = font('400', 22, sans);
+    c.fillText(P[9], cx, ty + 68);
+    c.fillText(`${P[7].toLocaleString('en-CA', { maximumFractionDigits: 1, minimumFractionDigits: P[7] < 1000 ? 1 : 0 })} million km`, cx, ty + 112);
+    c.fillText(P[8] < 1000 ? `${Math.round(P[8])} days` : `${yrs.toFixed(1)} years`, cx, ty + 156);
+    c.fillText(`${P[6].toLocaleString('en-CA')} km`, cx, ty + 200);
+  });
+  // footer: what the orbit maps show
+  c.textAlign = 'center'; c.fillStyle = '#AEB9DA'; c.font = font('italic 400', 20, sans);
+  const d = date.toLocaleDateString('en-CA', { year: 'numeric', month: 'long', day: 'numeric' });
+  c.fillText(`The planets are shown where they are on ${d}.  The orbit maps and the size row each use their own scale.  Sources: NASA Planetary Fact Sheet; NASA JPL orbital elements.`, W / 2, H - 20); if (0) c.fillText(`  Sources: NASA Planetary Fact Sheet; NASA JPL orbital elements.  Distances are averages.`, W / 2, H - 34);
+}
+// ============================================================================
+// THE PULL-DOWN CHART on the kitchen wall (where the map of Canada lives): a classroom roll-down chart.
+// A metal roller case up top, a vinyl sheet with a wooden dowel and a ring at the bottom. The picture is printed
+// on the sheet, so when it rolls up the picture goes up into the roller with it. It only rolls up when Wendell
+// needs a different chart: a little tug on the ring, then he lets it ride up gently (still holding the ring as far
+// as he can reach), and pulls the new chart down with the hook on the end of his wooden pointer.
+// Charts: 'canada' (the map), 'solar' (the solar system, drawn in solar_chart.js).
+// ============================================================================
+const CHART = { frac: 1, key: 'canada', tex: {}, spots: {} };
+function chartTop() { return MAPW.z + MAPW.h / 2; }
+function buildChart() {
+  const { x: wallX, y: cy, w, h } = MAPW, top = chartTop();
+  // the charts
+  const ct = new THREE.TextureLoader().load(CANADA_MAP); ct.colorSpace = THREE.SRGBColorSpace; ct.anisotropy = 8; CHART.tex.canada = ct;
+  const st = canvasTex(2048, 1536); CHART.solar = st; CHART.tex.solar = st.tex; st.tex.anisotropy = 8;
+  // the sheet (a plane we shorten as it rolls up; the picture slides with it)
+  CHART.mat = new THREE.MeshBasicMaterial({ map: ct, toneMapped: false });
+  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(w, 1), CHART.mat); sheet.rotation.copy(eul(FACE_NEG_X)); sheet.position.set(wallX - .03, cy, top - h / 2);
+  COLL.kitchen.add(sheet); CHART.sheet = sheet;
+  // a thin white border strip behind it, so the edge of the vinyl shows
+  // the roller case: a grey metal tube with end caps, hung from two little hooks
+  const steel = mat('ChartSteel', '#9AA0A6', .35), steelD = mat('ChartSteelD', '#6E747A', .4);
+  new Part('Chart_Roller', .003).rod([wallX - .036, cy - w / 2 - .055, top + .026], [wallX - .036, cy + w / 2 + .055, top + .026], .028, steel, 20)
+    .box([wallX - .036, cy - w / 2 - .06, top + .026], [.064, .012, .064], steelD).box([wallX - .036, cy + w / 2 + .06, top + .026], [.064, .012, .064], steelD)
+    .box([wallX - .03, cy, top + .006], [.006, w + .06, .012], steelD)
+    .rod([wallX - .004, cy - w / 2 + .05, top + .1], [wallX - .03, cy - w / 2 + .05, top + .056], .003, M.Chrome, 6).rod([wallX - .004, cy + w / 2 - .05, top + .1], [wallX - .03, cy + w / 2 - .05, top + .056], .003, M.Chrome, 6)
+    .build('kitchen');
+  // the dowel and its ring (one group, moved up and down with the sheet)
+  const g = new THREE.Group(); COLL.kitchen.add(g); CHART.dowel = g;
+  const wood = mat('ChartDowel', '#D8C3A0', .6);
+  new Part('Chart_Dowel', .002).rod([0, -w / 2 - .02, 0], [0, w / 2 + .02, 0], .011, wood, 14).cyl([0, 0, -.014], .003, .012, M.Chrome, { segs: 8 }).build('kitchen', { parent: g });
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(.019, .0032, 8, 24), M.Chrome); ring.rotation.y = Math.PI / 2; ring.position.set(0, 0, -.038); g.add(ring); CHART.ring = ring;
+  // the wooden pointer: hangs on a little hook on the wall beside the chart; a brass hook at its tip catches the ring
+  const hookAt = V(wallX - .006, cy - w / 2 - .19, 1.34);
+  new Part('Pointer_Hook', .002).rod([hookAt.x, hookAt.y, hookAt.z], [hookAt.x - .03, hookAt.y, hookAt.z + .012], .003, M.Brass, 6).build('kitchen');
+  const pointer = new Part('Pointer', .002).cyl([0, 0, .27], .0055, .5, mat('PointerWood', '#B07A45', .55), { segs: 10, r2: .0042 }).cyl([0, 0, .016], .0045, .02, M.Black, { segs: 8 })
+    .rod([0, 0, .008], [0, 0, -.008], .0018, M.Brass, 6).rod([0, 0, -.008], [0, -.012, -.016], .0018, M.Brass, 6).rod([0, -.012, -.016], [0, -.016, -.004], .0018, M.Brass, 6)
+    .sphere([0, 0, .52], .007, M.Brass, { segs: 8, rings: 6 }).build('kitchen');
+  // hung by the knob at its top end, tip down
+  pointer.position.set(hookAt.x - .03, hookAt.y, hookAt.z - .53); regItem('pointer', pointer, 'the pointer');
+  chartApply();
+}
+// draw the sheet as it is: how far down it is, and which picture
+function chartApply() {
+  const f = clamp(CHART.frac, .02, 1.08), h = MAPW.h, top = chartTop(), t = CHART.tex[CHART.key];
+  if (CHART.mat.map !== t) { CHART.mat.map = t; CHART.mat.needsUpdate = true; }
+  // the picture is printed on the material: only its lower part is out of the roller
+  t.repeat.set(1, Math.min(1, f)); t.offset.set(0, 0); t.needsUpdate = t.needsUpdate || false;
+  CHART.sheet.scale.y = f * h; CHART.sheet.position.z = top - f * h / 2;
+  CHART.dowel.position.set(MAPW.x - .03, MAPW.y, top - f * h - .006);
+  if (REF.ottawaPin) REF.ottawaPin.visible = CHART.key === 'canada' && f > .97;
+}
+function chartSet(key) {
+  if (key === 'solar') { drawSolarChart(CHART.solar.ctx, 2048, 1536, new Date()); CHART.spots = SOLAR_SPOTS; CHART.solar.tex.needsUpdate = true; }
+  CHART.key = key; chartApply();
+}
+const chartRing = () => CHART.ring.getWorldPosition(V());
+async function chartTo(f, ms, ease = true) {
+  const f0 = CHART.frac, t0 = performance.now();
+  while (performance.now() - t0 < ms) { const k = Math.min(1, (performance.now() - t0) / ms), e = ease ? k * k * (3 - 2 * k) : k; CHART.frac = f0 + (f - f0) * e; chartApply(); await sleep(16); }
+  CHART.frac = f; chartApply();
+}
+// Wendell, to the front of the chart, with his pointer in hand
+async function toChart(p) {
+  const here = p.pos(); if (Math.hypot(here.x - (MAPW.x - .45), here.y - MAPW.y) > .9) { await goTo(p, 'kIn'); }
+  await p.walkPath([[MAPW.x - .47, MAPW.y - .12]]); p.faceToward(MAPW.x, MAPW.y - .05); await sleep(150);
+}
+async function takePointer(p) {
+  if (p.holding[1] === 'pointer' || p.holding[-1] === 'pointer') { if (p.holding[-1] === 'pointer') p.toRight('pointer'); return; }
+  if (p.holding[1] && typeof putAwayHeld === 'function') await putAwayHeld(p);
+  const it = ITEMS.pointer, at = root.worldToLocal(it.obj.getWorldPosition(V()));
+  p.hurry = 1.4;
+  await goTo(p, 'kIn'); p.hurry = 1; await p.walkPath([[MAPW.x - .42, at.y + .1]]); p.faceToward(MAPW.x, at.y);
+  p.reach = { side: 1, on: true, grip: 0, target: it.obj.localToWorld(V(0, 0, .45)), lean: .2 }; await sleep(750);
+  p.take('pointer', 1); p.reach.grip = 1; await sleep(200); p.reach.on = false; SFX.click && SFX.click();
+}
+async function putPointerBack(p) {
+  if (p.holding[1] !== 'pointer' && p.holding[-1] !== 'pointer') return;
+  const it = ITEMS.pointer; it.tilt = 0;
+  await goTo(p, 'kIn'); await p.walkPath([[MAPW.x - .42, it.home.pos.y + .1]]); p.faceToward(MAPW.x, it.home.pos.y);
+  p.play('reach'); await sleep(450); p.putBack('pointer'); SFX.click && SFX.click(); await sleep(200);
+}
+// the pointer's tip, steered onto a spot (a point in the house), tilted up toward it
+function pointerAim(p, wantFn, tilt = -1.75) {
+  const it = ITEMS.pointer; it.tilt = tilt;
+  const stop = steerHeld(p, 'pointer', V(0, 0, -.004), wantFn, .55, .12);
+  // keep the stick lined up from the hand to the spot (tipped up for high spots, level for low ones)
+  const iv = setInterval(() => { if (it.holder !== p) return; const hand = root.worldToLocal(p.arm[p.holding[1] === 'pointer' ? 1 : -1].grip.getWorldPosition(V())), w = wantFn();
+    const dz = w.z - hand.z, dh = Math.hypot(w.x - hand.x, w.y - hand.y); it.tilt += (-(Math.PI / 2 + Math.atan2(dz, Math.max(.05, dh))) - it.tilt) * .3;
+    // and turned (left or right) toward it
+    let yaw = Math.atan2(w.x - hand.x, -(w.y - hand.y)) - p.heading; yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw)); yaw = clamp(yaw, -1, 1);
+    GRIP_YAW.pointer = (GRIP_YAW.pointer || 0) + (yaw - (GRIP_YAW.pointer || 0)) * .3; }, 40);
+  return () => { clearInterval(iv); stop(); it.tilt = 0; GRIP_YAW.pointer = 0; };
+}
+// change the chart: tug the ring, let it roll up (guiding it as far as he can reach), then hook the ring with
+// the pointer and pull the new chart down
+async function chartChange(p, key, force = false) {
+  if (CHART.key === key && CHART.frac > .95 && !force) return;
+  await takePointer(p); await toChart(p);
+  const cam = store.get('cam', 'director') === 'director';
+  if (cam) { DIRECTOR.set(V(MAPW.x - 2.0, MAPW.y - .25, 1.35), V(MAPW.x, MAPW.y, 1.25), true); SHOW.camLock = true; }
+  p.look = chartRing();
+  if (CHART.frac > .1) {
+    // hand on the ring, a little tug down... then let it ride up, hand following
+    holdOn(p, -1, CHART.ring, [0, 0, -.012], { grip: .95, lean: .15 }); await handsReady(CHART.ring); await sleep(150);
+    await chartTo(Math.min(1.06, CHART.frac + .06), 380); await sleep(120);
+    SFX.click && SFX.click(); SFX.whoosh && SFX.whoosh();
+    const reachTop = 1.4, t0 = performance.now(); let let_go = false;
+    const f0 = CHART.frac;
+    while (CHART.frac > .03) {
+      const k = Math.min(1, (performance.now() - t0) / 1500); CHART.frac = f0 + (.03 - f0) * (1 - Math.pow(1 - k, 2)); chartApply();
+      if (!let_go && root.worldToLocal(chartRing()).z > reachTop) { let_go = true; letGo(p, -1); }
+      p.look = chartRing(); if (k >= 1) break; await sleep(16);
+    }
+    if (!let_go) letGo(p, -1);
+    // the last little bounce into the roller
+    await chartTo(.06, 120, false); await chartTo(.03, 160);
+    await sleep(300);
+  }
+  // the new picture, rolled up inside
+  chartSet(key);
+  // the pointer's hook catches the ring, and down it comes
+  const stop = pointerAim(p, () => root.worldToLocal(chartRing()).add(V(-.004, 0, -.02)), -2.25);
+  await sleep(1100);
+  SFX.click && SFX.click();
+  await chartTo(1.04, 1700); await sleep(150); await chartTo(1.0, 260); SFX.click && SFX.click();
+  stop(); await sleep(300);
+  p.look = mapPoint([.5, .4]);
+  if (cam) { DIRECTOR.set(V(MAPW.x - 2.1, MAPW.y, MAPW.z + .1), V(MAPW.x, MAPW.y, MAPW.z), true); }
+}
+// point at something on the chart with the pointer: uv across and down on the picture
+async function chartPoint(p, uv, ms = 1600) {
+  await takePointer(p);
+  const q = mapPoint(uv), side = -1;
+  const y = Math.max(MAPW.y - .75, Math.min(5.72 - .22, q.y + side * .5));
+  await p.walkPath([[MAPW.x - .5, y]]); p.faceToward(q.x, q.y); p.look = q.clone();
+  const stop = pointerAim(p, () => mapPoint(uv, .006), q.z > 1.3 ? -2.0 : -1.6);
+  CHART.stopAim = stop; await sleep(ms);
+}
+function chartPointDone() { if (CHART.stopAim) { CHART.stopAim(); CHART.stopAim = null; } }
+// both of them to the chart: Wendell by the pointer's hook, Gus on the other side where he can see
+async function chartGather() {
+  WEN.hurry = GUS.hurry = 1.3;
+  // a little chatter on the way, if the walk is a long one
+  const far = Math.hypot(WEN.pos().x - MAPW.x, WEN.pos().y - MAPW.y) > 2 || WEN.held();
+  if (far) (async () => { await sleep(2500); if (WEN.held()) await performLine({ who: 'Wendell', say: pickR(['Just putting this back where it lives first.', 'Everything in its right place, then the planets.']), e: 'prim' }).catch(() => {});
+    await sleep(4000); await performLine({ who: 'Gus', say: pickR(['Planets, planets, planets...', 'I bet Jupiter is the biggest. Or Earth. Earth is pretty big.']), e: 'excited' }).catch(() => {}); })().catch(() => {});
+  await Promise.all([(WEN.held() && !(WEN.holding[1] === 'pointer') ? putAwayHeld(WEN) : Promise.resolve()).then(() => goTo(WEN, 'kIn')).then(() => WEN.walkPath([[MAPW.x - .5, MAPW.y - .55]])), sleep(500).then(() => goTo(GUS, 'kIn')).then(() => GUS.walkPath([[MAPW.x - .95, MAPW.y + .32]]))]);
+  WEN.hurry = GUS.hurry = 1; for (const q of [WEN, GUS]) { q.faceToward(MAPW.x, MAPW.y); q.look = mapPoint([.5, .45]); }
+}
+// for scripts: @chart_gather, @chart_solar, @chart_canada, @chart_point:<what>, @chart_pointer_back
+async function chartAction(p, arg) {
+  const a = String(arg || '');
+  if (a === 'solar' || a === 'canada') return chartChange(WEN, a, a === 'solar');    // (the solar system is always printed fresh: the planets have moved)
+  if (a === 'pointer_back') { chartPointDone(); return putPointerBack(WEN); }
+  if (a === 'pointer') return takePointer(WEN);
+  if (a === 'gather') return chartGather();
+  if (a.startsWith('point:')) {
+    const k = a.slice(6), uv = CHART.key === 'solar' ? CHART.spots[k] || CHART.spots[k.toLowerCase()] : null;
+    if (!uv) { if (CHART.key === 'canada') return mapPointAt(WEN, k); return; }
+    chartPointDone(); await chartPoint(WEN, uv, 1000);
+    if (store.get('cam', 'director') === 'director') { const q = mapPoint(uv); DIRECTOR.set(V(q.x - 1.0, clamp(q.y + .35, 4.3, 5.5), q.z + .1), V(q.x, q.y, q.z), true); SHOW.camLock = true; }
+  }
 }
 // ============================================================================
 // THE FRIDGE WHITEBOARD: a little magnetic dry-erase board on the fridge door, with a black marker clipped to it.
@@ -6338,8 +6641,8 @@ function drawPaper(n) {
 function steerHeld(p, item, localPt, wantFn, gain = .5, lean = .5) {
   const it = ITEMS[item], side = p.holding[1] === item ? 1 : -1, key = side === 1 ? 'reach' : 'reach2';
   const tgt = wantFn().clone(); let on = true;
-  p[key] = { side, on: true, grip: 1, target: RW(tgt), lean };
-  (async () => { while (on && it.holder === p) {
+  const R = p[key] = { side, on: true, grip: 1, target: RW(tgt), lean };
+  (async () => { while (on && it.holder === p && p[key] === R && R.on) {
     it.obj.updateWorldMatrix(true, false); const at = root.worldToLocal(it.obj.localToWorld(localPt.clone())), d = wantFn().clone().sub(at);
     d.clampLength(0, .04); tgt.addScaledVector(d, gain); p[key].target.copy(RW(tgt)); await sleep(35); } })();
   return () => { on = false; if (p[key]) p[key].on = false; };
@@ -8295,6 +8598,40 @@ const SCRIPTS = [
     S('Gus', 'He did it! Was that a trick?', 'jump', null, 'excited'), S('Wendell', 'A small one. Do it a little each day, and he will learn it better and better.', 'nod', null, 'happy'),
     S('Gus', 'Tomorrow, the same thing again. Then the next day too.', 'nod', 'put_back'), S('Wendell', 'Patience and a tiny pinch of flakes. That is how you teach a fish.', 'nod', null, 'happy'),
     S('Gus', 'Next week: Mr. Fennimore juggles!', 'cheer', null, 'silly'), S('Wendell', 'Let us not get ahead of ourselves.', 'hand_on_hip', null, 'prim')] },
+  { id: 'planets', title: 'The Planets', premise: 'Wendell changes the pull-down chart to the solar system and they meet the eight planets', lesson: 'our solar system', element: 'none', prop: 'book', lines: [
+    S('Gus', 'Wendell, how many planets are there? Is it a hundred?', 'thinking', null, 'curious'),
+    S('Wendell', 'Eight. Come with me to the kitchen chart, and I will show you every one of them.', 'adjust_glasses'),
+    S('Gus', 'The map of Canada? But Canada is not a planet.', 'thinking', 'chart_gather', 'curious'),
+    S('Wendell', 'Quite right. First, my pointer.', 'nod', 'chart_pointer'),
+    S('Wendell', 'Now, watch the chart. It is a special one. It rolls up, and something new rolls down.', 'nod'),
+    S('Wendell', 'There we are. The solar system.', 'point', 'chart_solar', 'happy'),
+    S('Gus', 'Whoa! Canada rolled away! Where did it go?', 'double_take', null, 'surprised'),
+    S('Wendell', 'Rolled up safe inside, for next time. Now, in the middle of it all, the Sun.', 'point', 'chart_point:sun'),
+    S('Wendell', 'The Sun is a star. Our very own star. It only looks bigger than the others because it is so close to us.', 'nod'),
+    S('Gus', 'The Sun is a star? Like the twinkly ones at night?', 'thinking', null, 'surprised'),
+    S('Wendell', 'Exactly like them. Going around the Sun are the eight planets. These four, closest to the Sun, are small and rocky.', 'point', 'chart_point:inner'),
+    S('Wendell', 'Mercury is the closest to the Sun, and the smallest planet. One trip around the Sun takes only 88 days.', 'point', 'chart_point:mercury'),
+    S('Gus', 'Only 88 days? On Mercury, I would have four birthdays every year!', 'cheer', null, 'excited'),
+    S('Wendell', 'Next is Venus, the hottest planet of all. Its thick clouds trap the heat, like a blanket.', 'point', 'chart_point:venus'),
+    S('Wendell', 'And this one is ours. Earth. The only planet we know of with living things on it.', 'point', 'chart_point:earth'),
+    S('Gus', 'Hello, Earth! Hello, Ottawa!', 'wave', null, 'happy'),
+    S('Wendell', 'Mars is the red planet. Its ground is full of rusty iron, so it looks red.', 'point', 'chart_point:mars'),
+    S('Wendell', 'Out here is the asteroid belt. Millions of rocks, all going around the Sun.', 'point', 'chart_point:belt'),
+    S('Wendell', 'Then come the giants. Jupiter is the biggest planet. More than a thousand Earths could fit inside it.', 'point', 'chart_point:jupiter'),
+    S('Gus', 'A thousand Earths! That is a lot of Ottawas.', 'silly', null, 'silly'),
+    S('Wendell', 'Saturn has the most famous rings. They are made of ice and rock.', 'point', 'chart_point:saturn'),
+    S('Wendell', 'Uranus is so tipped over, it rolls around the Sun on its side.', 'point', 'chart_point:uranus'),
+    S('Wendell', 'And Neptune is the farthest planet. One trip around the Sun takes almost 165 years.', 'point', 'chart_point:neptune'),
+    S('Gus', 'Almost 165 years? Nobody would ever get to have a Neptune birthday!', 'facepalm', null, 'silly'),
+    S('Wendell', 'Down here are their sizes, all to the same scale. The Sun is so big, only its edge fits on the chart.', 'point', 'chart_point:size_sun'),
+    S('Wendell', 'And there is Earth. That little blue dot.', 'point', 'chart_point:size_earth'),
+    S('Gus', 'We are teeny-tiny!', 'double_take', null, 'surprised'),
+    S('Wendell', 'Here is a way to remember the order. My Very Easy Method Just Speeds Up Naming.', 'nod'),
+    S('Gus', 'Mercury, Venus, Earth, Mars, Jupiter, Saturn, Uranus, Neptune! My Very Easy Method Just Speeds Up Naming!', 'cheer', null, 'excited'),
+    S('Wendell', 'Perfect. And one more thing. The planets on this chart are drawn where they really are today.', 'point', 'chart_point:earth'),
+    S('Gus', 'So the planets are moving right now? Even while we talk?', 'thinking', null, 'surprised'),
+    S('Wendell', 'Right now. And Earth is carrying us with it, all the way around the Sun.', 'nod', null, 'happy'),
+    S('Gus', 'Hold on to your pointer, Wendell!', 'silly', 'chart_pointer_back', 'silly')] },
   { id: 'leafletter', title: 'A Letter on a Leaf', premise: 'A letter for the Thimblewhistles arrives on a leaf', lesson: 'writing to a friend', element: 'planter', prop: 'pencil', lines: [
     S('Gus', 'I think I heard a tiny squeak at the window.', 'thinking', 'visit_planter'), S('Wendell', 'Probably the radiator.', 'nod', 'read'),
     S('Sprig', 'Big Gus! Big Gus! We wrote you a letter!', null, 'letter_leafup'), S('Hazel', 'On a leaf! The biggest leaf we could find!'),
@@ -8960,6 +9297,7 @@ async function doAction(p, act) {
     case 'tea': await teaStep(p, arg); return;              // Gus Makes a Cup of Tea, step by step      // Sally's Bigger Bowl, step by step
     case 'beanie': if (GUS.beanie) { GUS.beanie.visible = arg !== 'off'; if (arg !== 'off') SFX.click(); } return;   // the missing-beanie story
     case 'map': if (arg.startsWith('point:')) await mapPointAt(p, arg.slice(6)); return;   // point at a place on the map of Canada
+    case 'chart': await chartAction(p, arg); return;   // the pull-down chart: change it, or point with the pointer
     case 'board': {   // the fridge whiteboard: board_write:words, board_draw:shape, board_erase
       if (REF.fridgeTarget) { REF.fridgeTarget = 0; await sleep(500); }
       const [k, ...t] = arg.split(':'), txt = t.join(':');
@@ -9327,7 +9665,7 @@ async function performLine(L) {
   SHOW.recentSay = [...(SHOW.recentSay || []).slice(-3), L.say || ''];
   KOKO.prefetch([L]);                 // start making the voice now, while any walking or action before the line happens
   const actor = p || (famIdx >= 0 && L.a ? GUS : null);      // a Thimblewhistle's line can move a prop too (Gus does the walking)
-  if (L.a && actor) { try { await withTimeout(doAction(actor, L.a), /^(play|stop|sb|tea|bath|letter)_/.test(L.a) ? 120000 : 25000); } catch (e) { diag(`Action ${L.a} failed: ${e.message}`); } }
+  if (L.a && actor) { try { await withTimeout(doAction(actor, L.a), /^(play|stop|sb|tea|bath|letter|chart)_/.test(L.a) ? 120000 : 25000); } catch (e) { diag(`Action ${L.a} failed: ${e.message}`); } }
   if (famIdx >= 0 && !SHOW.planter) { SHOW.planter = true; if (GUS.pos().z < .3) await withTimeout(doAction(GUS, 'visit_planter'), 15000); }
   const listener = p ? other(p) : GUS;
   if (p) {
@@ -11345,7 +11683,7 @@ function init() {
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { tvTime, bathPrivacy, bathDoor, TALK, letterStep, LET, lettersReset, fillCanAtSink, kitchenTap, waterFlowers, stoolUp, stoolDown, fetchStool, returnStool, turnTaps, pourBubbleBath, BATH, BUB, teaStep, TEA, sallyStep, KX, setDown, ITEMS, wbErase, wbWrite, WB, SFX, tuckIn, morningWake, nightLoop, showTitle, hideTitle, titleGag, titleShot, TITLE, KOKO, sprocketNear, performLine, M, KLAB, speak, wrongSleeveSkit, albumNamed, previewDreamOnly, recResetInstant, REC, RC, playRecordCareful, stopRecordCareful, putRecordAway, startAlbumMusic, biscuitRecordSkit, biscuitDream, FANT, HOWL, REAL, fantLoad, recShot, laserGrab, laserDrop, bedQuilt, pressMagicButton, CREAK: CREAK_OGG, SFX, BG, BG_TUNE, JAZZ, bgMusicTick, TVS, parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, freeSpot, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { CHART, chartChange, chartPoint, chartAction, chartSet, tvTime, bathPrivacy, bathDoor, TALK, letterStep, LET, lettersReset, fillCanAtSink, kitchenTap, waterFlowers, stoolUp, stoolDown, fetchStool, returnStool, turnTaps, pourBubbleBath, BATH, BUB, teaStep, TEA, sallyStep, KX, setDown, ITEMS, wbErase, wbWrite, WB, SFX, tuckIn, morningWake, nightLoop, showTitle, hideTitle, titleGag, titleShot, TITLE, KOKO, sprocketNear, performLine, M, KLAB, speak, wrongSleeveSkit, albumNamed, previewDreamOnly, recResetInstant, REC, RC, playRecordCareful, stopRecordCareful, putRecordAway, startAlbumMusic, biscuitRecordSkit, biscuitDream, FANT, HOWL, REAL, fantLoad, recShot, laserGrab, laserDrop, bedQuilt, pressMagicButton, CREAK: CREAK_OGG, SFX, BG, BG_TUNE, JAZZ, bgMusicTick, TVS, parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, freeSpot, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
