@@ -6027,7 +6027,9 @@ async function chartGather() {
 // for scripts: @chart_gather, @chart_solar, @chart_canada, @chart_point:<what>, @chart_pointer_back
 async function chartAction(p, arg) {
   const a = String(arg || '');
-  if (a === 'solar' || a === 'canada') return chartChange(WEN, a, a === 'solar');    // (the solar system is always printed fresh: the planets have moved)
+  if (a === 'solar' && CHART.key === 'solar') { const d = new Date().toDateString(); if (CHART.solarDay !== d) { chartSet('solar'); CHART.solarDay = d; } return; }   // already up: just keep the planets where they are today
+  if (a === 'solar') CHART.solarDay = new Date().toDateString();
+  if (a === 'solar' || a === 'canada') return chartChange(WEN, a);     // rolled up and changed only if it shows something else
   if (a === 'pointer_back') { chartPointDone(); return putPointerBack(WEN); }
   if (a === 'pointer') return takePointer(WEN);
   if (a === 'gather') return chartGather();
@@ -6037,6 +6039,144 @@ async function chartAction(p, arg) {
     chartPointDone(); await chartPoint(WEN, uv, 1000);
     if (store.get('cam', 'director') === 'director') { const q = mapPoint(uv); DIRECTOR.set(V(q.x - 1.0, clamp(q.y + .35, 4.3, 5.5), q.z + .1), V(q.x, q.y, q.z), true); SHOW.camLock = true; }
   }
+}
+
+// ============================================================================
+// THE PLANETS: one stop on the chart each time, in turn: the Sun, the four rocky planets, the asteroid belt,
+// the four giants, then the size row. At the chart, the solar system pulled down if it isn't already, the pointer
+// from its hook, and Wendell tells Gus about today's stop. Each stop has a pool of facts; a few are picked each
+// time, so the same planet comes back with different things to say. Numbers are NASA's (rounded the way NASA's
+// own pages for children round them). Moon counts are left out on purpose: they keep changing.
+// ============================================================================
+const PLANET_ORDER = ['sun', 'mercury', 'venus', 'earth', 'mars', 'belt', 'jupiter', 'saturn', 'uranus', 'neptune', 'sizes'];
+const W_ = 'Wendell', G_ = 'Gus';
+const PLANET_TALKS = {
+  sun: { today: 'Today, our very own star. The Sun.', open: [[W_, 'Right in the middle of everything. The Sun.', 'point:sun'], [G_, 'The Sun is a star? I thought stars were little and twinkly!']],
+    facts: [
+      [[W_, 'Every star you see at night is a sun too. They only look little because they are so very far away.'], [G_, 'So the Sun is a star that lives close to us. Like a neighbour!']],
+      [[W_, 'The Sun is enormous. About 109 Earths could sit side by side across it.'], [G_, '109 Earths in a row! That is a long line for the bus.']],
+      [[W_, 'And more than a million Earths could fit inside it.'], [G_, 'A million! I can only count to... a lot. Not that much.']],
+      [[W_, 'Sunlight takes about eight minutes to travel from the Sun to us.'], [G_, 'So the sunshine on my nose left the Sun eight minutes ago? Hello, old sunshine!']],
+      [[W_, 'The Sun is a giant ball of very hot gas. Its surface is about 5,500 degrees.'], [G_, 'Nobody toast marshmallows on it. They would vanish!']],
+      [[W_, 'One very important rule. Never, ever look straight at the Sun. Not even with sunglasses. It can hurt your eyes.'], [G_, 'Got it. I look at pictures of the Sun. Not the real one.']],
+      [[W_, 'The Sun is about four and a half billion years old. A middle-aged star.'], [G_, 'Middle-aged? Like a grown-up who says their back hurts?'], [W_, 'Rather like that. And it will keep shining for billions of years more.']],
+      [[W_, 'The Sun is so big and heavy that its pull keeps all the planets going around it.'], [G_, 'The Sun is the boss of the solar system!']]],
+    close: [[W_, 'It is too big to fit in the size row. See? Only its edge fits on the chart.', 'point:size_sun'], [G_, 'The Sun is so big it ran off the chart!']] },
+  mercury: { today: "Today's planet is Mercury.", open: [[W_, 'Mercury is the closest planet to the Sun. And the smallest planet of all.', 'point:mercury'], [G_, 'Small and close to the Sun? Like a little marshmallow at a campfire!']],
+    facts: [
+      [[W_, 'In the daytime, Mercury gets hot enough to melt lead. About 430 degrees!'], [G_, 'Ow, ow, ow! Hot feet!']],
+      [[W_, 'But at night it gets colder than anywhere on Earth. About 180 degrees below zero.'], [G_, 'Hot feet AND frozen feet? Mercury needs a blanket.']],
+      [[W_, 'Mercury zooms around the Sun faster than any other planet. One trip takes just 88 days.'], [G_, 'So on Mercury, I would have four birthdays every year!']],
+      [[W_, 'Mercury is covered in craters, from space rocks bumping into it. It looks a lot like our Moon.'], [G_, 'Bonk, bonk, bonk. Poor Mercury needs a helmet.']],
+      [[W_, 'Mercury has hardly any air at all. You could not breathe there.'], [G_, 'Then I would hold my breath. For a very, very short visit.']],
+      [[W_, 'Mercury is only a little bit bigger than our Moon.'], [G_, 'A planet the size of a moon! It is a pocket planet.']],
+      [[W_, 'A spacecraft called MESSENGER found ice hiding in deep, shady craters near Mercury\'s poles.'], [G_, 'Ice on the planet closest to the Sun? Mercury is full of surprises!']]],
+    close: [[W_, 'Here it is, to scale. The tiny grey one.', 'point:size_mercury'], [G_, 'Aww. Hello, little Mercury. You are speedy and very brave.']] },
+  venus: { today: "Today's planet is Venus.", open: [[W_, 'Venus is the second planet from the Sun. It is almost the same size as Earth.', 'point:venus'], [G_, 'A twin planet! Does it have a Gus on it?'], [W_, 'Definitely not.']],
+    facts: [
+      [[W_, 'Venus is the hottest planet of all. Even hotter than Mercury. About 465 degrees.'], [G_, 'Hotter than Mercury? But Mercury is closer to the Sun!'], [W_, 'Good thinking. Venus is wrapped in thick clouds that trap the heat, like a big, puffy blanket.'], [G_, 'Somebody open a window on Venus!']],
+      [[W_, 'Venus spins backwards. On Venus, the Sun comes up in the west.'], [G_, 'Backwards? Does it say good morning at bedtime?']],
+      [[W_, 'And it spins so slowly that one day on Venus is longer than its whole year.'], [G_, 'A day longer than a year? That is the longest Tuesday ever.']],
+      [[W_, 'You can see Venus from Ottawa. It is the brightest planet in our sky, often just after sunset or before sunrise.'], [G_, 'I am going to wave at it tonight. Hello, Venus!']],
+      [[W_, 'The air on Venus is so heavy, it would squash you like being deep, deep under the ocean.'], [G_, 'Squashed AND cooked? No thank you, Venus.']],
+      [[W_, 'Venus has no moon at all. Not even a little one.'], [G_, 'No moon? Who does Venus say goodnight to?']],
+      [[W_, 'Venus is named after the Roman goddess of love and beauty.'], [G_, 'A lovely name for a very grumpy, very hot planet.']]],
+    close: [[W_, 'Here it is, to scale. See? Nearly as big as Earth.', 'point:size_venus'], [G_, 'Twins! But I would rather live on the not-boiling one.']] },
+  earth: { today: 'Today, the third planet from the Sun. Our home.', open: [[W_, 'Earth. Right here.', 'point:earth'], [G_, 'Hey! That is where we live! Hello, us!']],
+    facts: [
+      [[W_, 'Earth is the only planet we know of with living things on it. Plants, animals, and people.'], [G_, 'And puppets.'], [W_, 'And puppets.']],
+      [[W_, 'Most of Earth is covered in water. Oceans cover about seven tenths of it.'], [G_, 'So Earth is mostly a big puddle. With bits of land in it.']],
+      [[W_, 'Earth is always moving. It goes around the Sun at about 30 kilometres every second.'], [G_, 'Every second? Then why is my hair not blowing?'], [W_, 'Because the air, the house, and all of us are moving right along with it.']],
+      [[W_, 'One trip around the Sun takes about 365 days. That is one year.'], [G_, 'One trip around the Sun... and then I get a birthday cake!']],
+      [[W_, 'Earth spins all the way around once a day. When our side faces the Sun, it is daytime.'], [G_, 'And when we face away, it is bedtime. Goodnight, Sun!']],
+      [[W_, 'Earth is tilted a little. That tilt is why we have seasons. Summer, and winter.'], [G_, 'So the tilt is why Ottawa gets so much snow? Tilt it back!']],
+      [[W_, 'Earth has one big Moon. It goes around us about once a month.'], [G_, 'Our Moon is the best moon. I have met it. Well, I have waved at it.']]],
+    close: [[W_, 'Here is Earth, to scale. That little blue dot.', 'point:size_earth'], [G_, 'Little? It is the biggest thing I have ever stood on!']] },
+  mars: { today: "Today's planet is Mars.", open: [[W_, 'Mars is the fourth planet from the Sun. People call it the red planet.', 'point:mars'], [G_, 'Is it red because it is embarrassed?']],
+    facts: [
+      [[W_, 'No. Its dust is full of iron that has gone rusty. Rust is reddish.'], [G_, 'A rusty planet! Like an old nail!']],
+      [[W_, 'Mars has the tallest volcano in the whole solar system. Olympus Mons. About two and a half times as tall as Mount Everest.'], [G_, 'Whoa. You would need a really long ladder.']],
+      [[W_, 'Mars has two little moons, called Phobos and Deimos.'], [G_, 'Two moons! Twice the moonlight!']],
+      [[W_, 'Robots called rovers are driving around on Mars, taking pictures and studying the rocks.'], [G_, 'Robots on Mars! Sprocket, you could be an astronaut!']],
+      [[W_, 'A day on Mars is only a little longer than a day on Earth. About 24 and a half hours.'], [G_, 'Half an hour extra every day? That is extra play time!']],
+      [[W_, 'Mars has a much weaker pull than Earth. You could jump about three times as high there.'], [G_, 'Boing! I would be the best jumper on Mars!']],
+      [[W_, 'Sometimes dust storms on Mars grow so big they cover the whole planet.'], [G_, 'The whole planet? Somebody get a really big broom.']],
+      [[W_, 'Mars has ice caps at its north and south poles, a bit like Earth.'], [G_, 'Mars has a North Pole too! Does Santa have a summer house there?']]],
+    close: [[W_, 'Here it is, to scale. About half as wide as Earth.', 'point:size_mars'], [G_, 'A little red planet with a giant volcano. I like Mars.']] },
+  belt: { today: 'Today, something between the planets. The asteroid belt.', open: [[W_, 'See this band of dots between Mars and Jupiter? That is the asteroid belt.', 'point:belt'], [G_, 'A belt? Whose pants is it holding up?']],
+    facts: [
+      [[W_, 'Ha. Nobody\'s. It is a giant ring of rocky pieces going around the Sun. Asteroids.'], [G_, 'Space rocks! Millions of them?'], [W_, 'Millions, yes. Most are quite small.']],
+      [[W_, 'The biggest one is called Ceres. It is round, and it is called a dwarf planet.'], [G_, 'A dwarf planet. A planet that is still growing, like me!']],
+      [[W_, 'If you squished every asteroid in the belt together, it would still be smaller than our Moon.'], [G_, 'All those rocks, and they would only make a little moon-ball.']],
+      [[W_, 'In films, spaceships have to dodge asteroids. But really, they are very far apart. Spacecraft have flown through safely.'], [G_, 'No bumping? I will not need my space helmet. Maybe just a hat.']],
+      [[W_, 'A spacecraft called Dawn visited the two biggest asteroids, Vesta and Ceres.'], [G_, 'A spaceship that visits rocks. Hello, rocks! Nice to meet you!']],
+      [[W_, 'Asteroids are leftovers from when the planets were made, a very, very long time ago.'], [G_, 'Leftovers! Like the cookie crumbs at the bottom of the jar.']]],
+    close: [[W_, 'Rocky planets on the inside, then the belt, then the giants on the outside.', 'point:inner'], [G_, 'The belt is in the middle. Like the belt on my middle!']] },
+  jupiter: { today: "Today's planet is Jupiter.", open: [[W_, 'Jupiter is the fifth planet from the Sun, and the biggest planet of all.', 'point:jupiter'], [G_, 'How big? Bigger than our fridge?']],
+    facts: [
+      [[W_, 'More than a thousand Earths could fit inside it.'], [G_, 'A thousand Earths! That is a lot of Ottawas.']],
+      [[W_, 'Jupiter is a gas giant. It is made mostly of gas, so there is no ground to stand on.'], [G_, 'No ground? Then where do you put your feet?'], [W_, 'You don\'t.']],
+      [[W_, 'See the red spot? That is a giant storm, bigger than the whole Earth.'], [G_, 'A storm bigger than Earth! Everybody bring an umbrella!']],
+      [[W_, 'Jupiter spins faster than any other planet. One day there lasts less than ten hours.'], [G_, 'Ten-hour days? Breakfast, lunch, supper, bed, really fast!']],
+      [[W_, 'Jupiter has the biggest moon in the solar system, Ganymede. It is even bigger than the planet Mercury.'], [G_, 'A moon bigger than a planet! Jupiter does everything big.']],
+      [[W_, 'In 1610, Galileo looked at Jupiter with a telescope and saw four moons going around it.'], [G_, 'Four moons! Galileo must have said wowee.']],
+      [[W_, 'Jupiter has rings too. They are just very faint, so they are hard to see.'], [G_, 'Shy rings! They are hiding from Saturn.']]],
+    close: [[W_, 'Here it is, to scale. Look how big it is next to Earth.', 'point:size_jupiter'], [G_, 'Earth looks like a pea next to a pumpkin!']] },
+  saturn: { today: "Today's planet is Saturn.", open: [[W_, 'Saturn is the sixth planet from the Sun. The one with the beautiful rings.', 'point:saturn'], [G_, 'The fancy one! It is wearing a hula hoop!']],
+    facts: [
+      [[W_, 'The rings are made of pieces of ice and rock. Some are as small as a speck of dust, and some are as big as a house.'], [G_, 'House-sized ice cubes! For a really big glass of lemonade.']],
+      [[W_, 'Saturn is a gas giant, like Jupiter. And it is so light for its size that it would float in water.'], [G_, 'Saturn could take a bubble bath!'], [W_, 'If you could find a bathtub big enough. Which you could not.'], [G_, 'Not even if we let SOME of the water out first?']],
+      [[W_, 'Saturn has a big moon called Titan, with thick air and lakes. Not of water, but of a very, very cold liquid called methane.'], [G_, 'Brrr. Not a good lake for swimming.']],
+      [[W_, 'One trip around the Sun takes Saturn about 29 of our years.'], [G_, 'So a Saturn birthday only comes every 29 years. Better make the cake extra big.']],
+      [[W_, 'The rings are very, very wide, but very thin. In most places, only about as thick as a house is tall.'], [G_, 'Wide and thin. Like a pancake! A space pancake!']],
+      [[W_, 'At Saturn\'s north pole there is a storm shaped like a hexagon. A shape with six sides.'], [G_, 'A six-sided storm! Saturn is good at shapes.']],
+      [[W_, 'A spacecraft called Cassini went around Saturn for thirteen years, taking pictures of it.'], [G_, 'Thirteen years! That is longer than I have been alive. Almost.']]],
+    close: [[W_, 'Here it is, to scale, with its rings.', 'point:size_saturn'], [G_, 'Still the fanciest planet on the chart.']] },
+  uranus: { today: "Today's planet is Uranus.", open: [[W_, 'Uranus is the seventh planet from the Sun. It is an ice giant.', 'point:uranus'], [G_, 'An ice giant! Is it a big snowman?'], [W_, 'Not quite. It is mostly gas and icy stuff. The gas makes it look blue-green.']],
+    facts: [
+      [[W_, 'Here is the funny part. Uranus is tipped right over on its side. It rolls around the Sun like a ball.'], [G_, 'It fell over! Somebody help it up!']],
+      [[W_, 'One trip around the Sun takes Uranus 84 of our years. Because it is on its side, each end gets about 42 years of sunshine, then 42 years of darkness.'], [G_, '42 years of night? That is a very long bedtime.']],
+      [[W_, 'Uranus has the coldest air of any planet. Colder than 200 degrees below zero.'], [G_, 'Colder than an Ottawa winter? I didn\'t know anything could be colder than an Ottawa winter.']],
+      [[W_, 'Uranus was the first planet ever found with a telescope. By William Herschel, in England, in 1781.'], [G_, 'In England! Like you, big brother!'], [W_, 'Indeed. Though I was born a little bit later than 1781.']],
+      [[W_, 'Uranus has thin, dark rings too, going around it the wrong way up, because it is on its side.'], [G_, 'Sideways rings on a sideways planet. Uranus is silly.']],
+      [[W_, 'Many of its moons are named after characters from Shakespeare\'s plays.'], [G_, 'A moon named after a play? I would like a moon called Gus.']],
+      [[W_, 'Only one spacecraft has ever visited Uranus. Voyager 2, in 1986.'], [G_, 'Only one visitor? Uranus must be lonely. We should send a postcard.']]],
+    close: [[W_, 'Here it is, to scale. About four times as wide as Earth.', 'point:size_uranus'], [G_, 'A big, blue-green, sideways ball. I like it.']] },
+  neptune: { today: "Today's planet is Neptune.", open: [[W_, 'Neptune is the eighth planet, the farthest one from the Sun.', 'point:neptune'], [G_, 'The last one! The caboose!']],
+    facts: [
+      [[W_, 'Neptune is an ice giant, and it is a deep, beautiful blue.'], [G_, 'Blue like the ocean! But much, much colder.']],
+      [[W_, 'Neptune has the fastest winds in the solar system. More than two thousand kilometres an hour.'], [G_, 'Hold on to your hat! Especially if your hat is a beanie!']],
+      [[W_, 'Neptune is so far away that you need a telescope to see it. Scientists found it with arithmetic first, in 1846, and then looked exactly where the numbers said.'], [G_, 'Math found a planet? I am going to do my math homework extra nice now.']],
+      [[W_, 'One trip around the Sun takes Neptune about 165 of our years.'], [G_, 'So nobody has ever had a Neptune birthday!'], [W_, 'Not even Neptune. Since it was found in 1846, it has gone around the Sun just once. It finished in 2011.'], [G_, 'Happy first birthday, Neptune! You took your time.']],
+      [[W_, 'Neptune\'s biggest moon, Triton, goes around it backwards.'], [G_, 'Backwards! Triton must be walking home the long way.']],
+      [[W_, 'Only one spacecraft has ever visited Neptune. Voyager 2, in 1989. It took twelve years to get there.'], [G_, 'Twelve years in the car? Are we there yet? Are we there yet?']],
+      [[W_, 'Sunlight on Neptune is very dim. Midday there would look a lot like dusk here.'], [G_, 'Always nearly bedtime on Neptune. No wonder it is so sleepy and blue.']]],
+    close: [[W_, 'Here it is, to scale. Almost the same size as Uranus.', 'point:size_neptune'], [G_, 'The blue twins of the outside!']] },
+  sizes: { today: 'Today, the size row. All the planets, drawn to the right size.', open: [[W_, 'Along the bottom, every planet drawn to scale. Small ones, big ones.', 'point:sizes'], [G_, 'Like a family photo, from shortest to tallest! Well, sort of.']],
+    facts: [
+      [[W_, 'Here is Earth. That little blue dot.', 'point:size_earth'], [G_, 'Our whole house is on that little dot? And Ottawa? And Mr. Fennimore?'], [W_, 'All of it.']],
+      [[W_, 'Mercury is the smallest. Hardly more than a speck here.', 'point:size_mercury'], [G_, 'Tiny Mercury! I need my squinting eyes.']],
+      [[W_, 'Jupiter is the biggest planet. About eleven Earths could line up across it.', 'point:size_jupiter'], [G_, 'Eleven Earths! Jupiter is the big brother of the planets.'], [W_, 'Hm. I suppose it is.']],
+      [[W_, 'Saturn is the second biggest. Its rings are wider than the planet itself.', 'point:size_saturn'], [G_, 'Its hula hoop is bigger than it is!']],
+      [[W_, 'Uranus and Neptune are almost the same size. Both about four times as wide as Earth.', 'point:size_neptune'], [G_, 'Medium-giant twins!']],
+      [[W_, 'And the Sun is so huge, only its edge fits on the chart. About 109 Earths across.', 'point:size_sun'], [G_, 'The Sun would not even fit in our kitchen. Or our house. Or Ottawa!']],
+      [[W_, 'Venus and Earth are nearly the same size.', 'point:size_venus'], [G_, 'Earth and Venus could share clothes!']]],
+    close: [[W_, 'Four small rocky planets, then four big giants.', 'point:size_mars'], [G_, 'Small, small, small, small, BIG, BIG, BIG, BIG!']] }
+};
+function planetLines() {
+  const n = +store.get('planetNext', 0), k = PLANET_ORDER[n % PLANET_ORDER.length]; store.set('planetNext', n + 1);
+  const P = PLANET_TALKS[k], S2 = (who, say, a = null, e = null) => ({ who, say, a: a ? 'chart_' + a : null, e: e || (who === 'Gus' ? pickR(['excited', 'silly', 'happy', 'surprised']) : 'happy'), g: a && a.startsWith('point') ? 'point' : null });
+  const facts = P.facts.map((f, i) => [Math.random(), i, f]).sort((a, b) => a[0] - b[0]).slice(0, 3 + (Math.random() < .5 ? 1 : 0)).sort((a, b) => a[1] - b[1]).map(x => x[2]);   // 3 or 4 facts, kept in their order
+  const out = [
+    S2('Gus', pickR(['Big brother, can we do The Planets?', 'Space time! Where are we visiting today?', 'Wendell! Tell me about space! Please, please, please?'])),
+    S2('Wendell', pickR(['Splendid idea. To the chart.', 'The Planets it is. Come along, to the chart.']), 'gather'),
+    CHART.key !== 'solar' ? S2('Wendell', 'First, the solar system. Up goes this one, and down comes the new one.', 'solar') : S2('Wendell', 'The solar system is already on the chart. Good.', 'solar'),
+    S2('Wendell', pickR(['Now, my pointer.', 'And my trusty pointer.']), 'pointer'),
+    S2('Wendell', P.today)];
+  for (const block of [P.open, ...facts, P.close]) for (const [who, say, at] of block) out.push(S2(who, say, at || null));
+  out.push(S2('Wendell', pickR(['Next time, somewhere else in the solar system.', 'And next time, another stop on the chart.']), 'pointer_back'));
+  out.push(S2('Gus', pickR(['I can\'t wait! Thank you, big brother!', 'Space is the best. Thank you, big brother!', 'That was out of this world!'])));
+  return out;
 }
 // ============================================================================
 // THE FRIDGE WHITEBOARD: a little magnetic dry-erase board on the fridge door, with a black marker clipped to it.
@@ -8598,40 +8738,7 @@ const SCRIPTS = [
     S('Gus', 'He did it! Was that a trick?', 'jump', null, 'excited'), S('Wendell', 'A small one. Do it a little each day, and he will learn it better and better.', 'nod', null, 'happy'),
     S('Gus', 'Tomorrow, the same thing again. Then the next day too.', 'nod', 'put_back'), S('Wendell', 'Patience and a tiny pinch of flakes. That is how you teach a fish.', 'nod', null, 'happy'),
     S('Gus', 'Next week: Mr. Fennimore juggles!', 'cheer', null, 'silly'), S('Wendell', 'Let us not get ahead of ourselves.', 'hand_on_hip', null, 'prim')] },
-  { id: 'planets', title: 'The Planets', premise: 'Wendell changes the pull-down chart to the solar system and they meet the eight planets', lesson: 'our solar system', element: 'none', prop: 'book', lines: [
-    S('Gus', 'Wendell, how many planets are there? Is it a hundred?', 'thinking', null, 'curious'),
-    S('Wendell', 'Eight. Come with me to the kitchen chart, and I will show you every one of them.', 'adjust_glasses'),
-    S('Gus', 'The map of Canada? But Canada is not a planet.', 'thinking', 'chart_gather', 'curious'),
-    S('Wendell', 'Quite right. First, my pointer.', 'nod', 'chart_pointer'),
-    S('Wendell', 'Now, watch the chart. It is a special one. It rolls up, and something new rolls down.', 'nod'),
-    S('Wendell', 'There we are. The solar system.', 'point', 'chart_solar', 'happy'),
-    S('Gus', 'Whoa! Canada rolled away! Where did it go?', 'double_take', null, 'surprised'),
-    S('Wendell', 'Rolled up safe inside, for next time. Now, in the middle of it all, the Sun.', 'point', 'chart_point:sun'),
-    S('Wendell', 'The Sun is a star. Our very own star. It only looks bigger than the others because it is so close to us.', 'nod'),
-    S('Gus', 'The Sun is a star? Like the twinkly ones at night?', 'thinking', null, 'surprised'),
-    S('Wendell', 'Exactly like them. Going around the Sun are the eight planets. These four, closest to the Sun, are small and rocky.', 'point', 'chart_point:inner'),
-    S('Wendell', 'Mercury is the closest to the Sun, and the smallest planet. One trip around the Sun takes only 88 days.', 'point', 'chart_point:mercury'),
-    S('Gus', 'Only 88 days? On Mercury, I would have four birthdays every year!', 'cheer', null, 'excited'),
-    S('Wendell', 'Next is Venus, the hottest planet of all. Its thick clouds trap the heat, like a blanket.', 'point', 'chart_point:venus'),
-    S('Wendell', 'And this one is ours. Earth. The only planet we know of with living things on it.', 'point', 'chart_point:earth'),
-    S('Gus', 'Hello, Earth! Hello, Ottawa!', 'wave', null, 'happy'),
-    S('Wendell', 'Mars is the red planet. Its ground is full of rusty iron, so it looks red.', 'point', 'chart_point:mars'),
-    S('Wendell', 'Out here is the asteroid belt. Millions of rocks, all going around the Sun.', 'point', 'chart_point:belt'),
-    S('Wendell', 'Then come the giants. Jupiter is the biggest planet. More than a thousand Earths could fit inside it.', 'point', 'chart_point:jupiter'),
-    S('Gus', 'A thousand Earths! That is a lot of Ottawas.', 'silly', null, 'silly'),
-    S('Wendell', 'Saturn has the most famous rings. They are made of ice and rock.', 'point', 'chart_point:saturn'),
-    S('Wendell', 'Uranus is so tipped over, it rolls around the Sun on its side.', 'point', 'chart_point:uranus'),
-    S('Wendell', 'And Neptune is the farthest planet. One trip around the Sun takes almost 165 years.', 'point', 'chart_point:neptune'),
-    S('Gus', 'Almost 165 years? Nobody would ever get to have a Neptune birthday!', 'facepalm', null, 'silly'),
-    S('Wendell', 'Down here are their sizes, all to the same scale. The Sun is so big, only its edge fits on the chart.', 'point', 'chart_point:size_sun'),
-    S('Wendell', 'And there is Earth. That little blue dot.', 'point', 'chart_point:size_earth'),
-    S('Gus', 'We are teeny-tiny!', 'double_take', null, 'surprised'),
-    S('Wendell', 'Here is a way to remember the order. My Very Easy Method Just Speeds Up Naming.', 'nod'),
-    S('Gus', 'Mercury, Venus, Earth, Mars, Jupiter, Saturn, Uranus, Neptune! My Very Easy Method Just Speeds Up Naming!', 'cheer', null, 'excited'),
-    S('Wendell', 'Perfect. And one more thing. The planets on this chart are drawn where they really are today.', 'point', 'chart_point:earth'),
-    S('Gus', 'So the planets are moving right now? Even while we talk?', 'thinking', null, 'surprised'),
-    S('Wendell', 'Right now. And Earth is carrying us with it, all the way around the Sun.', 'nod', null, 'happy'),
-    S('Gus', 'Hold on to your pointer, Wendell!', 'silly', 'chart_pointer_back', 'silly')] },
+  { id: 'planets', title: 'The Planets', premise: 'At the pull-down chart of the solar system, Wendell tells Gus all about one planet', lesson: 'our solar system', element: 'none', prop: 'book', lines: [], make: () => planetLines() },
   { id: 'leafletter', title: 'A Letter on a Leaf', premise: 'A letter for the Thimblewhistles arrives on a leaf', lesson: 'writing to a friend', element: 'planter', prop: 'pencil', lines: [
     S('Gus', 'I think I heard a tiny squeak at the window.', 'thinking', 'visit_planter'), S('Wendell', 'Probably the radiator.', 'nod', 'read'),
     S('Sprig', 'Big Gus! Big Gus! We wrote you a letter!', null, 'letter_leafup'), S('Hazel', 'On a leaf! The biggest leaf we could find!'),
@@ -8959,7 +9066,8 @@ function scriptPlan(id, force) {
   const pool = SCRIPTS.filter(s => s.id !== 'bedtime' && (id ? s.id === id : s.when !== 'tv' && !s.meal && !used.includes(s.id) && (s.when !== 'canadaday' || cday)));
   const sc = id ? pool[0] : pool.length ? pickR(pool) : null;
   if (!sc) return null;
-  const beats = []; for (let i = 0; i < sc.lines.length; i += 4) beats.push({ goal: '', lines: sc.lines.slice(i, i + 4).map(l => ({ ...l, scripted: true })), planter: sc.lines.slice(i, i + 4).some(l => FAMILY.find(f => f.key === l.who) || l.a === 'visit_planter') });
+  const lines = typeof sc.make === 'function' ? sc.make() : sc.lines;      // some scripts are put together fresh each time (The Planets: one planet each time)
+  const beats = []; for (let i = 0; i < lines.length; i += 4) beats.push({ goal: '', lines: lines.slice(i, i + 4).map(l => ({ ...l, scripted: true })), planter: lines.slice(i, i + 4).some(l => FAMILY.find(f => f.key === l.who) || l.a === 'visit_planter') });
   const plan = { growth: `room to improve at ${sc.lesson}`, title: sc.title, premise: sc.premise || sc.title, lesson: sc.lesson, element: sc.element, prop: sc.prop, phrase: '', beats, src: 'script', script: sc.id , run: sc.run };
   return plan;                    // a written script is performed exactly as written: no improvised beats mixed in
 }
