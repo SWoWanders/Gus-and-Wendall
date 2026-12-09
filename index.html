@@ -3207,7 +3207,7 @@ const REAL = { el: null, node: null, an: null,
     }
     const el = this.el;
     if (el.getAttribute('src') !== al.src) el.src = al.src;
-    el.onerror = () => { diag(`"${al.title}" could not load; the record plays the old way`); al.srcFailed = true; if (MUSIC.playing && MUSIC.playing.piece === al) playRock(ROCK.indexOf(al)); };
+    el.onerror = () => { if (al.onFail) return al.onFail(); diag(`"${al.title}" could not load; the record plays the old way`); al.srcFailed = true; if (MUSIC.playing && MUSIC.playing.piece === al) playRock(ROCK.indexOf(al)); };
     el.onended = () => { if (MUSIC.playing && MUSIC.playing.piece === al) MUSIC.playing = null; };
     const go = () => { try { el.currentTime = from || 0; } catch {} const pr = el.play(); if (pr && pr.catch) pr.catch(e => diag('The song could not start: ' + e.message)); };
     if (el.readyState >= 1) go(); else el.addEventListener('loadedmetadata', go, { once: true });
@@ -6051,9 +6051,8 @@ async function chartAction(p, arg) {
 const PLANET_ORDER = ['sun', 'mercury', 'venus', 'earth', 'mars', 'belt', 'jupiter', 'saturn', 'uranus', 'neptune', 'sizes'];
 const W_ = 'Wendell', G_ = 'Gus';
 const PLANET_TALKS = {
-  sun: { today: 'Today, our very own star. The Sun.', open: [[W_, 'Right in the middle of everything. The Sun.', 'point:sun'], [G_, 'The Sun is a star? I thought stars were little and twinkly!']],
+  sun: { today: 'Today, our very own star. The Sun.', open: [[W_, 'Right in the middle of everything. The Sun.', 'point:sun'], [G_, 'The Sun is a star? I thought stars were little and twinkly!'], [W_, 'Every star you see at night is a sun too. They only look little because they are so very far away.'], [G_, 'So the Sun is a star that lives close to us. Like a neighbour!']],
     facts: [
-      [[W_, 'Every star you see at night is a sun too. They only look little because they are so very far away.'], [G_, 'So the Sun is a star that lives close to us. Like a neighbour!']],
       [[W_, 'The Sun is enormous. About 109 Earths could sit side by side across it.'], [G_, '109 Earths in a row! That is a long line for the bus.']],
       [[W_, 'And more than a million Earths could fit inside it.'], [G_, 'A million! I can only count to... a lot. Not that much.']],
       [[W_, 'Sunlight takes about eight minutes to travel from the Sun to us.'], [G_, 'So the sunshine on my nose left the Sun eight minutes ago? Hello, old sunshine!']],
@@ -6092,9 +6091,8 @@ const PLANET_TALKS = {
       [[W_, 'Earth is tilted a little. That tilt is why we have seasons. Summer, and winter.'], [G_, 'So the tilt is why Ottawa gets so much snow? Tilt it back!']],
       [[W_, 'Earth has one big Moon. It goes around us about once a month.'], [G_, 'Our Moon is the best moon. I have met it. Well, I have waved at it.']]],
     close: [[W_, 'Here is Earth, to scale. That little blue dot.', 'point:size_earth'], [G_, 'Little? It is the biggest thing I have ever stood on!']] },
-  mars: { today: "Today's planet is Mars.", open: [[W_, 'Mars is the fourth planet from the Sun. People call it the red planet.', 'point:mars'], [G_, 'Is it red because it is embarrassed?']],
+  mars: { today: "Today's planet is Mars.", open: [[W_, 'Mars is the fourth planet from the Sun. People call it the red planet.', 'point:mars'], [G_, 'Is it red because it is embarrassed?'], [W_, 'No. Its dust is full of iron that has gone rusty. Rust is reddish.'], [G_, 'A rusty planet! Like an old nail!']],
     facts: [
-      [[W_, 'No. Its dust is full of iron that has gone rusty. Rust is reddish.'], [G_, 'A rusty planet! Like an old nail!']],
       [[W_, 'Mars has the tallest volcano in the whole solar system. Olympus Mons. About two and a half times as tall as Mount Everest.'], [G_, 'Whoa. You would need a really long ladder.']],
       [[W_, 'Mars has two little moons, called Phobos and Deimos.'], [G_, 'Two moons! Twice the moonlight!']],
       [[W_, 'Robots called rovers are driving around on Mars, taking pictures and studying the rocks.'], [G_, 'Robots on Mars! Sprocket, you could be an astronaut!']],
@@ -6103,18 +6101,16 @@ const PLANET_TALKS = {
       [[W_, 'Sometimes dust storms on Mars grow so big they cover the whole planet.'], [G_, 'The whole planet? Somebody get a really big broom.']],
       [[W_, 'Mars has ice caps at its north and south poles, a bit like Earth.'], [G_, 'Mars has a North Pole too! Does Santa have a summer house there?']]],
     close: [[W_, 'Here it is, to scale. About half as wide as Earth.', 'point:size_mars'], [G_, 'A little red planet with a giant volcano. I like Mars.']] },
-  belt: { today: 'Today, something between the planets. The asteroid belt.', open: [[W_, 'See this band of dots between Mars and Jupiter? That is the asteroid belt.', 'point:belt'], [G_, 'A belt? Whose pants is it holding up?']],
+  belt: { today: 'Today, something between the planets. The asteroid belt.', open: [[W_, 'See this band of dots between Mars and Jupiter? That is the asteroid belt.', 'point:belt'], [G_, 'A belt? Whose pants is it holding up?'], [W_, 'Ha. Nobody\'s. It is a giant ring of rocky pieces going around the Sun. Asteroids.'], [G_, 'Space rocks! Millions of them?'], [W_, 'Millions, yes. Most are quite small.']],
     facts: [
-      [[W_, 'Ha. Nobody\'s. It is a giant ring of rocky pieces going around the Sun. Asteroids.'], [G_, 'Space rocks! Millions of them?'], [W_, 'Millions, yes. Most are quite small.']],
       [[W_, 'The biggest one is called Ceres. It is round, and it is called a dwarf planet.'], [G_, 'A dwarf planet. A planet that is still growing, like me!']],
       [[W_, 'If you squished every asteroid in the belt together, it would still be smaller than our Moon.'], [G_, 'All those rocks, and they would only make a little moon-ball.']],
       [[W_, 'In films, spaceships have to dodge asteroids. But really, they are very far apart. Spacecraft have flown through safely.'], [G_, 'No bumping? I will not need my space helmet. Maybe just a hat.']],
       [[W_, 'A spacecraft called Dawn visited the two biggest asteroids, Vesta and Ceres.'], [G_, 'A spaceship that visits rocks. Hello, rocks! Nice to meet you!']],
       [[W_, 'Asteroids are leftovers from when the planets were made, a very, very long time ago.'], [G_, 'Leftovers! Like the cookie crumbs at the bottom of the jar.']]],
     close: [[W_, 'Rocky planets on the inside, then the belt, then the giants on the outside.', 'point:inner'], [G_, 'The belt is in the middle. Like the belt on my middle!']] },
-  jupiter: { today: "Today's planet is Jupiter.", open: [[W_, 'Jupiter is the fifth planet from the Sun, and the biggest planet of all.', 'point:jupiter'], [G_, 'How big? Bigger than our fridge?']],
+  jupiter: { today: "Today's planet is Jupiter.", open: [[W_, 'Jupiter is the fifth planet from the Sun, and the biggest planet of all.', 'point:jupiter'], [G_, 'How big? Bigger than our fridge?'], [W_, 'More than a thousand Earths could fit inside it.'], [G_, 'A thousand Earths! That is a lot of Ottawas.']],
     facts: [
-      [[W_, 'More than a thousand Earths could fit inside it.'], [G_, 'A thousand Earths! That is a lot of Ottawas.']],
       [[W_, 'Jupiter is a gas giant. It is made mostly of gas, so there is no ground to stand on.'], [G_, 'No ground? Then where do you put your feet?'], [W_, 'You don\'t.']],
       [[W_, 'See the red spot? That is a giant storm, bigger than the whole Earth.'], [G_, 'A storm bigger than Earth! Everybody bring an umbrella!']],
       [[W_, 'Jupiter spins faster than any other planet. One day there lasts less than ten hours.'], [G_, 'Ten-hour days? Breakfast, lunch, supper, bed, really fast!']],
@@ -6164,7 +6160,7 @@ const PLANET_TALKS = {
     close: [[W_, 'Four small rocky planets, then four big giants.', 'point:size_mars'], [G_, 'Small, small, small, small, BIG, BIG, BIG, BIG!']] }
 };
 function planetLines() {
-  const n = +store.get('planetNext', 0), k = PLANET_ORDER[n % PLANET_ORDER.length]; store.set('planetNext', n + 1);
+  const n = +store.get('planetNext', 0), forced = new URLSearchParams(location.search).get('planet'), k = PLANET_TALKS[forced] ? forced : PLANET_ORDER[n % PLANET_ORDER.length]; if (!forced) store.set('planetNext', n + 1);   // ?planet=mars for testing
   const P = PLANET_TALKS[k], S2 = (who, say, a = null, e = null) => ({ who, say, a: a ? 'chart_' + a : null, e: e || (who === 'Gus' ? pickR(['excited', 'silly', 'happy', 'surprised']) : 'happy'), g: a && a.startsWith('point') ? 'point' : null });
   const facts = P.facts.map((f, i) => [Math.random(), i, f]).sort((a, b) => a[0] - b[0]).slice(0, 3 + (Math.random() < .5 ? 1 : 0)).sort((a, b) => a[1] - b[1]).map(x => x[2]);   // 3 or 4 facts, kept in their order
   const out = [
@@ -6174,6 +6170,14 @@ function planetLines() {
     S2('Wendell', pickR(['Now, my pointer.', 'And my trusty pointer.']), 'pointer'),
     S2('Wendell', P.today)];
   for (const block of [P.open, ...facts, P.close]) for (const [who, say, at] of block) out.push(S2(who, say, at || null));
+  if (HOLST_PLAYS.includes(k)) {      // Holst wrote music for this one: off to the record player, and up into space
+    out.push(S2('Wendell', 'Now, a treat.', 'pointer_back'));
+    out.push(S2('Wendell', 'With the help of some music, we can use our imaginations to see the planets in our solar system up close!'));
+    out.push(S2('Gus', pickR(['Space music? Yes, please!', 'Ooh! Up close! Let\'s go!'])));
+    out.push({ who: 'Wendell', say: 'That was something!', a: 'holst_go:' + k, e: 'surprised', g: null });
+    out.push({ who: 'Gus', say: pickR([`We sat on ${P.today.match(/planet is (\w+)/) ? P.today.match(/planet is (\w+)/)[1] : 'a planet'}! Thank you, big brother!`, 'That was out of this world! Thank you, big brother!']), a: 'holst_away', e: 'excited', g: 'hug' });
+    return out;
+  }
   out.push(S2('Wendell', pickR(['Next time, somewhere else in the solar system.', 'And next time, another stop on the chart.']), 'pointer_back'));
   out.push(S2('Gus', pickR(['I can\'t wait! Thank you, big brother!', 'Space is the best. Thank you, big brother!', 'That was out of this world!'])));
   return out;
@@ -7145,6 +7149,8 @@ const ALBUM_LIST = [
     tracks: [['Ode to Joy', '4:12'], ['Turkish March', '2:05'], ['Minuet in G', '3:20'], ['Moonlight Sonata (Adagio)', '5:58'], ['Pathétique (Adagio)', '5:10'], ['Écossaise in E-flat', '1:12']] },
   { key: 'c1', kind: 'classical', i: 1, owner: 'W', artist: 'Beethoven', title: 'Für Elise', by: 'Margaret Ashdown, piano', look: 'classical', pal: ['#E8EEF0', '#24456B', '#B8892E', '#D7E2E8'],
     tracks: [['Für Elise', '3:05'], ['Bagatelle No. 1', '2:48'], ['Rage Over a Lost Penny', '6:02'], ['Sonatina in G', '3:15'], ['Écossaises', '2:10'], ['Bagatelle No. 4', '2:21']] },
+  { key: 'c5', kind: 'classical', i: 50, owner: 'W', artist: 'Holst', title: 'The Planets', by: 'The Bytown Concert Band', look: 'holst', holst: true, pal: ['#16204A', '#F2E6C2', '#C9A227', '#F1E6CF'],
+    tracks: [['Mars', '7:58'], ['Venus', '8:21'], ['Mercury', '4:23'], ['Jupiter', '8:00'], ['Saturn', '9:12'], ['Uranus', '5:19'], ['Neptune', '7:50']] },
   { key: 'c2', kind: 'classical', i: 2, owner: 'W', artist: 'Mozart', title: 'A Little Night Music', by: 'The Bytown Strings', look: 'night', pal: ['#1C2340', '#E9D8A6', '#C9A227', '#2B3557'],
     tracks: [['I. Allegro', '5:46'], ['II. Romanze', '5:30'], ['III. Menuetto', '2:05'], ['IV. Rondo', '3:02'], ['Divertimento in D', '4:12'], ['Serenade No. 6', '4:40']] },
   { key: 'c4', kind: 'classical', i: 4, owner: 'W', artist: 'Mozart', title: 'Twelve Variations', by: 'Margaret Ashdown, piano', look: 'twinkle', pal: ['#F4E9E1', '#9C3D54', '#E0B44C', '#F0DDD3'],
@@ -7168,6 +7174,7 @@ const ALBUM_LIST = [
 // ---- artwork: drawn once, on canvases ----
 function wrapText(c, s, x, y, maxW, lh) { const words = s.split(' '); let line = '', yy = y; for (const w of words) { const t = line ? line + ' ' + w : w; if (c.measureText(t).width > maxW && line) { c.fillText(line, x, yy); line = w; yy += lh; } else line = t; } c.fillText(line, x, yy); return yy; }
 function drawCover(c, S, A) {
+  if (A.holst) return holstCover(c, S, A);
   const [bg, ink, acc, soft] = A.pal, r = mulberry32(A.key.charCodeAt(0) * 31 + A.key.charCodeAt(1));
   c.fillStyle = bg; c.fillRect(0, 0, S, S); c.textAlign = 'center'; c.textBaseline = 'middle';
   const serif = 'Georgia, "Times New Roman", serif', sans = '"Helvetica Neue", Arial, sans-serif';
@@ -7211,6 +7218,7 @@ function drawCover(c, S, A) {
   }
 }
 function drawBack(c, S, A) {
+  if (A.holst) return holstBack(c, S, A);
   const [bg, ink, acc, soft] = A.pal, light = A.look === 'night' || A.look === 'moon' || A.look === 'spark' || A.look === 'image';
   c.fillStyle = light ? soft : soft; c.fillRect(0, 0, S, S);
   const txtC = light ? '#F7EEDC' : ink;
@@ -7260,10 +7268,10 @@ function sleeveTex() {
 // ---- the physical pieces of one album ----
 const JACKET = [.30, .30, .009], DISC_R = .145;
 function makeAlbum(A) {
-  const front = canvasTex(512, 512), back = canvasTex(512, 512), label = canvasTex(256, 256);
+  const front = canvasTex(512, 512), back = A.holst ? canvasTex(1024, 1024) : canvasTex(512, 512), label = canvasTex(256, 256);
   if (A.look === 'image') { const im = new Image(); im.onload = () => { front.ctx.drawImage(im, 0, 0, 512, 512); front.tex.needsUpdate = true; }; im.src = LB_COVER; front.ctx.fillStyle = A.pal[0]; front.ctx.fillRect(0, 0, 512, 512); }
   else drawCover(front.ctx, 512, A);
-  drawBack(back.ctx, 512, A); drawLabel(label.ctx, 256, A);
+  drawBack(back.ctx, A.holst ? 1024 : 512, A); drawLabel(label.ctx, 256, A);
   for (const t of [front.tex, back.tex, label.tex]) { t.anisotropy = 4; t.needsUpdate = true; }
   const card = new THREE.MeshStandardMaterial({ color: new THREE.Color(A.pal[0]).lerp(new THREE.Color('#d8c8a8'), .35), roughness: .85 });
   const jm = [card, card, card, card, new THREE.MeshStandardMaterial({ map: front.tex, roughness: .6 }), new THREE.MeshStandardMaterial({ map: back.tex, roughness: .75 })];
@@ -7283,7 +7291,7 @@ function makeAlbum(A) {
   inner.visible = disc.visible = false;
   jacket.userData.thick = JACKET[2]; inner.userData.thick = .0048; disc.userData.thick = .0019;
   const al = { ...A, jacket, inner, disc, frontTex: front.tex, state: 'shelf' }; al.holds = al; disc.userData.al = al;
-  REC.albums.push(al); REC.byKey[A.key] = al; return al;
+  REC.albums.push(al); REC.byKey[A.key] = al; if (A.holst) holstDressDisc(al); return al;
 }
 // ---- poses: a position and an orientation from two axes (local X and local Y), Z completes the set ----
 function qAxes(x, y) { const X = V(...x).normalize(), Y0 = V(...y), Z = X.clone().cross(Y0).normalize(), Y = Z.clone().cross(X); return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, Z)); }
@@ -7385,7 +7393,8 @@ function buildRecordCorner() {
   rc.box([x1 - .004, yc, RC.top - .045], [.012, w, .012], Wn); rc.box([x1 - .004, yc, RC.cubbyFloor - .035], [.012, w, .012], Wn);   // walnut edging
   for (const a of [-1, 1]) for (const b of [-1, 1]) rc.cyl([xc + a * .18, yc + b * .38, .045], .015, .09, Wn, { segs: 10 });
   // a small wooden bookend after Wendell's records
-  rc.box([.37, .158 + 8 * .0105 + .012, RC.cubbyFloor + .09], [.2, .012, .18], Wn); rc.box([.37, .158 + 8 * .0105 + .05, RC.cubbyFloor + .006], [.2, .08, .012], Wn);
+  const nW = ALBUM_LIST.filter(a => a.owner === 'W').length;
+  rc.box([.37, .158 + nW * .0105 + .012, RC.cubbyFloor + .09], [.2, .012, .18], Wn); rc.box([.37, .158 + nW * .0105 + .05, RC.cubbyFloor + .006], [.2, .08, .012], Wn);
   rc.build('living');
   // the turntable: walnut plinth, platter, spindle, tonearm, cue lever, start/stop button
   const [px, py, pz] = RC.platter, tp = new Part('Turntable_Plinth', .01);
@@ -7438,7 +7447,7 @@ function turntableTick(dt) {
   REF.platter.rotation.z -= dt * REC.spin;
   if (REF.platterBoost > 0) REF.platterBoost -= dt;
   // while a record plays, the arm creeps inward through the grooves
-  if (REC.needle && MUSIC.playing && !REC.manual) { REC.progress = recProgress(); A.yaw = yawForRadius(.14 - REC.progress * .075); }
+  if (REC.needle && MUSIC.playing && !REC.manual) { REC.progress = recProgress(); A.yaw = yawForRadius(MUSIC.playing.radius ? MUSIC.playing.radius(REC.progress) : .14 - REC.progress * .075); }
   // auto-return: music stopped on its own with the needle still down
   if (REC.needle && !MUSIC.playing && !REC.busy && !REC.manual) { REC.autoReturn += dt; if (REC.autoReturn > 1.2) { REC.needle = false; A.lift = 1; setTimeout(() => { if (!REC.busy && !REC.needle) { A.yaw = 0; setTimeout(() => { if (!REC.needle) A.lift = 0; }, 900); } }, 700); } } else REC.autoReturn = 0;
   A.curYaw = (A.curYaw ?? 0) + (A.yaw - (A.curYaw ?? 0)) * (1 - Math.exp(-dt * (REC.manual ? 30 : 2.5)));
@@ -7613,7 +7622,7 @@ async function playRecordCareful(p, key, opts = {}) {
     } else await stepTo(p, RC.gusAt.deck);
     await (opts.beat || (() => {}))('start');
     await recPress(p, q); REC.spinT = 3.5; await (opts.beat || (() => {}))('cue');
-    await recCue(p, true, q); await recSwing(p, yawForRadius(.14), q); await (opts.beat || (() => {}))('lower');
+    await recCue(p, true, q); await recSwing(p, yawForRadius(opts.radius || .14), q); await (opts.beat || (() => {}))('lower');
     await recCue(p, false, q); REC.needle = true; REC.spinT = 0;
     SFX.needle && SFX.needle();
   } finally { REC.busy = false; REC.manual = false; letGoAll(p); }
@@ -7653,7 +7662,7 @@ async function putRecordAway(p, opts = {}) {
 function recPost() { if (REC.discIn) applyPose(REC.discIn.d, poseOf(REC.discIn.o)); }
 // which album a line of dialogue is talking about: by composer, band or title (the latest line wins)
 const ALBUM_WORDS = { c0: ['ode to joy'], c1: ['elise'], c2: ['night music', 'nachtmusik', 'mozart'], c4: ['twelve variations', 'variations', 'mozart'], c3: ['petzold', 'minuet'],
-  j0: ['teaspoon', 'typewriter'], j1: ['quiet corner', 'cardigan'], j2: ['nocturne', 'moonlit'], r0: ['gravel', 'rumble road'], r1: ['dynamo', 'sparkplug', 'spark it up'], r2: ['lightning biscuit', 'crumbs of thunder', 'biscuit'], beet: ['beethoven'] };
+  j0: ['teaspoon', 'typewriter'], j1: ['quiet corner', 'cardigan'], j2: ['nocturne', 'moonlit'], r0: ['gravel', 'rumble road'], r1: ['dynamo', 'sparkplug', 'spark it up'], r2: ['lightning biscuit', 'crumbs of thunder', 'biscuit'], c5: ['holst', 'the planets record'], beet: ['beethoven'] };
 function albumNamed(lines, kind) {
   for (const raw of [...(lines || [])].reverse()) {
     const t = String(raw || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); if (!t) continue;
@@ -7668,6 +7677,7 @@ function albumFor(kind, i) { return REC.albums.find(a => a.kind === kind && a.i 
 // start the music of the album now on the platter
 function startAlbumMusic(al) {
   if (!al) return null;
+  if (al.holst) return playHolst('mars');
   if (al.kind === 'classical') return playClassical(al.i); if (al.kind === 'jazz') { SHOW.lastJazz = Date.now(); return playJazz(al.i); }
   return playRock(al.i);
 }
@@ -8246,6 +8256,365 @@ function fantEnd(save) {
   HOWL.kT = 0; HOWL.k = 0; if (HOWL.el) { HOWL.el.style.opacity = 0; HOWL.el.style.display = 'none'; }
   if (FANT.group) { FANT.group.traverse(o => { if (o.geometry && o !== FANT.sconeMesh && !(FANT.noteGeos || []).includes(o.geometry)) o.geometry.dispose(); }); FANT.group.removeFromParent(); FANT.group = null; }
   SHOW.camLock = false; applyLight();
+}
+// ============================================================================
+// HOLST'S "THE PLANETS": the record, and the trip into space
+// After a Planets talk about Mars, Venus, Mercury, Jupiter or Uranus, Wendell plays that planet's movement from
+// Gustav Holst's suite (composed 1914-1916; Holst died in 1934, so the music itself is public domain). He checks
+// the back of the jacket for the side and track, takes the record out the careful way, shows Gus the smooth gaps
+// between the tracks, and Gus counts his way to the right one. The needle goes down, and the camera rises away
+// from the flat into a starfield, then turns to find the two of them sitting on top of that planet, in its real
+// place in the solar system, with every planet where it really is today.
+// The scene: orbits (JPL elements) and the planets' sizes are each to scale. To see anything at all, the
+// planets are drawn 37 times bigger compared with the distances between them (the same factor for every planet
+// and for the Sun), and the planets run along their orbits faster than real life, every one at its true pace
+// relative to the others. Axial tilts are real (Uranus rolls on its side, Venus is upside down).
+// ============================================================================
+// the LP: side one holds Mars to Jupiter, side two Saturn to Neptune (as on most LPs of the suite)
+const HOLST_SIDES = {
+  A: [['mars', 'Mars, the Bringer of War', 478], ['venus', 'Venus, the Bringer of Peace', 501], ['mercury', 'Mercury, the Winged Messenger', 263], ['jupiter', 'Jupiter, the Bringer of Jollity', 480]],
+  B: [['saturn', 'Saturn, the Bringer of Old Age', 552], ['uranus', 'Uranus, the Magician', 319], ['neptune', 'Neptune, the Mystic', 470]]
+};
+const HOLST_PLAYS = ['mars', 'venus', 'mercury', 'jupiter', 'uranus'];      // the ones we have recordings of
+const GROOVE_OUT = .14, GROOVE_IN = .065;                                     // where the music starts and ends on a side (metres from the centre)
+const HOLST = { T: {}, tex: {} };
+for (const side of ['A', 'B']) {
+  const list = HOLST_SIDES[side], total = list.reduce((s, x) => s + x[2], 0); let cum = 0;
+  list.forEach(([key, title, secs], i) => {
+    const r0 = GROOVE_OUT - cum / total * (GROOVE_OUT - GROOVE_IN); cum += secs; const r1 = GROOVE_OUT - cum / total * (GROOVE_OUT - GROOVE_IN);
+    HOLST.T[key] = { key, title, secs, side, n: i + 1, r0, r1, src: HOLST_PLAYS.includes(key) ? `sounds/holst-${key}.m4a` : null };
+  });
+}
+const mmss = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+// the record's grooves, one side: fine rings of groove, and a smooth, shinier band between tracks (no sound cut there)
+function holstGrooves(side) {
+  const { ctx: c, tex } = canvasTex(1024, 1024), S = 1024, px = r => r / (2 * DISC_R) * S;
+  c.fillStyle = '#0d0d0d'; c.fillRect(0, 0, S, S);
+  for (let r = px(.049); r < px(GROOVE_OUT); r += 1.5) { const v = 38 + (r * 7 % 26); c.strokeStyle = `rgba(${v},${v},${v + 4},.6)`; c.lineWidth = .8; c.beginPath(); c.arc(S / 2, S / 2, r, 0, Math.PI * 2); c.stroke(); }
+  const smooth = (a, b) => { c.strokeStyle = '#2a2a2e'; c.lineWidth = px(b) - px(a); c.beginPath(); c.arc(S / 2, S / 2, (px(a) + px(b)) / 2, 0, Math.PI * 2); c.stroke(); };
+  smooth(GROOVE_OUT, DISC_R); smooth(.049, GROOVE_IN);                                            // lead-in at the edge, run-out by the label
+  for (const [key] of HOLST_SIDES[side].slice(1)) { const r = HOLST.T[key].r0; smooth(r - .0012, r + .0012); }   // the gaps between tracks
+  const g = c.createLinearGradient(0, 0, S, S); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(.48, 'rgba(255,255,255,.12)'); g.addColorStop(.52, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, S, S);
+  tex.anisotropy = 8; return tex;
+}
+function holstLabel(A, side) {
+  const { ctx: c, tex } = canvasTex(256, 256), S = 256;
+  c.clearRect(0, 0, S, S); c.fillStyle = '#16204A'; c.beginPath(); c.arc(S / 2, S / 2, S / 2, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = '#C9A227'; c.lineWidth = S * .012; c.beginPath(); c.arc(S / 2, S / 2, S * .46, 0, Math.PI * 2); c.stroke();
+  c.fillStyle = '#F2E6C2'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.font = `bold ${S * .07}px Arial, sans-serif`; c.fillText('BYTOWN RECORDS', S / 2, S * .2);
+  c.font = `bold ${S * .1}px Georgia, serif`; c.fillText('HOLST', S / 2, S * .66); c.font = `italic ${S * .075}px Georgia, serif`; c.fillText('The Planets', S / 2, S * .78);
+  c.font = `bold ${S * .065}px Arial, sans-serif`; c.fillText(side === 'A' ? 'SIDE ONE' : 'SIDE TWO', S * .5, S * .34); c.fillText('33⅓', S * .5, S * .42);
+  c.fillStyle = '#222'; c.beginPath(); c.arc(S / 2, S / 2, S * .03, 0, Math.PI * 2); c.fill();
+  tex.anisotropy = 4; return tex;
+}
+// called by makeAlbum for this record: its own two sides
+function holstDressDisc(al) {
+  const D = al.disc, dm = D.children[0], labels = D.children.slice(1);
+  al.sideTex = { A: holstGrooves('A'), B: holstGrooves('B') }; al.labelTex = { A: holstLabel(al, 'A'), B: holstLabel(al, 'B') };
+  al.vmA = new THREE.MeshStandardMaterial({ map: al.sideTex.A, roughness: .3, metalness: .15 }); al.vmB = new THREE.MeshStandardMaterial({ map: al.sideTex.B, roughness: .3, metalness: .15 });
+  al.lmA = new THREE.MeshStandardMaterial({ map: al.labelTex.A, transparent: true, roughness: .6 }); al.lmB = new THREE.MeshStandardMaterial({ map: al.labelTex.B, transparent: true, roughness: .6 });
+  al.labels = labels; holstSideUp(al, 'A');
+}
+// which side faces up (local +Z): the record turned over is the same shape, so turning it is a swap of its faces
+function holstSideUp(al, side) {
+  const dm = al.disc.children[0]; al.up = side;
+  dm.material = [dm.material[0], side === 'A' ? al.vmA : al.vmB, side === 'A' ? al.vmB : al.vmA];
+  al.labels[0].material = side === 'A' ? al.lmA : al.lmB; al.labels[1].material = side === 'A' ? al.lmB : al.lmA;
+}
+// the back of the jacket: the real titles of the movements, with each side's tracks numbered
+function holstBack(c, S, A) {
+  c.fillStyle = '#F1E6CF'; c.fillRect(0, 0, S, S); c.fillStyle = '#16204A'; c.fillRect(0, 0, S, S * .17);
+  c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#F2E6C2';
+  c.font = `bold ${S * .062}px Georgia, serif`; c.fillText('GUSTAV HOLST', S / 2, S * .065); c.font = `italic ${S * .045}px Georgia, serif`; c.fillText('The Planets, Op. 32', S / 2, S * .125);
+  c.textAlign = 'left';
+  for (const [side, x0, y0] of [['A', S * .07, S * .23], ['B', S * .07, S * .58]]) {
+    c.fillStyle = '#7A1F2B'; c.font = `bold ${S * .042}px Arial, sans-serif`; c.fillText(side === 'A' ? 'SIDE ONE' : 'SIDE TWO', x0, y0);
+    HOLST_SIDES[side].forEach(([k, t, s], i) => {
+      const y = y0 + S * (.065 + i * .062); c.fillStyle = '#16204A'; c.font = `bold ${S * .044}px Georgia, serif`; c.fillText(`${i + 1}.`, x0, y);
+      c.font = `${S * .04}px Georgia, serif`; c.fillText(t, x0 + S * .06, y); c.textAlign = 'right'; c.font = `italic ${S * .036}px Georgia, serif`; c.fillText(mmss(s), S * .93, y); c.textAlign = 'left';
+    });
+  }
+  c.fillStyle = '#C9A227'; c.fillRect(S * .07, S * .87, S * .86, S * .004);
+  c.fillStyle = '#16204A'; c.font = `bold ${S * .03}px Arial, sans-serif`; c.fillText('BYTOWN RECORDS', S * .07, S * .92); c.textAlign = 'right'; c.font = `${S * .028}px Arial, sans-serif`; c.fillText('BR-149  ·  33⅓ RPM  ·  STEREO', S * .93, S * .92);
+  c.textAlign = 'left'; c.font = `italic ${S * .03}px Georgia, serif`; c.fillStyle = '#4a4a4a'; c.fillText('Composed 1914-1916.', S * .07, S * .825);
+}
+function holstCover(c, S, A) {
+  const g = c.createLinearGradient(0, 0, 0, S); g.addColorStop(0, '#0B1530'); g.addColorStop(1, '#16204A'); c.fillStyle = g; c.fillRect(0, 0, S, S);
+  const r = mulberry32(149); for (let i = 0; i < 160; i++) { c.fillStyle = `rgba(255,255,255,${.2 + r() * .6})`; c.fillRect(r() * S, r() * S, r() < .9 ? 1.5 : 3, r() < .9 ? 1.5 : 3); }
+  // the planets in a gentle arc, in the order of the movements
+  const cols = [['#D2603A', '#9C3D22'], ['#E9D6A2', '#C9AE6E'], ['#A8A29A', '#77716B'], ['#D9B48A', '#A9774E'], ['#E6CF95', '#C4A766'], ['#A6DDE3', '#7FC3CC'], ['#3E66D6', '#2A49A8']], sz = [.035, .05, .03, .11, .09, .06, .06];
+  cols.forEach(([a, b], i) => { const x = S * (.1 + i * .133), y = S * (.48 - Math.sin(i / 6 * Math.PI) * .12), rr = S * sz[i]; const gg = c.createRadialGradient(x - rr * .3, y - rr * .3, rr * .1, x, y, rr); gg.addColorStop(0, a); gg.addColorStop(1, b); c.fillStyle = gg; c.beginPath(); c.arc(x, y, rr, 0, Math.PI * 2); c.fill();
+    if (i === 4) { c.strokeStyle = 'rgba(226,205,150,.85)'; c.lineWidth = rr * .25; c.beginPath(); c.ellipse(x, y, rr * 2, rr * .55, -.3, 0, Math.PI * 2); c.stroke(); } });
+  c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#F2E6C2'; c.font = `bold ${S * .12}px Georgia, serif`; c.fillText('THE PLANETS', S / 2, S * .76);
+  c.fillStyle = '#C9A227'; c.font = `italic ${S * .06}px Georgia, serif`; c.fillText('Gustav Holst', S / 2, S * .86); c.font = `${S * .034}px Georgia, serif`; c.fillStyle = '#AEB9DA'; c.fillText('The Bytown Concert Band', S / 2, S * .92);
+}
+// ---- the music: the real recording of one movement ----
+function playHolst(key) {
+  const T = HOLST.T[key] && HOLST.T[key].src ? HOLST.T[key] : HOLST.T.mars; stopMusic();
+  const piece = { composer: 'Holst', title: T.title, src: T.src, onFail: () => { diag(`"${T.title}" could not load`); stopMusic(); } };
+  REAL.play(piece); MUSIC.playing = { kind: 'classical', piece, real: true, holst: T.key, at: () => [REAL.el ? REAL.el.currentTime : 0], radius: k => T.r0 - .0015 - k * (T.r0 - T.r1 - .003) };
+  return piece;
+}
+// ============================================================================
+// THE PLANETS IN 3D: textures painted here (nothing downloaded), from the planets' real colours and features
+// ============================================================================
+function vnoise3(seed) {
+  const h = (x, y, z) => { let n = x * 374761393 + y * 668265263 + z * 1274126177 + seed * 69069; n = (n ^ (n >>> 13)) * 1274126177; return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
+  const f = (x, y, z) => {
+    const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z), xf = x - xi, yf = y - yi, zf = z - zi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf), w = zf * zf * (3 - 2 * zf);
+    const l = (a, b, t) => a + (b - a) * t;
+    return l(l(l(h(xi, yi, zi), h(xi + 1, yi, zi), u), l(h(xi, yi + 1, zi), h(xi + 1, yi + 1, zi), u), v), l(l(h(xi, yi, zi + 1), h(xi + 1, yi, zi + 1), u), l(h(xi, yi + 1, zi + 1), h(xi + 1, yi + 1, zi + 1), u), v), w);
+  };
+  return (x, y, z, oct = 4) => { let s = 0, a = .5, fr = 1; for (let i = 0; i < oct; i++) { s += a * f(x * fr, y * fr, z * fr); a *= .5; fr *= 2.03; } return s; };
+}
+const mixC = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const hexC = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+function planetTexture(name, W) {
+  const key = name + W; if (HOLST.tex[key]) return HOLST.tex[key];
+  const H = W / 2, { ctx: c, tex } = canvasTex(W, H), img = c.createImageData(W, H), d = img.data, n = vnoise3(name.length * 31 + name.charCodeAt(0));
+  const C = s => hexC(s);
+  for (let j = 0; j < H; j++) {
+    const lat = (.5 - (j + .5) / H) * Math.PI, cl = Math.cos(lat), sl = Math.sin(lat);
+    for (let i = 0; i < W; i++) {
+      const lon = (i + .5) / W * Math.PI * 2, x = Math.cos(lon) * cl, y = Math.sin(lon) * cl, z = sl; let col;
+      const N = (f, o) => n(x * f + 11, y * f + 7, z * f + 3, o);
+      if (name === 'Mercury') { const v = N(4, 5); col = mixC(C('#5e5a55'), C('#b3aca3'), v * 1.2 - .1); const cr = N(18, 2); if (cr > .62) col = mixC(col, C('#d8d2c8'), (cr - .62) * 3); }
+      else if (name === 'Venus') { const v = N(2.2, 4), b = Math.sin(lat * 7 + v * 5) * .5 + .5; col = mixC(C('#c9a660'), C('#f3e2b0'), .45 + b * .35 + (v - .5) * .4); }
+      else if (name === 'Earth') {
+        const land = N(2.6, 5), cloud = N(5, 4), pol = Math.abs(lat) > 1.2; col = land > .53 ? mixC(C('#3f7d3a'), C('#b59a62'), Math.min(1, (land - .53) * 6)) : mixC(C('#123f8c'), C('#1f5fb4'), land);
+        if (pol) col = C('#eef3f6'); if (cloud > .56) col = mixC(col, [250, 250, 252], Math.min(.85, (cloud - .56) * 4));
+      }
+      else if (name === 'Mars') { const v = N(3, 5), dk = N(1.6, 3); col = mixC(C('#7a2e14'), C('#c8643a'), v * 1.3 - .15); if (dk > .55) col = mixC(col, C('#5a2a1a'), (dk - .55) * 2.2); if (Math.abs(lat) > 1.32) col = mixC(col, C('#f4f1ec'), Math.min(1, (Math.abs(lat) - 1.32) * 8)); }
+      else if (name === 'Jupiter') {
+        const tw = N(3, 4) - .5, la = lat + tw * .12, band = Math.sin(la * 14) * .5 + .5, belt = Math.abs(la) < 1.2 ? band : .5;
+        col = mixC(C('#f0e3c8'), C('#a8734a'), belt * .8); col = mixC(col, C('#c79a6e'), N(8, 3) * .3);
+        const dl = (lon - 4.1), dy = (lat + .38); const e = (dl * dl) / .04 + (dy * dy) / .009; if (e < 1) col = mixC(col, C('#b5523a'), (1 - e) * .9 + .1);
+      }
+      else if (name === 'Saturn') { const tw = N(3, 3) - .5, band = Math.sin((lat + tw * .05) * 16) * .5 + .5; col = mixC(C('#f1e0ae'), C('#c4a766'), band * .55); }
+      else if (name === 'Uranus') { const band = Math.sin(lat * 9) * .5 + .5; col = mixC(C('#5fb3c4'), C('#86cdd8'), band * .35 + N(3, 2) * .15); }
+      else if (name === 'Neptune') { const tw = N(3, 3) - .5, band = Math.sin((lat + tw * .08) * 10) * .5 + .5; col = mixC(C('#2a49a8'), C('#4f78e0'), band * .6); const dl = lon - 2.2, dy = lat + .35, e = dl * dl / .05 + dy * dy / .012; if (e < 1) col = mixC(col, C('#16245e'), (1 - e)); if (N(9, 3) > .66 && Math.abs(lat) < .9) col = mixC(col, [235, 240, 255], .6); }
+      else { const v = N(6, 4); col = mixC(C('#ff9a1f'), C('#fff1a8'), v * 1.3 - .1); }   // the Sun
+      const o = (j * W + i) * 4; d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = 255;
+    }
+  }
+  c.putImageData(img, 0, 0); tex.needsUpdate = true; tex.anisotropy = 4; return HOLST.tex[key] = tex;
+}
+function saturnRingTexture() {
+  if (HOLST.tex.ring) return HOLST.tex.ring;
+  const { ctx: c, tex } = canvasTex(1024, 1024), S = 1024, R = 2.27;      // in Saturn radii: C ring 1.24-1.53, B 1.53-1.95, Cassini gap, A 2.03-2.27
+  c.clearRect(0, 0, S, S);
+  for (let r = 1.24; r < R; r += .002) {
+    const a = r < 1.53 ? .22 : r < 1.95 ? .85 - Math.sin(r * 90) * .08 : r < 2.03 ? .05 : .6 - Math.sin(r * 120) * .06, col = r < 1.53 ? '150,140,120' : r < 1.95 ? '226,210,170' : '205,190,155';
+    c.strokeStyle = `rgba(${col},${a})`; c.lineWidth = S / 2 / R * .0025 + .6; c.beginPath(); c.arc(S / 2, S / 2, r / R * S / 2, 0, Math.PI * 2); c.stroke();
+  }
+  return HOLST.tex.ring = tex;
+}
+// day length (hours, sidereal) and axial tilt (degrees): NASA Planetary Fact Sheet
+const PLANET_SPIN = { Mercury: [1407.6, .03], Venus: [5832.5, 177.4], Earth: [23.9, 23.4], Mars: [24.6, 25.2], Jupiter: [9.9, 3.1], Saturn: [10.7, 26.7], Uranus: [17.2, 97.8], Neptune: [16.1, 28.3] };
+const SPACE_E = 37;                        // how much bigger the planets are drawn, compared with the distances
+const SEAT_R = 1.3;                        // the planet they sit on is 2.6 m across (the size of the giant biscuit)
+function spaceBuild(S, seatName) {
+  const g = new THREE.Group(); g.name = 'Fantasy'; COLL.props.add(g); FANT.group = g;
+  const seatP = PLANETS.find(P => P[0] === seatName), k = SEAT_R / (seatP[6] / 2), AUm = k * 149.6e6 / SPACE_E;   // metres per km of planet; metres per AU
+  const SOL = new THREE.Group(); g.add(SOL); FANT.sol = SOL; FANT.AUm = AUm;
+  const bodies = [];
+  // the Sun: glowing, at its true size on this scale
+  const sunR = SUN_DIAM_KM / 2 * k, sun = new THREE.Mesh(new THREE.SphereGeometry(sunR, 48, 24), new THREE.MeshBasicMaterial({ map: planetTexture('Sun', 256), color: '#ffffff', fog: false, toneMapped: false }));
+  SOL.add(sun); FANT.sun = sun;
+  const gl = canvasTex(256, 256); { const c = gl.ctx, gr = c.createRadialGradient(128, 128, 20, 128, 128, 128); gr.addColorStop(0, 'rgba(255,230,160,.9)'); gr.addColorStop(.35, 'rgba(255,190,90,.35)'); gr.addColorStop(1, 'rgba(255,160,60,0)'); c.fillStyle = gr; c.fillRect(0, 0, 256, 256); gl.tex.needsUpdate = true; }
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: gl.tex, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, transparent: true })); glow.scale.setScalar(sunR * 5); SOL.add(glow);
+  const light = new THREE.PointLight('#fff4e0', 2.2, 0, 0); SOL.add(light);
+  // the planets, their orbits, and the asteroid belt
+  const lineMat = new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: .3, fog: false, depthWrite: false });
+  for (const P of PLANETS) {
+    const name = P[0], r = P[6] / 2 * k, seat = name === seatName, [day, tilt] = PLANET_SPIN[name];
+    const geo = new THREE.SphereGeometry(r, seat ? 96 : 48, seat ? 64 : 24); geo.rotateX(Math.PI / 2);   // poles on local Z
+    const mat = new THREE.MeshStandardMaterial({ map: planetTexture(name, seat ? 1024 : 256), roughness: .95, metalness: 0, fog: false });
+    const tiltG = new THREE.Group(), mesh = new THREE.Mesh(geo, mat); tiltG.rotation.x = tilt * Math.PI / 180; tiltG.add(mesh); SOL.add(tiltG);
+    if (name === 'Saturn') { const rg = new THREE.RingGeometry(r * 1.24, r * 2.27, 128, 1); const rm = new THREE.Mesh(rg, new THREE.MeshStandardMaterial({ map: saturnRingTexture(), transparent: true, side: THREE.DoubleSide, depthWrite: false, fog: false, roughness: 1 })); tiltG.add(rm); }
+    const pts = orbitPath(P, 480).map(([x, y]) => V(x * AUm, y * AUm, 0)); const line = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), lineMat); line.frustumCulled = false; SOL.add(line);
+    bodies.push({ P, name, g: tiltG, mesh, spin: .12 * Math.min(4, 24 / day) * (seat ? .35 : 1) });
+    if (seat) FANT.seatBody = bodies[bodies.length - 1];
+  }
+  { const N = 2500, pos = new Float32Array(N * 3), r = mulberry32(3); for (let i = 0; i < N; i++) { const a = r() * Math.PI * 2, R = (2.2 + r() * 1.1) * AUm; pos[i * 3] = Math.cos(a) * R; pos[i * 3 + 1] = Math.sin(a) * R; pos[i * 3 + 2] = (r() - .5) * .12 * AUm; }
+    const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); const belt = new THREE.Points(bg, new THREE.PointsMaterial({ color: '#9a948c', size: 1.6, sizeAttenuation: false, fog: false, transparent: true, opacity: .7, depthWrite: false })); belt.frustumCulled = false; SOL.add(belt); }
+  FANT.bodies = bodies;
+  // the seat: an invisible holder at S that turns so they always face the camera; the planet's top is just under it
+  const holder = new THREE.Group(); holder.position.copy(S); g.add(holder); FANT.biscuit = holder; FANT.sconeMesh = FANT.seatBody.mesh;
+  FANT.seatCentre = S.clone().add(V(0, 0, -SEAT_R + .14));
+  // the days: today, then the planets run on at their true relative pace (the seat planet covers about 25 degrees of its orbit)
+  FANT.day0 = Date.now(); FANT.daysPerSec = seatP[8] * (25 / 360) / Math.max(120, FANT.songLen || 400);
+  // giant gold musical notes, as in the biscuit daydream
+  const gold = new THREE.MeshStandardMaterial({ color: '#E8B64A', metalness: 1, roughness: .22, envMapIntensity: 1.4 });
+  const geos = FANT.noteGeos && FANT.noteGeos.length ? FANT.noteGeos : [new THREE.TorusKnotGeometry(.2, .06, 60, 8)];
+  FANT.notes = []; const r = mulberry32(11);
+  for (let i = 0; i < 16; i++) { const m = new THREE.Mesh(geos[i % geos.length], gold), s = .45 + r() * .3; m.scale.setScalar(s); g.add(m); FANT.notes.push({ m, R: 2.3 + r() * 1.2, a: i / 16 * Math.PI * 2 + r() * .3, w: (.18 + r() * .14) * (i % 3 === 2 ? -1 : 1), h: -.2 + r() * 2.1, ph: r() * 6, spin: .4 + r() * .8, in0: 9 + r() * 6 }); }
+  // the stars: far beyond Neptune
+  const N = 6000, pos = new Float32Array(N * 3), col = new Float32Array(N * 3), RR = 1.6e5;
+  for (let i = 0; i < N; i++) { const u = r() * 2 - 1, th = r() * Math.PI * 2, sq = Math.sqrt(1 - u * u); pos[i * 3] = S.x + Math.cos(th) * sq * RR; pos[i * 3 + 1] = S.y + Math.sin(th) * sq * RR; pos[i * 3 + 2] = S.z + u * RR; const b = .4 + r() * .6, t = r(); col[i * 3] = b * (t < .15 ? 1 : t > .85 ? .8 : .95); col[i * 3 + 1] = b * .95; col[i * 3 + 2] = b * (t > .85 ? 1 : t < .15 ? .75 : .95); }
+  const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); sg.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  FANT.starMat = new THREE.PointsMaterial({ size: 2.2, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0, fog: false, depthWrite: false });
+  FANT.stars = new THREE.Points(sg, FANT.starMat); FANT.stars.frustumCulled = false; g.add(FANT.stars);
+  // light on Gus and Wendell: from the Sun's direction, with a soft fill so they are never in the dark
+  const L = new THREE.Group(); g.add(L); FANT.lights = L;
+  const hemi = new THREE.HemisphereLight('#cfe0ff', '#2a2030', .8); hemi.position.set(0, 0, 1); L.add(hemi);
+  const key = new THREE.DirectionalLight('#fff1d6', 2.4); key.target.position.copy(S); L.add(key, key.target); FANT.key = key;
+  SOL.visible = false; L.visible = false; FANT.notes.forEach(n => n.m.visible = false);
+  spaceTick(0);
+}
+// every frame: planets where they are on the day, the whole system shifted so the seat planet stays put under them
+function spaceTick(t) {
+  const date = new Date(FANT.day0 + t * FANT.daysPerSec * 86400000), AUm = FANT.AUm;
+  for (const b of FANT.bodies) { const [x, y] = planetXY(b.P, date); b.g.position.set(x * AUm, y * AUm, 0); b.mesh.rotation.z = t * b.spin; }
+  const sp = FANT.seatBody.g.position; FANT.sol.position.copy(FANT.seatCentre).sub(sp);
+  const sunW = FANT.sol.position.clone(); FANT.key.position.copy(sunW.sub(FANT.seatCentre).normalize().multiplyScalar(12).add(FANT.seatCentre));
+}
+async function spaceDream(planetKey, opts = {}) {
+  await fantLoad();
+  const seatName = planetKey[0].toUpperCase() + planetKey.slice(1);
+  const F = (() => { const a = WEN.headWorld(), b = GUS.headWorld(); return root.worldToLocal(a.add(b).multiplyScalar(.5)); })();
+  const C0 = DIRECTOR.pos.clone(), L0 = DIRECTOR.look.clone(), dir0 = C0.clone().sub(F).normalize(), dirTop = V(.32, -.5, 1).normalize(), FAR = 640;
+  const Pend = F.clone().addScaledVector(dirTop, FAR), R = 6.2, h = 2.3, S = Pend.clone().add(V(R + 3.5, 0, -1.25));
+  const save = { far: camera.far, fog: scene.fog, wen: { p: WEN.root.position.clone(), h: WEN.heading }, gus: { p: GUS.root.position.clone(), h: GUS.heading } };
+  FANT.songLen = opts.duration || 400; spaceBuild(S, seatName); FANT.seat = {}; FANT.on = true; FANT.done = false; FANT.t = 0; SHOW.camLock = true;
+  const backdrop = scene.getObjectByName('Sky_Backdrop'); if (backdrop) { save.backdrop = backdrop; backdrop.visible = false; }
+  camera.far = 2.6e5; camera.updateProjectionMatrix();
+  FANT_SKY.copy(scene.background); scene.fog = new THREE.Fog(scene.background.clone(), 260, 900);
+  const T = fantTimes(opts.duration || 400), clock0 = performance.now();
+  const songT = () => (REAL.el && MUSIC.playing && MUSIC.playing.real ? REAL.el.currentTime : (performance.now() - clock0) / 1000);
+  const cam = { p: C0.clone(), l: L0.clone() };
+  let seated = false, home = false, lookAway = null, ret = null, look = -1;
+  howlInit(); HOWL.kT = 0; HOWL.k = 0;
+  FANT.tick = dt => {
+    const t = songT(); FANT.t = t; const bg = scene.background;
+    if (t < T.A) {
+      const u = t / T.A, d = C0.distanceTo(F) * Math.pow(FAR / C0.distanceTo(F), Math.pow(u, 1.35));
+      cam.p.copy(F).addScaledVector(slerpDir(dir0, dirTop, ease3(Math.min(1, u * 1.4))), d); cam.l.lerpVectors(L0, F, ease3(Math.min(1, u * 4)));
+      bg.copy(FANT_SKY).lerp(FANT_NIGHT, ease3((d - 6) / 300));
+    } else if (t < T.B) {
+      const u = (t - T.A) / (T.B - T.A); cam.p.copy(F).addScaledVector(dirTop, FAR); cam.l.copy(F);
+      bg.copy(FANT_NIGHT).lerp(FANT_BLACK, ease3(u)); scene.fog.far = 900 - 560 * ease3(u); FANT.starMat.opacity = ease3(u);
+    } else if (t < T.E1) {
+      if (!seated) { seated = true; FANT.sol.visible = true; FANT.lights.visible = true; FANT.notes.forEach(n => n.m.visible = true); spaceTick(t); FANT.sol.updateMatrixWorld(true); fantSeatPuppets(); FANT.starMat.opacity = 1; scene.fog.far = 340; }
+      bg.copy(FANT_BLACK);
+      const u = Math.min(1, (t - T.B) / (T.C - T.B)), th = Math.PI + (t - T.B) * .06, rr = R + Math.sin(t * .05) * 1.2;
+      const orbit = S.clone().add(V(Math.cos(th) * rr, Math.sin(th) * rr, h + Math.sin(t * .11) * .6)), target = S.clone().add(V(0, 0, .45));
+      if (u < 1) { const k = ease3(u); cam.p.lerpVectors(Pend, orbit, k); const dl = slerpDir(F.clone().sub(Pend), target.clone().sub(cam.p), k); cam.l.copy(cam.p).addScaledVector(dl, 10); }
+      else { cam.p.copy(orbit); cam.l.copy(target); }
+      if (t > T.H0) { HOWL.kT = .97; const li = Math.min(HOWL_ORDER.length - 1, Math.floor((t - T.H0) / ((T.E1 - T.H0) / HOWL_ORDER.length))); if (li !== look) { look = li; if (li === 0 && HOWL.eng) { HOWL.eng.set(HOWLROUND_PRESETS[HOWL_ORDER[0]]); HOWL.eng.clear(); } else howlLook(HOWL_ORDER[li]); } }
+    } else if (t < T.E2) {
+      const u = (t - T.E1) / (T.E2 - T.E1); if (!lookAway) lookAway = { p: cam.p.clone(), l: cam.l.clone(), away: cam.p.clone().add(cam.p.clone().sub(S).setZ(0).normalize().multiplyScalar(10)).add(V(0, 0, 6)) };
+      cam.p.copy(lookAway.p); const dl = slerpDir(lookAway.l.clone().sub(lookAway.p), lookAway.away.clone().sub(lookAway.p), ease3(Math.min(1, u * 1.6))); cam.l.copy(cam.p).addScaledVector(dl, 10);
+      HOWL.kT = 0; FANT.starMat.opacity = 1 - ease3((u - .35) / .65); bg.copy(FANT_BLACK);
+      if (u > .6) FANT.sol.visible = false;
+    } else if (t < T.END) {
+      if (!home) { home = true; FANT.sol.visible = false; FANT.lights.visible = false; FANT.notes.forEach(n => n.m.visible = false); fantHome(save); ret = { p: cam.p.clone(), dl: cam.l.clone().sub(cam.p).normalize(), end: opts.endShot || [C0, L0] }; }
+      const u = (t - T.E2) / (T.END - T.E2), [Ce, Le] = ret.end, dEnd = Ce.distanceTo(F), dirE = Ce.clone().sub(F).normalize();
+      const k1 = ease3(Math.min(1, u * 5)), d = FAR * Math.pow(dEnd / FAR, ease3(u)), onPath = F.clone().addScaledVector(slerpDir(dirTop, dirE, ease3((u - .55) / .45)), d);
+      cam.p.lerpVectors(ret.p, onPath, k1); const dl = slerpDir(ret.dl, F.clone().sub(cam.p), k1); cam.l.copy(cam.p).addScaledVector(dl, cam.p.distanceTo(F));
+      if (u > .8) cam.l.lerp(Le, ease3((u - .8) / .2));
+      bg.copy(FANT_BLACK).lerp(FANT_SKY, ease3((u - .2) / .6)); scene.fog.far = 340 + 4000 * ease3(u * 1.4); FANT.starMat.opacity = 0;
+    } else { cam.p.copy(ret ? ret.end[0] : C0); cam.l.copy(ret ? ret.end[1] : L0); FANT.done = true; }
+    scene.fog.color.copy(bg);
+    if (seated && !home) {
+      spaceTick(t);
+      // the seat turns so the two of them always face the camera
+      const b = FANT.biscuit, want = Math.atan2(cam.p.y - S.y, cam.p.x - S.x); let dy = want - b.rotation.z; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); b.rotation.z += dy * (1 - Math.exp(-dt * 3)); fantPlacePuppets();
+      for (const n of FANT.notes) { n.a += dt * n.w; const comeIn = ease3((t - T.H0 + 6) / 12), R2 = n.in0 + (n.R - n.in0) * comeIn; n.m.visible = t > T.H0 - 6;
+        n.m.position.set(S.x + Math.cos(n.a) * R2, S.y + Math.sin(n.a) * R2, S.z + n.h + Math.sin(t * .8 + n.ph) * .25); n.m.rotation.z += dt * n.spin; n.m.rotation.x = Math.sin(t * .5 + n.ph) * .3; }
+      if (!FANT.nextG || t > FANT.nextG) { FANT.nextG = t + 6 + Math.random() * 6; GUS.play(pickR(['conduct', 'cheer', 'nod', 'wave'])); GUS.look = Math.random() < .4 ? WEN : null; }
+      if (!FANT.nextW || t > FANT.nextW) { FANT.nextW = t + 6 + Math.random() * 7; WEN.play(Math.random() < .65 ? 'conduct' : 'nod'); WEN.look = Math.random() < .4 ? GUS : null; }
+    } else if (!seated && t > 3) {
+      if (!FANT.nextW || t > FANT.nextW) { FANT.nextW = t + 5 + Math.random() * 5; WEN.play('conduct'); }
+      if (!FANT.nextG || t > FANT.nextG) { FANT.nextG = t + 5 + Math.random() * 4; GUS.play('nod'); }
+    }
+    camera.position.copy(toW(...cam.p.toArray())); camera.lookAt(toW(...cam.l.toArray()));
+    DIRECTOR.pos.copy(cam.p); DIRECTOR.look.copy(cam.l); DIRECTOR.goalPos.copy(cam.p); DIRECTOR.goalLook.copy(cam.l);
+  };
+  try {
+    while (!FANT.done && FANT.on) {
+      await sleep(250);
+      if (SHOW.mode !== 'day') break;
+      if (MUSIC.playing === null && songT() < T.E2 - 1 && (performance.now() - clock0) > 4000) { diag('The music stopped early; heading home'); break; }
+    }
+  } finally { fantEnd(save); FANT.sol = null; FANT.bodies = null; }
+}
+// ============================================================================
+// THE SKIT'S RECORD PART: Wendell plays one movement, the careful way, then (after the trip) puts it all away
+// ============================================================================
+const HOLST_SHOTS = { back: [[1.03, 1.03, .9], [.57, .44, .79]], grooves: [[.5, .6, .97], [.34, .75, .705]], flip: [[.2, .3, 1.05], [.62, .62, .8]] };
+async function holstGo(key) {
+  const T = HOLST.T[key]; if (!T || !T.src) return; const al = REC.byKey.c5; if (!al) return;
+  const say = async (who, line, e, g) => { const lock = SHOW.camLock; SHOW.camLock = false; await performLine({ who, say: line, e: e || 'happy', g, scripted: true }); SHOW.camLock = lock; };
+  const shot = s => { SHOW.camLock = true; DIRECTOR.set(V(...s[0]), V(...s[1]), true); };
+  const sayHere = async (who, line, e) => { SHOW.camLock = true; await performLine({ who, say: line, e: e || 'happy', scripted: true }); };   // the camera stays on the close-up
+  fantLoad(); HOLST.playing = key;
+  await Promise.all([putAwayHeld(WEN), sleep(300).then(() => putAwayHeld(GUS))]);
+  SHOW.camLock = false;
+  await Promise.all([
+    (async () => { await goTo(WEN, 'records'); await WEN.walkPath([RC.gusAt.shelf]); WEN.faceToward(.3, RC.gusAt.shelf[1]); })(),
+    (async () => { await sleep(900); await goTo(GUS, 'records'); await GUS.walkPath([RC.wenWatch]); GUS.faceToward(...RC.gusAt.shelf); })()]);
+  recShot('wide'); WEN.look = GUS; GUS.look = WEN;
+  await say('Wendell', 'This record is The Planets, by Gustav Holst. He wrote a piece of music for seven of the planets, more than a hundred years ago.', 'happy');
+  await say('Gus', 'Only seven? There are eight!', 'surprised');
+  await say('Wendell', 'He left out Earth.', 'thinking'); await say('Gus', 'Hey! Earth is the best one!', 'silly');
+  REC.atWork.add(WEN);
+  const sideWord = T.side === 'A' ? 'one' : 'two', ord = ['', 'one', 'two', 'three', 'four'][T.n];
+  const beat = async (stage, got) => {
+    WEN.look = null; SHOW.camLock = false;
+    if (stage === 'takeOut') { await say('Wendell', 'Out by the spine. Slowly, and straight, so the corners stay sharp.', 'thinking'); recShot('shelf'); }
+    if (stage === 'sleeveOut') {
+      const J = al.jacket; shot(HOLST_SHOTS.back); await tweenTo(J, P_([.57, .44, .8], qAxes([.79, -.61, 0], [0, 0, 1])), 1100);
+      await sayHere('Wendell', 'The back of the jacket tells us where each piece is. Side one, and side two.', 'thinking');
+      await sayHere('Wendell', `Here it is. ${T.title.split(',')[0]} is side ${sideWord}, track number ${ord}!`, 'excited');
+      if (T.side === 'B') await sayHere('Gus', 'Side two? So the record has to go over, on its back!', 'thinking');
+      await tweenTo(J, HELD(), 900); recShot('hands');
+      await say('Wendell', 'Cover in one hand. The inner sleeve out with the other.', 'happy');
+    }
+    if (stage === 'discOut') await say('Wendell', 'Fingers on the label, thumb on the edge. Never on the grooves.', 'prim');
+    if (stage === 'platter') {
+      if (T.side === 'B' && got) {
+        shot(HOLST_SHOTS.flip); await sayHere('Wendell', 'Side two, so over it goes. Gently, by the edges.', 'thinking');
+        const D = got.disc, q0 = D.quaternion.clone(), p0 = D.position.clone(), ax = new THREE.Quaternion();
+        for (const a of [Math.PI / 2, Math.PI]) await tweenTo(D, P_(p0, q0.clone().multiply(ax.setFromAxisAngle(V(0, 1, 0), a))), 800);
+        D.quaternion.copy(q0); holstSideUp(got, 'B');                    // the same shape, turned over: now side two shows
+      }
+      await say('Wendell', 'Down over the spindle, nice and flat.', 'happy');
+    }
+    if (stage === 'start') {
+      await say('Wendell', 'Start it turning first.', 'thinking');
+    }
+    if (stage === 'cue') {
+      shot(HOLST_SHOTS.grooves); await sleep(600);
+      await sayHere('Wendell', 'Look closely. See the smooth, shiny rings? No music is cut into them. They are the spaces between the pieces.', 'thinking');
+      if (T.n === 1) await sayHere('Gus', 'So the first one starts right at the edge! Put the needle at one!', 'excited');
+      else { await sayHere('Gus', ['', 'One', 'One, two', 'One, two, three', 'One, two, three, four'][T.n] + `! Put the needle at ${ord}!`, 'excited'); await sayHere('Wendell', `Just in the space before track ${ord}. Quite right.`, 'happy'); }
+      await say('Wendell', 'Cue lever up, and over we go.', 'thinking');
+    }
+    if (stage === 'lower') { await say('Wendell', 'And let the lever lower it. Gently.', 'prim'); }
+    recShot({ takeOut: 'shelf', sleeveOut: 'hands', jacketDown: 'hands', discOut: 'hands', cue: 'deck' }[stage] || 'deck');
+  };
+  if (REC.onPlatter === al && al.up !== T.side) await putRecordAway(WEN, { quick: .8 });
+  if (REC.onPlatter !== al && al.up !== 'A' && !al.disc.visible) holstSideUp(al, 'A');
+  await playRecordCareful(WEN, 'c5', { beat, quick: .85, radius: T.r0 - .0004 });
+  await sleep(500); playHolst(key); WEN.emotion = GUS.emotion = 'happy';
+  WEN.look = GUS; GUS.look = WEN; await sleep(1200);
+  const dur = await new Promise(res => { const t0 = performance.now(); const k = () => (REAL.el && isFinite(REAL.el.duration) && REAL.el.duration > 0) ? res(REAL.el.duration) : performance.now() - t0 > 6000 ? res(T.secs) : setTimeout(k, 200); k(); });
+  const td = +new URLSearchParams(location.search).get('dream');       // ?dream=60: a short trip, for testing
+  await spaceDream(key, { duration: SHOW.testDreamDur || td || dur, endShot: [V(...REC_SHOTS.deck[0]), V(...REC_SHOTS.deck[1])] });
+  REC.atWork.delete(WEN); recShot('deck'); WEN.faceToward(...RC.wenWatch); GUS.faceToward(...RC.gusAt.deck); WEN.look = GUS; GUS.look = WEN;
+}
+async function holstAway() {
+  const al = REC.byKey.c5; if (!al) return;
+  REC.atWork.add(WEN); WEN.faceToward(.3, WEN.pos().y); recShot('deck');
+  if (REC.onPlatter === al) {
+    await stopRecordCareful(WEN, { quick: .85 });
+    await performLine({ who: 'Wendell', say: 'Arm home, platter off. And back it goes: label and edges, sleeve, cover, shelf.', e: 'happy', scripted: true });
+    recShot('hands'); await putRecordAway(WEN, { quick: .85 });
+  } else stopMusic();
+  if (!al.disc.visible || al.state === 'shelf') holstSideUp(al, 'A');
+  REC.atWork.delete(WEN); SHOW.camLock = false; WEN.look = GUS; GUS.look = WEN; HOLST.playing = null;
 }
 // ============================================================================
 // EPISODE TITLES — flat cut-out letters standing in the room, lined up with the opening couch shot so that,
@@ -9405,7 +9774,8 @@ async function doAction(p, act) {
     case 'tea': await teaStep(p, arg); return;              // Gus Makes a Cup of Tea, step by step      // Sally's Bigger Bowl, step by step
     case 'beanie': if (GUS.beanie) { GUS.beanie.visible = arg !== 'off'; if (arg !== 'off') SFX.click(); } return;   // the missing-beanie story
     case 'map': if (arg.startsWith('point:')) await mapPointAt(p, arg.slice(6)); return;   // point at a place on the map of Canada
-    case 'chart': await chartAction(p, arg); return;   // the pull-down chart: change it, or point with the pointer
+    case 'chart': await chartAction(p, arg); return;
+    case 'holst': if (arg.startsWith('go:')) await holstGo(arg.slice(3)); else if (arg === 'away') await holstAway(); return;   // The Planets record and the trip into space   // the pull-down chart: change it, or point with the pointer
     case 'board': {   // the fridge whiteboard: board_write:words, board_draw:shape, board_erase
       if (REF.fridgeTarget) { REF.fridgeTarget = 0; await sleep(500); }
       const [k, ...t] = arg.split(':'), txt = t.join(':');
@@ -9773,7 +10143,7 @@ async function performLine(L) {
   SHOW.recentSay = [...(SHOW.recentSay || []).slice(-3), L.say || ''];
   KOKO.prefetch([L]);                 // start making the voice now, while any walking or action before the line happens
   const actor = p || (famIdx >= 0 && L.a ? GUS : null);      // a Thimblewhistle's line can move a prop too (Gus does the walking)
-  if (L.a && actor) { try { await withTimeout(doAction(actor, L.a), /^(play|stop|sb|tea|bath|letter|chart)_/.test(L.a) ? 120000 : 25000); } catch (e) { diag(`Action ${L.a} failed: ${e.message}`); } }
+  if (L.a && actor) { try { await withTimeout(doAction(actor, L.a), /^holst_/.test(L.a) ? 900000 : /^(play|stop|sb|tea|bath|letter|chart)_/.test(L.a) ? 120000 : 25000); } catch (e) { diag(`Action ${L.a} failed: ${e.message}`); } }
   if (famIdx >= 0 && !SHOW.planter) { SHOW.planter = true; if (GUS.pos().z < .3) await withTimeout(doAction(GUS, 'visit_planter'), 15000); }
   const listener = p ? other(p) : GUS;
   if (p) {

@@ -3,3 +3,9 @@ https://bigsoundbank.com/man-snoring-s0170.html
 If it is missing, the show streams it from BigSoundBank instead.
 
 crumbs-of-thunder.m4a: "Crumbs of Thunder" by Lightning Biscuit (Gus's favourite band). Song made by Stephen; AAC 128 kbps.
+
+holst-mars.m4a, holst-venus.m4a, holst-mercury.m4a, holst-jupiter.m4a, holst-uranus.m4a:
+  Gustav Holst, "The Planets", Op. 32 (composed 1914-1916; public domain, copyright expired).
+  Performed by The United States Air Force Heritage of America Band, recorded 1998: a work of the U.S. federal
+  government made as part of official duties, so the recording is in the public domain. Supplied by Stephen;
+  re-encoded to AAC 112 kbps. Used in "The Planets" skit (holst.js).
