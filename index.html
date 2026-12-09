@@ -3545,8 +3545,9 @@ function tidySay(text) {
 }
 function speechText(text) {
   let t = tidySay(text);
-  // Kokoro says "putter" like "pooter": spell it the way it sounds
-  t = t.replace(/\b([Pp])utter(ing|ed|s)?\b/g, (m, p, e) => p + 'udder' + (e || ''));
+  // "putter" is /ˈpʌt̬.ɚ/: Kokoro (in the browser, or the helper on the computer) gets the word's sounds set by hand;
+  // the phone's own voices get it spelled the way it sounds
+  if (!(typeof KOKO !== 'undefined' && KOKO.use())) t = t.replace(/\b([Pp])utter(ing|ed|s)?\b/g, (m, p, e) => p + 'udder' + (e || ''));
   // clock times: 4:07 -> four oh seven, 4:00 -> four o'clock, 4:15 -> four fifteen
   t = t.replace(/\b(1[0-2]|[1-9]):([0-5]\d)\b/g, (m, h, mm) => { const n = +mm; return NUM_ONES[+h] + (n === 0 ? " o'clock" : n < 10 ? ' oh ' + NUM_ONES[n] : ' ' + twoDigits(n)); });
   // the city: Ri-JY-nuh (the i as in eye), not Re-JEE-na
@@ -3713,7 +3714,17 @@ function check(x) {
   const ok = zcr < .3 && rms > .005 && vf > .1 && low > .05 && sec > .8 && sec < 15;
   return { ok, zcr: +zcr.toFixed(3), rms: +rms.toFixed(3), pauses: +pauses.toFixed(2), voiced: +vf.toFixed(2), low: +low.toFixed(2), sec: +sec.toFixed(1), why: ok ? '' : 'sounded like noise' };
 }
+// "putter", said /ˈpʌt̬.ɚ/ (PUT-er, with the t tapped like a quick d, and the r said): the word's sounds are
+// set by hand, since the British voices drop the r and the American ones sometimes say "pooter"
+let fixPutter = false;
+const PUTTER_PS = /pˈ?ʌ[tɾ](?:əɹ|ɚ|ə)/g;
+function patchPutter() {
+  const t0 = tts.tokenizer; if (typeof t0 !== 'function' || t0.__putter) return;
+  const px = new Proxy(t0, { apply(target, self, args) { if (fixPutter && typeof args[0] === 'string') args[0] = args[0].replace(PUTTER_PS, 'pˈʌɾəɹ'); return Reflect.apply(target, self, args); } });
+  px.__putter = true; tts.tokenizer = px;
+}
 function patch() {
+  try { patchPutter(); } catch (e) {}
   const orig = tts.generate_from_ids && tts.generate_from_ids.bind(tts); if (!orig) return;
   tts.generate_from_ids = async function (ids, opt = {}) {
     if (!current) return orig(ids, opt);
@@ -3753,7 +3764,8 @@ async function handle(m) {
     } else if (m.type === 'say') {
       const parts = m.parts.filter(p => p.w > 0), main = parts.slice().sort((a, b) => b.w - a.w)[0].id;
       current = parts.length > 1 ? await blend(parts) : null;
-      const a = await tts.generate(m.text, { voice: main, speed: m.speed });
+      fixPutter = /putter/i.test(m.text);
+      const a = await tts.generate(m.text, { voice: main, speed: m.speed }); fixPutter = false;
       current = null;
       const data = new Float32Array(a.audio);
       postMessage({ type: 'audio', id: m.id, data, sr: a.sampling_rate || 24000, blended: parts.length > 1 ? blendWorks : null }, [data.buffer]);
