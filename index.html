@@ -4446,8 +4446,11 @@ async function micInHand(state, cam) {
   const say = async (who, text, e = 'happy') => { const L = guardLine({ who, say: text, e }, null); if (L) await performLine(L); };
   const it = ITEMS.pocket_mic;
   if (!it) { const t0 = performance.now(); while (state() === 'pending' && performance.now() - t0 < 300000) await sleep(300); return state() === 'ready' ? 'ready' : 'spoken'; }
-  if (GUS.holding[1] && GUS.holding[-1]) await setDownHeld(GUS);
-  const side = GUS.holding[1] ? -1 : 1;
+  // the hand nearer his brother, so the mic goes up between them easily (whatever was in that hand is set down first)
+  const hw = WEN.headWorld(), near = sd => { const g = root.worldToLocal(GUS.arm[sd].grip.getWorldPosition(V())); return Math.hypot(g.x - hw.x, g.y - hw.y); };
+  let side = near(1) <= near(-1) ? 1 : -1;
+  if (GUS.holding[side]) await setDownHeld(GUS);
+  if (GUS.holding[side]) side = -side;
   await say('Gus', pickR(['Wait! My pocket autotune microphone!', 'Hold on. Singing needs the pocket autotune microphone!']), 'excited');
   GUS.play('reach'); await sleep(350); it.obj.visible = true; GUS.take('pocket_mic', side);
   // held up between their two mouths, a little toward the camera
