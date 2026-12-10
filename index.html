@@ -3556,6 +3556,9 @@ function tidySay(text) {
   if (t && !/[a-z0-9]/i.test(t)) t = '';
   return t ? t.replace(/^(["'(]?)([a-z])/, (m, q, c) => q + c.toUpperCase()) : '';
 }
+// names the voices get wrong, spelled the way they are said (every voice, every path: lines, songs, prefetching)
+// Regina, Saskatchewan: ruh-JINE-uh (the middle like "line"), never re-JEE-na
+function sayNames(t) { return String(t).replace(/\bRegina\b/gi, 'Ruh-jine-uh'); }
 function speechText(text) {
   let t = tidySay(text);
   // "putter" is /ˈpʌt̬.ɚ/: Kokoro (in the browser, or the helper on the computer) gets the word's sounds set by hand;
@@ -3563,8 +3566,7 @@ function speechText(text) {
   if (!(typeof KOKO !== 'undefined' && KOKO.use())) t = t.replace(/\b([Pp])utter(ing|ed|s)?\b/g, (m, p, e) => p + 'udder' + (e || ''));
   // clock times: 4:07 -> four oh seven, 4:00 -> four o'clock, 4:15 -> four fifteen
   t = t.replace(/\b(1[0-2]|[1-9]):([0-5]\d)\b/g, (m, h, mm) => { const n = +mm; return NUM_ONES[+h] + (n === 0 ? " o'clock" : n < 10 ? ' oh ' + NUM_ONES[n] : ' ' + twoDigits(n)); });
-  // the city: Ri-JY-nuh (the i as in eye), not Re-JEE-na
-  t = t.replace(/\bRegina\b/g, 'Ri-jyna');
+  t = sayNames(t);
   t = t.replace(/pâté chinois/gi, 'pah-tay sheen-wah');
   t = t.replace(/\bMrs\./g, 'Missus').replace(/\bMr\./g, 'Mister').replace(/\bMs\./g, 'Miz').replace(/\bDr\./g, 'Doctor').replace(/\bSt\.(?=\s+[A-Z])/g, 'Saint')
        .replace(/\bJr\./g, 'Junior').replace(/\bSr\./g, 'Senior').replace(/\bProf\./g, 'Professor').replace(/\be\.g\./gi, 'for example').replace(/\bi\.e\./gi, 'that is')
@@ -3884,6 +3886,7 @@ const KOKO = {
   // the worker makes one line at a time. Lab requests go first, then the line the show needs now, then lines made ahead.
   pending: [], busy: null, stats: [],
   make(text, spec, rateMul = 1, prio = 1) {
+    text = sayNames(text);
     const pitch = clamp(+spec.pitch || 1, .6, 1.6), speed = clamp((+spec.speed || 1) * rateMul / pitch, .5, 2);
     const key = JSON.stringify([text, spec.parts, pitch.toFixed(3), speed.toFixed(3)]);
     const old = this.cache.get(key);
