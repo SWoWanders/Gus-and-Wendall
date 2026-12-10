@@ -1161,7 +1161,7 @@ function buildBedtimeThings() {
   // the nightcaps hang there all day
   REF.standCapW = nightcapPart('Stand_Cap_W', .11, 'blue', 1.4).build('bedroom', { loc: hook(1) }); REF.standCapW.rotation.x = 2.2;
   REF.standCapG = nightcapPart('Stand_Cap_G', .12, 'red', 1.4).build('bedroom', { loc: hook(3) }); REF.standCapG.rotation.x = -2.2;
-  // ...and Gus's beanie hangs there all night
+  // ...and Gus's toque hangs there all night
   const sb = new Part('Stand_Beanie');
   sb.sphere([0, 0, 0], .24, M.G_beanie, { upper: true, scale: [1.15, 1.06, .8], segs: 28, rings: 12 }); sb.cyl([0, 0, -.01], .274, .08, M.G_beanie, { segs: 32, scale: [1.12, 1.03, 1] }); sb.sphere([0, 0, .2], .05, M.G_scarfC);
   REF.standBeanie = sb.build('bedroom', { loc: [hx, hy, 1.66] }); REF.standBeanie.rotation.x = .25; REF.standBeanie.visible = false;
@@ -2342,9 +2342,9 @@ class Puppet {
       for (const side of [-1, 1]) new Part('patch').sphere([side * .01, .03, -s.fore * .25], .03, M.W_patch, { scale: [1, .5, 1.3] }).build('cast', { parent: this.arm[side].el });
     } else {
       const hair = new Part('yarn');
-      // yarn hair peeks out under the beanie brim at the sides and back only (never through the hat, never over the eyes)
+      // yarn hair peeks out under the toque brim at the sides and back only (never through the hat, never over the eyes)
       const hr = mulberry32(77);
-      // tucked low, under the beanie's thick cuff, so only the ends curl out below it
+      // tucked low, under the toque's thick cuff, so only the ends curl out below it
       for (let i = 0; i < 22; i++) { const a = -Math.PI * .1 + (i / 21) * Math.PI * 1.2, r = s.headR * .95;
         hair.sphere([Math.cos(a) * r * s.headScale[0] * .98, Math.sin(a) * r * .97, s.headR * .2 + hr() * .012], .032, M.G_hair, { scale: [1, 1, 1.2], segs: 8, rings: 6 }); }
       hair.build('cast', { parent: this.head });
@@ -3552,13 +3552,16 @@ const HUM_RE = /(^|[\s(\-–—"'])(?:hu?m+p+h+|h+m+|m{2,}|mm-?h+m+|uh-?h+u+h|hm
 function tidySay(text) {
   let t = String(text || '');
   t = t.replace(/\bpotter(ing|ed|s)\b/gi, (m, e) => (m[0] === 'P' ? 'Putter' : 'putter') + e.toLowerCase());
+  // Gus's hat is a toque, the Canadian word, never a beanie (said "took" with a long oo, rhyming with Luke)
+  t = t.replace(/\b([Bb])eanie(s?)\b/g, (m, b, s) => (b === 'B' ? 'Toque' : 'toque') + s);
   t = t.replace(HUM_RE, '$1\u0001').replace(/([.!?…]\s*)\u0001\s*([a-z])/g, (m, a, c) => a + c.toUpperCase()).replace(/[,;:]?\s*\u0001\s*$/, '.').replace(/\u0001/g, '').replace(/\s{2,}/g, ' ').replace(/^[\s,.…!?:;\-–—]+/, '').replace(/\s+([,.!?…])/g, '$1').trim();
   if (t && !/[a-z0-9]/i.test(t)) t = '';
   return t ? t.replace(/^(["'(]?)([a-z])/, (m, q, c) => q + c.toUpperCase()) : '';
 }
 // names the voices get wrong, spelled the way they are said (every voice, every path: lines, songs, prefetching)
 // Regina, Saskatchewan: ruh-JINE-uh (the middle like "line"), never re-JEE-na
-function sayNames(t) { return String(t).replace(/\bRegina\b/gi, 'Ruh-jine-uh'); }
+// toque (and tuque, touque): /tuːk/, rhyming with Luke, never "toke"
+function sayNames(t) { return String(t).replace(/\bRegina\b/gi, 'Ruh-jine-uh').replace(/\b(?:toque|tuque|touque)(s?)\b/gi, (m, s) => 'tooke' + s); }
 function speechText(text) {
   let t = tidySay(text);
   // "putter" is /ˈpʌt̬.ɚ/: Kokoro (in the browser, or the helper on the computer) gets the word's sounds set by hand;
@@ -6332,7 +6335,7 @@ const PLANET_TALKS = {
   neptune: { today: "Today's planet is Neptune.", open: [[W_, 'Neptune is the eighth planet, the farthest one from the Sun.', 'point:neptune'], [G_, 'The last one! The caboose!']],
     facts: [
       [[W_, 'Neptune is an ice giant, and it is a deep, beautiful blue.'], [G_, 'Blue like the ocean! But much, much colder.']],
-      [[W_, 'Neptune has the fastest winds in the solar system. More than two thousand kilometres an hour.'], [G_, 'Hold on to your hat! Especially if your hat is a beanie!']],
+      [[W_, 'Neptune has the fastest winds in the solar system. More than two thousand kilometres an hour.'], [G_, 'Hold on to your hat! Especially if your hat is a toque!']],
       [[W_, 'Neptune is so far away that you need a telescope to see it. Scientists found it with arithmetic first, in 1846, and then looked exactly where the numbers said.'], [G_, 'Math found a planet? I am going to do my math homework extra nice now.']],
       [[W_, 'One trip around the Sun takes Neptune about 165 of our years.'], [G_, 'So nobody has ever had a Neptune birthday!'], [W_, 'Not even Neptune. Since it was found in 1846, it has gone around the Sun just once. It finished in 2011.'], [G_, 'Happy first birthday, Neptune! You took your time.']],
       [[W_, 'Neptune\'s biggest moon, Triton, goes around it backwards.'], [G_, 'Backwards! Triton must be walking home the long way.']],
@@ -9679,7 +9682,7 @@ const vname = () => (store.get('viewer', '') || '').trim() || 'friend';
 
 const SHEET = {
   Wendell: `WENDELL: Gus's big brother, a young adult but an old soul, born in England and later moved to Canada (so a few English words slip in: flat, Mum, biscuit). Now and then he calls Gus "little brother" (fondly, not every time). A tall, lanky plum-purple felt puppet with a white puff of hair, round wire glasses and a mustard cardigan with elbow patches. Tidy, precise and easily flustered; secretly the softest heart in the flat. Loves his classical records (kept alphabetical) and his jazz records; his favourite record of all is "Rainy Typewriter" by The Teaspoon Trio, a soft, rainy-day jazz album he often puts on quietly in the background while he reads or tidies (@play_jazz), his postcard albums (postcards from faraway places: many sent by their Dad on his work travels, others from friends and other sources), reading, plain dry toast cut into four perfect squares, his dignified goldfish Mr. Fennimore (fed at exactly 8:00), routines and labels. His favourite TV show is "The Quiet Hour with Professor Plinth", a very slow show about one interesting rock. Speaks in complete, slightly formal sentences, sighs before bad news, and says just "Gus." when exasperated. He is careful, reliable and notices details everyone else misses. He is learning, little by little, that things can be a bit messy and still be okay, and he has his own calming tricks (a deep breath, straightening one small thing, 'one square at a time'). Never mean, never shouts in anger. He has never once seen the tiny family in the window planter (they dive underground the instant he looks, which isn't often) and he politely doubts they exist; he thinks Gus has a lively imagination.`,
-  Gus: `GUS: Wendell's little brother, around 12 years old, born in Ottawa after the family moved from England (so he sounds Canadian, unlike Wendell). Their Dad travels for work and sometimes sends postcards from around the world; a new postcard is a happy event for both brothers. Their Mum passed away not long ago: this is tender, and it is NEVER brought up, joked about or hinted at in ordinary storylines (only special, hand-written stories deal with it). Now and then he calls Wendell "big brother" (fondly, not every time). A short, round sky-blue fleece puppet with a mop of rust-coloured yarn hair, a crooked green knit beanie and freckles. Cheerful, bouncy and impulsive; always halfway through a scheme; hums constantly; loves terrible puns and jam on everything. Loves his rock and roll albums by made-up bands (The Gravel Kings, Danny Dynamo & the Sparkplugs, Lightning Biscuit), Sprocket (a soft, hand-stitched felt robot his mum sewed for him when he was little, with button eyes, a patched tummy and a little wind-up key in his back that makes him waddle; Gus's most treasured thing), and the loud cartoon "Captain Kaboom's Rocket Garage". Talks in quick bursts and trails off when a new idea arrives. He is creative, brave, full of energy, quick to notice feelings and amazing at fun ideas. He has his own helping tricks (Sprocket's wind-up timer, doing one thing at a time, a list Wendell draws with pictures). His catchphrase, when something wonderfully ridiculous happens, is "That's so silly. I love it!" (no more than once in a while). Notices when Wendell is sad before Wendell does. Never mean on purpose.`,
+  Gus: `GUS: Wendell's little brother, around 12 years old, born in Ottawa after the family moved from England (so he sounds Canadian, unlike Wendell). Their Dad travels for work and sometimes sends postcards from around the world; a new postcard is a happy event for both brothers. Their Mum passed away not long ago: this is tender, and it is NEVER brought up, joked about or hinted at in ordinary storylines (only special, hand-written stories deal with it). Now and then he calls Wendell "big brother" (fondly, not every time). A short, round sky-blue fleece puppet with a mop of rust-coloured yarn hair, a crooked green knit toque and freckles (he always calls it his toque, the Canadian word, never a beanie or a hat). Cheerful, bouncy and impulsive; always halfway through a scheme; hums constantly; loves terrible puns and jam on everything. Loves his rock and roll albums by made-up bands (The Gravel Kings, Danny Dynamo & the Sparkplugs, Lightning Biscuit), Sprocket (a soft, hand-stitched felt robot his mum sewed for him when he was little, with button eyes, a patched tummy and a little wind-up key in his back that makes him waddle; Gus's most treasured thing), and the loud cartoon "Captain Kaboom's Rocket Garage". Talks in quick bursts and trails off when a new idea arrives. He is creative, brave, full of energy, quick to notice feelings and amazing at fun ideas. He has his own helping tricks (Sprocket's wind-up timer, doing one thing at a time, a list Wendell draws with pictures). His catchphrase, when something wonderfully ridiculous happens, is "That's so silly. I love it!" (no more than once in a while). Notices when Wendell is sad before Wendell does. Never mean on purpose.`,
   family: `THE THIMBLEWHISTLES: a thumb-sized seed-folk family living under the flowers in the planter outside the living-room window, in an upturned plastic yogurt cup that Gus gave them (he cut a little door flap in it), with a crude hand-painted popsicle-stick sign that says "The Thimble-whistles". Their pet worm SALLY pops out of her hole now and then to drink from her bowl, which has SALLY printed on it. FENNEL the dad (worrier and tinkerer, always fixing the house), CLOVER the mum (practical and brave, decides when it is safe), SPRIG the older child (curious and daring, keeps trying to climb to the windowsill), HAZEL the younger child (shy and giggly, Gus's favourite), NUB the baby (mostly squeaks). High, squeaky voices; they call him "Big Gus" and the flat "the Great Indoors". Gus looks after their flower box with his dark green watering can (water_flowers); when he waters, the family pops open tiny paper cocktail umbrellas. Only Gus sees and talks with them; whenever Wendell glances at the flower box they dive underground in a flash, so Wendell doubts they exist and Gus is often left pointing at nothing.`
 };
 const GESTURES = ['wave', 'shrug', 'point', 'facepalm', 'clap', 'arms_crossed', 'hand_on_hip', 'nod', 'head_shake', 'thinking', 'jump', 'hug', 'double_take', 'turn_to_camera', 'air_guitar', 'conduct', 'cheer', 'slow_burn', 'adjust_glasses', 'fidget'];
@@ -10042,16 +10045,16 @@ const SCRIPTS = [
     S('Gus', 'And now we put it back in its sleeve, so the dust stays out.', 'nod'), S('Wendell', 'You remembered. Let us try again.', 'conduct', 'play_jazz', 'happy'),
     S('Gus', 'No more bop bop bop. Just bop.', 'nod', null, 'happy'), S('Wendell', 'Smooth as butter.', 'conduct', null, 'happy'),
     S('Gus', 'Still. I think we should have more toast. Just in case.', 'shrug', null, 'silly'), S('Wendell', 'Fine. Just in case.', 'nod', null, 'happy')] },
-  { id: 'beanie', title: 'Where Is My Beanie?', premise: "Gus's beanie goes missing", lesson: 'tidying up together', element: 'fridge', prop: 'cheese', lines: [
-    S('Gus', 'Wendell! My beanie! It is gone!', 'double_take', 'beanie_off', 'worried'), S('Wendell', 'Your head does look rather chilly.', 'thinking', null, 'surprised'),
+  { id: 'beanie', title: 'Where Is My Toque?', premise: "Gus's toque goes missing", lesson: 'tidying up together', element: 'fridge', prop: 'cheese', lines: [
+    S('Gus', 'Wendell! My toque! It is gone!', 'double_take', 'beanie_off', 'worried'), S('Wendell', 'Your head does look rather chilly.', 'thinking', null, 'surprised'),
     S('Gus', 'I always wear it. Always! Where did it go?', 'shrug', null, 'sad'), S('Wendell', 'Let us think. Where were you last?', 'thinking'),
     S('Gus', 'I was in the bedroom...', 'thinking', 'go_bedroom'), S('Wendell', 'Not on the bed. Not under the pillow.', 'head_shake', 'go_bedroom'),
     S('Gus', 'Then I went to the closet...', 'point', 'go_closet'), S('Wendell', 'Just coats, and the star trunk.', 'head_shake'),
     S('Gus', 'Then I was hungry. I got a bit of cheese.', 'thinking', 'go_fridge'), S('Wendell', 'Gus. Open the fridge.', 'point', null, 'thinking'),
-    S('Gus', 'My beanie! It was keeping the cheese company!', 'cheer', 'open_fridge', 'excited'), S('Gus', 'It is very cold. Brr.', 'shrug', 'beanie_on', 'silly'),
+    S('Gus', 'My toque! It was keeping the cheese company!', 'cheer', 'open_fridge', 'excited'), S('Gus', 'It is very cold. Brr.', 'shrug', 'beanie_on', 'silly'),
     S('Wendell', 'You must have put it down when you reached in.', 'nod', 'close_fridge'), S('Gus', 'I put things down and then my brain forgets.', 'shrug', null, 'sad'),
-    S('Wendell', 'My brain forgets too. That is why I have a spot for everything. My glasses go on the night table.', 'adjust_glasses'), S('Gus', 'So my beanie needs a spot. Like a beanie hook!', 'thinking', null, 'happy'),
-    S('Wendell', 'A hook by the door. Hat on the hook, every single time.', 'point', null, 'happy'), S('Gus', 'Everything in its right place. Even beanies.', 'nod', null, 'happy')] },
+    S('Wendell', 'My brain forgets too. That is why I have a spot for everything. My glasses go on the night table.', 'adjust_glasses'), S('Gus', 'So my toque needs a spot. Like a toque hook!', 'thinking', null, 'happy'),
+    S('Wendell', 'A hook by the door. Hat on the hook, every single time.', 'point', null, 'happy'), S('Gus', 'Everything in its right place. Even toques.', 'nod', null, 'happy')] },
   { id: 'opening', title: 'The Italian Game', premise: 'Wendell learns a chess opening from a book', lesson: 'trying new things', element: 'records', prop: 'book', lines: [
     S('Wendell', 'Gus, I have been reading about chess openings.', 'read', 'take_book'), S('Gus', 'A chess opening? Like opening a door?', 'thinking'),
     S('Wendell', 'Sort of. It is a good way to start a game. This one is called the Italian Game. It is hundreds of years old.', 'adjust_glasses'), S('Gus', 'Italian? Does it come with spaghetti?', 'shrug', null, 'silly'),
@@ -10701,7 +10704,7 @@ async function doAction(p, act) {
     }
     case 'sb': await sallyStep(p, arg); return;
     case 'tea': await teaStep(p, arg); return;              // Gus Makes a Cup of Tea, step by step      // Sally's Bigger Bowl, step by step
-    case 'beanie': if (GUS.beanie) { GUS.beanie.visible = arg !== 'off'; if (arg !== 'off') SFX.click(); } return;   // the missing-beanie story
+    case 'beanie': if (GUS.beanie) { GUS.beanie.visible = arg !== 'off'; if (arg !== 'off') SFX.click(); } return;   // the missing-toque story
     case 'map': if (arg.startsWith('point:')) await mapPointAt(p, arg.slice(6)); return;   // point at a place on the map of Canada
     case 'chart': await chartAction(p, arg); return;
     case 'lair': if (arg === 'go') await lairTrip(); else if (arg === 'preload') lairPreload(); else if (arg === 'basket') await basketFetch(); else if (arg === 'basketdown') await basketDown(); else if (arg === 'piefill') await pieFill(); else if (arg === 'piepass') await piePass(); else if (arg === 'piemash') await pieMash(); return;   // the secret lair (lair.js)
@@ -12267,10 +12270,10 @@ const CTALK = {
   pegasus: [['Wendell', 'See the four stars making a big square? That is the Great Square of Pegasus, the flying horse.', 'L'], ['Gus', 'A horse with wings! Where is his tail?'], ['Wendell', 'You have to imagine some of him. Constellations are pictures people made by joining up the stars.'], ['Gus', 'Dot to dot! My favourite.']],
   aries: [['Wendell', 'Those three stars are Aries, the ram.', 'L'], ['Gus', 'Baa. A very small ram.'], ['Wendell', 'Small, but famous. It is one of the twelve zodiac constellations. Every spring, the sun passes in front of it.']],
   lyra: [['Wendell', 'That bright blue-white star is Vega, in Lyra, the little harp.', 'L:Vega'], ['Gus', 'Can it play a song?'], ['Wendell', 'Not really. But in about twelve thousand years, Vega will be our North Star.', 'L'], ['Gus', "I'll set an alarm."]],
-  cygnus: [['Wendell', "That's Cygnus, the swan, flying along the Milky Way. Some people call it the Northern Cross.", 'L'], ['Gus', 'A swan made of stars. Fancy.'], ['Wendell', 'The star at its beak, Albireo, looks like one star. In a telescope it is two: one gold and one blue.', 'L:Albireo'], ['Gus', 'Gold and blue. Like my beanie and my jam!']],
+  cygnus: [['Wendell', "That's Cygnus, the swan, flying along the Milky Way. Some people call it the Northern Cross.", 'L'], ['Gus', 'A swan made of stars. Fancy.'], ['Wendell', 'The star at its beak, Albireo, looks like one star. In a telescope it is two: one gold and one blue.', 'L:Albireo'], ['Gus', 'Gold and blue. Like my toque and my jam!']],
   aquila: [['Wendell', 'That bright star is Altair, in Aquila the eagle.', 'L:Altair'], ['Gus', 'Does it fly fast?'], ['Wendell', 'It spins fast! Altair turns all the way around in about nine hours. It spins so fast, it bulges in the middle.'], ['Gus', 'Like me after pancakes.']],
   bootes: [['Wendell', 'Follow the curve of the Big Dipper handle... arc to Arcturus!', 'L:Arcturus'], ['Gus', 'Arc to Arcturus! That is fun to say.'], ['Wendell', "Arcturus is an orange giant. In 1933, its starlight was used to switch on the lights at the World's Fair in Chicago.", 'L'], ['Gus', 'A star that turned on the lights. Show-off.']],
-  coronaborealis: [['Wendell', 'That little half-circle is Corona Borealis, the northern crown.', 'L'], ['Gus', 'A crown! I would wear it over my beanie.'], ['Wendell', 'Its brightest star is Alphecca. Some call it the pearl of the crown.', 'L:Alphecca']],
+  coronaborealis: [['Wendell', 'That little half-circle is Corona Borealis, the northern crown.', 'L'], ['Gus', 'A crown! I would wear it over my toque.'], ['Wendell', 'Its brightest star is Alphecca. Some call it the pearl of the crown.', 'L:Alphecca']],
   leo: [['Wendell', 'See the stars like a backwards question mark? That is the mane of Leo, the lion.', 'L'], ['Gus', 'Roar! A very curious lion.'], ['Wendell', "The bright one at the bottom is Regulus, the lion's heart. Every November, the Leonid shooting stars seem to come from here.", 'L:Regulus']],
   scorpius: [['Wendell', 'Low in the south, that red star is Antares, the heart of Scorpius.', 'L:Antares'], ['Gus', 'It looks a bit like Mars.'], ['Wendell', 'That is what its name means: rival of Mars. It is a huge red star.', 'L']],
   sagittarius: [['Wendell', 'Those stars make a teapot. It is part of Sagittarius.', 'L'], ['Gus', 'Is the tea ready?'], ['Wendell', 'Above the spout is the middle of our own galaxy, the Milky Way. Like steam coming out of the pot.']]
@@ -12391,7 +12394,7 @@ async function bedtime() {
     await performLine({ who: 'Gus', say: 'Minty!', e: 'excited' });
     await performLine({ who: 'Wendell', say: 'Very minty. Now, nightcaps.', g: 'nod' });
     await goTo(GUS, 'bMid'); await hatSwap(GUS, true);
-    await performLine({ who: 'Gus', say: 'Goodnight, beanie. See you in the morning.', g: 'wave', e: 'happy' });
+    await performLine({ who: 'Gus', say: 'Goodnight, toque. See you in the morning.', g: 'wave', e: 'happy' });
     await hatSwap(WEN, true);
     await performLine({ who: 'Wendell', say: 'And on goes the sensible hat.', g: 'adjust_glasses', e: 'prim' });
     // glasses off before bed, so they don't get bent in the night: sometimes Gus has to remind him
@@ -12503,7 +12506,7 @@ async function morningWake() {
     await outOfBed(GUS);
     SHOW.camLock = false;
     await Promise.all([hatSwap(WEN, false), sleep(1800).then(() => hatSwap(GUS, false))]);
-    await performLine({ who: 'Gus', say: 'Morning, beanie! I missed you.', g: 'hat', e: 'happy' });
+    await performLine({ who: 'Gus', say: 'Morning, toque! I missed you.', g: 'hat', e: 'happy' });
     await goTo(WEN, 'night'); await nightstandGlasses(WEN, true);
     await performLine({ who: 'Wendell', say: pickR(['Glasses on. Ah. There you are, morning.', 'Much better. Everything has edges again.', 'Good morning, glasses. Not a single bend.']), e: 'happy' });
     for (const p of [WEN, GUS]) { await p.walkPath([[BEDS[p.name].sitX, BEDS[p.name].standY]]); p.faceToward(BEDS[p.name].sitX, BEDS[p.name].y); p.play('reach'); quilt(p.name, 1, 0); await sleep(700); }
