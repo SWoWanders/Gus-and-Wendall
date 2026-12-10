@@ -9351,30 +9351,61 @@ async function lairVisit(say, shot) {
 }
 
 // ---- the potato basket: in the bottom cupboard by the sink (the foil cupboard), carried by its handle ----
+// the potato basket: a small oval willow hand basket. Flared woven sides over upright stakes, a cane-wrapped rim,
+// a foot ring, and a tall bentwood handle with a spiral binding, lashed to the rim at each end
+function basketWeaveTex() {
+  const { ctx: c, tex } = canvasTex(256, 128), row = 16;
+  c.fillStyle = '#5e4022'; c.fillRect(0, 0, 256, 128);
+  for (let r = 0; r < 8; r++) for (let k = -1; k < 9; k++) {           // strands pass over one stake, under the next; rows alternate
+    const x = k * 32 + (r % 2 ? 16 : 0), y = r * row, gr = c.createLinearGradient(0, y, 0, y + row);
+    gr.addColorStop(0, '#9c7240'); gr.addColorStop(.35, '#d8b071'); gr.addColorStop(.7, '#c09456'); gr.addColorStop(1, '#7d5a30');
+    c.fillStyle = gr; c.beginPath(); c.roundRect(x + 1, y + 1.5, 30, row - 3, 6); c.fill();
+    c.strokeStyle = 'rgba(80,52,24,.35)'; c.lineWidth = 1; for (let l = 0; l < 3; l++) { c.beginPath(); c.moveTo(x + 4 + l * 9, y + 4 + l); c.lineTo(x + 12 + l * 9, y + 5 + l); c.stroke(); }
+  }
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(7, 1); tex.anisotropy = 4; tex.needsUpdate = true; return tex;
+}
+function basketWrapTex() {
+  const { ctx: c, tex } = canvasTex(64, 16);
+  for (let i = -2; i < 12; i++) { const gr = c.createLinearGradient(i * 8, 0, i * 8 + 8, 16); gr.addColorStop(0, '#8a6236'); gr.addColorStop(.5, '#d9b277'); gr.addColorStop(1, '#8a6236');
+    c.fillStyle = gr; c.beginPath(); c.moveTo(i * 8, 16); c.lineTo(i * 8 + 6, 0); c.lineTo(i * 8 + 13, 0); c.lineTo(i * 8 + 7, 16); c.fill(); }
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(40, 1); tex.needsUpdate = true; return tex;
+}
 function buildPotatoBasket() {
   if (ITEMS.potato_basket) return ITEMS.potato_basket;
-  const P = new Part('Potato_Basket', .002), wick = M.Wicker || mat('Wicker', '#B98A4E', .85), wickD = M.WickerDark || mat('WickerDark', '#8E6534', .85);
-  P.cyl([0, 0, .065], .15, .13, wick, { segs: 20, r2: .12, caps: false }).cyl([0, 0, .004], .12, .008, wickD, { segs: 20 });
-  for (let i = 0; i < 3; i++) P.cyl([0, 0, .025 + i * .04], .125 + i * .009, .008, wickD, { segs: 20, caps: false });
-  P.cyl([0, 0, .13], .152, .012, wickD, { segs: 20, caps: false });
-  const arc = []; for (let i = 0; i <= 10; i++) { const a = Math.PI * i / 10; arc.push([Math.cos(a) * .145, 0, .13 + Math.sin(a) * .15]); } P.path(arc, .009, wickD, { segs: 8 });
+  const OV = 1.3, RB = .096, RT = .122, H = .126;                        // oval (long along x), bottom and top radius, rim height
+  const weave = new THREE.MeshStandardMaterial({ name: 'BasketWeave', map: basketWeaveTex(), roughness: .82, side: THREE.DoubleSide });
+  const wrap = new THREE.MeshStandardMaterial({ name: 'BasketWrap', map: basketWrapTex(), roughness: .75 });
+  const cane = mat('BasketCane', '#b88a4f', .7), caneD = mat('BasketCaneDark', '#7a5530', .8);
+  const P = new Part('Potato_Basket', .002);
+  P.cyl([0, 0, .008 + (H - .008) / 2], RB, H - .008, weave, { segs: 48, r2: RT, caps: false, scale: [OV, 1, 1] });     // woven sides
+  P._add(new THREE.CircleGeometry(RB, 48), weave, mtx([0, 0, .009], [0, 0, 0], [OV, 1, 1]));                              // woven floor
+  P._add(new THREE.TorusGeometry(RB, .007, 8, 56), caneD, mtx([0, 0, .007], [0, 0, 0], [OV, 1, 1]));                      // foot ring
+  for (let i = 0; i < 20; i++) {                                                                                           // upright stakes
+    const a = 2 * Math.PI * (i + .5) / 20, o = .0035;
+    P.rod([(RB + o) * OV * Math.cos(a), (RB + o) * Math.sin(a), .012], [(RT + o) * OV * Math.cos(a), (RT + o) * Math.sin(a), H - .006], .0032, cane, 6);
+  }
+  const rimCurve = new THREE.EllipseCurve(0, 0, RT * OV, RT, 0, 2 * Math.PI), rimPts = rimCurve.getPoints(80).map(p => V(p.x, p.y, H));
+  P._add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rimPts, true), 120, .011, 10, true), wrap, null);              // cane-wrapped rim
+  // the handle: a bentwood arch springing from the ends of the oval, with a spiral cane binding
+  const HX = RT * OV - .004, HT = .28, arc = t => V(HX * Math.cos(Math.PI * t), 0, H + (HT - H) * Math.sin(Math.PI * t));
+  const hc = new THREE.CatmullRomCurve3(Array.from({ length: 25 }, (_, i) => arc(i / 24)));
+  P._add(new THREE.TubeGeometry(hc, 64, .0095, 10, false), cane, null);
+  const helix = []; for (let i = 0; i <= 260; i++) { const t = i / 260, p = hc.getPoint(t), tg = hc.getTangent(t), n = V(-tg.z, 0, tg.x).normalize(), ph = t * 2 * Math.PI * 26;
+    helix.push(p.add(n.multiplyScalar(.0105 * Math.cos(ph))).add(V(0, .0105 * Math.sin(ph), 0))); }
+  P._add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(helix), 900, .0026, 5, false), caneD, null);
+  for (const sx of [-1, 1]) {                                                                                              // lashings where handle meets rim
+    for (let k = 0; k < 4; k++) P._add(new THREE.TorusGeometry(.0145, .0028, 6, 16), caneD, mtx([sx * (HX - .002), -.012 + k * .008, H - .002], [90, 0, 0], [1, 1, 1]));
+  }
   const fx = KX.foilHome, home = [fx.x + .06, fx.y + .03 - .22, .1];
   const g = P.build('kitchen', { loc: home });
-  // Stephen's CC0 "Market Weave" basket replaces the simple one as soon as it loads (merged into one mesh per material)
-  const simple = [...g.children];
-  new GLTFLoader().load('models/potato-basket.glb', gl => {
-    const m = gl.scene; m.updateMatrixWorld(true); const byMat = new Map();
-    m.traverse(o => { if (!o.isMesh) return; const geo = o.geometry.index ? o.geometry.clone() : o.geometry.clone(); geo.applyMatrix4(o.matrixWorld);
-      for (const k of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(k)) geo.deleteAttribute(k);
-      if (!geo.attributes.uv) geo.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2));
-      const geo2 = geo.index ? geo : geo; (byMat.get(o.material) || byMat.set(o.material, []).get(o.material)).push(geo2); });
-    const w = new THREE.Group(); w.rotation.x = Math.PI / 2; w.scale.setScalar(.7);
-    for (const [mt, gs] of byMat) { const idx = gs.every(x => x.index), all = idx ? gs : gs.map(x => x.index ? x.toNonIndexed() : x); const mg = mergeGeometries(all, false); if (!mg) continue;
-      const mesh = new THREE.Mesh(mg, mt); mesh.castShadow = true; mesh.receiveShadow = true; w.add(mesh); }
-    simple.forEach(o => { o.visible = false; }); g.add(w);
-  }, undefined, () => {});
-  const potM = mat('BasketPotato', '#a87a45', .9); LAIR.potatoes = [];
-  for (const [x, y, z] of [[-.05, -.03, .06], [.05, .03, .06], [.03, -.06, .1], [-.04, .05, .1]]) { const p = new THREE.Mesh(new THREE.SphereGeometry(.045, 10, 7), potM); p.scale.set(1.25, 1, .8); p.position.set(x, y, z); p.visible = false; g.add(p); LAIR.potatoes.push(p); }
+  // four lumpy potatoes: two on the floor, two resting on top and peeking over the rim
+  const potM = mat('BasketPotato', '#94643a', .92); LAIR.potatoes = [];
+  const lumpy = seed => { const gg = new THREE.SphereGeometry(.045, 16, 11), p = gg.attributes.position; let s = seed;
+    const rnd = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; }, bumps = Array.from({ length: 5 }, () => [V(rnd() - .5, rnd() - .5, rnd() - .5).normalize(), .06 + rnd() * .08]);
+    for (let i = 0; i < p.count; i++) { const v = V(p.getX(i), p.getY(i), p.getZ(i)), d = v.clone().normalize(); let k = 1; for (const [b, h] of bumps) k += h * Math.max(0, d.dot(b)) ** 3; v.multiplyScalar(k); p.setXYZ(i, v.x, v.y, v.z); }
+    gg.computeVertexNormals(); return gg; };
+  [[-.056, .004, .043, .3], [.056, -.006, .043, -.4], [-.012, .03, .094, 1.1], [.03, -.03, .1, 2]].forEach(([x, y, z, r], i) => {
+    const p = new THREE.Mesh(lumpy(17 + i * 31), potM); p.scale.set(1.25, .98, .8); p.rotation.set(i * .3, i * .2, r); p.position.set(x, y, z); p.castShadow = true; p.visible = false; g.add(p); LAIR.potatoes.push(p); });
   regItem('potato_basket', g, 'the potato basket');
   return ITEMS.potato_basket;
 }
@@ -13047,7 +13078,7 @@ function init() {
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { ITEMS, MIC, WEN, GUS, LAIR, lairTrip, lairPreload, bookcaseTo, shaftRide, lairDark, CHART, chartChange, chartPoint, chartAction, chartSet, tvTime, bathPrivacy, bathDoor, TALK, letterStep, LET, lettersReset, fillCanAtSink, kitchenTap, waterFlowers, stoolUp, stoolDown, fetchStool, returnStool, turnTaps, pourBubbleBath, BATH, BUB, teaStep, TEA, sallyStep, KX, setDown, ITEMS, wbErase, wbWrite, WB, SFX, tuckIn, morningWake, nightLoop, showTitle, hideTitle, titleGag, titleShot, TITLE, KOKO, sprocketNear, performLine, M, KLAB, speak, wrongSleeveSkit, albumNamed, previewDreamOnly, recResetInstant, REC, RC, playRecordCareful, stopRecordCareful, putRecordAway, startAlbumMusic, biscuitRecordSkit, biscuitDream, FANT, HOWL, REAL, fantLoad, recShot, laserGrab, laserDrop, bedQuilt, pressMagicButton, CREAK: CREAK_OGG, SFX, BG, BG_TUNE, JAZZ, bgMusicTick, TVS, parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, freeSpot, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { ITEMS, MIC, WEN, GUS, LAIR, LB, lairTrip, lairPreload, bookcaseTo, shaftRide, lairDark, CHART, chartChange, chartPoint, chartAction, chartSet, tvTime, bathPrivacy, bathDoor, TALK, letterStep, LET, lettersReset, fillCanAtSink, kitchenTap, waterFlowers, stoolUp, stoolDown, fetchStool, returnStool, turnTaps, pourBubbleBath, BATH, BUB, teaStep, TEA, sallyStep, KX, setDown, ITEMS, wbErase, wbWrite, WB, SFX, tuckIn, morningWake, nightLoop, showTitle, hideTitle, titleGag, titleShot, TITLE, KOKO, sprocketNear, performLine, M, KLAB, speak, wrongSleeveSkit, albumNamed, previewDreamOnly, recResetInstant, REC, RC, playRecordCareful, stopRecordCareful, putRecordAway, startAlbumMusic, biscuitRecordSkit, biscuitDream, FANT, HOWL, REAL, fantLoad, recShot, laserGrab, laserDrop, bedQuilt, pressMagicButton, CREAK: CREAK_OGG, SFX, BG, BG_TUNE, JAZZ, bgMusicTick, TVS, parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, freeSpot, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
