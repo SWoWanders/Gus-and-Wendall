@@ -2206,7 +2206,7 @@ const FINGERING = { C: [[2, 3, 3]], Am: [[1, 0, 2]], F: [[0, 2, 1], [1, 0, 2]], 
   Dm: [[0, 2, 1], [1, 0, 2], [2, 1, 2]], Em: [[0, 3, 2], [1, 2, 3], [2, 1, 4]], Gm: [[0, 3, 1], [1, 1, 2], [2, 2, 3]], C7: [[0, 3, 1]], Bb: [[0, 2.5, 1], [1, 1, 2], [2, 0, 3]] };
 const _fk = { m: new THREE.Matrix4(), a: new THREE.Vector3(), b: new THREE.Vector3(), c: new THREE.Vector3(), d: new THREE.Vector3(), q: new THREE.Quaternion(), x: new THREE.Vector3(), y: new THREE.Vector3(), z: new THREE.Vector3() };
 const UKE_POSE = [-1.0, -.15, -.85, -.3, -.8, -1.0];   // fretting arm reaches along the neck, strumming hand rests over the soundhole
-const GRIP_AT = { potato_basket: .97, pointer: .9, kettle: .9, teapot: .62, milk_jug: .62, footstool: .95, tea_cosy: .8, stand_w: .3, stand_g: .22, watering_can: .88, toast: .3, book: .5, toothbrush: .3, carrot: .5, sprocket: .5, leftovers: .5 };   // where on the thing the hand closes (0 bottom, 1 top)
+const GRIP_AT = { potato_basket: .97, masher: .88, pointer: .9, kettle: .9, teapot: .62, milk_jug: .62, footstool: .95, tea_cosy: .8, stand_w: .3, stand_g: .22, watering_can: .88, toast: .3, book: .5, toothbrush: .3, carrot: .5, sprocket: .5, leftovers: .5 };   // where on the thing the hand closes (0 bottom, 1 top)
 const GRIP_YAW = { book: Math.PI / 2, carrot: Math.PI / 2 };
 // ---- sitting properly on the sofa ----
 // The sofa (p3: buildSeating at [1.5, 2.0], turned 90°) has its seat cushions' top at .55 and their front edge at x 1.94; the
@@ -2940,14 +2940,14 @@ function applyLight() {
 // ============================================================================
 // SOUND — speech, effects and music (all generated in the browser)
 // ============================================================================
-let AC, master, musicGain, sfxGain;
+let AC, master, masterLim, musicGain, sfxGain;
 function initAudio() {
   if (AC) return;
   // 'balanced' gives the audio a slightly bigger buffer, so the phone's speech voice and the music can run together without crackling
   try { AC = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'balanced' }); } catch { AC = new (window.AudioContext || window.webkitAudioContext)(); }
   // a gentle limiter at the very end, so loud moments squash softly instead of clipping
   const lim = AC.createDynamicsCompressor(); lim.threshold.value = -10; lim.knee.value = 8; lim.ratio.value = 6; lim.attack.value = .004; lim.release.value = .2;
-  master = AC.createGain(); master.connect(lim); lim.connect(AC.destination);
+  master = AC.createGain(); master.connect(lim); lim.connect(AC.destination); masterLim = lim;
   musicGain = AC.createGain(); musicGain.gain.value = store.get('volM', .35); musicGain.connect(master);
   sfxGain = AC.createGain(); sfxGain.gain.value = store.get('volS', .6); sfxGain.connect(master);
   setTimeout(() => LAUGH.load(), 1500);
@@ -8985,14 +8985,28 @@ function buildLairScene(g) {
     const bulb = new THREE.Mesh(new THREE.SphereGeometry(.08, 10, 8), warmBulb); bulb.position.set(X0 + .8, Yc, 2.45); g.add(bulb);
     LB.cellar = { x: X0, y: Yc };
   }
-  // ---- the giant nickel on its stone ----
-  { const X = 3.3, Y = 1.9, nk = P('Lair_Nickel');
+  // ---- the giant nickel (Stephen's relief model) on its display stone ----
+  { const X = 3.3, Y = 1.9, Z = 2.12, R = 1.0, nk = P('Lair_Nickel');
     nk.box([X, Y, .45], [1.6, 1.1, .9], stone); nk.box([X, Y - .75, .15], [1.6, .4, .3], stoneD); nk.box([X, Y - .55, .4], [1.6, .3, .2], stoneD);
-    nk.box([X, Y + .05, 1.0], [1.8, .5, .2], brass);
-    nk.cyl([X, Y, 2.15], 1.05, .14, mat('LairNickelRim', '#a9aeb4', .35, .9), { segs: 64, rot: [90, 0, 0] });
+    nk.box([X, Y + .02, .96], [1.5, .55, .12], woodD); nk.box([X, Y + .02, 1.05], [1.3, .45, .06], brass);
+    for (const s of [-1, 1]) { nk.box([X + s * .62, Y + .02, 1.22], [.1, .26, .34], brass); nk.sphere([X + s * .62, Y + .02, 1.42], .07, brass, { segs: 12, rings: 8 }); }
     nk.build(null, { parent: g });
-    const face = mat('LairNickelFace', '#ffffff', .4, .6); face.map = lbCoinTex();
-    for (const s of [-1, 1]) { const d = new THREE.Mesh(new THREE.CircleGeometry(1.0, 64), face); d.rotation.set(s < 0 ? Math.PI / 2 : -Math.PI / 2, 0, s < 0 ? 0 : Math.PI, 'ZXY'); d.position.set(X, Y + s * .075, 2.15); g.add(d); }
+    const nickel = new THREE.MeshStandardMaterial({ color: '#aab0b7', metalness: .8, roughness: .36, envMap: scene.environment, envMapIntensity: .9 });
+    const coin = new THREE.Group(); coin.name = 'Lair_NickelCoin'; coin.position.set(X, Y, Z); coin.rotation.x = Math.PI / 2; g.add(coin);
+    // the smooth edge, the plain back and a rounded rim (the model's rough edge and unfinished back stay hidden)
+    const T = .05, edge = new THREE.Mesh(new THREE.CylinderGeometry(R, R, T * 2, 96, 1, true), nickel); edge.rotation.x = Math.PI / 2; coin.add(edge);
+    const back = new THREE.Mesh(new THREE.CircleGeometry(R, 96), nickel); back.rotation.y = Math.PI; back.position.z = -T; coin.add(back);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(R - .012, .03, 12, 128), nickel); rim.position.z = T; coin.add(rim);
+    const im = new Image(); im.onload = () => {
+      const N = im.width, c = document.createElement('canvas'); c.width = c.height = N; const cx = c.getContext('2d'); cx.drawImage(im, 0, 0); const px = cx.getImageData(0, 0, N, N).data;
+      const S = 260, Rc = R * .955, pos = [], idx = [], map = new Int32Array((S + 1) * (S + 1)).fill(-1), k = Rc / 44 * 1.1;
+      for (let j = 0; j <= S; j++) for (let i = 0; i <= S; i++) { const x = (i / S * 2 - 1) * R, y = (1 - j / S * 2) * R; if (Math.hypot(x, y) > Rc + 2 * R / S) continue;
+        const xu = Math.max(-44, Math.min(44, x / Rc * 44)), yu = Math.max(-44, Math.min(44, y / Rc * 44)), u = Math.round((xu + 46) / 92 * (N - 1)), v = Math.round((46 - yu) / 92 * (N - 1));
+        const r = Math.hypot(x, y), cl = r > Rc ? Rc / r : 1; map[j * (S + 1) + i] = pos.length / 3; pos.push(x * cl, y * cl, T + ((px[(v * N + u) * 4] * 256 + px[(v * N + u) * 4 + 1]) / 65535 * 4.2 + 1 - 3) * k); }
+      for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) { const a = map[j * (S + 1) + i], b = map[j * (S + 1) + i + 1], c2 = map[(j + 1) * (S + 1) + i], d = map[(j + 1) * (S + 1) + i + 1]; if (a < 0 || b < 0 || c2 < 0 || d < 0) continue; idx.push(a, c2, b, b, c2, d); }
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals();
+      const face = new THREE.Mesh(geo, nickel); face.castShadow = true; coin.add(face);
+    }; im.src = 'models/nickel-height.png';
     lbPanel(g, lbSign('FOR SAVING\nSUDBURY', 512, 220, '#2a1a08', '#d4a84a', 'bold 64px Georgia, serif'), .7, .3, [X, Y - .56, .5], 0, false);
     const nl = new THREE.SpotLight('#fff2d8', 6, 7, .5, .4, 1); nl.position.set(X - 1.2, Y - 2.6, 4.2); nl.target.position.set(X, Y, 2.1); g.add(nl, nl.target);
   }
@@ -9076,10 +9090,39 @@ function lairGroup() {
 }
 // the lift doors in the lair: slide open or shut
 function lairDoors(open, ms = 1400) {
-  const E = LB.elev; if (!E || !E.doors) return Promise.resolve(); try { tone(open ? 220 : 180, ms / 1000, 'sawtooth', .02, 0, sfxGain, open ? 160 : 120); } catch {}
+  const E = LB.elev; if (!E || !E.doors) return Promise.resolve(); liftPlay('door', { vol: open ? .85 : .55 });
   const from = E.doors.map(d => d.position.x), t0 = performance.now();
   return new Promise(res => { const k = () => { const u = Math.min(1, (performance.now() - t0) / ms), e = u * u * (3 - 2 * u);
     E.doors.forEach((d, i) => { d.position.x = from[i] + ((open ? d.userData.open : d.userData.closed) - from[i]) * e; }); if (u < 1) requestAnimationFrame(k); else res(); }; k(); });
+}
+// ---- the cavern: everything heard down here rings round a huge stone hall, and water drips from the roof ----
+const CAVE = { send: null, drip: 0 };
+function caveIR(sec = 4.2) {
+  const sr = AC.sampleRate, n = Math.floor(sr * sec), b = AC.createBuffer(2, n, sr);
+  for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); let lp = 0;
+    for (let i = 0; i < n; i++) { const t = i / sr, w = Math.random() * 2 - 1; lp += (w - lp) * (.18 + .5 * Math.exp(-t * 1.5)); d[i] = lp * Math.exp(-t * 1.55) * (t < .012 ? t / .012 : 1); }
+    for (const [ms, a] of [[37, .5], [61, .38], [93, .3], [131, .24], [187, .18], [241, .14]]) { const k = Math.floor(ms / 1000 * sr * (ch ? 1.07 : 1)); if (k < n) d[k] += a * (ch ? -1 : 1); } }
+  return b;
+}
+function caveFx(on) {
+  if (typeof AC === 'undefined' || !AC || !master || !masterLim) return;
+  if (!CAVE.send) { const send = AC.createGain(), pre = AC.createDelay(.2), cv = AC.createConvolver(), lp = AC.createBiquadFilter(), wet = AC.createGain();
+    send.gain.value = 0; pre.delayTime.value = .045; cv.buffer = caveIR(); lp.type = 'lowpass'; lp.frequency.value = 3200; wet.gain.value = .9;
+    master.connect(send); send.connect(pre); pre.connect(cv); cv.connect(lp); lp.connect(wet); wet.connect(masterLim); CAVE.send = send; }
+  const t = AC.currentTime; CAVE.send.gain.cancelScheduledValues(t); CAVE.send.gain.setValueAtTime(CAVE.send.gain.value, t); CAVE.send.gain.linearRampToValueAtTime(on ? .55 : 0, t + (on ? .6 : 1.2));
+  clearTimeout(CAVE.drip); if (on) caveDrip();
+}
+// one water drop: a tiny tick, then the little rising 'plink' of a bubble, somewhere off to one side
+function caveDrip() {
+  CAVE.drip = setTimeout(caveDrip, 1400 + Math.random() * 4200);
+  if (!LAIR.saved || !LAIR.group || !LAIR.group.visible || !AC) return;
+  try { const t = AC.currentTime + .02, o = AC.createOscillator(), g = AC.createGain(), p = AC.createStereoPanner ? AC.createStereoPanner() : null, f0 = 700 + Math.random() * 900, v = .05 + Math.random() * .07;
+    o.type = 'sine'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f0 * (1.9 + Math.random() * .8), t + .06);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .004); g.gain.exponentialRampToValueAtTime(.0005, t + .09);
+    o.connect(g); if (p) { p.pan.value = Math.random() * 1.6 - .8; g.connect(p); p.connect(sfxGain); } else g.connect(sfxGain); o.start(t); o.stop(t + .12);
+    if (Math.random() < .35) { const o2 = AC.createOscillator(), g2 = AC.createGain(), t2 = t + .18 + Math.random() * .25, f2 = f0 * 1.3; o2.frequency.setValueAtTime(f2, t2); o2.frequency.exponentialRampToValueAtTime(f2 * 2, t2 + .05);
+      g2.gain.setValueAtTime(0, t2); g2.gain.linearRampToValueAtTime(v * .5, t2 + .004); g2.gain.exponentialRampToValueAtTime(.0005, t2 + .07); o2.connect(g2); g2.connect(p || sfxGain); o2.start(t2); o2.stop(t2 + .1); }
+  } catch {}
 }
 // ---- the flat hides, the lair (or the shaft) shows; every other light goes dark until they come back ----
 function lairDark(on) {
@@ -9088,13 +9131,13 @@ function lairDark(on) {
     for (const k of ['arch', 'ext', 'living', 'kitchen', 'bedroom', 'bath', 'props', 'light']) { s.vis[k] = COLL[k].visible; COLL[k].visible = false; }
     scene.traverse(o => { if (o.isLight && !lairOwns(o)) { s.lights.push([o, o.intensity]); o.intensity = 0; } });
     const sky = scene.getObjectByName('Sky_Backdrop'); if (sky) { s.sky = sky.visible; sky.visible = false; }
-    scene.background = new THREE.Color('#030308'); scene.fog = null;
+    scene.background = new THREE.Color('#030308'); scene.fog = null; caveFx(true);
   } else if (!on && LAIR.saved) {
     const s = LAIR.saved; LAIR.saved = null;
     for (const k in s.vis) COLL[k].visible = s.vis[k];
     for (const [o, i] of s.lights) o.intensity = i;
     const sky = scene.getObjectByName('Sky_Backdrop'); if (sky && s.sky !== undefined) sky.visible = s.sky;
-    if (s.bg) scene.background = s.bg; scene.fog = s.fog; scene.environment = s.env; applyLight();
+    if (s.bg) scene.background = s.bg; scene.fog = s.fog; scene.environment = s.env; applyLight(); caveFx(false);
   }
 }
 function lairOwns(o) { for (let p = o; p; p = p.parent) if (p === LAIR.group || p === LAIR.shaft) return true; return false; }
@@ -9144,6 +9187,15 @@ function buildLairBits() {
   const hole = new THREE.Mesh(new THREE.PlaneGeometry(BOOKCASE.x1 - BOOKCASE.x0, BOOKCASE.y1 - BOOKCASE.y0), new THREE.MeshBasicMaterial({ color: '#050505' }));
   hole.position.set(BOOKCASE.xc, (BOOKCASE.y0 + BOOKCASE.y1) / 2, .002); hole.visible = false; COLL.living.add(hole); LAIR.hole = hole;
 }
+// the lift's own sounds (Stephen's mix: a real elevator travelling, with a futuristic hum under it; and a muffled bell)
+const LIFT_SND = {};
+function liftBuf(name) { if (typeof AC === 'undefined' || !AC) return Promise.resolve(null); if (!LIFT_SND[name]) LIFT_SND[name] = fetch(`sounds/lift-${name}.m4a`).then(r => r.arrayBuffer()).then(b => AC.decodeAudioData(b)).catch(() => null); return LIFT_SND[name]; }
+async function liftPlay(name, { loop = false, vol = .8 } = {}) {
+  const b = await liftBuf(name); if (!b || !AC) return null;
+  const src = AC.createBufferSource(), g = AC.createGain(); src.buffer = b; src.loop = loop; if (loop) { src.loopStart = 1.2; src.loopEnd = 13.8; }
+  g.gain.value = vol; src.connect(g).connect(sfxGain); src.start(); return { src, g };
+}
+function liftStop(h, fade = .9) { if (!h || !AC) return; try { const t = AC.currentTime; h.g.gain.cancelScheduledValues(t); h.g.gain.setValueAtTime(h.g.gain.value, t); h.g.gain.linearRampToValueAtTime(0, t + fade); h.src.stop(t + fade + .05); } catch {} }
 const lairRumble = (s = 3) => { try { noise(s, .22, 0, 150, 'lowpass'); tone(42, s, 'sawtooth', .05, 0, sfxGain, 38); } catch {} };
 const lairDing = () => { try { tone(1318, .5, 'sine', .09); tone(1046, .7, 'sine', .08, .18); } catch {} };
 function walkRaw(p, pts) { return new Promise(res => { if (p.posture !== 'stand') p.stand(); p.endMove(); p.move = { pts, i: 0, resolve: res, t0: performance.now(), best: 1e9 }; }); }
@@ -9195,9 +9247,10 @@ async function shaftRide(dir, waitFor, minMs = 7000) {
 }
 // ---- the whole trip: called from the potato skit ----
 async function lairTrip() {
+  if (lairQ('skipLair')) { basketPotatoes(4); return; }       // testing: ?skipLair=1 skips the trip itself
   const say = async (who, text, e = 'happy', g = null) => { const L = guardLine({ who, say: text, e, g }, null); if (L) { SHOW.camLock = true; await performLine(L); } };
   const shot = (p, l, cut = true) => { SHOW.camLock = true; DIRECTOR.set(V(...p), V(...l), cut); };
-  buildLairBits(); lairGroup(); const loaded = lairPreload();
+  buildLairBits(); lairGroup(); const loaded = lairPreload(); for (const n of ['down', 'up', 'bell', 'door']) liftBuf(n);
   await Promise.all([WEN.holding[1] === 'potato_basket' || WEN.holding[-1] === 'potato_basket' ? null : putAwayHeld(WEN), sleep(300).then(() => putAwayHeld(GUS))]);   // Wendell keeps the potato basket
   LAIR.ride = true;
   try {
@@ -9218,9 +9271,9 @@ async function lairTrip() {
     for (const p of [WEN, GUS]) { p.root.position.z = .004; setHeading(p, -Math.PI / 2); }
     await say('Wendell', 'Cellar, please.', 'prim');
     WEN.faceToward(B.x1, .75); WEN.reach2 = { side: -1, on: true, grip: .2, point: true, target: RW(V(B.x1 - .03, .75, 1.08)), lean: .2 }; await sleep(650);
-    LAIR.red.position.x = -.004; SFX.click(); lairDing(); await sleep(300); LAIR.red.position.x = -.012; if (WEN.reach2) WEN.reach2.on = false;
+    LAIR.red.position.x = -.004; SFX.click(); await sleep(300); LAIR.red.position.x = -.012; if (WEN.reach2) WEN.reach2.on = false;
     setHeading(WEN, -Math.PI / 2); await sleep(400);
-    lairRumble(3.5); await bookcaseMove(-B.top - 2.2, 3600, [WEN, GUS]);
+    LAIR.snd = await liftPlay('down', { loop: true }); await bookcaseMove(-B.top - 2.2, 3600, [WEN, GUS]);
     // 3. the shaft (the lair finishes loading while they ride)
     await shaftRide(1, loaded, 6500);
     await say('Gus', pickR(['Whee!', 'My tummy went upside down!']), 'excited');
@@ -9231,13 +9284,13 @@ async function lairTrip() {
     lairDark(false);
     for (const [p, y] of [[GUS, .5], [WEN, 1.0]]) { p.endMove(); p.root.position.set(B.xc, y, -2.2 + .004); setHeading(p, -Math.PI / 2); }
     shot([3.15, 2.3, 2.2], [4.2, .85, .8]);
-    lairRumble(3.5); await bookcaseMove(-B.top + .004, 3600, [WEN, GUS]);
+    await bookcaseMove(-B.top + .004, 3600, [WEN, GUS]); liftStop(LAIR.snd, .5); LAIR.snd = null; liftPlay('bell');
     for (const p of [WEN, GUS]) p.root.position.z = 0;
     await Promise.all([walkRaw(GUS, [[3.97, .3]]), walkRaw(WEN, [[3.92, .95]])]);
     lairRumble(4); await bookcaseMove(0, 4200);
     WEN.look = GUS; GUS.look = WEN;
   } finally {
-    LAIR.ride = false; lairDark(false); if (LAIR.group) LAIR.group.visible = false; if (LAIR.shaft) LAIR.shaft.visible = false;
+    LAIR.ride = false; liftStop(LAIR.snd); LAIR.snd = null; lairDark(false); if (LAIR.group) LAIR.group.visible = false; if (LAIR.shaft) LAIR.shaft.visible = false;
     if (LAIR.bc && LAIR.bc.dz !== 0) bookcaseTo(0); if (LAIR.beaver) LAIR.beaver.rotation.y = 0;
     for (const p of [WEN, GUS]) if (Math.abs(p.root.position.x) > 30 || p.root.position.z !== 0) { p.endMove(); p.root.position.set(p === WEN ? 3.75 : 3.55, p === WEN ? 1.05 : .5, 0); }
     SHOW.camLock = false;
@@ -9255,7 +9308,7 @@ async function lairVisit(say, shot) {
   const faceBoth = (x, y) => { WEN.faceToward(...LP(x, y)); GUS.faceToward(...LP(x, y)); };
   try {
     // the doors open on the lair
-    cam([-2.2, 3.0, 2.0], [-4.6, 6.2, 1.25]); await sleep(900); lairDing(); await lairDoors(true);
+    cam([-2.2, 3.0, 2.0], [-4.6, 6.2, 1.25]); liftStop(LAIR.snd, .6); LAIR.snd = null; await sleep(500); liftPlay('bell'); await sleep(700); await lairDoors(true);
     await both([[-4.75, 5.0]], [[-4.25, 4.8]], 250);
     // the whole lair, from up high
     LAIR.follow = true; cam([.4, -1.3, 3.9], [-2.5, 5.2, 1.6]); follow();
@@ -9292,7 +9345,7 @@ async function lairVisit(say, shot) {
     LAIR.follow = false; cam([-2.2, 3.0, 2.0], [-4.6, 6.2, 1.25]); await lairDoors(true);
     await both([[-4.85, 6.4]], [[-4.3, 6.5]], 300);
     for (const p of [WEN, GUS]) setHeading(p, 0);
-    await sleep(400); await lairDoors(false); await sleep(500);
+    await sleep(400); await lairDoors(false); LAIR.snd = await liftPlay('up', { loop: true }); await sleep(500);
   } finally { alive = false; LAIR.follow = false; LAIR.group.visible = false; }
 }
 
@@ -9314,6 +9367,7 @@ function buildPotatoBasket() {
 function basketPotatoes(n) { (LAIR.potatoes || []).forEach((p, i) => { p.visible = i < n; }); }
 // Wendell opens the bottom cupboard, takes out the potato basket... and it's empty
 async function basketFetch() {
+  pieLoad(); pieReset();
   const it = buildPotatoBasket(); if (it.holder) it.holder.putBack('potato_basket'); basketPotatoes(0);
   if (SHOW.planter) await leavePlanter();
   const fpos = KX.foilHome; await goTo(WEN, 'kMid');
@@ -9326,8 +9380,65 @@ async function basketFetch() {
 }
 async function basketDown() {
   const it = ITEMS.potato_basket; if (!it || !it.holder) return;
-  const h = it.holder; await h.walkPath([[KX.jarSpot.x - .3, KX.jarSpot.y - .62]]); h.faceToward(KX.jarSpot.x - .3, KX.jarSpot.y);
-  h.play('reach'); await sleep(450); setItemAt(h, 'potato_basket', KX.jarSpot.x - .3, KX.jarSpot.y, KX.jarSpot.z);
+  const h = it.holder; await h.walkPath([[2.36, 5.43]]); h.faceToward(2.36, 6.05);
+  h.play('reach'); await sleep(450); setItemAt(h, 'potato_basket', 2.36, 6.05, .92);
+}
+
+// ============================================================================
+// SHEPHERD'S PIE: the baking dish and the potato masher (CC0 models, Stephen), on the counter left of the sink.
+// Wendell layers the meat and then the corn into the dish; Gus passes him the masher; on goes the mashed potato.
+// ============================================================================
+const PIE = { loaded: null, layers: null };
+const PIE_AT = V(1.22, 5.93, .92), MASHER_AT = V(1.4, 5.84, .92);
+function pieLoad() {
+  if (PIE.loaded) return PIE.loaded;
+  PIE.loaded = new Promise(res => {
+    const L = new GLTFLoader(); let n = 0; const done = () => { if (++n === 2) res(true); };
+    const wrap = (gl, s, lift) => { const w = new THREE.Group(), m = gl.scene; m.rotation.x = Math.PI / 2; m.scale.setScalar(s); m.position.z = lift * s; m.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); w.add(m); return w; };
+    L.load('models/baking-dish.glb', gl => { const w = wrap(gl, .17, .236); pieLayers(w); w.position.copy(PIE_AT); COLL.kitchen.add(w); regItem('pie_dish', w, 'the baking dish'); done(); }, undefined, () => done());
+    L.load('models/potato-masher.glb', gl => { const w = wrap(gl, .14, .958); w.position.copy(MASHER_AT); COLL.kitchen.add(w); regItem('masher', w, 'the potato masher'); done(); }, undefined, () => done());
+  });
+  return PIE.loaded;
+}
+function pieLayers(w) {
+  const meat = new THREE.Mesh(new THREE.BoxGeometry(.27, .17, .028), mat('PieMeat', '#6b3b22', .9)); meat.position.z = .032;
+  const ct = canvasTex(256, 160); { const c = ct.ctx; c.fillStyle = '#d9a930'; c.fillRect(0, 0, 256, 160); for (let i = 0; i < 420; i++) { c.fillStyle = i % 3 ? '#ffd84a' : '#f2c02a'; c.beginPath(); c.arc((i * 61) % 256, (i * 37) % 160, 4.5, 0, 7); c.fill(); } ct.tex.needsUpdate = true; }
+  const corn = new THREE.Mesh(new THREE.BoxGeometry(.27, .17, .01), new THREE.MeshStandardMaterial({ map: ct.tex, roughness: .6 })); corn.position.z = .051;
+  const mash = new THREE.Group(), cream = mat('PieMash', '#f1e2b8', .85);
+  const slab = new THREE.Mesh(new THREE.BoxGeometry(.27, .17, .02), cream); slab.position.z = .064; mash.add(slab);
+  for (let i = 0; i < 18; i++) { const p = new THREE.Mesh(new THREE.SphereGeometry(.022, 10, 7), cream); p.scale.set(1, 1, .55); p.position.set(-.11 + (i % 6) * .044, -.055 + Math.floor(i / 6) * .055, .074); mash.add(p); }
+  for (const o of [meat, corn, mash]) { o.visible = false; w.add(o); }
+  PIE.layers = { meat, corn, mash };
+}
+function pieReset() { LAIR.pie = false; if (PIE.layers) for (const k in PIE.layers) PIE.layers[k].visible = false; for (const k of ['masher', 'pie_dish']) { const it = ITEMS[k]; if (it && it.holder) it.holder.putBack(k); } }
+const pieShot = () => { if (store.get('cam', 'director') === 'director') { SHOW.camLock = true; DIRECTOR.set(V(2.3, 4.85, 1.85), V(1.15, 5.95, .95), false); } };
+async function pieFill() {
+  await pieLoad(); if (!PIE.layers) return; LAIR.pie = true;
+  if (WEN.holding[1] || WEN.holding[-1]) await setDownHeld(WEN);
+  await pieStand(); pieShot(); for (const k of ['meat', 'corn']) { WEN.reach = { side: 1, on: true, grip: .6, target: RW(PIE_AT.clone().add(V(0, 0, .12))), lean: .3 }; await sleep(650); PIE.layers[k].visible = true; SFX.click(); WEN.reach.on = false; await sleep(450); }
+}
+// Wendell to his spot in front of the dish: into the kitchen first, then straight to the spot (no crowd-dodging nudges)
+async function pieStand() {
+  const sp = [PIE_AT.x, PIE_AT.y - .6], d = Math.hypot(WEN.root.position.x - sp[0], WEN.root.position.y - sp[1]);
+  if (d > .12) { if (d > 2.5) await goTo(WEN, 'kMid'); await walkRaw(WEN, [sp]); }
+  WEN.faceToward(PIE_AT.x, PIE_AT.y); await sleep(250);
+}
+async function piePass() {
+  await pieLoad(); if (!ITEMS.masher) return; pieShot();
+  await goTo(GUS, 'kMid'); await GUS.walkPath([[MASHER_AT.x + .1, MASHER_AT.y - .55]]); GUS.faceToward(MASHER_AT.x, MASHER_AT.y);
+  GUS.play('reach'); await sleep(450); GUS.take('masher', 1);
+  await GUS.walkPath([[PIE_AT.x + .5, PIE_AT.y - .65]]); GUS.faceToward(PIE_AT.x, PIE_AT.y - .6); WEN.faceToward(PIE_AT.x + .5, PIE_AT.y - .65);
+  GUS.play('reach'); await sleep(400); WEN.take('masher', 1); WEN.faceToward(PIE_AT.x, PIE_AT.y); GUS.faceToward(PIE_AT.x, PIE_AT.y);
+}
+async function pieMash() {
+  if (!PIE.layers) return; await pieStand(); pieShot();
+  for (let i = 0; i < 8; i++) {
+    WEN.reach = { side: 1, on: true, grip: .6, target: RW(PIE_AT.clone().add(V((i % 3 - 1) * .07, 0, i % 2 ? .28 : .16))), lean: .3 }; await sleep(320);
+    if (i === 1) PIE.layers.mash.visible = true; if (i % 2 === 0) { try { noise(.12, .05, 0, 500, 'lowpass'); } catch {} }
+  }
+  if (WEN.reach) WEN.reach.on = false; await sleep(300);
+  setItemAt(WEN, 'masher', PIE_AT.x + .3, PIE_AT.y + .05, .92);
+  setTimeout(() => { SHOW.camLock = false; LAIR.pie = false; }, 9000);
 }
 // ============================================================================
 // EPISODE TITLES — flat cut-out letters standing in the room, lined up with the opening couch shot so that,
@@ -9937,7 +10048,7 @@ const SCRIPTS = [
     S('Wendell', 'Oh. Well. That is a very good answer.', 'adjust_glasses', null, 'surprised'), S('Gus', 'And yours?', 'point', null, 'thinking'),
     S('Wendell', 'Mine was hearing you laugh this morning. It is a very good laugh.', 'nod', null, 'happy'), S('Gus', 'Ha ha ha! Like that one?', 'cheer', null, 'silly'),
     S('Wendell', 'Exactly like that one. What was the best part of YOUR day, at home?', 'turn_to_camera', 'put_back', 'happy')] },
-  { id: 'meal_potatoes', meal: 'supper', title: "Supper Time: Shepherd's Pie", premise: "Supper time: shepherd's pie needs mashed potatoes, the potato basket is empty, so down they go past all their secret superhero things to the root cellar", lesson: "where shepherd's pie gets its name", element: 'bookcase', prop: 'potato_basket', lines: [
+  { id: 'meal_potatoes', meal: 'supper', title: "Supper Time: Shepherd's Pie", premise: "Supper time: shepherd's pie needs mashed potatoes, the potato basket is empty, so down they go past all their secret superhero things to the root cellar", lesson: "where shepherd's pie gets its name", element: 'none', prop: 'potato_basket', lines: [
     S('Wendell', "Supper time. Tonight: shepherd's pie!", 'nod', 'go_kitchen', 'happy'), S('Gus', "Shepherd's pie! Meat on the bottom, mashed potatoes on top!", 'jump', 'lair_preload', 'excited'),
     S('Wendell', 'And for mashed potatoes, we need potatoes. They live in the potato basket.', 'nod', null, 'happy'),
     S('Wendell', 'Oh dear. The basket is empty. We are out of potatoes.', 'head_shake', 'lair_basket', 'worried'), S('Gus', 'Out of potatoes? Then it is time for... the cellar!', 'point', null, 'excited'),
@@ -9950,9 +10061,11 @@ const SCRIPTS = [
     S('Wendell', "Here in Canada, most people call it shepherd's pie whatever is inside. Beef, lamb, or even just vegetables. Beef is easy to find, so lots of families use beef.", 'nod', null, 'happy'),
     S('Gus', 'What about in Quebec?', 'thinking', null, 'thinking'),
     S('Wendell', 'In Quebec there is a cousin called pâté chinois. Beef on the bottom, then a layer of corn, then mashed potatoes on top.', 'nod', null, 'happy'),
-    S('Gus', 'Corn! Can we put corn in ours?', 'jump', null, 'excited'), S('Wendell', 'Splendid idea.', 'nod', null, 'happy'),
+    S('Gus', 'Corn! Can we put corn in ours?', 'jump', null, 'excited'), S('Wendell', 'Splendid idea. Meat on the bottom, then the corn.', 'nod', 'lair_piefill', 'happy'),
     S('Gus', 'Wendell... why do we have a giant nickel?', 'thinking', null, 'thinking'),
-    S('Wendell', 'Pass the potato masher, please, Gus.', 'adjust_glasses', null, 'prim'), S('Gus', 'Squish, squish, squish!', 'cheer', 'eat', 'happy')] },
+    S('Wendell', 'Pass the potato masher, please, Gus.', 'adjust_glasses', null, 'prim'), S('Gus', 'Here you go!', 'nod', 'lair_piepass', 'happy'),
+    S('Wendell', 'There. Mashed potatoes on top, like a fluffy blanket.', 'nod', 'lair_piemash', 'prim'), S('Gus', 'Squish, squish, squish! It looks like snow!', 'cheer', null, 'excited'), S('Wendell', "And into the oven it goes. Shepherd's pie, with corn!", 'nod', null, 'happy'),
+    S('Gus', 'Yum!', 'cheer', 'eat', 'happy')] },
   { id: 'meal_cheesetoast', meal: 'supper', title: 'Supper Time: Cheese on Toast', premise: 'Supper time: Wendell makes cheese on toast and Gus helps', lesson: 'helping in the kitchen', element: 'toaster', prop: 'cheese', lines: [
     S('Gus', 'Wendell, what is for supper?', 'thinking', 'go_kitchen', 'thinking'), S('Wendell', 'Something warm and simple. Cheese on toast.', 'nod', 'go_kitchen', 'happy'),
     S('Gus', 'Can I help? I am a VERY good helper.', 'point', null, 'excited'), S('Wendell', 'You can fetch the cheese from the fridge. I will do the toaster.', 'nod', 'make_toast', 'happy'),
@@ -10434,7 +10547,7 @@ function freeSpot(p, t) {
   return [x, y];
 }
 function keepApart() {
-  if (!WEN || !GUS || !onFloor(WEN) || !onFloor(GUS) || REC.busy || FANT.on || (typeof LAIR !== 'undefined' && LAIR.ride)) return;
+  if (!WEN || !GUS || !onFloor(WEN) || !onFloor(GUS) || REC.busy || FANT.on || (typeof LAIR !== 'undefined' && (LAIR.ride || LAIR.pie))) return;
   const a = WEN.pos(), b = GUS.pos(), d = Math.hypot(a.x - b.x, a.y - b.y), now = performance.now();
   if (d >= PERSONAL) return;
   if (WEN.move && GUS.move) {                                  // both walking: Wendell politely waits a moment
@@ -10504,7 +10617,7 @@ async function doAction(p, act) {
     case 'beanie': if (GUS.beanie) { GUS.beanie.visible = arg !== 'off'; if (arg !== 'off') SFX.click(); } return;   // the missing-beanie story
     case 'map': if (arg.startsWith('point:')) await mapPointAt(p, arg.slice(6)); return;   // point at a place on the map of Canada
     case 'chart': await chartAction(p, arg); return;
-    case 'lair': if (arg === 'go') await lairTrip(); else if (arg === 'preload') lairPreload(); else if (arg === 'basket') await basketFetch(); else if (arg === 'basketdown') await basketDown(); return;   // the secret lair (lair.js)
+    case 'lair': if (arg === 'go') await lairTrip(); else if (arg === 'preload') lairPreload(); else if (arg === 'basket') await basketFetch(); else if (arg === 'basketdown') await basketDown(); else if (arg === 'piefill') await pieFill(); else if (arg === 'piepass') await piePass(); else if (arg === 'piemash') await pieMash(); return;   // the secret lair (lair.js)
     case 'holst': if (arg.startsWith('go:')) await holstGo(arg.slice(3)); else if (arg === 'away') await holstAway(); return;   // The Planets record and the trip into space   // the pull-down chart: change it, or point with the pointer
     case 'board': {   // the fridge whiteboard: board_write:words, board_draw:shape, board_erase
       if (REF.fridgeTarget) { REF.fridgeTarget = 0; await sleep(500); }
