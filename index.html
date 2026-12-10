@@ -887,6 +887,7 @@ function buildBookcase() {
     .box([.004, 0, 0], [.148, .029, .208], M.Pages).box([-.081, 0, .06], [.002, .03, .012], M.Gold).box([-.081, 0, -.06], [.002, .03, .012], M.Gold)
     .build('props', { loc: [xb - .12, iy0 + .7, comps[3][0] + .11] });
   regItem('book', bk, "Wendell's book");
+  buildLairBits();       // lair.js: the beaver bookend lever, and the button behind the shelves
 }
 
 function cabinetDoors(p, x0, x1, yFront, z0, z1, count, drawers = false, facing = -1, skip = -1, skipDrawer = -1) {
@@ -2922,6 +2923,7 @@ function dayAmount(o = ottawaNow()) {
   return 1;
 }
 function applyLight() {
+  if (typeof LAIR !== 'undefined' && LAIR.saved) return;      // down in the lair (or the lift shaft): the flat's lights stay off
   const d = dayAmount(), cloud = { clear: 1, partly: .85, cloudy: .6, fog: .5, drizzle: .55, rain: .45, snow: .6, storm: .35 }[WX.kind] ?? .8;
   const night = 1 - d, o = ottawaNow(), lampsOn = night > .3 || ['rain', 'storm', 'cloudy'].includes(WX.kind) && o.h >= 15;
   sun.intensity = .2 + 2.2 * d * cloud; sun.color.set(d > .5 ? '#fff1da' : '#9fb3ff');
@@ -8775,6 +8777,339 @@ async function holstAway() {
   REC.atWork.delete(WEN); SHOW.camLock = false; WEN.look = GUS; GUS.look = WEN; HOLST.playing = null;
 }
 // ============================================================================
+// GAUSSIAN SPLATS: the show's own little splat renderer (no library to download)
+// A .wgsp file (made from a splat .ply by tools/ply2wgsp.py) holds, for each splat: its centre and its 3D shape
+// (covariance) as half floats, and its colour and opacity as bytes, already in the show's z-up metres.
+// Every splat is drawn as a small screen-facing quad shaded as a soft gaussian blob; they're drawn back to front,
+// sorted by a helper worker whenever the camera has moved. They write no depth, but they're depth-tested, so
+// Gus and Wendell (drawn first) stand properly in front of or behind them.
+// ============================================================================
+const HALF2F = (() => { const t = new Float32Array(65536); for (let h = 0; h < 65536; h++) { const s = h & 0x8000 ? -1 : 1, e = (h >> 10) & 31, f = h & 1023; t[h] = s * (e === 0 ? f / 1024 * 2 ** -14 : e === 31 ? (f ? NaN : Infinity) : (1 + f / 1024) * 2 ** (e - 15)); } return t; })();
+const SPLAT_SORTER = `
+let pos = null, n = 0, out = null, keys = null, cnt = new Uint32Array(65536);
+onmessage = e => {
+  const m = e.data;
+  if (m.pos) { pos = m.pos; n = pos.length / 3; keys = new Uint16Array(n); return; }
+  const r = m.row, buf = m.out && m.out.length === n ? m.out : new Float32Array(n);
+  let lo = Infinity, hi = -Infinity; const d = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const z = r[0] * pos[3 * i] + r[1] * pos[3 * i + 1] + r[2] * pos[3 * i + 2] + r[3]; d[i] = z; if (z < lo) lo = z; if (z > hi) hi = z; }
+  const k = 65535 / Math.max(1e-6, hi - lo); cnt.fill(0);
+  for (let i = 0; i < n; i++) { const q = ((d[i] - lo) * k) | 0; keys[i] = q; cnt[q]++; }      // view z: most negative (farthest) first
+  for (let i = 1; i < 65536; i++) cnt[i] += cnt[i - 1];
+  for (let i = n - 1; i >= 0; i--) buf[--cnt[keys[i]]] = i;
+  postMessage({ out: buf, id: m.id }, [buf.buffer]);
+};`;
+class SplatCloud {
+  constructor(buf, { every = 1, bright = 1 } = {}) {
+    const dv = new DataView(buf); if (dv.getUint32(0, true) !== 0x50534757) throw new Error('not a .wgsp file');
+    const N0 = dv.getUint32(8, true), N = Math.floor(N0 / every);
+    const p16 = new Uint16Array(buf, 12, N0 * 3), c16 = new Uint16Array(buf, 12 + N0 * 6, N0 * 6), col = new Uint32Array(buf.slice(12 + N0 * 18, 12 + N0 * 22));
+    // three texels a splat: [x, y, z, rgba] [c00, c01, c02, c11] [c12, c22, -, -] (floats kept as their bits)
+    const W = 2048, H = Math.ceil(N * 3 / W), data = new Uint32Array(W * H * 4), pos = new Float32Array(N * 3), f32 = new Float32Array(data.buffer);
+    for (let j = 0; j < N; j++) {
+      const i = j * every, o = j * 12;
+      for (let a = 0; a < 3; a++) { const v = HALF2F[p16[i * 3 + a]]; pos[j * 3 + a] = v; f32[o + a] = v; }
+      data[o + 3] = col[i];
+      for (let a = 0; a < 6; a++) f32[o + 4 + a] = HALF2F[c16[i * 6 + a]];
+    }
+    const tex = new THREE.DataTexture(data, W, H, THREE.RGBAIntegerFormat, THREE.UnsignedIntType); tex.internalFormat = 'RGBA32UI'; tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.needsUpdate = true;
+    const g = new THREE.InstancedBufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+    const order = new Float32Array(N); for (let i = 0; i < N; i++) order[i] = i;
+    this.idx = new THREE.InstancedBufferAttribute(order, 1); this.idx.setUsage(THREE.DynamicDrawUsage); g.setAttribute('splatIndex', this.idx); g.instanceCount = N;
+    g.boundingSphere = new THREE.Sphere(V(0, 0, 0), 1e4);
+    this.mat = new THREE.ShaderMaterial({
+      glslVersion: THREE.GLSL3, transparent: true, depthWrite: false, depthTest: true,
+      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+      uniforms: { uTex: { value: tex }, uViewport: { value: new THREE.Vector2(1, 1) }, uFocal: { value: new THREE.Vector2(1, 1) }, uBright: { value: bright }, uFade: { value: 1 } },
+      vertexShader: `precision highp float; precision highp int; precision highp usampler2D;
+        uniform usampler2D uTex; uniform vec2 uViewport; uniform vec2 uFocal; uniform float uBright;
+        in float splatIndex; out vec4 vColor; out vec2 vPos;
+        void main() {
+          int i = int(splatIndex) * 3;
+          uvec4 t0 = texelFetch(uTex, ivec2(i % 2048, i / 2048), 0), t1 = texelFetch(uTex, ivec2((i + 1) % 2048, (i + 1) / 2048), 0), t2 = texelFetch(uTex, ivec2((i + 2) % 2048, (i + 2) / 2048), 0);
+          vec4 cam = modelViewMatrix * vec4(uintBitsToFloat(t0.xyz), 1.0); vec4 p = projectionMatrix * cam;
+          float lim = 1.25 * p.w;
+          if (cam.z > -0.25 || abs(p.x) > lim || abs(p.y) > lim) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
+          vec4 k1 = uintBitsToFloat(t1); vec2 k2 = uintBitsToFloat(t2.xy);
+          mat3 S = mat3(k1.x, k1.y, k1.z, k1.y, k1.w, k2.x, k1.z, k2.x, k2.y);
+          float z = cam.z;
+          mat3 J = mat3(uFocal.x / -z, 0.0, 0.0, 0.0, uFocal.y / -z, 0.0, uFocal.x * cam.x / (z * z), uFocal.y * cam.y / (z * z), 0.0);
+          mat3 T = J * mat3(modelViewMatrix);
+          mat3 C = T * S * transpose(T);
+          float ca = C[0][0] + 0.3, cb = C[0][1], cc = C[1][1] + 0.3;
+          float mid = 0.5 * (ca + cc), rad = length(vec2(0.5 * (ca - cc), cb)), l1 = mid + rad, l2 = max(mid - rad, 0.1);
+          vec2 dir = vec2(cb, l1 - ca); float dl = length(dir);
+          dir = dl > 1e-9 ? dir / dl : vec2(1.0, 0.0);
+          float r1 = min(3.0 * sqrt(l1), 400.0);
+          float r2 = min(3.0 * sqrt(l2), 400.0);
+          vec2 ax1 = r1 * dir;
+          vec2 ax2 = r2 * vec2(-dir.y, dir.x);
+          uint rgba = t0.w; vColor = vec4(float(rgba & 255u), float((rgba >> 8u) & 255u), float((rgba >> 16u) & 255u), float(rgba >> 24u)) / 255.0; vColor.rgb *= uBright;
+          vPos = position.xy * 3.0;
+          vec2 off = (position.x * ax1 + position.y * ax2) * 2.0 / uViewport;
+          gl_Position = vec4(p.xy / p.w + off, p.z / p.w, 1.0);
+        }`,
+      fragmentShader: `precision highp float; uniform float uFade; in vec4 vColor; in vec2 vPos; out vec4 fragColor;
+        void main() { float r = dot(vPos, vPos); if (r > 9.0) discard; float al = min(0.99, exp(-0.5 * r) * vColor.a) * uFade; if (al < 0.004) discard; fragColor = vec4(vColor.rgb * al, al); }`
+    });
+    this.mesh = new THREE.Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 10; this.mesh.name = 'Splats';
+    this.mesh.onBeforeRender = (r, sc, cam) => this.beforeRender(r, cam);
+    this.N = N; this.busy = false; this.lastRow = null; this.pending = null;
+    const url = URL.createObjectURL(new Blob([SPLAT_SORTER], { type: 'text/javascript' }));
+    this.worker = new Worker(url); this.worker.postMessage({ pos });
+    this.worker.onmessage = e => { this.busy = false; this.spare = this.idx.array; this.idx.array = e.data.out; this.idx.needsUpdate = true; if (this.pending) { const r = this.pending; this.pending = null; this.sort(r); } };
+  }
+  sort(row) { if (this.busy) { this.pending = row; return; } this.busy = true; this.lastRow = row.slice(); this.worker.postMessage({ row, out: this.spare, id: 0 }); this.spare = null; }
+  beforeRender(renderer, cam) {
+    const sz = renderer.getDrawingBufferSize(_splatV2), u = this.mat.uniforms;
+    u.uViewport.value.set(sz.x, sz.y); u.uFocal.value.set(cam.projectionMatrix.elements[0] * sz.x / 2, cam.projectionMatrix.elements[5] * sz.y / 2);
+    // the view-z of a splat at (x,y,z): third row of (view * model)
+    _splatM4.multiplyMatrices(cam.matrixWorldInverse, this.mesh.matrixWorld); const e = _splatM4.elements, row = [e[2], e[6], e[10], e[14]];
+    const L = this.lastRow; if (!L || Math.abs(L[0] - row[0]) + Math.abs(L[1] - row[1]) + Math.abs(L[2] - row[2]) > .02 || Math.abs(L[3] - row[3]) > .1) this.sort(row);
+  }
+  dispose() { this.worker.terminate(); this.mesh.geometry.dispose(); this.mat.uniforms.uTex.value.dispose(); this.mat.dispose(); }
+}
+const _splatV2 = new THREE.Vector2(), _splatM4 = new THREE.Matrix4();
+async function loadSplatCloud(url, opts) { const r = await fetch(url); if (!r.ok) throw new Error('splats: ' + r.status); return new SplatCloud(await r.arrayBuffer(), opts); }
+// ============================================================================
+// THE SECRET LAIR (and the root cellar just past it)
+// Wendell tips back the little wooden beaver bookend; the whole built-in bookcase sinks into the floor until its
+// top is flush with it. They step on, Wendell presses the button that was hidden behind the shelves, and down
+// they go. In the shaft: a static close shot in near darkness, with a thin band of light sweeping up past them
+// again and again (they're falling past the lights), and a bit of a rattle. Then the lair: a gaussian-splat
+// cavern (models/lair.wgsp, from Stephen's Underground_Superhero_Lair) with their costumes, their super
+// motorcycle, the giant jar, the trophies, the giant W&G nickel... none of which they ever mention properly,
+// because they only came down for potatoes. The splats are only loaded and drawn when they go down there.
+// ============================================================================
+const LAIR = { on: false, cloud: null, loadP: null, group: null, ride: false, bc: null, saved: null };
+const LAIR_O = V(60, 0, 1.62);                                       // the splat world's camera spot, in the show's space (its floor is at z = 0)
+const LP = (x, z) => [LAIR_O.x + 3 * x, LAIR_O.y - 3 * z];         // a floor spot, from the splat file's own (x, z)
+const LP3 = (x, y, z) => V(LAIR_O.x + 3 * x, LAIR_O.y - 3 * z, LAIR_O.z + 3 * y);
+const BOOKCASE = { x0: 4.09, x1: 4.45, y0: .15, y1: 1.35, top: 2.6, xc: 4.27 };
+function lairQ(k) { return new URLSearchParams(location.search).get(k); }
+function lairPreload() {
+  if (!LAIR.loadP) LAIR.loadP = loadSplatCloud('models/lair.wgsp', { every: +lairQ('splatEvery') || 1, bright: 1.25 }).then(c => {
+    LAIR.cloud = c; c.mesh.position.copy(LAIR_O); lairGroup().add(c.mesh); diag(`Lair: ${c.N} splats ready`); return c;
+  }).catch(e => { diag('Lair could not load: ' + e.message); LAIR.loadP = null; return null; });
+  return LAIR.loadP;
+}
+function lairGroup() {
+  if (LAIR.group) return LAIR.group;
+  const g = new THREE.Group(); g.name = 'Lair'; g.visible = false; root.add(g); LAIR.group = g;
+  // light on the puppets that matches the splats: cool blue cavern, warm lamplight from the cellar side, screens glow ahead
+  const hemi = new THREE.HemisphereLight('#7f8cff', '#241a2e', 1.1); hemi.position.set(0, 0, 1); g.add(hemi);
+  const warm = new THREE.PointLight('#ffb35c', 3, 9, 1.2); warm.position.copy(LP3(1.1, .2, -.25)); g.add(warm);
+  const glow = new THREE.PointLight('#5fd8ff', 2.2, 10, 1.2); glow.position.copy(LP3(0, .3, -.95)); g.add(glow);
+  const key = new THREE.DirectionalLight('#c9d4ff', .9); key.position.copy(LP3(.2, 1.2, .6)); key.target.position.copy(LP3(0, -.5, -.5)); g.add(key, key.target);
+  // a sack of potatoes, waiting just inside the cellar
+  const sack = new THREE.Group(); sack.name = 'Potato_Sack';
+  const { ctx: c, tex } = canvasTex(256, 256); c.fillStyle = '#b28a5a'; c.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 256; i += 4) { c.fillStyle = 'rgba(80,55,30,.18)'; c.fillRect(i, 0, 1.5, 256); c.fillRect(0, i, 256, 1.5); }
+  c.fillStyle = '#4a2e14'; c.font = 'bold 46px Georgia, serif'; c.textAlign = 'center'; c.fillText('POTATOES', 128, 140);
+  const burlap = new THREE.MeshStandardMaterial({ map: tex, roughness: 1 });
+  const body = new THREE.Mesh(new THREE.SphereGeometry(.17, 20, 14), burlap); body.scale.set(1, .8, 1.25); body.position.z = .2; body.rotation.z = Math.PI / 2; sack.add(body);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(.04, .09, .1, 14), burlap); neck.rotation.x = Math.PI / 2; neck.position.z = .42; sack.add(neck);
+  const tie = new THREE.Mesh(new THREE.TorusGeometry(.045, .01, 6, 16), new THREE.MeshStandardMaterial({ color: '#6b4a24', roughness: 1 })); tie.position.z = .4; sack.add(tie);
+  const [sx, sy] = LP(1.2, -.24); sack.position.set(sx, sy, 0); g.add(sack);
+  regItem('potato_sack', sack, 'a sack of potatoes');
+  return g;
+}
+// ---- the flat hides, the lair (or the shaft) shows; every other light goes dark until they come back ----
+function lairDark(on) {
+  if (on && !LAIR.saved) {
+    const s = LAIR.saved = { vis: {}, lights: [], bg: scene.background && scene.background.clone(), fog: scene.fog, env: scene.environment }; scene.environment = null;
+    for (const k of ['arch', 'ext', 'living', 'kitchen', 'bedroom', 'bath', 'props', 'light']) { s.vis[k] = COLL[k].visible; COLL[k].visible = false; }
+    scene.traverse(o => { if (o.isLight && !lairOwns(o)) { s.lights.push([o, o.intensity]); o.intensity = 0; } });
+    const sky = scene.getObjectByName('Sky_Backdrop'); if (sky) { s.sky = sky.visible; sky.visible = false; }
+    scene.background = new THREE.Color('#030308'); scene.fog = null;
+  } else if (!on && LAIR.saved) {
+    const s = LAIR.saved; LAIR.saved = null;
+    for (const k in s.vis) COLL[k].visible = s.vis[k];
+    for (const [o, i] of s.lights) o.intensity = i;
+    const sky = scene.getObjectByName('Sky_Backdrop'); if (sky && s.sky !== undefined) sky.visible = s.sky;
+    if (s.bg) scene.background = s.bg; scene.fog = s.fog; scene.environment = s.env; applyLight();
+  }
+}
+function lairOwns(o) { for (let p = o; p; p = p.parent) if (p === LAIR.group || p === LAIR.shaft) return true; return false; }
+// ---- the bookcase lift ----
+function bookcaseParts() {
+  if (LAIR.bc) return LAIR.bc;
+  const B = BOOKCASE, out = [], box = new THREE.Box3(), inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  for (const k of ['living', 'props']) for (const o of COLL[k].children) {
+    if (o.name === 'Lair_Button' || o.isLight) continue;
+    box.setFromObject(o); if (box.isEmpty()) continue; box.applyMatrix4(inv);
+    if (box.min.x > B.x0 - .05 && box.max.x < B.x1 + .05 && box.min.y > B.y0 - .05 && box.max.y < B.y1 + .05 && box.max.z > .05) out.push({ o, z0: o.position.z });
+  }
+  return LAIR.bc = { parts: out, fish0: REF.fishCenter ? REF.fishCenter[2] : 0, dz: 0 };
+}
+function bookcaseTo(dz) {
+  const bc = bookcaseParts(); bc.dz = dz;
+  for (const p of bc.parts) p.o.position.z = p.z0 + dz;
+  if (REF.fishCenter) REF.fishCenter[2] = bc.fish0 + dz;
+  if (REF.bowlLight) REF.bowlLight.position.z = bc.fish0 + dz + .22;
+  if (LAIR.hole) LAIR.hole.visible = dz < -BOOKCASE.top - .02;
+}
+function bookcaseMove(dz1, ms, riders = []) {
+  const bc = bookcaseParts(), dz0 = bc.dz, t0 = performance.now(), rz = riders.map(p => p.root.position.z - dz0);
+  return new Promise(res => { const k = () => { const u = Math.min(1, (performance.now() - t0) / ms), e = u < .5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2, dz = dz0 + (dz1 - dz0) * e;
+    bookcaseTo(dz); riders.forEach((p, i) => { p.root.position.z = rz[i] + dz; }); if (u < 1) requestAnimationFrame(k); else res(); }; k(); });
+}
+// the beaver bookend (the lever), the button hidden behind the shelves, and the dark of the hole
+function buildLairBits() {
+  if (LAIR.beaver) return;
+  const wood = new THREE.MeshStandardMaterial({ color: '#8a5a2b', roughness: .7 }), dark = new THREE.MeshStandardMaterial({ color: '#4b2e15', roughness: .8 });
+  const bv = new THREE.Group(); bv.name = 'Beaver_Bookend';
+  const pivot = new THREE.Group(); bv.add(pivot);       // tips back about its tail end
+  const body = new THREE.Mesh(new THREE.SphereGeometry(.045, 16, 12), wood); body.scale.set(1.25, .85, .9); body.position.set(0, 0, .045); pivot.add(body);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(.03, 14, 10), wood); head.position.set(-.055, 0, .075); pivot.add(head);
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(.009, 8, 6), dark); nose.position.set(-.084, 0, .078); pivot.add(nose);
+  const teeth = new THREE.Mesh(new THREE.BoxGeometry(.004, .012, .01), new THREE.MeshStandardMaterial({ color: '#f4ead2' })); teeth.position.set(-.08, 0, .062); pivot.add(teeth);
+  for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(.0045, 8, 6), dark); e.position.set(-.075, s * .014, .088); pivot.add(e); const ear = new THREE.Mesh(new THREE.SphereGeometry(.008, 8, 6), wood); ear.position.set(-.045, s * .022, .1); pivot.add(ear); }
+  const tail = new THREE.Mesh(new THREE.BoxGeometry(.075, .045, .008), dark); tail.position.set(.07, 0, .006); pivot.add(tail);
+  const base = new THREE.Mesh(new THREE.BoxGeometry(.16, .1, .01), wood); base.position.z = .005; bv.add(base);
+  bv.position.set(BOOKCASE.xc + .02, .62, .955); COLL.props.add(bv); LAIR.beaver = pivot;
+  // the call button, on the wall behind the shelves
+  const btn = new THREE.Group(); btn.name = 'Lair_Button';
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(.012, .11, .16), new THREE.MeshStandardMaterial({ color: '#b8893a', metalness: .9, roughness: .35 })); btn.add(plate);
+  const red = new THREE.Mesh(new THREE.CylinderGeometry(.025, .025, .018, 20), new THREE.MeshStandardMaterial({ color: '#d0262a', emissive: '#5a0000', roughness: .4 })); red.rotation.z = Math.PI / 2; red.position.x = -.012; btn.add(red); LAIR.red = red;
+  btn.position.set(BOOKCASE.x1 - .006, .75, 1.08); COLL.living.add(btn);
+  // the hole, once the platform goes on down below the floor
+  const hole = new THREE.Mesh(new THREE.PlaneGeometry(BOOKCASE.x1 - BOOKCASE.x0, BOOKCASE.y1 - BOOKCASE.y0), new THREE.MeshBasicMaterial({ color: '#050505' }));
+  hole.position.set(BOOKCASE.xc, (BOOKCASE.y0 + BOOKCASE.y1) / 2, .002); hole.visible = false; COLL.living.add(hole); LAIR.hole = hole;
+}
+const lairRumble = (s = 3) => { try { noise(s, .22, 0, 150, 'lowpass'); tone(42, s, 'sawtooth', .05, 0, sfxGain, 38); } catch {} };
+const lairDing = () => { try { tone(1318, .5, 'sine', .09); tone(1046, .7, 'sine', .08, .18); } catch {} };
+function walkRaw(p, pts) { return new Promise(res => { if (p.posture !== 'stand') p.stand(); p.endMove(); p.move = { pts, i: 0, resolve: res, t0: performance.now(), best: 1e9 }; }); }
+function setHeading(p, h) { p.heading = p.headingTarget = h; }
+// ---- the shaft: a dark, open-fronted box far from anywhere, a slit of light sweeping past them ----
+function buildShaft() {
+  if (LAIR.shaft) return LAIR.shaft;
+  const g = new THREE.Group(); g.name = 'Lift_Shaft'; g.visible = false; root.add(g); LAIR.shaft = g;
+  const C = LAIR.shaftAt = V(-60, 0, 0), m = new THREE.MeshStandardMaterial({ color: '#2a2a30', roughness: .95 });
+  const wall = (w, h, x, y, z, ry) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m); p.position.set(C.x + x, C.y + y, C.z + z); p.rotation.set(Math.PI / 2, ry, 0); g.add(p); };
+  wall(1.7, 6, 0, .55, 2, 0);                         // back
+  wall(1.3, 6, -.85, 0, 2, Math.PI / 2); wall(1.3, 6, .85, 0, 2, -Math.PI / 2);
+  const fl = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.3), m); fl.position.set(C.x, C.y, .001); g.add(fl);
+  // the slit: a spotlight that throws a thin horizontal line of light
+  const { ctx: c, tex } = canvasTex(256, 256); c.fillStyle = '#000'; c.fillRect(0, 0, 256, 256); const gr = c.createLinearGradient(0, 118, 0, 138); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(.5, '#fff'); gr.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = gr; c.fillRect(0, 118, 256, 20);
+  const sp = new THREE.SpotLight('#ffe7bd', 0, 6, .75, .1, 0); sp.map = tex; sp.castShadow = true; sp.shadow.mapSize.set(512, 512); g.add(sp, sp.target); LAIR.slit = sp;
+  const dim = new THREE.HemisphereLight('#3a4a7a', '#000000', .06); g.add(dim);
+  return g;
+}
+async function shaftRide(dir, waitFor, minMs = 7000) {
+  buildShaft(); const g = LAIR.shaft, C = LAIR.shaftAt, sp = LAIR.slit;
+  lairDark(true); if (LAIR.group) LAIR.group.visible = false; g.visible = true;
+  // side by side, facing the camera
+  for (const [p, x] of [[WEN, -.3], [GUS, .3]]) { p.endMove(); p.stand(); p.root.position.set(C.x + x, C.y, 0); setHeading(p, 0); p.look = null; }
+  WEN.look = GUS; GUS.look = WEN;
+  const top = 1.42, bot = .62, mid = (top + bot) / 2, needH = top - bot + .1, needW = 1.05;
+  const tv = Math.tan(camera.fov * Math.PI / 360), th = tv * camera.aspect, d = Math.max(needH / 2 / tv, needW / 2 / th);
+  const camP = V(C.x, C.y - d, mid), camL = V(C.x, C.y, mid);
+  SHOW.camLock = true; DIRECTOR.set(camP.clone(), camL.clone(), true);
+  let done = !waitFor; if (waitFor) Promise.resolve(waitFor).then(() => { done = true; }, () => { done = true; });
+  const t0 = performance.now(), period = 1100, sweep = 800;
+  let lookT = 0;
+  await new Promise(res => {
+    const k = () => {
+      const t = performance.now() - t0, ph = t % period, u = ph / sweep;
+      // the band: a horizontal slit, moving up (going down) or down (going up), off between passes
+      if (u <= 1) { const z = dir > 0 ? bot - .3 + u * (top - bot + .7) : top + .3 - u * (top - bot + .7); sp.position.set(C.x, C.y - 1.3, z); sp.target.position.set(C.x, C.y + .6, z); sp.intensity = 14; }
+      else sp.intensity = 0;
+      // a rattly ride
+      const j = .006, jx = Math.sin(t * .031) * j + Math.sin(t * .077) * j * .6, jz = Math.sin(t * .043 + 1) * j + Math.sin(t * .11) * j * .5;
+      DIRECTOR.set(camP.clone().add(V(jx, 0, jz)), camL.clone().add(V(jx * 1.5, 0, jz * 1.5)), true);
+      if (t - lookT > 2200) { lookT = t; const r = Math.random(); WEN.look = r < .5 ? GUS : null; GUS.look = r < .5 ? WEN : (Math.random() < .5 ? WEN : null); }
+      if ((t > minMs && done) || t > 90000) { sp.intensity = 0; return res(); }
+      requestAnimationFrame(k);
+    };
+    k();
+  });
+  g.visible = false;
+}
+// ---- the whole trip: called from the potato skit ----
+async function lairTrip() {
+  const say = async (who, text, e = 'happy', g = null) => { const L = guardLine({ who, say: text, e, g }, null); if (L) { SHOW.camLock = true; await performLine(L); } };
+  const shot = (p, l, cut = true) => { SHOW.camLock = true; DIRECTOR.set(V(...p), V(...l), cut); };
+  buildLairBits(); lairGroup(); const loaded = lairPreload();
+  const it = ITEMS.potato_sack; if (it) (it.holder || GUS).putBack('potato_sack');       // the sack from last time is back in the cellar
+  await Promise.all([putAwayHeld(WEN), sleep(300).then(() => putAwayHeld(GUS))]);
+  LAIR.ride = true;
+  try {
+    // 1. the bookcase
+    await Promise.all([goTo(WEN, 'shelf'), sleep(700).then(() => goTo(GUS, 'shelf'))]);
+    await Promise.all([walkRaw(GUS, [[3.97, .3]]), walkRaw(WEN, [[3.92, .95]])]);
+    WEN.faceToward(BOOKCASE.xc, .62); GUS.faceToward(BOOKCASE.xc, .6);
+    const B = BOOKCASE; shot([3.15, 2.3, 2.2], [4.2, .85, .8]);
+    await say('Wendell', 'Right. The beaver.', 'thinking');
+    WEN.reach = { side: 1, on: true, grip: .6, target: RW(V(B.xc - .03, .62, 1.04)), lean: .25 }; await sleep(700);
+    { const t0 = performance.now(); await new Promise(r => { const k = () => { const u = Math.min(1, (performance.now() - t0) / 500); LAIR.beaver.rotation.y = -.5 * u; if (u < 1) requestAnimationFrame(k); else r(); }; k(); }); }
+    SFX.click(); if (WEN.reach) WEN.reach.on = false; await sleep(400);
+    lairRumble(4); await bookcaseMove(-B.top + .004, 4200);
+    LAIR.beaver.rotation.y = 0;
+    await say('Gus', pickR(['Going down!', 'I love this bit!']), 'excited', 'jump');
+    // 2. on they step
+    await Promise.all([walkRaw(GUS, [[B.xc, .5]]), sleep(500).then(() => walkRaw(WEN, [[B.xc, 1.0]]))]);
+    for (const p of [WEN, GUS]) { p.root.position.z = .004; setHeading(p, -Math.PI / 2); }
+    await say('Wendell', 'Cellar, please.', 'prim');
+    WEN.faceToward(B.x1, .75); WEN.reach = { side: 1, on: true, grip: .2, point: true, target: RW(V(B.x1 - .03, .75, 1.08)), lean: .2 }; await sleep(650);
+    LAIR.red.position.x = -.004; SFX.click(); lairDing(); await sleep(300); LAIR.red.position.x = -.012; if (WEN.reach) WEN.reach.on = false;
+    setHeading(WEN, -Math.PI / 2); await sleep(400);
+    lairRumble(3.5); await bookcaseMove(-B.top - 2.2, 3600, [WEN, GUS]);
+    // 3. the shaft (the lair finishes loading while they ride)
+    await shaftRide(1, loaded, 7500);
+    await say('Gus', pickR(['Whee!', 'My tummy went upside down!']), 'excited');
+    const cloud = await Promise.race([loaded, sleep(20000).then(() => null)]);
+    if (cloud) await lairVisit(say, shot);
+    else { await say('Wendell', 'Hmm. The lights are out down there. We will try again tomorrow.', 'worried'); }
+    // 4. back up
+    await shaftRide(-1, null, 6500);
+    lairDark(false);
+    for (const [p, y] of [[GUS, .5], [WEN, 1.0]]) { p.endMove(); p.root.position.set(B.xc, y, -2.2 + .004); setHeading(p, -Math.PI / 2); }
+    shot([3.15, 2.3, 2.2], [4.2, .85, .8]);
+    lairRumble(3.5); await bookcaseMove(-B.top + .004, 3600, [WEN, GUS]);
+    for (const p of [WEN, GUS]) p.root.position.z = 0;
+    await Promise.all([walkRaw(GUS, [[3.97, .3]]), walkRaw(WEN, [[3.92, .95]])]);
+    lairRumble(4); await bookcaseMove(0, 4200);
+    WEN.look = GUS; GUS.look = WEN;
+  } finally {
+    LAIR.ride = false; lairDark(false); if (LAIR.group) LAIR.group.visible = false; if (LAIR.shaft) LAIR.shaft.visible = false;
+    if (LAIR.bc && LAIR.bc.dz !== 0) bookcaseTo(0); if (LAIR.beaver) LAIR.beaver.rotation.y = 0;
+    for (const p of [WEN, GUS]) if (Math.abs(p.root.position.x) > 30 || p.root.position.z !== 0) { p.endMove(); p.root.position.set(p === WEN ? 3.75 : 3.55, p === WEN ? 1.05 : .5, 0); }
+    SHOW.camLock = false;
+  }
+}
+// the lair itself: out of the lift, past everything, into the cellar, and back
+async function lairVisit(say, shot) {
+  lairDark(true); LAIR.group.visible = true;
+  const st = LP(-.8, -.3);
+  for (const [p, dy] of [[WEN, 0], [GUS, .55]]) { p.endMove(); p.stand(); p.root.position.set(st[0], st[1] - dy, 0); setHeading(p, Math.PI / 2); p.look = null; }
+  // the camera stands where the lair's own picture was taken, and turns to follow them
+  const camP = LP3(.05, .02, .55); let look = LP3(-.35, -.1, -.8), alive = true;
+  shot(camP.toArray(), look.toArray());
+  const follow = () => { if (!alive) return; const m = WEN.headWorld().add(GUS.headWorld()).multiplyScalar(.5); m.z = Math.max(1.2, m.z + .25); look.lerp(m, .06); DIRECTOR.set(camP.clone(), look.clone(), false); requestAnimationFrame(follow); };
+  const lineAt = async (pt, who, text, e, g) => { await say(who, text, e, g); };
+  try {
+    SFX.click(); lairDing(); await sleep(600); follow();
+    await Promise.all([walkRaw(WEN, [LP(-.55, -.62)]), sleep(400).then(() => walkRaw(GUS, [LP(-.42, -.45)]))]);
+    WEN.faceToward(...LP(-.62, -1.0)); GUS.faceToward(...LP(-.5, -1.0));
+    await say('Wendell', 'Oh, my. I forgot we had all this stuff!', 'surprised', 'adjust_glasses');
+    await say('Gus', 'Our costumes! Mine still has the cape.', 'excited', 'point');
+    await say('Wendell', 'Yes. Very nice. Potatoes are this way.', 'prim');
+    await Promise.all([walkRaw(WEN, [LP(-.15, -.3), LP(.35, -.38)]), sleep(500).then(() => walkRaw(GUS, [LP(-.25, -.18), LP(.2, -.22)]))]);
+    GUS.faceToward(...LP(0, -.55)); await say('Gus', 'Is that our super motorcycle? With the giant jar in the sidecar?', 'excited', 'point');
+    await say('Wendell', 'Probably. Mind you don\'t trip on it.', 'thinking');
+    WEN.faceToward(...LP(0, -1.0)); await say('Gus', 'And a really, really big nickel!', 'surprised');
+    await say('Wendell', 'Mm. Potatoes, Gus.', 'prim');
+    await Promise.all([walkRaw(WEN, [LP(.75, -.32), LP(.98, -.28)]), sleep(300).then(() => walkRaw(GUS, [LP(.7, -.2), LP(1.08, -.2)]))]);
+    GUS.faceToward(...LP(1.25, -.24)); GUS.play('reach'); await sleep(500); GUS.take('potato_sack', 1);
+    await say('Gus', 'Potatoes! A whole sack!', 'excited', 'cheer');
+    await say('Wendell', 'Splendid. Supper is saved.', 'happy');
+    await Promise.all([walkRaw(WEN, [LP(.3, -.3), LP(-.3, -.25), LP(-.8, -.3)]), sleep(500).then(() => walkRaw(GUS, [LP(.3, -.18), LP(-.3, -.15), LP(-.8, -.15)]))]);
+    await say('Gus', pickR(['Bye, giant nickel!', 'Bye, costumes! See you next time we run out of potatoes!']), 'happy', 'wave');
+  } finally { alive = false; LAIR.group.visible = false; }
+}
+// ============================================================================
 // EPISODE TITLES — flat cut-out letters standing in the room, lined up with the opening couch shot so that,
 // from the camera, they read like ordinary titles at the bottom of the screen. Every episode gets its own title.
 // In "The Clockwork Dynamo", Gus notices them...
@@ -9382,6 +9717,13 @@ const SCRIPTS = [
     S('Wendell', 'Oh. Well. That is a very good answer.', 'adjust_glasses', null, 'surprised'), S('Gus', 'And yours?', 'point', null, 'thinking'),
     S('Wendell', 'Mine was hearing you laugh this morning. It is a very good laugh.', 'nod', null, 'happy'), S('Gus', 'Ha ha ha! Like that one?', 'cheer', null, 'silly'),
     S('Wendell', 'Exactly like that one. What was the best part of YOUR day, at home?', 'turn_to_camera', 'put_back', 'happy')] },
+  { id: 'meal_potatoes', meal: 'supper', title: 'Supper Time: Out of Potatoes', premise: 'Supper time: they are out of potatoes, so down they go past all their secret superhero things to the root cellar', lesson: 'helping with supper', element: 'bookcase', prop: 'potato_sack', lines: [
+    S('Wendell', 'Supper time. Tonight: mashed potatoes.', 'nod', 'go_kitchen', 'happy'), S('Gus', 'Mashed potatoes! My favourite squishy food!', 'jump', 'lair_preload', 'excited'),
+    S('Wendell', 'Oh dear. The potato basket is empty. We are out of potatoes.', 'head_shake', null, 'worried'), S('Gus', 'Out of potatoes? Then it is time for... the cellar!', 'point', null, 'excited'),
+    S('Wendell', 'The cellar. Quite right.', 'nod', null, 'happy'), S('Gus', 'Potatoes for supper!', 'cheer', 'lair_go', 'happy'),
+    S('Wendell', 'To the kitchen with them.', 'point', 'go_kitchen', 'happy'), S('Gus', 'Here you go, potatoes.', 'nod', 'lair_sack', 'happy'),
+    S('Wendell', 'Thank you, Gus.', 'nod', null, 'happy'), S('Gus', 'Wendell... why do we have a giant nickel?', 'thinking', null, 'thinking'),
+    S('Wendell', 'Pass the potato masher, please, Gus.', 'adjust_glasses', null, 'prim'), S('Gus', 'Squish, squish, squish!', 'cheer', 'eat', 'happy')] },
   { id: 'meal_cheesetoast', meal: 'supper', title: 'Supper Time: Cheese on Toast', premise: 'Supper time: Wendell makes cheese on toast and Gus helps', lesson: 'helping in the kitchen', element: 'toaster', prop: 'cheese', lines: [
     S('Gus', 'Wendell, what is for supper?', 'thinking', 'go_kitchen', 'thinking'), S('Wendell', 'Something warm and simple. Cheese on toast.', 'nod', 'go_kitchen', 'happy'),
     S('Gus', 'Can I help? I am a VERY good helper.', 'point', null, 'excited'), S('Wendell', 'You can fetch the cheese from the fridge. I will do the toaster.', 'nod', 'make_toast', 'happy'),
@@ -9863,7 +10205,7 @@ function freeSpot(p, t) {
   return [x, y];
 }
 function keepApart() {
-  if (!WEN || !GUS || !onFloor(WEN) || !onFloor(GUS) || REC.busy || FANT.on) return;
+  if (!WEN || !GUS || !onFloor(WEN) || !onFloor(GUS) || REC.busy || FANT.on || (typeof LAIR !== 'undefined' && LAIR.ride)) return;
   const a = WEN.pos(), b = GUS.pos(), d = Math.hypot(a.x - b.x, a.y - b.y), now = performance.now();
   if (d >= PERSONAL) return;
   if (WEN.move && GUS.move) {                                  // both walking: Wendell politely waits a moment
@@ -9933,6 +10275,7 @@ async function doAction(p, act) {
     case 'beanie': if (GUS.beanie) { GUS.beanie.visible = arg !== 'off'; if (arg !== 'off') SFX.click(); } return;   // the missing-beanie story
     case 'map': if (arg.startsWith('point:')) await mapPointAt(p, arg.slice(6)); return;   // point at a place on the map of Canada
     case 'chart': await chartAction(p, arg); return;
+    case 'lair': if (arg === 'go') await lairTrip(); else if (arg === 'preload') lairPreload(); else if (arg === 'sack' && ITEMS.potato_sack && ITEMS.potato_sack.holder) { const h = ITEMS.potato_sack.holder, q = h.pos(), f = V(Math.sin(h.heading), -Math.cos(h.heading), 0); h.play('reach'); await sleep(450); setItemAt(h, 'potato_sack', q.x + f.x * .35, q.y + f.y * .35, 0); } return;   // the secret lair (lair.js)
     case 'holst': if (arg.startsWith('go:')) await holstGo(arg.slice(3)); else if (arg === 'away') await holstAway(); return;   // The Planets record and the trip into space   // the pull-down chart: change it, or point with the pointer
     case 'board': {   // the fridge whiteboard: board_write:words, board_draw:shape, board_erase
       if (REF.fridgeTarget) { REF.fridgeTarget = 0; await sleep(500); }
@@ -10301,7 +10644,7 @@ async function performLine(L) {
   SHOW.recentSay = [...(SHOW.recentSay || []).slice(-3), L.say || ''];
   KOKO.prefetch([L]);                 // start making the voice now, while any walking or action before the line happens
   const actor = p || (famIdx >= 0 && L.a ? GUS : null);      // a Thimblewhistle's line can move a prop too (Gus does the walking)
-  if (L.a && actor) { try { await withTimeout(doAction(actor, L.a), /^holst_/.test(L.a) ? 900000 : /^(play|stop|sb|tea|bath|letter|chart)_/.test(L.a) ? 120000 : 25000); } catch (e) { diag(`Action ${L.a} failed: ${e.message}`); } }
+  if (L.a && actor) { try { await withTimeout(doAction(actor, L.a), /^(holst|lair)_/.test(L.a) ? 900000 : /^(play|stop|sb|tea|bath|letter|chart)_/.test(L.a) ? 120000 : 25000); } catch (e) { diag(`Action ${L.a} failed: ${e.message}`); } }
   if (famIdx >= 0 && !SHOW.planter) { SHOW.planter = true; if (GUS.pos().z < .3) await withTimeout(doAction(GUS, 'visit_planter'), 15000); }
   const listener = p ? other(p) : GUS;
   if (p) {
@@ -12341,7 +12684,7 @@ function init() {
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { ITEMS, MIC, WEN, GUS, CHART, chartChange, chartPoint, chartAction, chartSet, tvTime, bathPrivacy, bathDoor, TALK, letterStep, LET, lettersReset, fillCanAtSink, kitchenTap, waterFlowers, stoolUp, stoolDown, fetchStool, returnStool, turnTaps, pourBubbleBath, BATH, BUB, teaStep, TEA, sallyStep, KX, setDown, ITEMS, wbErase, wbWrite, WB, SFX, tuckIn, morningWake, nightLoop, showTitle, hideTitle, titleGag, titleShot, TITLE, KOKO, sprocketNear, performLine, M, KLAB, speak, wrongSleeveSkit, albumNamed, previewDreamOnly, recResetInstant, REC, RC, playRecordCareful, stopRecordCareful, putRecordAway, startAlbumMusic, biscuitRecordSkit, biscuitDream, FANT, HOWL, REAL, fantLoad, recShot, laserGrab, laserDrop, bedQuilt, pressMagicButton, CREAK: CREAK_OGG, SFX, BG, BG_TUNE, JAZZ, bgMusicTick, TVS, parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, freeSpot, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { ITEMS, MIC, WEN, GUS, LAIR, lairTrip, lairPreload, bookcaseTo, shaftRide, lairDark, CHART, chartChange, chartPoint, chartAction, chartSet, tvTime, bathPrivacy, bathDoor, TALK, letterStep, LET, lettersReset, fillCanAtSink, kitchenTap, waterFlowers, stoolUp, stoolDown, fetchStool, returnStool, turnTaps, pourBubbleBath, BATH, BUB, teaStep, TEA, sallyStep, KX, setDown, ITEMS, wbErase, wbWrite, WB, SFX, tuckIn, morningWake, nightLoop, showTitle, hideTitle, titleGag, titleShot, TITLE, KOKO, sprocketNear, performLine, M, KLAB, speak, wrongSleeveSkit, albumNamed, previewDreamOnly, recResetInstant, REC, RC, playRecordCareful, stopRecordCareful, putRecordAway, startAlbumMusic, biscuitRecordSkit, biscuitDream, FANT, HOWL, REAL, fantLoad, recShot, laserGrab, laserDrop, bedQuilt, pressMagicButton, CREAK: CREAK_OGG, SFX, BG, BG_TUNE, JAZZ, bgMusicTick, TVS, parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, freeSpot, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
