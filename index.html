@@ -9360,6 +9360,19 @@ function buildPotatoBasket() {
   const arc = []; for (let i = 0; i <= 10; i++) { const a = Math.PI * i / 10; arc.push([Math.cos(a) * .145, 0, .13 + Math.sin(a) * .15]); } P.path(arc, .009, wickD, { segs: 8 });
   const fx = KX.foilHome, home = [fx.x + .06, fx.y + .03 - .22, .1];
   const g = P.build('kitchen', { loc: home });
+  // Stephen's CC0 "Market Weave" basket replaces the simple one as soon as it loads (merged into one mesh per material)
+  const simple = [...g.children];
+  new GLTFLoader().load('models/potato-basket.glb', gl => {
+    const m = gl.scene; m.updateMatrixWorld(true); const byMat = new Map();
+    m.traverse(o => { if (!o.isMesh) return; const geo = o.geometry.index ? o.geometry.clone() : o.geometry.clone(); geo.applyMatrix4(o.matrixWorld);
+      for (const k of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(k)) geo.deleteAttribute(k);
+      if (!geo.attributes.uv) geo.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2));
+      const geo2 = geo.index ? geo : geo; (byMat.get(o.material) || byMat.set(o.material, []).get(o.material)).push(geo2); });
+    const w = new THREE.Group(); w.rotation.x = Math.PI / 2; w.scale.setScalar(.7);
+    for (const [mt, gs] of byMat) { const idx = gs.every(x => x.index), all = idx ? gs : gs.map(x => x.index ? x.toNonIndexed() : x); const mg = mergeGeometries(all, false); if (!mg) continue;
+      const mesh = new THREE.Mesh(mg, mt); mesh.castShadow = true; mesh.receiveShadow = true; w.add(mesh); }
+    simple.forEach(o => { o.visible = false; }); g.add(w);
+  }, undefined, () => {});
   const potM = mat('BasketPotato', '#a87a45', .9); LAIR.potatoes = [];
   for (const [x, y, z] of [[-.05, -.03, .06], [.05, .03, .06], [.03, -.06, .1], [-.04, .05, .1]]) { const p = new THREE.Mesh(new THREE.SphereGeometry(.045, 10, 7), potM); p.scale.set(1.25, 1, .8); p.position.set(x, y, z); p.visible = false; g.add(p); LAIR.potatoes.push(p); }
   regItem('potato_basket', g, 'the potato basket');
