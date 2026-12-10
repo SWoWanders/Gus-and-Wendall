@@ -8001,6 +8001,11 @@ async function previewLoop(kind) {
     const n = new URLSearchParams(location.search).get('ukesong'); if (n !== null) store.set('ukeSongN', +n);
     for (;;) { try { await ukuleleTime(); } catch (e) { diag('Preview recovered from: ' + (e && e.message)); } if (MIC.out || MIC.pocket) micHome(); await sleep(3000); }
   }
+  if (kind === 'handshake') {   // ?preview=handshake: the end of a chess game (both stand up from their seats, then shake hands), over and over
+    previewWake(); await sleep(1500);
+    for (;;) { try { for (const p of [WEN, GUS]) { letGoAll(p); for (const s of [1, -1]) if (p.holding[s]) p.putBack(p.holding[s]); const c = CHESS_SPOT[p.name]; p.stand(); p.setPlace(c.stand[0], c.stand[1], c.seat[2]);
+        p.sit(c.seat[0], c.seat[1], c.seat[2], c.seat[3], c.off); } await sleep(2500); WEN.stand(); GUS.stand(); await chessHandshake(); } catch (e) { diag('Preview: ' + e.message); } await sleep(3000); }
+  }
   if (kind === 'chess') {   // ?preview=chess: a game of chess, over and over
     previewWake(); diag('Preview: chess, over and over'); await sleep(1500);
     for (;;) { try { await playChess(); } catch (e) { diag('Preview recovered from: ' + (e && e.message)); } await sleep(3000); }
@@ -10637,7 +10642,7 @@ function freeSpot(p, t) {
   return [x, y];
 }
 function keepApart() {
-  if (!WEN || !GUS || !onFloor(WEN) || !onFloor(GUS) || REC.busy || FANT.on || (typeof LAIR !== 'undefined' && (LAIR.ride || LAIR.pie))) return;
+  if (!WEN || !GUS || !onFloor(WEN) || !onFloor(GUS) || REC.busy || FANT.on || (typeof LAIR !== 'undefined' && (LAIR.ride || LAIR.pie)) || SHOW.handshake) return;
   const a = WEN.pos(), b = GUS.pos(), d = Math.hypot(a.x - b.x, a.y - b.y), now = performance.now();
   if (d >= PERSONAL) return;
   if (WEN.move && GUS.move) {                                  // both walking: Wendell politely waits a moment
@@ -11723,7 +11728,33 @@ async function playChess() {
     await say({ who: 'Gus', say: result === 'stalemate' ? 'A tie! Everybody wins a little.' : 'A draw! We both win a little bit.', e: 'happy' });
   }
   MEM.log.push({ t: Date.now(), title: 'Puttering Time: chess', premise: 'They played a game of chess', lesson: 'being a good sport', element: 'none', prop: 'none', script: 'chess', score: 0, src: 'free' }); saveMem();
-  await sleep(1500); SHOW.camLock = false; WEN.stand(); GUS.stand();
+  await sleep(1500); WEN.stand(); GUS.stand();
+  await chessHandshake(); SHOW.camLock = false;
+}
+// good sports: straight after the game they both get up and shake hands in front of the table
+async function chessHandshake() {
+  SHOW.handshake = true; try { await chessHandshakeInner(); } finally { SHOW.handshake = false; }
+}
+async function chessHandshakeInner() {
+  await sleep(500);
+  await Promise.all([WEN.walkPath([[2.2, 1.38]]), sleep(300).then(() => GUS.walkPath([[2.92, 1.38]]))]);
+  WEN.faceToward(...GUS.pos().toArray().slice(0, 2)); GUS.faceToward(...WEN.pos().toArray().slice(0, 2)); WEN.look = GUS; GUS.look = WEN; await sleep(450);
+  const mid = WEN.pos().clone().add(GUS.pos()).multiplyScalar(.5);
+  if (store.get('cam', 'director') === 'director') { DIRECTOR.set(V(mid.x, mid.y + 1.95, 1.6), V(mid.x, mid.y, .78), true); SHOW.camLock = true; }
+  // each one's right hand (the arm on the clockwise side of the way they face)
+  const rightSide = p => { const b = p.pos(), f = V(p.root.position.x, p.root.position.y, 0); const h = p.root.rotation.z, fx = Math.sin(h), fy = -Math.cos(h);
+    const cr = s => { const g = root.worldToLocal(p.arm[s].grip.getWorldPosition(V())); return fx * (g.y - b.y) - fy * (g.x - b.x); }; return cr(1) < cr(-1) ? 1 : -1; };
+  const z = Math.min(WEN.headWorld().z, GUS.headWorld().z) * .66, hand = V(mid.x, mid.y, z);
+  const ws = rightSide(WEN), gs = rightSide(GUS);
+  WEN.reach = { side: ws, on: true, grip: 0, target: RW(hand.clone().add(V(-.02, 0, 0))), lean: .12 };
+  GUS.reach = { side: gs, on: true, grip: 0, target: RW(hand.clone().add(V(.02, 0, 0))), lean: .12 };
+  await sleep(700); WEN.reach.grip = GUS.reach.grip = .8;
+  for (let k = 0; k < 6; k++) { const dz = k % 2 ? -.035 : .035; WEN.reach.target = RW(hand.clone().add(V(-.02, 0, dz))); GUS.reach.target = RW(hand.clone().add(V(.02, 0, dz))); await sleep(180); }
+  WEN.reach.target = RW(hand.clone().add(V(-.02, 0, 0))); GUS.reach.target = RW(hand.clone().add(V(.02, 0, 0))); await sleep(250);
+  WEN.reach.grip = GUS.reach.grip = 0; await sleep(200); WEN.reach.on = GUS.reach.on = false;
+  await performLine({ who: 'Gus', say: pickR(['Good game!', 'Shake on it! Good game.', 'Good game, big brother!']), e: 'happy' });
+  await performLine({ who: 'Wendell', say: pickR(['Good game, little brother.', 'Good game. Well played.', 'A pleasure, as always.']), e: 'happy' });
+  WEN.look = GUS.look = null;
 }
 // ---- free time, option two: the ukuleles from the star trunk ----
 const TWINKLE = { notes: [60, 60, 67, 67, 69, 69, 67, 0, 65, 65, 64, 64, 62, 62, 60, 0, 67, 67, 65, 65, 64, 64, 62, 0, 67, 67, 65, 65, 64, 64, 62, 0, 60, 60, 67, 67, 69, 69, 67, 0, 65, 65, 64, 64, 62, 62, 60, 0],
@@ -13177,7 +13208,7 @@ function init() {
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { ITEMS, MIC, WEN, GUS, LAIR, LB, lairTrip, lairPreload, bookcaseTo, shaftRide, lairDark, CHART, chartChange, chartPoint, chartAction, chartSet, tvTime, bathPrivacy, bathDoor, TALK, letterStep, LET, lettersReset, fillCanAtSink, kitchenTap, waterFlowers, stoolUp, stoolDown, fetchStool, returnStool, turnTaps, pourBubbleBath, BATH, BUB, teaStep, TEA, sallyStep, KX, setDown, ITEMS, wbErase, wbWrite, WB, SFX, tuckIn, morningWake, nightLoop, showTitle, hideTitle, titleGag, titleShot, TITLE, KOKO, sprocketNear, performLine, M, KLAB, speak, wrongSleeveSkit, albumNamed, previewDreamOnly, recResetInstant, REC, RC, playRecordCareful, stopRecordCareful, putRecordAway, startAlbumMusic, biscuitRecordSkit, biscuitDream, FANT, HOWL, REAL, fantLoad, recShot, laserGrab, laserDrop, bedQuilt, pressMagicButton, CREAK: CREAK_OGG, SFX, BG, BG_TUNE, JAZZ, bgMusicTick, TVS, parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, freeSpot, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { ITEMS, MIC, WEN, GUS, LAIR, LB, chessHandshake, lairTrip, lairPreload, bookcaseTo, shaftRide, lairDark, CHART, chartChange, chartPoint, chartAction, chartSet, tvTime, bathPrivacy, bathDoor, TALK, letterStep, LET, lettersReset, fillCanAtSink, kitchenTap, waterFlowers, stoolUp, stoolDown, fetchStool, returnStool, turnTaps, pourBubbleBath, BATH, BUB, teaStep, TEA, sallyStep, KX, setDown, ITEMS, wbErase, wbWrite, WB, SFX, tuckIn, morningWake, nightLoop, showTitle, hideTitle, titleGag, titleShot, TITLE, KOKO, sprocketNear, performLine, M, KLAB, speak, wrongSleeveSkit, albumNamed, previewDreamOnly, recResetInstant, REC, RC, playRecordCareful, stopRecordCareful, putRecordAway, startAlbumMusic, biscuitRecordSkit, biscuitDream, FANT, HOWL, REAL, fantLoad, recShot, laserGrab, laserDrop, bedQuilt, pressMagicButton, CREAK: CREAK_OGG, SFX, BG, BG_TUNE, JAZZ, bgMusicTick, TVS, parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, freeSpot, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
