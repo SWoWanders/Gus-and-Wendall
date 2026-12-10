@@ -3425,6 +3425,16 @@ function playJazz(i) {
 }
 // ---- the recap song's backing: a soft, simple ukulele-style strum and bass (generated, original) ----
 const SONGBAND = { on: false, timer: null };
+// the spoken-word version's backing: finger snaps on two and four and a slow walking bass, like a coffee-house poetry night
+function beatnikBacking(on) {
+  clearTimeout(SONGBAND.btimer); SONGBAND.bon = on; if (!on || !AC) return;
+  const walk = [43, 47, 50, 52, 45, 48, 52, 50, 41, 45, 48, 50, 43, 47, 50, 49], beat = 60 / 84; let n = 0;
+  const step = () => { if (!SONGBAND.bon) return;
+    tone(MIDI(walk[n % walk.length]), beat * .9, 'sine', .11, 0, musicGain); tone(MIDI(walk[n % walk.length] + 12), beat * .5, 'triangle', .012, 0, musicGain);
+    if (n % 2 === 1) { noise(.035, .16, 0, 2600, 'bandpass', musicGain); noise(.02, .08, .012, 5200, 'highpass', musicGain); }
+    n++; SONGBAND.btimer = setTimeout(step, beat * 1000); };
+  step();
+}
 function songBacking(on) {
   clearTimeout(SONGBAND.timer); SONGBAND.on = on; if (!on || !AC) return;
   SONGBAND.t0 = performance.now() + 30; SONGBAND.bar = 4 * 60 / 96;        // (so sung lines can start on a bar line)
@@ -4418,12 +4428,21 @@ function buildPocketMic(tx, ty) {
   g.position.set(tx, ty, .05); g.visible = false; COLL.bedroom.add(g);
   regItem('pocket_mic', g, 'the pocket autotune microphone');
 }
-// out of Gus's pocket, held up between their mouths (toward the camera) while the song is made; true when ready
-async function micInHand(ready, cam) {
-  const list = (Array.isArray(ready) ? ready : [ready]).filter(Boolean); let done = !list.length;
-  Promise.all(list).then(() => { done = true; }, () => { done = true; });
+// out of Gus's pocket, held up between their mouths (toward the camera) while the song is made.
+// `state()` says how the singing is coming along: 'pending' (still being made: keep chatting, the light stays off),
+// 'ready' (every line made: the light comes on) or 'failed' (the pitch-shifted singing could not be made).
+// resolves 'ready' or 'spoken' (the batteries are dead: a spoken-word version instead)
+const MIC_CHATTER = [['Gus', 'Testing, testing. One, two, three!', 'excited'], ['Wendell', 'Is it switched on?', 'thinking'], ['Gus', 'It is warming up. Autotune microphones are very fussy.', 'happy'],
+  ['Wendell', 'A fussy microphone. Just what we needed.', 'prim'], ['Gus', 'The little light is still thinking about it.', 'happy'], ['Gus', 'Ahem. Mi mi mi mi miii!', 'silly'],
+  ['Wendell', 'Do microphones need a cup of tea to get going? I know I do.', 'prim'], ['Gus', 'Maybe it needs a pep talk. You can do it, microphone!', 'excited'],
+  ['Wendell', 'While we wait: a good song needs a good breath. In through the nose.', 'happy'], ['Gus', 'And out through the... ears?', 'silly'], ['Wendell', 'The mouth, Gus. The mouth.', 'prim'],
+  ['Gus', 'I am going to sing so high, Mr. Fennimore will do a loop.', 'excited'], ['Wendell', 'And I shall sing low and dignified, like a cello.', 'happy'],
+  ['Gus', 'Is it ready? Is it ready? Not yet.', 'excited'], ['Wendell', 'Patience is part of the music, little brother.', 'happy'], ['Gus', 'Hum along with me while we wait. Hmm hmm hmmm.', 'silly'],
+  ['Wendell', 'Hmm hmm hmmm. Rather catchy, actually.', 'happy'], ['Gus', 'Nearly there. I can feel it in my buttons.', 'excited']];
+async function micInHand(state, cam) {
   const say = async (who, text, e = 'happy') => { const L = guardLine({ who, say: text, e }, null); if (L) await performLine(L); };
-  const it = ITEMS.pocket_mic; if (!it) { const t0 = performance.now(); while (!done && performance.now() - t0 < 20000) await sleep(300); return done; }
+  const it = ITEMS.pocket_mic;
+  if (!it) { const t0 = performance.now(); while (state() === 'pending' && performance.now() - t0 < 300000) await sleep(300); return state() === 'ready' ? 'ready' : 'spoken'; }
   if (GUS.holding[1] && GUS.holding[-1]) await setDownHeld(GUS);
   const side = GUS.holding[1] ? -1 : 1;
   await say('Gus', pickR(['Wait! My pocket autotune microphone!', 'Hold on. Singing needs the pocket autotune microphone!']), 'excited');
@@ -4433,13 +4452,25 @@ async function micInHand(ready, cam) {
     if (cam) { const d = cam.clone().sub(m).setZ(0); if (d.lengthSq() > 1e-6) m.addScaledVector(d.normalize(), .14); } return m; };
   MIC.stopHold = steerHeld(GUS, 'pocket_mic', V(0, 0, .118), mouths, .5, .55);
   MIC.ring2.material.emissiveIntensity = .2;
-  const lines = [['Gus', 'Testing, testing. One, two, three!', 'excited'], ['Wendell', 'Is it switched on?', 'thinking'], ['Gus', 'It is warming up. Autotune microphones are very fussy.', 'happy'],
-    ['Wendell', 'A fussy microphone. Just what we needed.', 'prim'], ['Gus', 'Almost! The little light is nearly ready.', 'excited'], ['Gus', 'Ahem. Mi mi mi mi miii!', 'silly']];
-  const t0 = performance.now(); let i = 0;
-  while (!done && performance.now() - t0 < 90000 && SHOW.mode === 'day') { if (i < lines.length && performance.now() - t0 > i * 6000) await say(...lines[i++]); else await sleep(500); }
-  if (done) { MIC.ring2.material.emissiveIntensity = 2.2; await say('Gus', 'There! The light is on. Ready!', 'excited'); }
-  else await say('Gus', 'Oh. The batteries are flat. We will just have to sing it plain!', 'sorry');
-  return done;
+  // keep chatting (never the same line twice in a row) for as long as the singing is still being made: the light stays off until all of it is ready
+  const t0 = performance.now(); let i = 0, lastSay = 0;
+  while (state() === 'pending' && performance.now() - t0 < 300000 && SHOW.mode === 'day') {
+    if (performance.now() - lastSay > 5500) { const [w, t, e] = MIC_CHATTER[i % MIC_CHATTER.length]; i++; await say(w, t, e); lastSay = performance.now(); MIC.ring2.material.emissiveIntensity = .2 + .25 * (i % 2); }
+    else await sleep(400);
+  }
+  if (state() === 'ready') { MIC.ring2.material.emissiveIntensity = 2.2; SFX.click && SFX.click(); await say('Gus', 'There! The light is on. Ready!', 'excited'); return 'ready'; }
+  // the pitch-shifted singing could not be made: wait a little more, and make sure the voices themselves still work
+  MIC.ring2.material.emissiveIntensity = .2;
+  await say('Gus', 'Hmm. The light is flickering.', 'thinking');
+  const t1 = performance.now(); while (state() !== 'ready' && performance.now() - t1 < 15000) await sleep(400);
+  if (state() === 'ready') { MIC.ring2.material.emissiveIntensity = 2.2; await say('Gus', 'There it goes! Ready!', 'excited'); return 'ready'; }
+  let voicesOK = !KOKO.use();     // (with no Kokoro, the phone's own voices carry on as usual)
+  if (KOKO.use()) { try { voicesOK = !!(await Promise.race([KOKO.make('ready', KOKO.specForLine({ who: 'Gus', say: 'ready' }), KOKO.talkRate(), 2), sleep(20000).then(() => null)])); } catch { voicesOK = false; } }
+  diag(voicesOK ? 'Singing: the autotune singing could not be made, so this one is a spoken-word version' : 'Singing: the voices are struggling too, so a spoken-word version with the plain voices');
+  await say('Gus', pickR(['Oh no. The batteries are dead! Let us do a spoken word version instead.', 'Aw, the batteries are dead. We will have to do a spoken word version!']), 'sorry');
+  GUS.play('reach'); await sleep(450); micPocket(); SFX.click && SFX.click(); await sleep(300);      // back into his pocket it goes
+  await say('Wendell', 'Like a couple of cool beatniks.', 'happy');
+  return 'spoken';
 }
 function micPocket() {
   const it = ITEMS.pocket_mic; if (!it) return;
@@ -5825,7 +5856,7 @@ async function mapPointAt(p, key) {
   if (p.held() && !(p.holding[1] === 'pointer' && !p.holding[-1]) && typeof putAwayHeld === 'function') await putAwayHeld(p);   // hands free to point: everything in its right place
   const here = p.pos(); if (Math.hypot(here.x - (MAPW.x - .3), here.y - MAPW.y) > 1.2) await goTo(p, 'kIn');
   p.look = mapPoint(uv); await touchMap(p, uv, 900); mapCam(uv, .42, p === WEN ? -1 : 1);
-  setTimeout(() => { if (p.reach) p.reach.on = false; SHOW.camLock = false; }, 3200);
+  setTimeout(() => { if (p === WEN) chartPointDone(); else if (p.reach) p.reach.on = false; SHOW.camLock = false; }, 3200);
 }
 const MAP_ORDER = ['on', 'qc', 'bc', 'mb', 'nu', 'ns', 'ab', 'yt', 'nl', 'sk', 'pe', 'nt', 'nb'];
 function mapPoint(uv, out = 0) { return new THREE.Vector3(MAPW.x - .03 - out, MAPW.y + (.5 - uv[0]) * MAPW.w, MAPW.z + (.5 - uv[1]) * MAPW.h); }
@@ -5839,6 +5870,7 @@ function buildCanadaMap() {
 // a finger on the map: reach out and touch a spot
 // whoever points steps up beside the spot (Wendell on one side, Gus on the other), so nobody stands in front of the map
 async function touchMap(p, uv, ms = 1600) {
+  if (p === WEN) { chartPointDone(); return chartPoint(WEN, uv, ms); }    // Wendell always points with his wooden pointer
   // beside the spot on the map, never against the wall or into the fridge next to it (Gus is round: he needs more room)
   const R = p === GUS ? .25 : .18, q = mapPoint(uv), side = p === WEN ? -1 : 1, y = Math.max(MAPW.y - .7, Math.min(5.72 - R - .04, q.y + side * .42));
   await p.walkPath([[MAPW.x - R - .04, y]]); p.faceToward(q.x, q.y); await sleep(200);
@@ -5866,11 +5898,11 @@ async function mapTime() {
   await say('Wendell', pickR(['First, the red pin. That is Ottawa, where we live.', 'Here is our red pin: Ottawa. Home.']), 'happy'); await home;
   await say('Gus', pickR(["Ottawa is Canada's capital!", 'Hello, home!']), 'excited');
   // today's place
-  WEN.reach.on = false; for (const q of [WEN, GUS]) q.look = mapPoint(P.uv);
+  chartPointDone(); for (const q of [WEN, GUS]) q.look = mapPoint(P.uv);
   const tp = touchMap(WEN, P.uv, 1800).then(() => mapCam(P.uv, .38, -1));
   await say('Wendell', `Today, we are visiting ${P.name}.`, 'happy'); await tp;
   for (const [who, line] of P.facts) await say(who, line, who === 'Gus' ? 'excited' : 'happy');
-  WEN.reach.on = false;
+  chartPointDone(); await WEN.walkPath([[MAPW.x - .35, MAPW.y - .62]]); WEN.faceToward(MAPW.x, MAPW.y);
   // Gus finds the capital
   await say('Wendell', `Gus, can you find ${P.cap} on the map?`, 'thinking');
   GUS.look = mapPoint(P.capUV);
@@ -5882,6 +5914,7 @@ async function mapTime() {
   await say('Gus', pickR(['Where are we going next time?', 'Can we visit another one tomorrow?']), 'excited');
   await say('Wendell', pickR(['Somewhere new. Canada has ten provinces and three territories, so there is plenty to see.', 'Another one next time. Thirteen in all!']), 'happy');
   SHOW.camLock = false; for (const q of [WEN, GUS]) q.look = null;
+  await putPointerBack(WEN);
   return P.name;
 }
 // ============================================================================
@@ -7759,9 +7792,12 @@ async function recSwing(p, toYaw, quick) {
   A.yaw = toYaw; await sleep(ms(300, quick)); letGo(p, -1); await sleep(ms(300, quick)); REC.manual = false;
 }
 // the whole careful routine: shelf -> sleeves -> platter -> start -> cue -> needle down. Returns when the needle lands.
+// while handling records, he faces the console and keeps his eyes on his hands until the job is done
+function recWorkFocus(p) { const y = p.pos().y; return V(.42, y, .82); }
+function recAtWork(p) { const had = REC.atWork.has(p); REC.atWork.add(p); p.look = recWorkFocus(p); return () => { if (!had) REC.atWork.delete(p); }; }
 async function playRecordCareful(p, key, opts = {}) {
   const al = REC.byKey[key]; if (!al) return false; const q = opts.quick;
-  REC.busy = true; REC.manual = true;
+  REC.busy = true; REC.manual = true; const off = recAtWork(p);
   try {
     if (REC.onPlatter && REC.onPlatter !== al) await putRecordAway(p, { quick: q });
     if (REC.onPlatter !== al) {
@@ -7777,24 +7813,24 @@ async function playRecordCareful(p, key, opts = {}) {
     await recCue(p, true, q); await recSwing(p, yawForRadius(opts.radius || .14), q); await (opts.beat || (() => {}))('lower');
     await recCue(p, false, q); REC.needle = true; REC.spinT = 0;
     SFX.needle && SFX.needle();
-  } finally { REC.busy = false; REC.manual = false; letGoAll(p); }
+  } finally { REC.busy = false; REC.manual = false; letGoAll(p); off(); }
   return true;
 }
 // lift the arm with the cue lever, back to its rest, stop the platter (the record stays on, ready for later)
 async function stopRecordCareful(p, opts = {}) {
   const q = opts.quick; if (!REC.needle && REC.arm.yaw === 0) { stopMusic(); return; }
-  REC.busy = true;
+  REC.busy = true; const off = recAtWork(p);
   try {
     await stepTo(p, RC.gusAt.deck);
     await recCue(p, true, q); REC.needle = false; stopMusic(); REC.spinT = 3.5;
     await recSwing(p, 0, q); await recCue(p, false, q);
     await recPress(p, q); REC.spinT = 0;
-  } finally { REC.busy = false; letGoAll(p); }
+  } finally { REC.busy = false; letGoAll(p); off(); }
 }
 // take the record off (edges and label) into its own inner sleeve; the sleeve into its own jacket with its opening facing up; back on the shelf
 async function putRecordAway(p, opts = {}) {
   const al = REC.onPlatter; if (!al) return; const q = opts.quick, D = al.disc, I = al.inner, J = al.jacket;
-  REC.busy = true;
+  REC.busy = true; const off = recAtWork(p);
   try {
     if (REC.needle || MUSIC.playing) await stopRecordCareful(p, opts);
     while (REC.spin > .15) await sleep(150);                      // wait for the platter to stop turning
@@ -7808,7 +7844,7 @@ async function putRecordAway(p, opts = {}) {
     holdOn(p, -1, J, [JACKET[0] / 2 - .03, -JACKET[1] / 2 + .03, .005], { want: [-1, 0, 0] });
     await tweenTo(J, HELD(), ms(1700, q), P_([.47, .36, .86], qAxes([0, 1, 0], [-1, 0, 1])));
     await recShelve(p, al, q);
-  } finally { REC.busy = false; letGoAll(p); }
+  } finally { REC.busy = false; letGoAll(p); off(); }
 }
 // while the record is inside its inner sleeve, it rides along with the sleeve
 function recPost() { if (REC.discIn) applyPose(REC.discIn.d, poseOf(REC.discIn.o)); }
@@ -7949,7 +7985,7 @@ async function previewLoop(kind) {
   }
   if (kind === 'song') {   // ?preview=song: an end-of-story song, over and over (the pocket autotune microphone)
     previewWake(); diag('Preview: a story song, over and over'); await sleep(1500);
-    for (;;) { try { couchStand(); await sleep(1500); await singSong([{ who: 'Gus', say: 'We planted seeds out in the sun,' }, { who: 'Wendell', say: 'and watered them till day was done.' }, { who: 'Both', say: 'Now little sprouts are peeking through,' }, { who: 'Both', say: 'and we will grow up tall, like you!' }]); } catch (e) { diag('Preview recovered from: ' + (e && e.message)); } micPocket(); await sleep(3000); }
+    for (;;) { try { await emptyHandsToCouch(); await sleep(1500); await singSong([{ who: 'Gus', say: 'We planted seeds out in the sun,' }, { who: 'Wendell', say: 'and watered them till day was done.' }, { who: 'Both', say: 'Now little sprouts are peeking through,' }, { who: 'Both', say: 'and we will grow up tall, like you!' }]); } catch (e) { diag('Preview recovered from: ' + (e && e.message)); } micPocket(); await sleep(3000); }
   }
   if (kind === 'uke') {   // ?preview=uke (&ukesong=N): Ukulele Time, over and over
     previewWake(); diag('Preview: Ukulele Time, over and over'); await sleep(1500);
@@ -10920,6 +10956,15 @@ function updateSally(dt, t, duck) {
   S.eyes.forEach((e, j) => e.position.copy(head).addScaledVector(fw, .0028).addScaledVector(side, (j ? 1 : -1) * .0022).add(V(0, 0, .0025)));
 }
 function withTimeout(promise, ms) { return Promise.race([promise, sleep(ms)]); }
+// every action that is still going (one that ran past its line's time limit keeps going in the background):
+// nothing new starts (a skit, a meal, Puttering Time, the song, bedtime) until it has been finished in full
+const PENDING = new Set();
+function trackAct(pr) { const q = Promise.resolve(pr).catch(e => diag('Action: ' + e.message)); PENDING.add(q); q.finally(() => PENDING.delete(q)); return q; }
+async function settleActs(maxMs = 300000) {
+  const busy = () => PENDING.size || (typeof REC !== 'undefined' && (REC.busy || REC.manual));
+  if (!busy()) return; diag('Finishing what they were doing before starting something new');
+  const t0 = performance.now(); while (busy() && performance.now() - t0 < maxMs) await sleep(250);
+}
 
 
 // ============================================================================
@@ -11031,7 +11076,7 @@ async function performLine(L) {
   SHOW.recentSay = [...(SHOW.recentSay || []).slice(-3), L.say || ''];
   KOKO.prefetch([L]);                 // start making the voice now, while any walking or action before the line happens
   const actor = p || (famIdx >= 0 && L.a ? GUS : null);      // a Thimblewhistle's line can move a prop too (Gus does the walking)
-  if (L.a && actor) { try { await withTimeout(doAction(actor, L.a), /^(holst|lair)_/.test(L.a) ? 900000 : /^(play|stop|sb|tea|bath|letter|chart)_/.test(L.a) ? 120000 : 25000); } catch (e) { diag(`Action ${L.a} failed: ${e.message}`); } }
+  if (L.a && actor) { try { await withTimeout(trackAct(doAction(actor, L.a)), /^(holst|lair)_/.test(L.a) ? 900000 : /^(play|stop|sb|tea|bath|letter|chart|map)_/.test(L.a) ? 300000 : 25000); } catch (e) { diag(`Action ${L.a} failed: ${e.message}`); } }
   if (famIdx >= 0 && !SHOW.planter) { SHOW.planter = true; if (GUS.pos().z < .3) await withTimeout(doAction(GUS, 'visit_planter'), 15000); }
   const listener = p ? other(p) : GUS;
   if (p) {
@@ -11043,7 +11088,7 @@ async function performLine(L) {
       if (Math.hypot(tx - p.pos().x, ty - p.pos().y) > .2) p.faceToward(tx, ty);
     }
     const camLook = L.toViewer || L.g === 'turn_to_camera';
-    p.look = camLook ? root.worldToLocal(camera.position.clone()) : (roomOf(listener.pos().x, listener.pos().y) === roomOf(p.pos().x, p.pos().y) ? listener : null);
+    p.look = camLook ? root.worldToLocal(camera.position.clone()) : (typeof REC !== 'undefined' && REC.atWork.has(p) && typeof recWorkFocus === 'function') ? recWorkFocus(p) : (roomOf(listener.pos().x, listener.pos().y) === roomOf(p.pos().x, p.pos().y) ? listener : null);
     if (p.planterLook && SHOW.planter && p === GUS) p.look = V(-.27, 3.5, 1.66);
     if (L.g && GEST[L.g] && !atWork) p.play(L.g);
   }
@@ -11181,14 +11226,30 @@ async function singSongInner(song) {
     if (Math.hypot(g.x - want[0], g.y - want[1]) > .2) { try { await Promise.race([GUS.walkPath([want]), sleep(6000)]); } catch {} } }
   // they sing out to the viewer: a front-on two-shot from the room's main camera, both turned toward it
   const hw = WEN.headWorld(), hg = GUS.headWorld(), mid = hw.clone().add(hg).multiplyScalar(.5), room = roomOf(mid.x, mid.y);
-  const A = V(...(ANCH[room] || ANCH.living)[0]), kz = clamp(1 - (1.9 + hw.distanceTo(hg)) / A.distanceTo(mid), 0, .55), cam = A.clone().lerp(mid, kz);
+  const onCouch = WEN.posture === 'sit' && GUS.posture === 'sit' && Math.abs(mid.x - 1.62) < .6 && Math.abs(mid.y - 2.0) < .8;
+  const A = V(...(ANCH[room] || ANCH.living)[0]), kz = clamp(1 - (1.9 + hw.distanceTo(hg)) / A.distanceTo(mid), 0, .55);
+  const cam = onCouch ? V(4.12, 2.0, 1.5) : A.clone().lerp(mid, kz);        // on the couch: straight on from the front, both of them in the shot
   for (const p of [WEN, GUS]) { p.emotion = 'happy'; p.look = cam.clone(); if (p.posture === 'stand' && !p.move) p.faceToward(cam.x, cam.y); }
   if (store.get('cam', 'director') === 'director') { DIRECTOR.set(cam, mid.clone().add(V(0, 0, -.15)), false); SHOW.songCam = true; }
   // every line made into singing up front, word by word, on its own little tune (sing.js)
   { const solo = soloWho(song.map(L => L.who)); song = song.map((L, i) => ({ ...L, who: solo[i] })); }     // one singer at a time
-  const E8 = 60 / 96 / 2, sungP = song.map((L, k) => renderSung(L.who === 'Wendell' ? 'Wendell' : 'Gus', L.say, lineSlots(L.say, k), E8).catch(e => { diag('Singing: ' + e.message); return null; }));
+  // the singing: the voices loaded first (if Kokoro is still getting ready, it is given time), then every line made into
+  // singing; a line that fails is tried once more. The microphone's light only comes on when every line is ready
+  const E8 = 60 / 96 / 2, sung = song.map(() => undefined);
+  const make = async (L, k) => {
+    const t0 = performance.now(); while (!KOKO.use() && ['kokoro', 'local'].includes(KOKO.engine()) && performance.now() - t0 < 180000) await sleep(500);
+    for (let tries = 0; tries < 2; tries++) {
+      try { const r = await renderSung(L.who === 'Wendell' ? 'Wendell' : 'Gus', L.say, lineSlots(L.say, k), E8); if (r) return r; } catch (e) { diag('Singing: ' + e.message); }
+      if (!KOKO.use()) break;
+    }
+    return null;
+  };
+  const sungP = song.map((L, k) => make(L, k).then(r => { sung[k] = r; return r; }));
+  const singState = () => sung.some(x => x === undefined) ? 'pending' : sung.every(Boolean) ? 'ready' : 'failed';
   const lk = SHOW.camLock; if (store.get('cam', 'director') === 'director') SHOW.camLock = true;
-  const micOK = await micInHand(sungP, cam); SHOW.camLock = lk;      // Gus's pocket autotune microphone, while every line is made
+  if (store.get('cam', 'director') === 'director' && onCouch) DIRECTOR.set(cam, mid.clone().add(V(0, 0, -.22)), false);
+  const micSays = await micInHand(singState, cam); SHOW.camLock = lk;      // Gus's pocket autotune microphone, while every line is made
+  if (micSays === 'spoken') { micPocket(); for (const p of [WEN, GUS]) p.look = cam.clone(); return spokenWord(song, cam, mid); }
   for (const p of [WEN, GUS]) { p.look = cam.clone(); if (p.posture === 'stand' && !p.move) p.faceToward(cam.x, cam.y); }      // back to the front-on two-shot
   if (store.get('cam', 'director') === 'director') { DIRECTOR.set(cam, mid.clone().add(V(0, 0, -.15)), false); SHOW.songCam = true; }
   try {
@@ -11201,10 +11262,10 @@ async function singSongInner(song) {
     for (const q of [WEN, GUS]) if (both || q === p) q.play(k % 2 ? 'nod' : (q === GUS ? 'clap' : 'conduct'), 1.4);
     let mirror = null; if (both) { WEN.speaking = true; mirror = setInterval(() => { WEN.jawOpen = GUS.jawOpen; }, 30); }
     rememberLine({ who: both ? 'Gus' : L.who, say: L.say });
-    const sung = await Promise.race([sungP[k], sleep(8000).then(() => null)]);
-    if (sung) {     // start on the next pair of bars of the backing band, so the tune lines up with the chords
+    const sg = sung[k] || await Promise.race([sungP[k], sleep(8000).then(() => null)]);
+    if (sg) {     // start on the next pair of bars of the backing band, so the tune lines up with the chords
       const B = SONGBAND.bar * 1000, n = Math.ceil((performance.now() + 60 - SONGBAND.t0) / B), start = SONGBAND.t0 + (n + (n % 2)) * B;
-      await singAlong(sung, both ? 'Gus' : L.who, p, start);
+      await singAlong(sg, both ? 'Gus' : L.who, p, start);
     } else await speak(L.say, both ? 'Gus' : L.who, p, null, { pitchMul: (k % 2 ? 1.08 : 1.16) * (both ? 1 : 1), rateMul: .86, keepMusic: true, sing: singTuneFor(L.say, k), singStretch: 1.3 });
     if (mirror) { clearInterval(mirror); WEN.speaking = false; WEN.jawOpen = 0; }
     k++; await sleep(260);
@@ -11215,6 +11276,29 @@ async function singSongInner(song) {
   setTimeout(() => $('#cap').classList.remove('on'), 800);
   await sleep(1400);
 }
+// the spoken-word version: the same lyrics, said cool and slow over finger snaps and a walking bass
+async function spokenWord(song, cam, mid) {
+  if (store.get('cam', 'director') === 'director') { DIRECTOR.set(cam, mid.clone().add(V(0, 0, -.15)), false); SHOW.songCam = true; }
+  beatnikBacking(true); await sleep(2800);
+  try {
+    let k = 0;
+    for (const L of song) {
+      if (SHOW.mode !== 'day') break;
+      const both = L.who === 'Both', p = L.who === 'Wendell' ? WEN : GUS;
+      const c = $('#cap'); if (store.get('caps', 'on') === 'on') { const col = both ? '#F6E9A8' : { Wendell: '#E8B8DD', Gus: '#A9DAF7' }[L.who]; c.innerHTML = `<b style="color:${col}">${both ? 'Wendell & Gus' : L.who}</b>${L.say.replace(/</g, '&lt;')}`; c.classList.add('on'); }
+      for (const q of [WEN, GUS]) if (both || q === p) q.play('nod', 1.2);
+      let mirror = null; if (both) { WEN.speaking = true; mirror = setInterval(() => { WEN.jawOpen = GUS.jawOpen; }, 30); }
+      rememberLine({ who: both ? 'Gus' : L.who, say: L.say });
+      await speak(L.say.replace(/-/g, ''), both ? 'Gus' : L.who, p, null, { rateMul: .84, keepMusic: true });
+      if (mirror) { clearInterval(mirror); WEN.speaking = false; WEN.jawOpen = 0; }
+      k++; await sleep(k % 2 ? 700 : 1100);
+    }
+  } finally { await sleep(1200); beatnikBacking(false); }
+  for (const q of [WEN, GUS]) q.play('clap', 1.4);
+  await performLine({ who: 'Wendell', say: pickR(['Groovy.', 'Far out, little brother.', 'Dig it.']), e: 'happy' });
+  setTimeout(() => $('#cap').classList.remove('on'), 800);
+  await sleep(900);
+}
 // a kind way to set a story aside when the writers go quiet mid-story, then do something real together
 const STORY_BRIDGES = [
   [{ who: 'Wendell', say: 'You know, I think this one can wait until later.', e: 'thinking' }, { who: 'Gus', say: 'Okay! Can we do something fun instead?', e: 'excited' }],
@@ -11222,6 +11306,7 @@ const STORY_BRIDGES = [
   [{ who: 'Wendell', say: 'Shall we finish this another day? I fancy doing something together.', e: 'happy' }, { who: 'Gus', say: 'Yes! I know just the thing.', e: 'excited' }]
 ];
 async function runStoryline(st) {
+  await settleActs();
   SHOW.story = st; st.usedElement = false; st.usedProp = false;
   if (!PREVIEW) MEM.log.push({ t: Date.now(), title: st.title, premise: st.premise, lesson: st.lesson, element: st.element, prop: st.prop, script: st.script || null, score: 0, src: st.src });
   if (MEM.log.length > 200) MEM.log.splice(0, MEM.log.length - 200); saveMem();
@@ -12289,6 +12374,7 @@ async function nightstandGlasses(p, on) {
   else { p.play('adjust_glasses'); await sleep(700); p.takeOffGlasses(COLL.bedroom, ...GLASSES_SPOT, -Math.PI / 2); await sleep(200); p.play('reach'); await sleep(600); }
 }
 async function bedtime() {
+  await settleActs();
   markDone('bedtime'); SHOW.ritual = true;
   try {
     stopMusic(); TVS.show = 'off';
@@ -12567,6 +12653,7 @@ async function tvTime() {
 }
 async function puttering(avoid = []) {
   if (store.get('free', 'on') !== 'on') return null;
+  await settleActs();
   const last = MEM.lastPutter || [], keys = Object.keys(ACTS).filter(k => !avoid.includes(k));
   const fresh = keys.filter(k => !last.includes(k)), k = pickR(fresh.length ? fresh : keys);
   MEM.lastPutter = [k, ...last.filter(x => x !== k)].slice(0, 2); saveMem();
@@ -12624,6 +12711,7 @@ FORMAT: one line per row: W: (Wendell sings), G: (Gus sings) or B: (both sing to
   return templateDaySong(parts);
 }
 async function emptyHandsToCouch() {
+  await settleActs();
   if (WEN.held() || GUS.held()) await Promise.all([putAwayHeld(WEN), sleep(400).then(() => putAwayHeld(GUS))]);
   await couchSit();
 }
@@ -12632,6 +12720,7 @@ async function emptyHandsToCouch() {
 const MEALS = [{ key: 'breakfast', h: 8 }, { key: 'lunch', h: 12 }, { key: 'tv', h: 16 }, { key: 'supper', h: 17.5 }];   // (tv: Television Time, when Professor Plinth and Captain Kaboom are both on)
 async function mealIfDue(parts) {
   if (SHOW.mode !== 'day') return false;
+  await settleActs();
   const h = ottawaNow().hf, m = MEALS.find(m => h >= m.h - .05 && h < m.h + .75 && !doneToday('meal:' + m.key)); if (!m) return false;
   markDone('meal:' + m.key);
   const pool = SCRIPTS.filter(s => s.meal === m.key), last = (MEM.lastMeal || {})[m.key], pick = pickR(pool.filter(s => s.id !== last).length ? pool.filter(s => s.id !== last) : pool);
@@ -12708,6 +12797,7 @@ async function putterChat(beats = 1) {
   }
 }
 async function putteringTime() {
+  await settleActs();
   const t0 = Date.now(), end = t0 + EP_MS; FREE.since = 0; FREE.count = (FREE.count || 0) + 1;
   diag('Puttering Time');
   await couchSit();
