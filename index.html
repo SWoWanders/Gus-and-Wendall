@@ -3559,9 +3559,9 @@ function tidySay(text) {
   return t ? t.replace(/^(["'(]?)([a-z])/, (m, q, c) => q + c.toUpperCase()) : '';
 }
 // names the voices get wrong, spelled the way they are said (every voice, every path: lines, songs, prefetching)
-// Regina, Saskatchewan: ruh-JINE-uh (the middle like "line"), never re-JEE-na
+// Regina, Saskatchewan: rej-EYE-na (rhymes with vagina), never re-JEE-na
 // toque (and tuque, touque): /tuːk/, rhyming with Luke, never "toke"
-function sayNames(t) { return String(t).replace(/\bRegina\b/gi, 'Ruh-jine-uh').replace(/\b(?:toque|tuque|touque)(s?)\b/gi, (m, s) => 'tooke' + s); }
+function sayNames(t) { return String(t).replace(/\bRegina\b/gi, 'Rej-eye-nuh').replace(/\b(?:toque|tuque|touque)(s?)\b/gi, (m, s) => 'tooke' + s); }
 function speechText(text) {
   let t = tidySay(text);
   // "putter" is /ˈpʌt̬.ɚ/: Kokoro (in the browser, or the helper on the computer) gets the word's sounds set by hand;
