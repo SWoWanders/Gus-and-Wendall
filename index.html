@@ -2206,7 +2206,7 @@ const FINGERING = { C: [[2, 3, 3]], Am: [[1, 0, 2]], F: [[0, 2, 1], [1, 0, 2]], 
   Dm: [[0, 2, 1], [1, 0, 2], [2, 1, 2]], Em: [[0, 3, 2], [1, 2, 3], [2, 1, 4]], Gm: [[0, 3, 1], [1, 1, 2], [2, 2, 3]], C7: [[0, 3, 1]], Bb: [[0, 2.5, 1], [1, 1, 2], [2, 0, 3]] };
 const _fk = { m: new THREE.Matrix4(), a: new THREE.Vector3(), b: new THREE.Vector3(), c: new THREE.Vector3(), d: new THREE.Vector3(), q: new THREE.Quaternion(), x: new THREE.Vector3(), y: new THREE.Vector3(), z: new THREE.Vector3() };
 const UKE_POSE = [-1.0, -.15, -.85, -.3, -.8, -1.0];   // fretting arm reaches along the neck, strumming hand rests over the soundhole
-const GRIP_AT = { pointer: .9, kettle: .9, teapot: .62, milk_jug: .62, footstool: .95, tea_cosy: .8, stand_w: .3, stand_g: .22, watering_can: .88, toast: .3, book: .5, toothbrush: .3, carrot: .5, sprocket: .5, leftovers: .5 };   // where on the thing the hand closes (0 bottom, 1 top)
+const GRIP_AT = { potato_basket: .97, pointer: .9, kettle: .9, teapot: .62, milk_jug: .62, footstool: .95, tea_cosy: .8, stand_w: .3, stand_g: .22, watering_can: .88, toast: .3, book: .5, toothbrush: .3, carrot: .5, sprocket: .5, leftovers: .5 };   // where on the thing the hand closes (0 bottom, 1 top)
 const GRIP_YAW = { book: Math.PI / 2, carrot: Math.PI / 2 };
 // ---- sitting properly on the sofa ----
 // The sofa (p3: buildSeating at [1.5, 2.0], turned 90°) has its seat cushions' top at .55 and their front edge at x 1.94; the
@@ -3555,6 +3555,7 @@ function speechText(text) {
   t = t.replace(/\b(1[0-2]|[1-9]):([0-5]\d)\b/g, (m, h, mm) => { const n = +mm; return NUM_ONES[+h] + (n === 0 ? " o'clock" : n < 10 ? ' oh ' + NUM_ONES[n] : ' ' + twoDigits(n)); });
   // the city: Ri-JY-nuh (the i as in eye), not Re-JEE-na
   t = t.replace(/\bRegina\b/g, 'Ri-jyna');
+  t = t.replace(/pâté chinois/gi, 'pah-tay sheen-wah');
   t = t.replace(/\bMrs\./g, 'Missus').replace(/\bMr\./g, 'Mister').replace(/\bMs\./g, 'Miz').replace(/\bDr\./g, 'Doctor').replace(/\bSt\.(?=\s+[A-Z])/g, 'Saint')
        .replace(/\bJr\./g, 'Junior').replace(/\bSr\./g, 'Senior').replace(/\bProf\./g, 'Professor').replace(/\be\.g\./gi, 'for example').replace(/\bi\.e\./gi, 'that is')
        .replace(/\bvs\./gi, 'versus').replace(/\betc\./gi, 'et cetera');
@@ -9061,17 +9062,16 @@ function lairPreload() {
 function lairGroup() {
   if (LAIR.group) return LAIR.group;
   const g = new THREE.Group(); g.name = 'Lair'; g.visible = false; g.position.copy(LAIR_O); root.add(g); LAIR.group = g;
-  // a sack of potatoes, waiting in the cellar
-  const sack = new THREE.Group(); sack.name = 'Potato_Sack';
-  const { ctx: c, tex } = canvasTex(256, 256); c.fillStyle = '#b28a5a'; c.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 256; i += 4) { c.fillStyle = 'rgba(80,55,30,.18)'; c.fillRect(i, 0, 1.5, 256); c.fillRect(0, i, 256, 1.5); }
-  c.fillStyle = '#4a2e14'; c.font = 'bold 46px Georgia, serif'; c.textAlign = 'center'; c.fillText('POTATOES', 128, 140);
-  const burlap = new THREE.MeshStandardMaterial({ map: tex, roughness: 1 });
-  const body = new THREE.Mesh(new THREE.SphereGeometry(.17, 20, 14), burlap); body.scale.set(1, .8, 1.25); body.position.z = .2; body.rotation.z = Math.PI / 2; sack.add(body);
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(.04, .09, .1, 14), burlap); neck.rotation.x = Math.PI / 2; neck.position.z = .42; sack.add(neck);
-  const tie = new THREE.Mesh(new THREE.TorusGeometry(.045, .01, 6, 16), new THREE.MeshStandardMaterial({ color: '#6b4a24', roughness: 1 })); tie.position.z = .4; sack.add(tie);
-  sack.position.set(6.75, 4.35, 0); g.add(sack);
-  regItem('potato_sack', sack, 'a sack of potatoes');
+  // an open bag of potatoes in the cellar, potatoes showing at the top
+  const bag = new THREE.Group(); bag.name = 'Potato_Bag';
+  const { ctx: c, tex } = canvasTex(256, 128); c.fillStyle = '#b28a5a'; c.fillRect(0, 0, 256, 128);
+  for (let i = 0; i < 256; i += 4) { c.fillStyle = 'rgba(80,55,30,.18)'; c.fillRect(i, 0, 1.5, 128); c.fillRect(0, i, 256, 1.5); }
+  c.fillStyle = '#4a2e14'; c.font = 'bold 34px Georgia, serif'; c.textAlign = 'center'; c.fillText('POTATOES', 128, 76);
+  const burlap = new THREE.MeshStandardMaterial({ map: tex, roughness: 1, side: THREE.DoubleSide }), potM = new THREE.MeshStandardMaterial({ color: '#a87a45', roughness: .9 });
+  const sackM = new THREE.Mesh(new THREE.CylinderGeometry(.2, .23, .42, 18, 1, true), burlap); sackM.rotation.x = Math.PI / 2; sackM.position.z = .21; bag.add(sackM);
+  const lip = new THREE.Mesh(new THREE.TorusGeometry(.2, .03, 6, 18), burlap); lip.position.z = .42; bag.add(lip);
+  for (let k = 0; k < 9; k++) { const p = new THREE.Mesh(new THREE.SphereGeometry(.05, 9, 7), potM); p.scale.set(1.25, 1, .8); const a = k * 2.4; p.position.set(Math.cos(a) * .1 * (k % 3) / 2, Math.sin(a) * .1 * (k % 3) / 2, .37 + (k % 2) * .02); bag.add(p); }
+  bag.position.set(6.95, 4.95, 0); g.add(bag); LAIR.bag = bag;
   return g;
 }
 // the lift doors in the lair: slide open or shut
@@ -9198,8 +9198,7 @@ async function lairTrip() {
   const say = async (who, text, e = 'happy', g = null) => { const L = guardLine({ who, say: text, e, g }, null); if (L) { SHOW.camLock = true; await performLine(L); } };
   const shot = (p, l, cut = true) => { SHOW.camLock = true; DIRECTOR.set(V(...p), V(...l), cut); };
   buildLairBits(); lairGroup(); const loaded = lairPreload();
-  const it = ITEMS.potato_sack; if (it) (it.holder || GUS).putBack('potato_sack');       // the sack from last time is back in the cellar
-  await Promise.all([putAwayHeld(WEN), sleep(300).then(() => putAwayHeld(GUS))]);
+  await Promise.all([WEN.holding[1] === 'potato_basket' || WEN.holding[-1] === 'potato_basket' ? null : putAwayHeld(WEN), sleep(300).then(() => putAwayHeld(GUS))]);   // Wendell keeps the potato basket
   LAIR.ride = true;
   try {
     // 1. the bookcase
@@ -9208,9 +9207,9 @@ async function lairTrip() {
     WEN.faceToward(BOOKCASE.xc, .62); GUS.faceToward(BOOKCASE.xc, .6);
     const B = BOOKCASE; shot([3.15, 2.3, 2.2], [4.2, .85, .8]);
     await say('Wendell', 'Right. The beaver.', 'thinking');
-    WEN.reach = { side: 1, on: true, grip: .6, target: RW(V(B.xc - .03, .62, 1.04)), lean: .25 }; await sleep(700);
+    WEN.reach2 = { side: -1, on: true, grip: .6, target: RW(V(B.xc - .03, .62, 1.04)), lean: .25 }; await sleep(700);
     { const t0 = performance.now(); await new Promise(r => { const k = () => { const u = Math.min(1, (performance.now() - t0) / 500); LAIR.beaver.rotation.y = -.5 * u; if (u < 1) requestAnimationFrame(k); else r(); }; k(); }); }
-    SFX.click(); if (WEN.reach) WEN.reach.on = false; await sleep(400);
+    SFX.click(); if (WEN.reach2) WEN.reach2.on = false; await sleep(400);
     lairRumble(4); await bookcaseMove(-B.top + .004, 4200);
     LAIR.beaver.rotation.y = 0;
     await say('Gus', pickR(['Going down!', 'I love this bit!']), 'excited', 'jump');
@@ -9218,8 +9217,8 @@ async function lairTrip() {
     await Promise.all([walkRaw(GUS, [[B.xc, .5]]), sleep(500).then(() => walkRaw(WEN, [[B.xc, 1.0]]))]);
     for (const p of [WEN, GUS]) { p.root.position.z = .004; setHeading(p, -Math.PI / 2); }
     await say('Wendell', 'Cellar, please.', 'prim');
-    WEN.faceToward(B.x1, .75); WEN.reach = { side: 1, on: true, grip: .2, point: true, target: RW(V(B.x1 - .03, .75, 1.08)), lean: .2 }; await sleep(650);
-    LAIR.red.position.x = -.004; SFX.click(); lairDing(); await sleep(300); LAIR.red.position.x = -.012; if (WEN.reach) WEN.reach.on = false;
+    WEN.faceToward(B.x1, .75); WEN.reach2 = { side: -1, on: true, grip: .2, point: true, target: RW(V(B.x1 - .03, .75, 1.08)), lean: .2 }; await sleep(650);
+    LAIR.red.position.x = -.004; SFX.click(); lairDing(); await sleep(300); LAIR.red.position.x = -.012; if (WEN.reach2) WEN.reach2.on = false;
     setHeading(WEN, -Math.PI / 2); await sleep(400);
     lairRumble(3.5); await bookcaseMove(-B.top - 2.2, 3600, [WEN, GUS]);
     // 3. the shaft (the lair finishes loading while they ride)
@@ -9276,19 +9275,59 @@ async function lairVisit(say, shot) {
     await say('Gus', 'And a really, really big nickel! With a beaver!', 'surprised', 'point');
     await say('Wendell', 'Mm. Potatoes, Gus.', 'prim');
     cam([3.1, 3.0, 1.8], [6.4, 4.6, 1.2]);
-    await both([[5.2, 5.05]], [[5.3, 4.5], [6.45, 4.45]], 200);
-    GUS.faceToward(...LP(6.75, 4.35)); GUS.play('reach'); await sleep(500); GUS.take('potato_sack', 1);
-    await say('Gus', 'Potatoes! A whole sack!', 'excited', 'cheer');
-    await say('Wendell', 'Splendid. Supper is saved.', 'happy');
+    await both([[5.25, 4.95], [6.1, 4.35]], [[5.3, 4.5], [6.55, 4.85]], 200);
+    WEN.faceToward(...LP(6.55, 4.85)); GUS.faceToward(...LP(6.95, 4.95));
+    await say('Wendell', 'There is the bag. Four nice ones, please, Gus.', 'happy');
+    const count = ['One potato,', 'two potato,', 'three potato,', 'four!'];
+    for (let k = 0; k < 4; k++) {
+      GUS.faceToward(...LP(6.95, 4.95)); GUS.play('reach'); await sleep(450);
+      GUS.faceToward(...LP(6.1, 4.35)); GUS.play('reach'); await sleep(350); basketPotatoes(k + 1); SFX.click();
+      await say('Gus', count[k], k === 3 ? 'excited' : 'happy');
+    }
+    await say('Wendell', 'Splendid. Shepherd\'s pie is saved.', 'happy');
     // and back to the lift
     LAIR.follow = true; cam([.4, -1.3, 3.9], [2.0, 4.5, 1.4]);
-    await both([[3.8, 4.3], [0.5, 3.6], [-3.2, 4.2], [-4.6, 5.0]], [[4.6, 4.3], [3.6, 3.9], [0.8, 3.2], [-3.0, 3.7], [-4.2, 4.7]]);
+    await both([[5.2, 4.9], [3.8, 4.3], [0.5, 3.6], [-3.2, 4.2], [-4.6, 5.0]], [[5.3, 4.4], [3.6, 3.9], [0.8, 3.2], [-3.0, 3.7], [-4.2, 4.7]]);
     await say('Gus', pickR(['Bye, giant nickel!', 'Bye, costumes! See you next time we run out of potatoes!']), 'happy', 'wave');
     LAIR.follow = false; cam([-2.2, 3.0, 2.0], [-4.6, 6.2, 1.25]); await lairDoors(true);
     await both([[-4.85, 6.4]], [[-4.3, 6.5]], 300);
     for (const p of [WEN, GUS]) setHeading(p, 0);
     await sleep(400); await lairDoors(false); await sleep(500);
   } finally { alive = false; LAIR.follow = false; LAIR.group.visible = false; }
+}
+
+// ---- the potato basket: in the bottom cupboard by the sink (the foil cupboard), carried by its handle ----
+function buildPotatoBasket() {
+  if (ITEMS.potato_basket) return ITEMS.potato_basket;
+  const P = new Part('Potato_Basket', .002), wick = M.Wicker || mat('Wicker', '#B98A4E', .85), wickD = M.WickerDark || mat('WickerDark', '#8E6534', .85);
+  P.cyl([0, 0, .065], .15, .13, wick, { segs: 20, r2: .12, caps: false }).cyl([0, 0, .004], .12, .008, wickD, { segs: 20 });
+  for (let i = 0; i < 3; i++) P.cyl([0, 0, .025 + i * .04], .125 + i * .009, .008, wickD, { segs: 20, caps: false });
+  P.cyl([0, 0, .13], .152, .012, wickD, { segs: 20, caps: false });
+  const arc = []; for (let i = 0; i <= 10; i++) { const a = Math.PI * i / 10; arc.push([Math.cos(a) * .145, 0, .13 + Math.sin(a) * .15]); } P.path(arc, .009, wickD, { segs: 8 });
+  const fx = KX.foilHome, home = [fx.x + .06, fx.y + .03 - .22, .1];
+  const g = P.build('kitchen', { loc: home });
+  const potM = mat('BasketPotato', '#a87a45', .9); LAIR.potatoes = [];
+  for (const [x, y, z] of [[-.05, -.03, .06], [.05, .03, .06], [.03, -.06, .1], [-.04, .05, .1]]) { const p = new THREE.Mesh(new THREE.SphereGeometry(.045, 10, 7), potM); p.scale.set(1.25, 1, .8); p.position.set(x, y, z); p.visible = false; g.add(p); LAIR.potatoes.push(p); }
+  regItem('potato_basket', g, 'the potato basket');
+  return ITEMS.potato_basket;
+}
+function basketPotatoes(n) { (LAIR.potatoes || []).forEach((p, i) => { p.visible = i < n; }); }
+// Wendell opens the bottom cupboard, takes out the potato basket... and it's empty
+async function basketFetch() {
+  const it = buildPotatoBasket(); if (it.holder) it.holder.putBack('potato_basket'); basketPotatoes(0);
+  if (SHOW.planter) await leavePlanter();
+  const fpos = KX.foilHome; await goTo(WEN, 'kMid');
+  if (store.get('cam', 'director') === 'director') { DIRECTOR.set(V(1.15, 5.0, 1.4), V(2.25, 5.85, .62), false); SHOW.camLock = true; }
+  await WEN.walkPath([[fpos.x + .05, fpos.y - .48]]); WEN.faceToward(fpos.x, fpos.y);
+  WEN.play('reach'); KX.doorTarget = 1; SFX.creak && SFX.creak(); await sleep(800);
+  WEN.play('reach'); await sleep(400); WEN.take('potato_basket', 1); SFX.click(); await sleep(300);
+  KX.doorTarget = 0; await sleep(300); SFX.click();
+  WEN.look = GUS; SHOW.camLock = false;
+}
+async function basketDown() {
+  const it = ITEMS.potato_basket; if (!it || !it.holder) return;
+  const h = it.holder; await h.walkPath([[KX.jarSpot.x - .3, KX.jarSpot.y - .62]]); h.faceToward(KX.jarSpot.x - .3, KX.jarSpot.y);
+  h.play('reach'); await sleep(450); setItemAt(h, 'potato_basket', KX.jarSpot.x - .3, KX.jarSpot.y, KX.jarSpot.z);
 }
 // ============================================================================
 // EPISODE TITLES — flat cut-out letters standing in the room, lined up with the opening couch shot so that,
@@ -9898,12 +9937,21 @@ const SCRIPTS = [
     S('Wendell', 'Oh. Well. That is a very good answer.', 'adjust_glasses', null, 'surprised'), S('Gus', 'And yours?', 'point', null, 'thinking'),
     S('Wendell', 'Mine was hearing you laugh this morning. It is a very good laugh.', 'nod', null, 'happy'), S('Gus', 'Ha ha ha! Like that one?', 'cheer', null, 'silly'),
     S('Wendell', 'Exactly like that one. What was the best part of YOUR day, at home?', 'turn_to_camera', 'put_back', 'happy')] },
-  { id: 'meal_potatoes', meal: 'supper', title: 'Supper Time: Out of Potatoes', premise: 'Supper time: they are out of potatoes, so down they go past all their secret superhero things to the root cellar', lesson: 'helping with supper', element: 'bookcase', prop: 'potato_sack', lines: [
-    S('Wendell', 'Supper time. Tonight: mashed potatoes.', 'nod', 'go_kitchen', 'happy'), S('Gus', 'Mashed potatoes! My favourite squishy food!', 'jump', 'lair_preload', 'excited'),
-    S('Wendell', 'Oh dear. The potato basket is empty. We are out of potatoes.', 'head_shake', null, 'worried'), S('Gus', 'Out of potatoes? Then it is time for... the cellar!', 'point', null, 'excited'),
-    S('Wendell', 'The cellar. Quite right.', 'nod', null, 'happy'), S('Gus', 'Potatoes for supper!', 'cheer', 'lair_go', 'happy'),
-    S('Wendell', 'To the kitchen with them.', 'point', 'go_kitchen', 'happy'), S('Gus', 'Here you go, potatoes.', 'nod', 'lair_sack', 'happy'),
-    S('Wendell', 'Thank you, Gus.', 'nod', null, 'happy'), S('Gus', 'Wendell... why do we have a giant nickel?', 'thinking', null, 'thinking'),
+  { id: 'meal_potatoes', meal: 'supper', title: "Supper Time: Shepherd's Pie", premise: "Supper time: shepherd's pie needs mashed potatoes, the potato basket is empty, so down they go past all their secret superhero things to the root cellar", lesson: "where shepherd's pie gets its name", element: 'bookcase', prop: 'potato_basket', lines: [
+    S('Wendell', "Supper time. Tonight: shepherd's pie!", 'nod', 'go_kitchen', 'happy'), S('Gus', "Shepherd's pie! Meat on the bottom, mashed potatoes on top!", 'jump', 'lair_preload', 'excited'),
+    S('Wendell', 'And for mashed potatoes, we need potatoes. They live in the potato basket.', 'nod', null, 'happy'),
+    S('Wendell', 'Oh dear. The basket is empty. We are out of potatoes.', 'head_shake', 'lair_basket', 'worried'), S('Gus', 'Out of potatoes? Then it is time for... the cellar!', 'point', null, 'excited'),
+    S('Wendell', 'The cellar. Quite right. Basket, ready.', 'nod', null, 'happy'), S('Gus', 'Potatoes for supper!', 'cheer', 'lair_go', 'happy'),
+    S('Wendell', 'To the kitchen with them.', 'point', 'go_kitchen', 'happy'), S('Wendell', 'Now: peel, boil, and mash.', 'nod', 'lair_basketdown', 'happy'),
+    S('Gus', "Wendell, why is it called shepherd's pie? Shepherds look after sheep, not pies!", 'thinking', null, 'thinking'),
+    S('Wendell', 'Good question. A long, long time ago in England, a pie like this was called cottage pie. A cottage is a little house.', 'nod', null, 'happy'),
+    S('Wendell', "Later, people started calling it shepherd's pie too, especially when it was made with lamb. Because shepherds look after sheep.", 'nod', null, 'happy'),
+    S('Gus', 'But we use beef!', 'point', null, 'surprised'),
+    S('Wendell', "Here in Canada, most people call it shepherd's pie whatever is inside. Beef, lamb, or even just vegetables. Beef is easy to find, so lots of families use beef.", 'nod', null, 'happy'),
+    S('Gus', 'What about in Quebec?', 'thinking', null, 'thinking'),
+    S('Wendell', 'In Quebec there is a cousin called pâté chinois. Beef on the bottom, then a layer of corn, then mashed potatoes on top.', 'nod', null, 'happy'),
+    S('Gus', 'Corn! Can we put corn in ours?', 'jump', null, 'excited'), S('Wendell', 'Splendid idea.', 'nod', null, 'happy'),
+    S('Gus', 'Wendell... why do we have a giant nickel?', 'thinking', null, 'thinking'),
     S('Wendell', 'Pass the potato masher, please, Gus.', 'adjust_glasses', null, 'prim'), S('Gus', 'Squish, squish, squish!', 'cheer', 'eat', 'happy')] },
   { id: 'meal_cheesetoast', meal: 'supper', title: 'Supper Time: Cheese on Toast', premise: 'Supper time: Wendell makes cheese on toast and Gus helps', lesson: 'helping in the kitchen', element: 'toaster', prop: 'cheese', lines: [
     S('Gus', 'Wendell, what is for supper?', 'thinking', 'go_kitchen', 'thinking'), S('Wendell', 'Something warm and simple. Cheese on toast.', 'nod', 'go_kitchen', 'happy'),
@@ -10456,7 +10504,7 @@ async function doAction(p, act) {
     case 'beanie': if (GUS.beanie) { GUS.beanie.visible = arg !== 'off'; if (arg !== 'off') SFX.click(); } return;   // the missing-beanie story
     case 'map': if (arg.startsWith('point:')) await mapPointAt(p, arg.slice(6)); return;   // point at a place on the map of Canada
     case 'chart': await chartAction(p, arg); return;
-    case 'lair': if (arg === 'go') await lairTrip(); else if (arg === 'preload') lairPreload(); else if (arg === 'sack' && ITEMS.potato_sack && ITEMS.potato_sack.holder) { const h = ITEMS.potato_sack.holder, q = h.pos(), f = V(Math.sin(h.heading), -Math.cos(h.heading), 0); h.play('reach'); await sleep(450); setItemAt(h, 'potato_sack', q.x + f.x * .35, q.y + f.y * .35, 0); } return;   // the secret lair (lair.js)
+    case 'lair': if (arg === 'go') await lairTrip(); else if (arg === 'preload') lairPreload(); else if (arg === 'basket') await basketFetch(); else if (arg === 'basketdown') await basketDown(); return;   // the secret lair (lair.js)
     case 'holst': if (arg.startsWith('go:')) await holstGo(arg.slice(3)); else if (arg === 'away') await holstAway(); return;   // The Planets record and the trip into space   // the pull-down chart: change it, or point with the pointer
     case 'board': {   // the fridge whiteboard: board_write:words, board_draw:shape, board_erase
       if (REF.fridgeTarget) { REF.fridgeTarget = 0; await sleep(500); }
