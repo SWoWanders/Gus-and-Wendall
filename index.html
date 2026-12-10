@@ -8777,132 +8777,291 @@ async function holstAway() {
   REC.atWork.delete(WEN); SHOW.camLock = false; WEN.look = GUS; GUS.look = WEN; HOLST.playing = null;
 }
 // ============================================================================
-// GAUSSIAN SPLATS: the show's own little splat renderer (no library to download)
-// A .wgsp file (made from a splat .ply by tools/ply2wgsp.py) holds, for each splat: its centre and its 3D shape
-// (covariance) as half floats, and its colour and opacity as bytes, already in the show's z-up metres.
-// Every splat is drawn as a small screen-facing quad shaded as a soft gaussian blob; they're drawn back to front,
-// sorted by a helper worker whenever the camera has moved. They write no depth, but they're depth-tested, so
-// Gus and Wendell (drawn first) stand properly in front of or behind them.
+// THE LAIR, BUILT (lair-local metres: x right, y away from the camera, z up; floor at z = 0)
+// Built from Stephen's picture of the vertical lair, in the same simple, friendly style as the flat:
+// the cavern dome with stalactites and glowing crystals, the riveted elevator tower on the left (with doors
+// that slide open), the wall of monitors over the console level with its big glowing porthole, the catwalk,
+// the stone motorcycle with the giant G jar in its sidecar on the glowing platform, the costume case,
+// the root CELLAR on the right, and down front the trophies, the giant beaver nickel "For saving Sudbury",
+// the mustard sofa with its W and G cushions, the workbench and the little crystal pond.
 // ============================================================================
-const HALF2F = (() => { const t = new Float32Array(65536); for (let h = 0; h < 65536; h++) { const s = h & 0x8000 ? -1 : 1, e = (h >> 10) & 31, f = h & 1023; t[h] = s * (e === 0 ? f / 1024 * 2 ** -14 : e === 31 ? (f ? NaN : Infinity) : (1 + f / 1024) * 2 ** (e - 15)); } return t; })();
-const SPLAT_SORTER = `
-let pos = null, n = 0, out = null, keys = null, cnt = new Uint32Array(65536);
-onmessage = e => {
-  const m = e.data;
-  if (m.pos) { pos = m.pos; n = pos.length / 3; keys = new Uint16Array(n); return; }
-  const r = m.row, buf = m.out && m.out.length === n ? m.out : new Float32Array(n);
-  let lo = Infinity, hi = -Infinity; const d = new Float32Array(n);
-  for (let i = 0; i < n; i++) { const z = r[0] * pos[3 * i] + r[1] * pos[3 * i + 1] + r[2] * pos[3 * i + 2] + r[3]; d[i] = z; if (z < lo) lo = z; if (z > hi) hi = z; }
-  const k = 65535 / Math.max(1e-6, hi - lo); cnt.fill(0);
-  for (let i = 0; i < n; i++) { const q = ((d[i] - lo) * k) | 0; keys[i] = q; cnt[q]++; }      // view z: most negative (farthest) first
-  for (let i = 1; i < 65536; i++) cnt[i] += cnt[i - 1];
-  for (let i = n - 1; i >= 0; i--) buf[--cnt[keys[i]]] = i;
-  postMessage({ out: buf, id: m.id }, [buf.buffer]);
-};`;
-class SplatCloud {
-  constructor(buf, { every = 1, bright = 1 } = {}) {
-    const dv = new DataView(buf); if (dv.getUint32(0, true) !== 0x50534757) throw new Error('not a .wgsp file');
-    const N0 = dv.getUint32(8, true), N = Math.floor(N0 / every);
-    const p16 = new Uint16Array(buf, 12, N0 * 3), c16 = new Uint16Array(buf, 12 + N0 * 6, N0 * 6), col = new Uint32Array(buf.slice(12 + N0 * 18, 12 + N0 * 22));
-    // three texels a splat: [x, y, z, rgba] [c00, c01, c02, c11] [c12, c22, -, -] (floats kept as their bits)
-    const W = 2048, H = Math.ceil(N * 3 / W), data = new Uint32Array(W * H * 4), pos = new Float32Array(N * 3), f32 = new Float32Array(data.buffer);
-    for (let j = 0; j < N; j++) {
-      const i = j * every, o = j * 12;
-      for (let a = 0; a < 3; a++) { const v = HALF2F[p16[i * 3 + a]]; pos[j * 3 + a] = v; f32[o + a] = v; }
-      data[o + 3] = col[i];
-      for (let a = 0; a < 6; a++) f32[o + 4 + a] = HALF2F[c16[i * 6 + a]];
-    }
-    const tex = new THREE.DataTexture(data, W, H, THREE.RGBAIntegerFormat, THREE.UnsignedIntType); tex.internalFormat = 'RGBA32UI'; tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.needsUpdate = true;
-    const g = new THREE.InstancedBufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
-    const order = new Float32Array(N); for (let i = 0; i < N; i++) order[i] = i;
-    this.idx = new THREE.InstancedBufferAttribute(order, 1); this.idx.setUsage(THREE.DynamicDrawUsage); g.setAttribute('splatIndex', this.idx); g.instanceCount = N;
-    g.boundingSphere = new THREE.Sphere(V(0, 0, 0), 1e4);
-    this.mat = new THREE.ShaderMaterial({
-      glslVersion: THREE.GLSL3, transparent: true, depthWrite: false, depthTest: true,
-      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
-      uniforms: { uTex: { value: tex }, uViewport: { value: new THREE.Vector2(1, 1) }, uFocal: { value: new THREE.Vector2(1, 1) }, uBright: { value: bright }, uFade: { value: 1 } },
-      vertexShader: `precision highp float; precision highp int; precision highp usampler2D;
-        uniform usampler2D uTex; uniform vec2 uViewport; uniform vec2 uFocal; uniform float uBright;
-        in float splatIndex; out vec4 vColor; out vec2 vPos;
-        void main() {
-          int i = int(splatIndex) * 3;
-          uvec4 t0 = texelFetch(uTex, ivec2(i % 2048, i / 2048), 0), t1 = texelFetch(uTex, ivec2((i + 1) % 2048, (i + 1) / 2048), 0), t2 = texelFetch(uTex, ivec2((i + 2) % 2048, (i + 2) / 2048), 0);
-          vec4 cam = modelViewMatrix * vec4(uintBitsToFloat(t0.xyz), 1.0); vec4 p = projectionMatrix * cam;
-          float lim = 1.25 * p.w;
-          if (cam.z > -0.25 || abs(p.x) > lim || abs(p.y) > lim) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
-          vec4 k1 = uintBitsToFloat(t1); vec2 k2 = uintBitsToFloat(t2.xy);
-          mat3 S = mat3(k1.x, k1.y, k1.z, k1.y, k1.w, k2.x, k1.z, k2.x, k2.y);
-          float z = cam.z;
-          mat3 J = mat3(uFocal.x / -z, 0.0, 0.0, 0.0, uFocal.y / -z, 0.0, uFocal.x * cam.x / (z * z), uFocal.y * cam.y / (z * z), 0.0);
-          mat3 T = J * mat3(modelViewMatrix);
-          mat3 C = T * S * transpose(T);
-          float ca = C[0][0] + 0.3, cb = C[0][1], cc = C[1][1] + 0.3;
-          float mid = 0.5 * (ca + cc), rad = length(vec2(0.5 * (ca - cc), cb)), l1 = mid + rad, l2 = max(mid - rad, 0.1);
-          vec2 dir = vec2(cb, l1 - ca); float dl = length(dir);
-          dir = dl > 1e-9 ? dir / dl : vec2(1.0, 0.0);
-          float r1 = min(3.0 * sqrt(l1), 400.0);
-          float r2 = min(3.0 * sqrt(l2), 400.0);
-          vec2 ax1 = r1 * dir;
-          vec2 ax2 = r2 * vec2(-dir.y, dir.x);
-          uint rgba = t0.w; vColor = vec4(float(rgba & 255u), float((rgba >> 8u) & 255u), float((rgba >> 16u) & 255u), float(rgba >> 24u)) / 255.0; vColor.rgb *= uBright;
-          vPos = position.xy * 3.0;
-          vec2 off = (position.x * ax1 + position.y * ax2) * 2.0 / uViewport;
-          gl_Position = vec4(p.xy / p.w + off, p.z / p.w, 1.0);
-        }`,
-      fragmentShader: `precision highp float; uniform float uFade; in vec4 vColor; in vec2 vPos; out vec4 fragColor;
-        void main() { float r = dot(vPos, vPos); if (r > 9.0) discard; float al = min(0.99, exp(-0.5 * r) * vColor.a) * uFade; if (al < 0.004) discard; fragColor = vec4(vColor.rgb * al, al); }`
-    });
-    this.mesh = new THREE.Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 10; this.mesh.name = 'Splats';
-    this.mesh.onBeforeRender = (r, sc, cam) => this.beforeRender(r, cam);
-    this.N = N; this.busy = false; this.lastRow = null; this.pending = null;
-    const url = URL.createObjectURL(new Blob([SPLAT_SORTER], { type: 'text/javascript' }));
-    this.worker = new Worker(url); this.worker.postMessage({ pos });
-    this.worker.onmessage = e => { this.busy = false; this.spare = this.idx.array; this.idx.array = e.data.out; this.idx.needsUpdate = true; if (this.pending) { const r = this.pending; this.pending = null; this.sort(r); } };
-  }
-  sort(row) { if (this.busy) { this.pending = row; return; } this.busy = true; this.lastRow = row.slice(); this.worker.postMessage({ row, out: this.spare, id: 0 }); this.spare = null; }
-  beforeRender(renderer, cam) {
-    const sz = renderer.getDrawingBufferSize(_splatV2), u = this.mat.uniforms;
-    u.uViewport.value.set(sz.x, sz.y); u.uFocal.value.set(cam.projectionMatrix.elements[0] * sz.x / 2, cam.projectionMatrix.elements[5] * sz.y / 2);
-    // the view-z of a splat at (x,y,z): third row of (view * model)
-    _splatM4.multiplyMatrices(cam.matrixWorldInverse, this.mesh.matrixWorld); const e = _splatM4.elements, row = [e[2], e[6], e[10], e[14]];
-    const L = this.lastRow; if (!L || Math.abs(L[0] - row[0]) + Math.abs(L[1] - row[1]) + Math.abs(L[2] - row[2]) > .02 || Math.abs(L[3] - row[3]) > .1) this.sort(row);
-  }
-  dispose() { this.worker.terminate(); this.mesh.geometry.dispose(); this.mat.uniforms.uTex.value.dispose(); this.mat.dispose(); }
+const LB = {};
+function lbTex(w, h, draw) { const { ctx, tex } = canvasTex(w, h); draw(ctx, w, h); tex.needsUpdate = true; tex.anisotropy = 4; return tex; }
+function lbNoise(seed) { const n = vnoise3(seed); return (x, y, z) => n(x, y, z, 3); }
+function lbPanel(parent, tex, w, h, pos, rotZ = 0, basic = true, extra = {}) {
+  const m = basic ? new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, ...extra }) : new THREE.MeshStandardMaterial({ map: tex, roughness: .7, ...extra });
+  const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m); p.rotation.set(Math.PI / 2, 0, rotZ, 'ZXY'); p.position.set(...pos); parent.add(p); return p;
 }
-const _splatV2 = new THREE.Vector2(), _splatM4 = new THREE.Matrix4();
-async function loadSplatCloud(url, opts) { const r = await fetch(url); if (!r.ok) throw new Error('splats: ' + r.status); return new SplatCloud(await r.arrayBuffer(), opts); }
+// screens: a few kinds of glowing display
+function lbScreens() {
+  if (LB.screens) return LB.screens;
+  const kinds = [];
+  const bg = (c, w, h, col) => { c.fillStyle = col; c.fillRect(0, 0, w, h); c.strokeStyle = 'rgba(120,255,255,.08)'; for (let i = 0; i < h; i += 4) { c.beginPath(); c.moveTo(0, i); c.lineTo(w, i); c.stroke(); } };
+  kinds.push(lbTex(256, 192, (c, w, h) => { bg(c, w, h, '#06222e'); c.strokeStyle = '#3fe0ff'; c.lineWidth = 6; c.beginPath(); c.moveTo(0, 120); c.bezierCurveTo(60, 60, 120, 150, 256, 70); c.stroke(); c.strokeStyle = '#2a8f6a'; c.lineWidth = 2; for (let i = 0; i < 9; i++) { c.beginPath(); c.moveTo(i * 30, 0); c.lineTo(i * 30 + 40, 192); c.stroke(); } c.fillStyle = '#ffd84a'; c.font = 'bold 20px Arial'; c.fillText('OTTAWA', 12, 26); c.fillStyle = '#ff4f6a'; c.beginPath(); c.arc(140, 104, 6, 0, 7); c.fill(); }));
+  kinds.push(lbTex(256, 192, (c, w, h) => { bg(c, w, h, '#05261c'); c.strokeStyle = '#47ff9a'; c.lineWidth = 2; for (const r of [20, 45, 70, 90]) { c.beginPath(); c.arc(128, 96, r, 0, 7); c.stroke(); } c.beginPath(); c.moveTo(128, 96); c.lineTo(205, 50); c.stroke(); c.fillStyle = '#b8ff5a'; for (let i = 0; i < 4; i++) { c.beginPath(); c.arc(80 + i * 37, 60 + (i % 2) * 70, 4, 0, 7); c.fill(); } }));
+  kinds.push(lbTex(256, 192, (c, w, h) => { bg(c, w, h, '#1b0d2e'); for (let i = 0; i < 10; i++) { const v = 30 + ((i * 53) % 120); c.fillStyle = i % 3 ? '#c36bff' : '#58e0ff'; c.fillRect(14 + i * 23, 170 - v, 15, v); } c.fillStyle = '#fff'; c.font = 'bold 16px Arial'; c.fillText('JAM LEVELS', 12, 22); }));
+  kinds.push(lbTex(256, 192, (c, w, h) => { bg(c, w, h, '#0b1d33'); c.strokeStyle = '#59d0ff'; c.lineWidth = 3; c.beginPath(); for (let i = 0; i <= 256; i += 8) c.lineTo(i, 110 + Math.sin(i * .07) * 40 + Math.sin(i * .21) * 12); c.stroke(); c.strokeStyle = '#ff9f43'; c.beginPath(); for (let i = 0; i <= 256; i += 8) c.lineTo(i, 130 + Math.cos(i * .05) * 30); c.stroke(); }));
+  kinds.push(lbTex(256, 192, (c, w, h) => { bg(c, w, h, '#2a1a08'); c.fillStyle = '#c89a5a'; c.beginPath(); c.ellipse(128, 104, 62, 44, .3, 0, 7); c.fill(); c.fillStyle = '#8a6030'; for (const [x, y] of [[100, 90], [140, 120], [155, 85], [115, 125]]) { c.beginPath(); c.arc(x, y, 4, 0, 7); c.fill(); } c.fillStyle = '#ffd84a'; c.font = 'bold 18px Arial'; c.fillText('POTATO STOCK: LOW', 30, 26); }));
+  kinds.push(lbTex(256, 192, (c, w, h) => { bg(c, w, h, '#06222e'); c.strokeStyle = '#3fe0ff'; c.lineWidth = 2; for (let i = 0; i < 12; i++) { const a = i * .52; c.beginPath(); c.moveTo(128, 96); c.lineTo(128 + Math.cos(a) * 90, 96 + Math.sin(a) * 70); c.stroke(); } c.fillStyle = '#fff'; c.font = 'bold 16px Arial'; c.fillText('SUDBURY', 12, 22); for (let i = 0; i < 14; i++) { c.fillStyle = '#ffe680'; c.fillRect((i * 71) % 240, (i * 37) % 170 + 10, 3, 3); } }));
+  return LB.screens = kinds;
+}
+function lbSign(text, w = 512, h = 160, fg = '#3a2410', bgc = '#c9a46a', font = 'bold 70px Georgia, serif') {
+  return lbTex(w, h, (c) => { c.fillStyle = bgc; c.fillRect(0, 0, w, h); c.strokeStyle = fg; c.lineWidth = 8; c.strokeRect(8, 8, w - 16, h - 16); c.fillStyle = fg; c.font = font; c.textAlign = 'center'; c.textBaseline = 'middle';
+    const lines = text.split('\n'); lines.forEach((l, i) => c.fillText(l, w / 2, h / 2 + (i - (lines.length - 1) / 2) * h / (lines.length + .6))); });
+}
+function lbCoinTex() {
+  return lbTex(1024, 1024, (c, S) => {
+    const g = c.createRadialGradient(S * .4, S * .35, S * .1, S / 2, S / 2, S / 2); g.addColorStop(0, '#e9ecef'); g.addColorStop(.7, '#b9bec4'); g.addColorStop(1, '#8e949b');
+    c.fillStyle = g; c.beginPath(); c.arc(S / 2, S / 2, S / 2, 0, 7); c.fill();
+    c.strokeStyle = '#7d838a'; c.lineWidth = 14; c.beginPath(); c.arc(S / 2, S / 2, S * .44, 0, 7); c.stroke();
+    // the beaver on its rock (in raised relief: a light edge and a dark edge)
+    const beaver = (dx, dy, col) => { c.save(); c.translate(S / 2 + dx, S * .53 + dy); c.fillStyle = col;
+      c.beginPath(); c.ellipse(0, 0, 175, 105, -.08, 0, 7); c.fill();                         // body
+      c.beginPath(); c.ellipse(-170, -40, 72, 60, -.2, 0, 7); c.fill();                       // head
+      c.beginPath(); c.ellipse(205, 70, 115, 40, .25, 0, 7); c.fill();                        // tail
+      c.beginPath(); c.arc(-150, -95, 18, 0, 7); c.fill();                                    // ear
+      c.fillRect(-120, 70, 40, 50); c.fillRect(60, 70, 45, 50);                               // feet
+      c.restore(); };
+    beaver(-5, -5, '#f4f6f8'); beaver(5, 5, '#6f757c'); beaver(0, 0, '#bfc4ca');
+    c.strokeStyle = '#8b9097'; c.lineWidth = 4; for (let i = 0; i < 9; i++) { c.beginPath(); c.moveTo(S / 2 + 120 + i * 16, S * .53 + 40); c.lineTo(S / 2 + 140 + i * 16, S * .53 + 110); c.stroke(); }   // tail crosshatch
+    c.fillStyle = '#6f757c'; c.beginPath(); c.arc(S / 2 - 195, S * .53 - 55, 9, 0, 7); c.fill();
+    c.fillStyle = '#9aa0a7'; c.fillRect(S * .2, S * .72, S * .6, 18);                           // the rock line
+    c.fillStyle = '#5f656c'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.font = 'bold 84px Georgia, serif'; c.fillText('5 CENTS', S / 2, S * .2); c.fillText('CANADA', S / 2, S * .86);
+    c.font = 'bold 56px Georgia, serif'; c.fillText('W&G', S / 2, S * .77);
+    for (const s of [-1, 1]) { c.save(); c.translate(S / 2 + s * 330, S * .5); c.fillStyle = '#7d838a'; c.beginPath(); for (let k = 0; k < 11; k++) { const a = k / 11 * Math.PI * 2, r = k % 2 ? 14 : 34; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.fill(); c.restore(); }   // maple leaves (little stars)
+  });
+}
+function lbEmblem(letter, bg, fg) { return lbTex(256, 256, (c, S) => { c.fillStyle = bg; c.beginPath(); c.arc(128, 128, 124, 0, 7); c.fill(); c.strokeStyle = fg; c.lineWidth = 10; c.stroke(); c.fillStyle = fg; c.font = 'bold 170px Arial Black, Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(letter, 128, 138); }); }
+// a costume on its stand: legs, body, arms, cape, emblem, boots
+function lbCostume(P, x, y, c) {
+  const { body, cape, boot, belt, glove } = c;
+  P.cyl([x - .1, y, .5], .075, .8, body, { segs: 12 }); P.cyl([x + .1, y, .5], .075, .8, body, { segs: 12 });
+  P.box([x - .1, y - .02, .1], [.15, .24, .2], boot); P.box([x + .1, y - .02, .1], [.15, .24, .2], boot);
+  P.sphere([x, y, 1.2], .26, body, { scale: [1, .7, 1.45], segs: 16, rings: 10 });
+  P.cyl([x, y, .95], .21, .08, belt, { segs: 16 });
+  for (const s of [-1, 1]) { P.rod([x + s * .25, y, 1.5], [x + s * .36, y - .02, .95], .06, body); P.sphere([x + s * .37, y - .02, .9], .07, glove, { segs: 10, rings: 6 }); }
+  P.box([x, y + .17, 1.0], [.62, .04, 1.05], cape, [0, 0, 0]);
+  P.cyl([x, y, 1.68], .05, .12, body, { segs: 10 });           // the neck of the stand
+}
+function buildLairScene(g) {
+  const P = (name) => new Part(name);
+  const rock = mat('LairRock', '#3b3352', .95, 0), rockD = mat('LairRockDark', '#2a2438', .95, 0), slate = mat('LairSlate', '#4a4a55', .85, 0);
+  const brass = mat('LairBrass', '#b8893a', .35, .9), iron = mat('LairIron', '#4b4f58', .5, .8), copper = mat('LairCopper', '#b76a3c', .35, .85), wood = mat('LairWood', '#7a5230', .7, 0), woodD = mat('LairWoodD', '#4e3420', .8, 0);
+  const glass = mat('LairGlass', '#bfe6ff', .05, .1, { opacity: .18, double: true }), gold = mat('LairGold', '#e0b440', .25, 1);
+  const cyan = mat('LairCyanGlow', '#38e8ff', .3, 0, { emissive: '#38e8ff', ei: 2.5 }), blueX = mat('LairBlueCrystal', '#6fc8ff', .2, 0, { emissive: '#3a9cff', ei: 1.6, opacity: .9 }), purpX = mat('LairPurpleCrystal', '#b07dff', .2, 0, { emissive: '#8a46ff', ei: 1.6, opacity: .9 });
+  const warmBulb = mat('LairBulb', '#ffd890', .3, 0, { emissive: '#ffc060', ei: 3 }), stone = mat('LairStone', '#8f8c86', .95, 0), stoneD = mat('LairStoneD', '#67635d', .95, 0), tire = mat('LairTire', '#2a2a2a', .9, 0);
+  // ---- the cavern: a lumpy dome, with stalactites ----
+  { const geo = new THREE.SphereGeometry(1, 72, 30, 0, Math.PI * 2, 0, Math.PI / 2); geo.rotateX(Math.PI / 2); const pa = geo.attributes.position, n = lbNoise(7), v = V(0, 0, 0);
+    for (let i = 0; i < pa.count; i++) { v.fromBufferAttribute(pa, i); const k = 1 + .14 * (n(v.x * 3 + 5, v.y * 3, v.z * 3) - .5) * 2 + .05 * (n(v.x * 9, v.y * 9 + 3, v.z * 9) - .5) * 2; pa.setXYZ(i, v.x * 7.6 * k, v.y * 8.2 * k, Math.max(0, v.z) * 9.5 * k); }
+    geo.computeVertexNormals(); const m = new THREE.MeshStandardMaterial({ color: '#3a3350', roughness: .95, side: THREE.BackSide, flatShading: true });
+    const dome = new THREE.Mesh(geo, m); dome.position.set(0, 5, -.2); dome.receiveShadow = true; g.add(dome); LB.dome = { n, k: (x, y, z) => 1 };
+    const st = P('Lair_Stalactites'), r = mulberry32(5);
+    for (let i = 0; i < 70; i++) { const a = r() * Math.PI * 2, rr = Math.sqrt(r()) * .85, x = Math.cos(a) * rr * 7.6, y = 5 + Math.sin(a) * rr * 8.2, top = 9.5 * Math.sqrt(Math.max(0, 1 - rr * rr)) * .93, L = .4 + r() * 1.5;
+      if (top < 3.5) continue; st.cyl([x, y, top - L / 2], .05 + r() * .16, L, r() < .5 ? rock : rockD, { segs: 7, r2: .005, rot: [180, 0, 0] }); }
+    st.build(null, { parent: g }); }
+  // floor: slate flags, with a dark seam grid
+  { const t = lbTex(512, 512, (c, S) => { c.fillStyle = '#4d4c56'; c.fillRect(0, 0, S, S); const r = mulberry32(2); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const v = 70 + r() * 25; c.fillStyle = `rgb(${v},${v - 2},${v + 8})`; c.fillRect(i * 128 + 3, j * 128 + 3, 122, 122); } });
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(8, 8);
+    const f = new THREE.Mesh(new THREE.CircleGeometry(9, 48), new THREE.MeshStandardMaterial({ map: t, roughness: .8 })); f.position.set(0, 5, .001); f.receiveShadow = true; g.add(f); }
+  // ---- crystals: blue on the left, purple on the right ----
+  { const cr = P('Lair_Crystals'), r = mulberry32(9);
+    const cluster = (x, y, z, m, s) => { for (let k = 0; k < 6; k++) { const L = (.4 + r() * .7) * s, ax = (r() - .5) * 70, ay = (r() - .5) * 70; cr.cyl([x + (r() - .5) * .3 * s, y + (r() - .5) * .3 * s, z + L / 2], .07 * s + r() * .05 * s, L, m, { segs: 6, r2: .01, rot: [ax, ay, 0] }); } };
+    for (const [x, y, z, s] of [[-6.6, 3.2, .1, 1.4], [-6.2, 5.0, 2.6, 1], [-6.7, 1.4, 1.2, 1.1], [-5.6, 3.8, 0, .9], [-6.4, 8.0, 3.8, 1], [-4.2, 1.2, 0, .7]]) cluster(x, y, z, blueX, s);
+    for (const [x, y, z, s] of [[6.5, 8.6, 4.2, 1.3], [6.9, 6.8, 5.6, 1], [6.2, 3.2, 1.1, 1], [5.8, 9.6, 6.6, 1.1], [6.6, 2.2, 0, .9]]) cluster(x, y, z, purpX, s);
+    cr.build(null, { parent: g, shadow: false }); }
+  // ---- the elevator tower (left), with sliding doors ----
+  { const E = LB.elev = { x: -4.6, y: 6.6, w: 1.7, h: 8.5 }, x0 = E.x - E.w / 2, x1 = E.x + E.w / 2, y0 = E.y - E.w / 2, y1 = E.y + E.w / 2, et = P('Lair_Elevator');
+    for (const [x, y] of [[x0, y0], [x1, y0], [x0, y1], [x1, y1]]) et.box([x, y, E.h / 2], [.12, .12, E.h], iron);
+    for (let z = 2.4; z < E.h; z += 1.6) { et.box([E.x, y0, z], [E.w, .1, .1], brass); et.box([E.x, y1, z], [E.w, .1, .1], brass); et.box([x0, E.y, z], [.1, E.w, .1], brass); et.box([x1, E.y, z], [.1, E.w, .1], brass); }
+    et.box([E.x, y1, 1.2], [E.w, .08, 2.4], iron); et.box([x0, E.y, 1.2], [.08, E.w, 2.4], iron); et.box([x1, E.y, 1.2], [.08, E.w, 2.4], iron);
+    et.box([E.x - .7, y0, 1.15], [.3, .1, 2.3], iron); et.box([E.x + .7, y0, 1.15], [.3, .1, 2.3], iron); et.box([E.x, y0, 2.35], [E.w, .12, .2], brass);   // door frame
+    for (let z = 2.6; z < E.h - .3; z += 1.6) { et.box([E.x, y0 + .01, z + .8], [E.w - .1, .02, 1.45], glass); et.box([x0 + .01, E.y, z + .8], [.02, E.w - .1, 1.45], glass); et.box([x1 - .01, E.y, z + .8], [.02, E.w - .1, 1.45], glass); }
+    et.box([E.x, E.y, .03], [E.w - .1, E.w - .1, .06], brass);                                           // the car's floor
+    et.box([E.x, E.y, 2.3], [E.w - .14, E.w - .14, .08], brass);                                         // the car's roof
+    for (const s of [-.3, .3]) et.rod([E.x + s, E.y, 2.35], [E.x + s, E.y, E.h - .6], .02, iron);          // cables
+    et.cyl([E.x + .2, E.y - .95, 1.25], .06, .1, brass, { segs: 12, rot: [90, 0, 0] });                  // the call button housing
+    // the big gear wheel up top
+    const gz = E.h - .5; et.cyl([E.x, y0 - .15, gz], .9, .1, brass, { segs: 32, rot: [90, 0, 0], caps: true }); et.cyl([E.x, y0 - .2, gz], .7, .12, rockD, { segs: 32, rot: [90, 0, 0] });
+    for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI; et.box([E.x, y0 - .22, gz], [1.4, .06, .08], brass, [0, k * 30, 0]); }
+    for (let k = 0; k < 24; k++) { const a = k / 24 * Math.PI * 2; et.box([E.x + Math.cos(a) * .95, y0 - .15, gz + Math.sin(a) * .95], [.12, .08, .12], brass, [0, -a * 180 / Math.PI, 0]); }
+    et.build(null, { parent: g });
+    // the doors: two steel leaves with a porthole and the W+G plate
+    const doorM = mat('LairDoor', '#6c7078', .45, .85), porthole = mat('LairPorthole', '#ffd89a', .2, 0, { emissive: '#ffb850', ei: 1.2 });
+    E.doors = [-1, 1].map(s => { const d = new THREE.Group(); const leaf = new THREE.Mesh(new THREE.BoxGeometry(.56, .06, 2.2), doorM); leaf.position.z = 1.1; d.add(leaf);
+      for (let k = 0; k < 6; k++) for (const xx of [-.24, .24]) { const rv = new THREE.Mesh(new THREE.SphereGeometry(.012, 6, 4), brass); rv.position.set(xx, -.035, .3 + k * .32); d.add(rv); }
+      const ph = new THREE.Mesh(new THREE.CylinderGeometry(.09, .09, .07, 20), porthole); ph.position.set(-s * .1, 0, 1.55); d.add(ph); const rim = new THREE.Mesh(new THREE.TorusGeometry(.1, .018, 8, 20), brass); rim.rotation.x = Math.PI / 2; rim.position.set(-s * .1, -.04, 1.55); d.add(rim);
+      d.position.set(E.x + s * .28, y0 - .02, 0); d.userData.closed = E.x + s * .28; d.userData.open = E.x + s * .82; g.add(d); return d; });
+    lbPanel(g, lbSign('W+G', 256, 128, '#3a2410', '#c9a46a', 'bold 72px Georgia, serif'), .3, .15, [E.x, y0 - .07, 1.05]);
+    const car = new THREE.PointLight('#ffcf88', 3, 3.2, 1.5); car.position.set(E.x, E.y, 2.0); g.add(car);
+  }
+  // ---- the back: console level, the big porthole, the catwalk, and the wall of monitors ----
+  { const bk = P('Lair_Back'), Y = 10.6;
+    bk.box([0, Y + .3, 1.5], [8.4, .4, 3.0], rockD); bk.box([0, Y, 3.0], [8.4, 1.4, .14], iron);               // the console wall, and the catwalk deck
+    for (let x = -4; x <= 4.01; x += .5) bk.rod([x, Y - .68, 3.07], [x, Y - .68, 3.95], .025, brass);
+    bk.rod([-4.2, Y - .68, 3.95], [4.2, Y - .68, 3.95], .035, brass); bk.rod([-4.2, Y - .68, 3.5], [4.2, Y - .68, 3.5], .025, brass);
+    for (const x of [-3.6, 3.6]) bk.box([x, Y - .55, 1.5], [.14, .14, 3.0], iron);
+    // the porthole machine
+    bk.cyl([0, Y + .05, 1.75], 1.05, .2, brass, { segs: 40, rot: [90, 0, 0] }); bk.cyl([0, Y, 1.75], .85, .22, iron, { segs: 40, rot: [90, 0, 0] });
+    for (let k = 0; k < 8; k++) bk.box([0, Y - .12, 1.75], [1.6, .05, .07], brass, [0, k * 22.5, 0]);
+    for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2; bk.sphere([Math.cos(a) * .95, Y - .1, 1.75 + Math.sin(a) * .95], .035, brass, { segs: 8, rings: 5 }); }
+    bk.sphere([0, Y - .15, 1.75], .22, cyan, { segs: 20, rings: 12 });
+    // consoles either side
+    for (const s of [-1, 1]) { bk.box([s * 2.3, Y - .5, .5], [1.8, .7, 1.0], copper); bk.box([s * 2.3, Y - .7, 1.05], [1.8, .4, .12], iron, [-25, 0, 0]); }
+    // pipes
+    for (const [a, b] of [[[-4.2, Y, .4], [-4.2, Y, 6.8]], [[4.2, Y, .4], [4.2, Y, 6.8]], [[-4.2, Y - .1, 6.8], [4.2, Y - .1, 6.8]], [[-6, 8.6, 5.2], [-4.2, Y, 5.2]], [[6, 8.6, 5.6], [4.2, Y, 5.6]]]) bk.rod(a, b, .08, copper, 12);
+    bk.box([0, Y + .15, 5.2], [8.4, .2, 3.8], iron);                       // the monitor wall's backing
+    bk.build(null, { parent: g });
+    // the screens
+    const S = lbScreens(), r = mulberry32(21), frames = P('Lair_ScreenFrames'); let k = 0;
+    for (let row = 0; row < 3; row++) for (let col = 0; col < 7; col++) {
+      const w = .85 + r() * .25, h = .7 + r() * .2, x = -3.5 + col * 1.17 + (r() - .5) * .12, z = 3.75 + row * 1.05 + (r() - .5) * .1;
+      frames.box([x, Y - .02, z], [w + .1, .12, h + .1], row === 1 && col === 3 ? brass : iron);
+      lbPanel(g, S[(k++ * 7 + row) % S.length], w, h, [x, Y - .09, z]);
+    }
+    for (let i = 0; i < 6; i++) { const x = (i - 2.5) * .55 + (i > 2 ? 1.4 : -1.4); lbPanel(g, S[i % S.length], .32, .24, [x * .9, Y - .87, 1.1], 0); }
+    frames.build(null, { parent: g });
+    const glow = new THREE.PointLight('#5fd8ff', 5, 9, 1.2); glow.position.set(0, 9.2, 4.6); g.add(glow);
+  }
+  // ---- the glowing platform, the stone motorcycle and the giant G jar ----
+  { const C = LB.plat = { x: .3, y: 6.0 }, pl = P('Lair_Platform');
+    pl.cyl([C.x, C.y, .1], 1.75, .2, iron, { segs: 48 }); pl.cyl([C.x, C.y, .205], 1.45, .02, slate, { segs: 48 });
+    pl.build(null, { parent: g });
+    for (const [r0, t] of [[1.68, .045], [1.15, .025]]) { const ring = new THREE.Mesh(new THREE.TorusGeometry(r0, t, 8, 64), cyan); ring.position.set(C.x, C.y, .22); g.add(ring); }
+    const bk = P('Lair_Bike'), bx = C.x - .1, by = C.y + .25;
+    for (const [wx] of [[-.85], [.75]]) { bk.cyl([bx + wx, by, .42], .4, .2, tire, { segs: 24, rot: [90, 0, 0] }); bk.cyl([bx + wx, by, .42], .16, .24, brass, { segs: 16, rot: [90, 0, 0] }); }
+    bk.sphere([bx, by, .78], .38, stone, { scale: [1.6, .8, .7], segs: 14, rings: 8 });       // the stone body
+    bk.sphere([bx - .35, by, .98], .26, stoneD, { scale: [1.3, .9, .75], segs: 12, rings: 7 }); // the tank
+    bk.box([bx + .35, by, 1.02], [.6, .3, .1], stoneD); bk.rod([bx - .85, by, .45], [bx - .6, by, 1.15], .04, brass); bk.rod([bx - .6, by - .3, 1.25], [bx - .6, by + .3, 1.25], .03, iron);
+    bk.rod([bx + .75, by, .45], [bx + .3, by, .8], .05, brass);
+    bk.sphere([bx - .72, by, 1.15], .11, warmBulb, { segs: 12, rings: 8 });
+    // the sidecar (toward us), its wheel, and the giant jar
+    const sx = bx + .25, sy = by - .85; bk.box([sx, sy, .55], [1.1, .7, .45], copper); bk.box([sx, sy, .78], [1.12, .72, .05], brass);
+    bk.cyl([sx + .35, sy - .2, .3], .3, .16, tire, { segs: 20, rot: [90, 0, 0] }); bk.rod([bx, by, .6], [sx, sy, .6], .04, brass);
+    bk.build(null, { parent: g });
+    const jar = new THREE.Mesh(new THREE.CylinderGeometry(.42, .42, 1.1, 32, 1, true), new THREE.MeshPhysicalMaterial({ color: '#dff3ff', roughness: .05, transmission: 0, transparent: true, opacity: .28, side: THREE.DoubleSide })); jar.rotation.x = Math.PI / 2; jar.position.set(sx, sy, 1.33); g.add(jar);
+    const jam = new THREE.Mesh(new THREE.CylinderGeometry(.4, .4, .35, 28), mat('LairJam', '#7a1a52', .3, 0, { opacity: .8 })); jam.rotation.x = Math.PI / 2; jam.position.set(sx, sy, .98); g.add(jam);
+    const lid = new THREE.Mesh(new THREE.CylinderGeometry(.44, .44, .1, 32), iron); lid.rotation.x = Math.PI / 2; lid.position.set(sx, sy, 1.92); g.add(lid);
+    const lab = new THREE.Mesh(new THREE.CylinderGeometry(.425, .425, .38, 32, 1, true, -Math.PI * .25, Math.PI * .5), new THREE.MeshStandardMaterial({ map: lbEmblem('G', '#f4efe2', '#22348a'), roughness: .6, side: THREE.DoubleSide }));
+    lab.rotation.x = Math.PI / 2; lab.position.set(sx, sy, 1.35); g.add(lab);
+    lbPanel(g, lbEmblem('W', '#8d8a84', '#e8e4da'), .34, .34, [bx - .33, by - .37, .98], 0, false, { transparent: true });
+    const pc = new THREE.PointLight('#3fe6ff', 4, 5, 1.5); pc.position.set(C.x, C.y - 1.2, .8); g.add(pc);
+  }
+  // ---- the costume case ----
+  { const X = 3.5, Y = 8.4, cs = P('Lair_CostumeCase');
+    cs.box([X, Y, .12], [2.0, .9, .24], brass); cs.box([X, Y, 2.85], [2.0, .9, .14], brass); cs.box([X, Y + .42, 1.5], [2.0, .06, 2.6], rockD);
+    for (const [dx, dy] of [[-1, -.45], [1, -.45], [-1, .45], [1, .45]]) cs.box([X + dx, Y + dy, 1.5], [.08, .08, 2.6], brass);
+    cs.box([X, Y - .44, 1.5], [1.95, .02, 2.5], glass); cs.box([X - .99, Y, 1.5], [.02, .85, 2.5], glass); cs.box([X + .99, Y, 1.5], [.02, .85, 2.5], glass);
+    const Wc = { body: mat('LairCostW', '#e9c23a', .6, 0), cape: mat('LairCapeW', '#6a3aa0', .7, 0), boot: mat('LairBootW', '#9a9aa2', .6, .2), belt: mat('LairBeltW', '#6a3aa0', .6, 0), glove: mat('LairGloveW', '#7a3fb0', .6, 0) };
+    const Gc = { body: mat('LairCostG', '#2f59c7', .6, 0), cape: mat('LairCapeG', '#c8343b', .7, 0), boot: mat('LairBootG', '#c8343b', .6, 0), belt: mat('LairBeltG', '#d4a92a', .5, .4), glove: mat('LairGloveG', '#9fd0ff', .6, 0) };
+    for (const [c, dx] of [[Wc, -.45], [Gc, .45]]) { const sub = P('Lair_Costume'); sub.box([X + dx, Y + .1, .26], [.5, .4, .04], iron); lbCostume(sub, X + dx, Y + .05, c); sub.build(null, { parent: g }); }
+    cs.cyl([X + .45, Y + .05, 1.95], .17, .14, mat('LairBeanie', '#3f8f4a', .9, 0), { segs: 16 }); cs.sphere([X + .45, Y + .05, 2.04], .17, M.LairBeanie, { upper: true, segs: 16, rings: 6 }); cs.sphere([X + .45, Y + .05, 2.22], .04, mat('LairPom', '#f4f1ea', .9, 0), { segs: 8, rings: 5 });
+    cs.build(null, { parent: g });
+    lbPanel(g, lbEmblem('W', '#6a3aa0', '#f2d04a'), .26, .26, [X - .45, Y - .23, 1.25], 0, false, { transparent: true });
+    lbPanel(g, lbEmblem('G', '#f4efe2', '#22348a'), .26, .26, [X + .45, Y - .23, 1.25], 0, false, { transparent: true });
+    lbPanel(g, lbSign('WENDELL', 512, 120, '#2a1a08', '#d8b25a', 'bold 64px Georgia, serif'), .5, .12, [X - .45, Y - .46, .12], 0, false);
+    lbPanel(g, lbSign('GUS', 512, 120, '#2a1a08', '#d8b25a', 'bold 64px Georgia, serif'), .5, .12, [X + .45, Y - .46, .12], 0, false);
+    const cl = new THREE.PointLight('#fff1d0', 2.2, 3.5, 1.5); cl.position.set(X, Y - .2, 2.6); g.add(cl);
+  }
+  // ---- the root cellar (right): an arched doorway into a warm little room of potatoes ----
+  { const X0 = 5.9, Yc = 4.6, cl = P('Lair_Cellar'), W = 1.3, H = 2.1, bag = mat('LairBurlap', '#b28a5a', 1, 0), pot = mat('LairPotato', '#a87a45', .9, 0);
+    { // the front wall, with its arched doorway (a flat shape, extruded and stood up facing the room)
+      const sh = new THREE.Shape(), hw = .65, sp = 1.45; sh.moveTo(-2.5, 0); sh.lineTo(-hw, 0); sh.lineTo(-hw, sp); sh.absarc(0, sp, hw, Math.PI, 0, true); sh.lineTo(hw, 0); sh.lineTo(2.5, 0); sh.lineTo(2.5, 3.1); sh.lineTo(-2.5, 3.1); sh.closePath();
+      const eg = new THREE.ExtrudeGeometry(sh, { depth: .4, bevelEnabled: false, curveSegments: 16 });
+      eg.applyMatrix4(new THREE.Matrix4().makeBasis(V(0, 1, 0), V(0, 0, 1), V(1, 0, 0))); eg.translate(X0 - .2, Yc, 0); cl._add(eg, stone, null);
+      const ring = new THREE.TorusGeometry(hw + .06, .07, 8, 24, Math.PI); ring.applyMatrix4(new THREE.Matrix4().makeBasis(V(0, 1, 0), V(0, 0, 1), V(1, 0, 0))); ring.translate(X0 - .22, Yc, sp); cl._add(ring, stoneD, null);
+      for (const s of [-1, 1]) cl.box([X0 - .22, Yc + s * (hw + .06), sp / 2], [.1, .14, sp], stoneD); }
+    // the room inside
+    const X1 = 7.6; cl.box([(X0 + X1) / 2, Yc - 1.0, 1.4], [X1 - X0, .2, 2.8], stoneD); cl.box([(X0 + X1) / 2, Yc + 1.0, 1.4], [X1 - X0, .2, 2.8], stoneD); cl.box([X1, Yc, 1.4], [.2, 2.2, 2.8], stoneD); cl.box([(X0 + X1) / 2, Yc, 2.75], [X1 - X0, 2.2, .1], woodD);
+    for (const z of [.5, 1.05, 1.6]) { cl.box([X1 - .3, Yc, z], [.45, 1.8, .05], wood); for (let i = 0; i < 9; i++) cl.sphere([X1 - .35 + (i % 3) * .1, Yc - .75 + i * .18, z + .07], .06, pot, { scale: [1.2, 1, .8], segs: 8, rings: 5 }); }
+    for (const [dx, dy] of [[-.4, -.6], [-.1, -.75], [-.5, .55]]) cl.sphere([X1 - 1.0 + dx, Yc + dy, .3], .26, bag, { scale: [1, .85, 1.25], segs: 12, rings: 8 });
+    cl.box([X1 - 1.2, Yc + .7, .2], [.5, .4, .4], wood);
+    for (let i = 0; i < 4; i++) for (let k = 0; k < 5; k++) cl.sphere([X0 + .45 + i * .12, Yc + .85, 2.4 - k * .1], .04, mat('LairGarlic', '#efe6d0', .8, 0), { segs: 6, rings: 4 });
+    cl.build(null, { parent: g });
+    const sign = lbPanel(g, lbSign('CELLAR', 512, 140, '#3a2410', '#c9a46a', 'bold 80px Georgia, serif'), .8, .22, [X0 - .23, Yc, 3.15], -Math.PI / 2, false);
+    const lamp = new THREE.PointLight('#ffb35c', 6, 6, 1.3); lamp.position.set(X0 + .8, Yc, 2.3); g.add(lamp);
+    const porch = new THREE.PointLight('#ffc27a', 3, 4.5, 1.3); porch.position.set(X0 - 1.3, Yc, 2.4); g.add(porch);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(.08, 10, 8), warmBulb); bulb.position.set(X0 + .8, Yc, 2.45); g.add(bulb);
+    LB.cellar = { x: X0, y: Yc };
+  }
+  // ---- the giant nickel on its stone ----
+  { const X = 3.3, Y = 1.9, nk = P('Lair_Nickel');
+    nk.box([X, Y, .45], [1.6, 1.1, .9], stone); nk.box([X, Y - .75, .15], [1.6, .4, .3], stoneD); nk.box([X, Y - .55, .4], [1.6, .3, .2], stoneD);
+    nk.box([X, Y + .05, 1.0], [1.8, .5, .2], brass);
+    nk.cyl([X, Y, 2.15], 1.05, .14, mat('LairNickelRim', '#a9aeb4', .35, .9), { segs: 64, rot: [90, 0, 0] });
+    nk.build(null, { parent: g });
+    const face = mat('LairNickelFace', '#ffffff', .4, .6); face.map = lbCoinTex();
+    for (const s of [-1, 1]) { const d = new THREE.Mesh(new THREE.CircleGeometry(1.0, 64), face); d.rotation.set(s < 0 ? Math.PI / 2 : -Math.PI / 2, 0, s < 0 ? 0 : Math.PI, 'ZXY'); d.position.set(X, Y + s * .075, 2.15); g.add(d); }
+    lbPanel(g, lbSign('FOR SAVING\nSUDBURY', 512, 220, '#2a1a08', '#d4a84a', 'bold 64px Georgia, serif'), .7, .3, [X, Y - .56, .5], 0, false);
+    const nl = new THREE.SpotLight('#fff2d8', 6, 7, .5, .4, 1); nl.position.set(X - 1.2, Y - 2.6, 4.2); nl.target.position.set(X, Y, 2.1); g.add(nl, nl.target);
+  }
+  // ---- trophies, medals and the framed headlines ----
+  { const X = -.9, Y = 2.1, tr = P('Lair_Trophies');
+    tr.box([X, Y + .2, 1.0], [1.6, .4, 2.0], woodD); for (const z of [.15, .75, 1.35, 1.95]) tr.box([X, Y, z], [1.6, .45, .05], wood);
+    const cup = (x, z, s) => { tr.cyl([x, Y - .05, z + .04 * s], .06 * s, .08 * s, gold, { segs: 10 }); tr.cyl([x, Y - .05, z + .14 * s], .025 * s, .14 * s, gold, { segs: 8 }); tr.cyl([x, Y - .05, z + .32 * s], .13 * s, .22 * s, gold, { segs: 16, r2: .07 * s }); for (const d of [-1, 1]) tr.sphere([x + d * .14 * s, Y - .05, z + .34 * s], .05 * s, gold, { scale: [.4, .3, 1], segs: 8, rings: 5 }); };
+    [[-.55, .2, 1], [-.1, .2, 1.3], [.4, .2, .9], [-.4, .8, .8], [.15, .8, 1.1], [.55, .8, .7], [-.5, 1.4, 1], [0, 1.4, .8], [.5, 1.4, 1.2]].forEach(([dx, z, s]) => cup(X + dx, z, s));
+    tr.build(null, { parent: g });
+    const bd = P('Lair_Boards'); bd.box([X - 1.55, Y + .1, .9], [.9, .1, 1.8], woodD); bd.build(null, { parent: g });
+    lbPanel(g, lbSign('PUBLIC\nENEMY #1\nDEFEATED', 360, 420, '#2a1a08', '#efe2c0', 'bold 60px Georgia, serif'), .55, .64, [X - 1.55, Y + .04, 1.3], 0, false);
+    lbPanel(g, lbSign('BIG WIN!', 400, 300, '#5a1020', '#f4e7c8', 'bold 84px Georgia, serif'), .5, .37, [X - 1.55, Y + .04, .55], 0, false);
+  }
+  // ---- the cosy corner: the mustard sofa, the spool table, rugs ----
+  { const X = .4, Y = .9, so = P('Lair_Sofa'), mus = mat('LairMustard', '#d4a33a', .9, 0);
+    so.box([X, Y, .25], [2.0, .8, .4], mus); so.box([X, Y + .35, .75], [2.0, .25, .7], mus); for (const s of [-1, 1]) so.box([X + s * .95, Y, .5], [.25, .8, .5], mus);
+    so.build(null, { parent: g });
+    lbPanel(g, lbEmblem('W', '#e6d3a0', '#5a3a8a'), .38, .38, [X - .5, Y + .18, .72], 0, false, { transparent: true });
+    lbPanel(g, lbEmblem('G', '#e6d3a0', '#22348a'), .38, .38, [X + .5, Y + .18, .72], 0, false, { transparent: true });
+    const tb = P('Lair_Spool'); tb.cyl([X, Y - 1.0, .45], .5, .06, wood, { segs: 24 }); tb.cyl([X, Y - 1.0, .22], .18, .44, woodD, { segs: 16 }); tb.cyl([X, Y - 1.0, .02], .45, .04, wood, { segs: 24 });
+    tb.cyl([X - .15, Y - 1.05, .53], .05, .1, mat('LairMug', '#e8e0d0', .6, 0), { segs: 12 }); tb.build(null, { parent: g });
+    const rug = lbTex(256, 256, (c, S) => { c.fillStyle = '#2f6f8a'; c.fillRect(0, 0, S, S); c.strokeStyle = '#e8a33a'; c.lineWidth = 12; for (let i = -S; i < S * 2; i += 40) { c.beginPath(); c.moveTo(i, 0); c.lineTo(i + 40, S / 2); c.lineTo(i, S); c.stroke(); } c.strokeStyle = '#c8343b'; c.lineWidth = 10; c.strokeRect(10, 10, S - 20, S - 20); });
+    const rg = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.8), new THREE.MeshStandardMaterial({ map: rug, roughness: 1 })); rg.position.set(X, Y - .7, .006); g.add(rg);
+    const rg2 = rg.clone(); rg2.position.set(3.0, 4.2, .006); rg2.rotation.z = .2; g.add(rg2);
+  }
+  // ---- the workbench and the little crystal pond (left, front) ----
+  { const X = -3.9, Y = 1.5, wb = P('Lair_Workbench');
+    wb.box([X, Y, .85], [1.6, .7, .08], wood); for (const [dx, dy] of [[-.7, -.28], [.7, -.28], [-.7, .28], [.7, .28]]) wb.box([X + dx, Y + dy, .42], [.08, .08, .84], woodD);
+    wb.box([X, Y + .32, 1.4], [1.6, .05, 1.1], woodD); wb.box([X, Y + .25, 1.55], [1.5, .15, .04], wood);
+    const jars = ['#3f8f4a', '#2f59c7', '#c8343b', '#e9c23a', '#6a3aa0'].map((c, i) => mat('LairJarC' + i, c, .3, 0));
+    for (let i = 0; i < 8; i++) wb.cyl([X - .6 + i * .17, Y + .22, 1.66], .06, .16, jars[i % 5], { segs: 10 });
+    for (let i = 0; i < 5; i++) wb.box([X - .5 + i * .22, Y + .29, 1.2], [.04, .02, .28], iron, [0, 0, 0]);
+    wb.cyl([X + .45, Y - .1, .95], .09, .14, copper, { segs: 14 }); wb.box([X - .2, Y - .05, .9], [.5, .35, .01], mat('LairPaper', '#e8e0c8', .9, 0));
+    wb.build(null, { parent: g });
+    const pond = new THREE.Mesh(new THREE.CircleGeometry(1.1, 32), new THREE.MeshStandardMaterial({ color: '#0d3a5a', roughness: .05, metalness: .3, emissive: '#0a3a6a', emissiveIntensity: .5 })); pond.position.set(-5.2, 3.6, .01); g.add(pond);
+    const ps = P('Lair_PondStones'); for (const [x, y] of [[-4.6, 3.0], [-5.0, 3.5], [-5.5, 4.0], [-4.9, 4.2]]) ps.cyl([x, y, .04], .18, .08, stone, { segs: 10 }); for (const [x, y] of [[-5.6, 3.2], [-5.3, 4.4]]) ps.cyl([x, y, .02], .12, .02, mat('LairLily', '#3f8f4a', .8, 0), { segs: 10 });
+    ps.build(null, { parent: g });
+  }
+  // ---- string lights, hanging lanterns ----
+  { const sl = P('Lair_StringLights'); for (const [a, b] of [[[-5, 8, 6.2], [4.5, 9.5, 6.6]], [[-5.5, 3, 5.2], [5.2, 4, 5.6]]]) { for (let i = 0; i <= 18; i++) { const t = i / 18, p = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t - Math.sin(t * Math.PI) * .7]; sl.sphere(p, .045, warmBulb, { segs: 8, rings: 5 }); } }
+    sl.build(null, { parent: g, shadow: false }); }
+  // ---- the light: a cool cavern, with warm and cyan pools ----
+  const hemi = new THREE.HemisphereLight('#8e96ff', '#2a1e33', 1.0); hemi.position.set(0, 0, 1); g.add(hemi);
+  const key = new THREE.DirectionalLight('#c9d4ff', .7); key.position.set(-1, -4, 9); key.target.position.set(0, 5, 0); g.add(key, key.target);
+  const purp = new THREE.PointLight('#a060ff', 4, 7, 1.3); purp.position.set(5.6, 7.5, 3.5); g.add(purp);
+  const blue = new THREE.PointLight('#4aa8ff', 4, 7, 1.3); blue.position.set(-5.6, 3.2, 1.8); g.add(blue);
+}
 // ============================================================================
 // THE SECRET LAIR (and the root cellar just past it)
 // Wendell tips back the little wooden beaver bookend; the whole built-in bookcase sinks into the floor until its
 // top is flush with it. They step on, Wendell presses the button that was hidden behind the shelves, and down
 // they go. In the shaft: a static close shot in near darkness, with a thin band of light sweeping up past them
-// again and again (they're falling past the lights), and a bit of a rattle. Then the lair: a gaussian-splat
-// cavern (models/lair.wgsp, from Stephen's Underground_Superhero_Lair) with their costumes, their super
-// motorcycle, the giant jar, the trophies, the giant W&G nickel... none of which they ever mention properly,
-// because they only came down for potatoes. The splats are only loaded and drawn when they go down there.
+// again and again (they're falling past the lights), and a bit of a rattle. Then the lair (lairbuild.js, built
+// from Stephen's picture of it): their costumes, their super motorcycle, the giant jar, the trophies, the giant
+// beaver nickel... none of which they ever mention properly, because they only came down for potatoes.
+// It's only built (once) and drawn when they go down there.
 // ============================================================================
-const LAIR = { on: false, cloud: null, loadP: null, group: null, ride: false, bc: null, saved: null };
-const LAIR_O = V(60, 0, 1.62);                                       // the splat world's camera spot, in the show's space (its floor is at z = 0)
-const LP = (x, z) => [LAIR_O.x + 3 * x, LAIR_O.y - 3 * z];         // a floor spot, from the splat file's own (x, z)
-const LP3 = (x, y, z) => V(LAIR_O.x + 3 * x, LAIR_O.y - 3 * z, LAIR_O.z + 3 * y);
+const LAIR = { on: false, built: false, group: null, ride: false, bc: null, saved: null };
+const LAIR_O = V(60, 0, 0);                                         // the lair's own origin, far from the flat (its floor is at z = 0)
+const LP = (x, y) => [LAIR_O.x + x, LAIR_O.y + y];                // a floor spot in the lair (lairbuild.js coordinates)
+const LP3 = (x, y, z) => V(LAIR_O.x + x, LAIR_O.y + y, LAIR_O.z + z);
 const BOOKCASE = { x0: 4.09, x1: 4.45, y0: .15, y1: 1.35, top: 2.6, xc: 4.27 };
-function lairQ(k) { return new URLSearchParams(location.search).get(k); }
 function lairPreload() {
-  if (!LAIR.loadP) LAIR.loadP = loadSplatCloud('models/lair.wgsp', { every: +lairQ('splatEvery') || 1, bright: 1.25 }).then(c => {
-    LAIR.cloud = c; c.mesh.position.copy(LAIR_O); lairGroup().add(c.mesh); diag(`Lair: ${c.N} splats ready`); return c;
-  }).catch(e => { diag('Lair could not load: ' + e.message); LAIR.loadP = null; return null; });
-  return LAIR.loadP;
+  if (!LAIR.built) { const g = lairGroup(); try { buildLairScene(g); LAIR.built = true; diag('Lair built'); } catch (e) { diag('Lair could not be built: ' + e.message); } }
+  return Promise.resolve(LAIR.built);
 }
 function lairGroup() {
   if (LAIR.group) return LAIR.group;
-  const g = new THREE.Group(); g.name = 'Lair'; g.visible = false; root.add(g); LAIR.group = g;
-  // light on the puppets that matches the splats: cool blue cavern, warm lamplight from the cellar side, screens glow ahead
-  const hemi = new THREE.HemisphereLight('#7f8cff', '#241a2e', 1.1); hemi.position.set(0, 0, 1); g.add(hemi);
-  const warm = new THREE.PointLight('#ffb35c', 3, 9, 1.2); warm.position.copy(LP3(1.1, .2, -.25)); g.add(warm);
-  const glow = new THREE.PointLight('#5fd8ff', 2.2, 10, 1.2); glow.position.copy(LP3(0, .3, -.95)); g.add(glow);
-  const key = new THREE.DirectionalLight('#c9d4ff', .9); key.position.copy(LP3(.2, 1.2, .6)); key.target.position.copy(LP3(0, -.5, -.5)); g.add(key, key.target);
-  // a sack of potatoes, waiting just inside the cellar
+  const g = new THREE.Group(); g.name = 'Lair'; g.visible = false; g.position.copy(LAIR_O); root.add(g); LAIR.group = g;
+  // a sack of potatoes, waiting in the cellar
   const sack = new THREE.Group(); sack.name = 'Potato_Sack';
   const { ctx: c, tex } = canvasTex(256, 256); c.fillStyle = '#b28a5a'; c.fillRect(0, 0, 256, 256);
   for (let i = 0; i < 256; i += 4) { c.fillStyle = 'rgba(80,55,30,.18)'; c.fillRect(i, 0, 1.5, 256); c.fillRect(0, i, 256, 1.5); }
@@ -8911,9 +9070,16 @@ function lairGroup() {
   const body = new THREE.Mesh(new THREE.SphereGeometry(.17, 20, 14), burlap); body.scale.set(1, .8, 1.25); body.position.z = .2; body.rotation.z = Math.PI / 2; sack.add(body);
   const neck = new THREE.Mesh(new THREE.CylinderGeometry(.04, .09, .1, 14), burlap); neck.rotation.x = Math.PI / 2; neck.position.z = .42; sack.add(neck);
   const tie = new THREE.Mesh(new THREE.TorusGeometry(.045, .01, 6, 16), new THREE.MeshStandardMaterial({ color: '#6b4a24', roughness: 1 })); tie.position.z = .4; sack.add(tie);
-  const [sx, sy] = LP(1.2, -.24); sack.position.set(sx, sy, 0); g.add(sack);
+  sack.position.set(6.75, 4.35, 0); g.add(sack);
   regItem('potato_sack', sack, 'a sack of potatoes');
   return g;
+}
+// the lift doors in the lair: slide open or shut
+function lairDoors(open, ms = 1400) {
+  const E = LB.elev; if (!E || !E.doors) return Promise.resolve(); try { tone(open ? 220 : 180, ms / 1000, 'sawtooth', .02, 0, sfxGain, open ? 160 : 120); } catch {}
+  const from = E.doors.map(d => d.position.x), t0 = performance.now();
+  return new Promise(res => { const k = () => { const u = Math.min(1, (performance.now() - t0) / ms), e = u * u * (3 - 2 * u);
+    E.doors.forEach((d, i) => { d.position.x = from[i] + ((open ? d.userData.open : d.userData.closed) - from[i]) * e; }); if (u < 1) requestAnimationFrame(k); else res(); }; k(); });
 }
 // ---- the flat hides, the lair (or the shaft) shows; every other light goes dark until they come back ----
 function lairDark(on) {
@@ -9057,10 +9223,9 @@ async function lairTrip() {
     setHeading(WEN, -Math.PI / 2); await sleep(400);
     lairRumble(3.5); await bookcaseMove(-B.top - 2.2, 3600, [WEN, GUS]);
     // 3. the shaft (the lair finishes loading while they ride)
-    await shaftRide(1, loaded, 7500);
+    await shaftRide(1, loaded, 6500);
     await say('Gus', pickR(['Whee!', 'My tummy went upside down!']), 'excited');
-    const cloud = await Promise.race([loaded, sleep(20000).then(() => null)]);
-    if (cloud) await lairVisit(say, shot);
+    if (LAIR.built) await lairVisit(say, shot);
     else { await say('Wendell', 'Hmm. The lights are out down there. We will try again tomorrow.', 'worried'); }
     // 4. back up
     await shaftRide(-1, null, 6500);
@@ -9082,32 +9247,48 @@ async function lairTrip() {
 // the lair itself: out of the lift, past everything, into the cellar, and back
 async function lairVisit(say, shot) {
   lairDark(true); LAIR.group.visible = true;
-  const st = LP(-.8, -.3);
-  for (const [p, dy] of [[WEN, 0], [GUS, .55]]) { p.endMove(); p.stand(); p.root.position.set(st[0], st[1] - dy, 0); setHeading(p, Math.PI / 2); p.look = null; }
-  // the camera stands where the lair's own picture was taken, and turns to follow them
-  const camP = LP3(.05, .02, .55); let look = LP3(-.35, -.1, -.8), alive = true;
-  shot(camP.toArray(), look.toArray());
-  const follow = () => { if (!alive) return; const m = WEN.headWorld().add(GUS.headWorld()).multiplyScalar(.5); m.z = Math.max(1.2, m.z + .25); look.lerp(m, .06); DIRECTOR.set(camP.clone(), look.clone(), false); requestAnimationFrame(follow); };
-  const lineAt = async (pt, who, text, e, g) => { await say(who, text, e, g); };
+  const E = LB.elev; E.doors.forEach(d => { d.position.x = d.userData.closed; });
+  for (const [p, dx] of [[WEN, -.3], [GUS, .3]]) { p.endMove(); p.stand(); const [x, y] = LP(E.x + dx, E.y + .1); p.root.position.set(x, y, 0); setHeading(p, 0); p.look = null; }
+  let camP = null, look = null, alive = true;
+  const cam = (p, l) => { camP = LP3(...p); look = LP3(...l); shot(camP.toArray(), look.toArray()); };
+  const follow = () => { if (!alive) return; if (camP && LAIR.follow) { const m = WEN.headWorld().add(GUS.headWorld()).multiplyScalar(.5); m.z = Math.max(1.1, m.z); look.lerp(m, .04); DIRECTOR.set(camP.clone(), look.clone(), false); } requestAnimationFrame(follow); };
+  const both = (w, g, gap = 400) => Promise.all([walkRaw(WEN, w.map(q => LP(...q))), sleep(gap).then(() => walkRaw(GUS, g.map(q => LP(...q))))]);
+  const faceBoth = (x, y) => { WEN.faceToward(...LP(x, y)); GUS.faceToward(...LP(x, y)); };
   try {
-    SFX.click(); lairDing(); await sleep(600); follow();
-    await Promise.all([walkRaw(WEN, [LP(-.55, -.62)]), sleep(400).then(() => walkRaw(GUS, [LP(-.42, -.45)]))]);
-    WEN.faceToward(...LP(-.62, -1.0)); GUS.faceToward(...LP(-.5, -1.0));
+    // the doors open on the lair
+    cam([-2.2, 3.0, 2.0], [-4.6, 6.2, 1.25]); await sleep(900); lairDing(); await lairDoors(true);
+    await both([[-4.75, 5.0]], [[-4.25, 4.8]], 250);
+    // the whole lair, from up high
+    LAIR.follow = true; cam([.4, -1.3, 3.9], [-2.5, 5.2, 1.6]); follow();
+    lairDoors(false);
+    await both([[-3.2, 4.0], [-1.5, 3.7]], [[-3.0, 3.5], [-1.2, 3.15]]);
+    faceBoth(.3, 6.0);
+    await say('Gus', 'Is that our super motorcycle? With the giant jar in the sidecar?', 'excited', 'point');
+    await say('Wendell', 'Probably. Mind you don\'t trip on it.', 'thinking');
+    await both([[1.0, 3.9], [2.3, 6.6]], [[1.0, 3.4], [2.0, 5.95]]);
+    LAIR.follow = false; cam([1.0, 4.4, 1.75], [3.3, 8.2, 1.35]); faceBoth(3.5, 8.4);
     await say('Wendell', 'Oh, my. I forgot we had all this stuff!', 'surprised', 'adjust_glasses');
     await say('Gus', 'Our costumes! Mine still has the cape.', 'excited', 'point');
     await say('Wendell', 'Yes. Very nice. Potatoes are this way.', 'prim');
-    await Promise.all([walkRaw(WEN, [LP(-.15, -.3), LP(.35, -.38)]), sleep(500).then(() => walkRaw(GUS, [LP(-.25, -.18), LP(.2, -.22)]))]);
-    GUS.faceToward(...LP(0, -.55)); await say('Gus', 'Is that our super motorcycle? With the giant jar in the sidecar?', 'excited', 'point');
-    await say('Wendell', 'Probably. Mind you don\'t trip on it.', 'thinking');
-    WEN.faceToward(...LP(0, -1.0)); await say('Gus', 'And a really, really big nickel!', 'surprised');
+    LAIR.follow = true; cam([.4, -1.3, 3.9], [2.5, 5.0, 1.4]);
+    await both([[3.4, 5.3], [4.2, 4.5]], [[3.0, 4.9], [3.9, 4.0]]);
+    LAIR.follow = false; cam([2.0, -.6, 2.0], [3.7, 3.4, 1.7]); faceBoth(3.3, 1.9);
+    await say('Gus', 'And a really, really big nickel! With a beaver!', 'surprised', 'point');
     await say('Wendell', 'Mm. Potatoes, Gus.', 'prim');
-    await Promise.all([walkRaw(WEN, [LP(.75, -.32), LP(.98, -.28)]), sleep(300).then(() => walkRaw(GUS, [LP(.7, -.2), LP(1.08, -.2)]))]);
-    GUS.faceToward(...LP(1.25, -.24)); GUS.play('reach'); await sleep(500); GUS.take('potato_sack', 1);
+    cam([3.1, 3.0, 1.8], [6.4, 4.6, 1.2]);
+    await both([[5.2, 5.05]], [[5.3, 4.5], [6.45, 4.45]], 200);
+    GUS.faceToward(...LP(6.75, 4.35)); GUS.play('reach'); await sleep(500); GUS.take('potato_sack', 1);
     await say('Gus', 'Potatoes! A whole sack!', 'excited', 'cheer');
     await say('Wendell', 'Splendid. Supper is saved.', 'happy');
-    await Promise.all([walkRaw(WEN, [LP(.3, -.3), LP(-.3, -.25), LP(-.8, -.3)]), sleep(500).then(() => walkRaw(GUS, [LP(.3, -.18), LP(-.3, -.15), LP(-.8, -.15)]))]);
+    // and back to the lift
+    LAIR.follow = true; cam([.4, -1.3, 3.9], [2.0, 4.5, 1.4]);
+    await both([[3.8, 4.3], [0.5, 3.6], [-3.2, 4.2], [-4.6, 5.0]], [[4.6, 4.3], [3.6, 3.9], [0.8, 3.2], [-3.0, 3.7], [-4.2, 4.7]]);
     await say('Gus', pickR(['Bye, giant nickel!', 'Bye, costumes! See you next time we run out of potatoes!']), 'happy', 'wave');
-  } finally { alive = false; LAIR.group.visible = false; }
+    LAIR.follow = false; cam([-2.2, 3.0, 2.0], [-4.6, 6.2, 1.25]); await lairDoors(true);
+    await both([[-4.85, 6.4]], [[-4.3, 6.5]], 300);
+    for (const p of [WEN, GUS]) setHeading(p, 0);
+    await sleep(400); await lairDoors(false); await sleep(500);
+  } finally { alive = false; LAIR.follow = false; LAIR.group.visible = false; }
 }
 // ============================================================================
 // EPISODE TITLES — flat cut-out letters standing in the room, lined up with the opening couch shot so that,
