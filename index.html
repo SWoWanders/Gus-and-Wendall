@@ -9246,6 +9246,7 @@ async function shaftRide(dir, waitFor, minMs = 7000) {
   g.visible = false;
 }
 // ---- the whole trip: called from the potato skit ----
+const lairQ = k => { try { return new URLSearchParams(location.search).has(k); } catch { return false; } };
 async function lairTrip() {
   if (lairQ('skipLair')) { basketPotatoes(4); return; }       // testing: ?skipLair=1 skips the trip itself
   const say = async (who, text, e = 'happy', g = null) => { const L = guardLine({ who, say: text, e, g }, null); if (L) { SHOW.camLock = true; await performLine(L); } };
@@ -11181,6 +11182,7 @@ async function runStoryline(st) {
   if (!PREVIEW) MEM.log.push({ t: Date.now(), title: st.title, premise: st.premise, lesson: st.lesson, element: st.element, prop: st.prop, script: st.script || null, score: 0, src: st.src });
   if (MEM.log.length > 200) MEM.log.splice(0, MEM.log.length - 200); saveMem();
   diag(`Storyline: "${st.title}" (${st.src}; ${st.lesson})`);
+  await tidyHandsFor(st);                           // nothing in their hands that this skit won't use
   if (st.run) { await st.run(st); return; }        // a skit with its own staging (the record and the biscuit)
   if (!SHOW.noWarmup) { await maybeJazz(); await maybeWater(); }
   let next = writeBeat(st, 0, SHOW.history.slice());
@@ -11474,6 +11476,12 @@ async function chessChat(S, say = performLine) {
 }
 function freshFrom(list, who) { const said = MEM.said[who] || [], ok = list.filter(x => timesSaid(x, said) < 1); return pickR(ok.length ? ok : list); }
 // put away whatever is in their hands, each thing back where it lives, before a game
+// before a skit starts: anything held that the skit never mentions goes back to its proper place
+async function tidyHandsFor(st) {
+  const txt = JSON.stringify([st.prop, st.element, st.premise, st.title, (st.beats || []).map(b => b.lines || b.goal)]).toLowerCase();
+  const unused = p => [1, -1].some(sd => { const k = p.holding[sd]; return k && !new RegExp('\\b' + k.toLowerCase().replace(/[^a-z0-9_]/g, '') + '\\b').test(txt); });
+  await Promise.all([unused(WEN) ? putAwayHeld(WEN) : null, sleep(400).then(() => unused(GUS) ? putAwayHeld(GUS) : null)]);
+}
 async function putAwayHeld(p) {
   for (const sd of [1, -1]) {
     const key = p.holding[sd]; if (!key) continue; const it = ITEMS[key];
