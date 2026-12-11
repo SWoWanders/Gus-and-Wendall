@@ -10827,7 +10827,7 @@ async function doAction(p, act) {
     case 'make': {
       if (arg !== 'toast') return;
       await goTo(p, 'toaster'); p.faceToward(1.05, 6.2); p.play('reach'); used('toaster');
-      REF.toastSlices.visible = true; REF.toastSlices.position.z = REF.toastZ - .05; SFX.click();
+      REF.toastSlices.visible = true; REF.toastSlices.position.z = REF.toastZ - .05; toasterLever();
       setTimeout(() => { SFX.pop(); REF.toastPop = 1; }, 3500);
       setTimeout(() => { REF.toastSlices.visible = false; const tm = ITEMS.toast.obj.children.find(m => m.material === M.Toast); if (tm) { tm.visible = true; tm.scale.setScalar(1); } bites.toast = 0; }, 6500);
       await sleep(800); return;
@@ -11481,6 +11481,13 @@ function chatReply(whoList, text) {
     : /\b(love|thank|thanks|great|awesome|cool|best|nice|cute)\b/.test(t) ? 'kind' : /\b(idea|what if|could you|can you|let's|lets|maybe|you should)\b/.test(t) ? 'idea' : /\?\s*$/.test(t) ? 'question' : 'any';
   return whoList.map(n => { const pool = CHAT_REPLIES[kind][n], last = CHAT.last && CHAT.last[n]; let say = pickR(pool.filter(x => x !== last).length ? pool.filter(x => x !== last) : pool);
     CHAT.last = CHAT.last || {}; CHAT.last[n] = say; say = say.replace(/\{v\}/g, vname()); return { who: n, say: say[0].toUpperCase() + say.slice(1) }; });
+}
+// the toaster's lever pushed down (quatricise's CC0 toaster recording), with the old click as a fallback
+let TOASTER_BUF = null;
+function toasterLever() {
+  if (!AC) return SFX.click();
+  (TOASTER_BUF = TOASTER_BUF || fetch('sounds/toaster-lever.m4a').then(r => r.arrayBuffer()).then(a => AC.decodeAudioData(a)).catch(() => null))
+    .then(b => { if (!b) return SFX.click(); const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = b; g.gain.value = .9; s.connect(g); g.connect(sfxGain); s.start(); });
 }
 async function handleChat() {
   if (!CHAT.q.length) return;
@@ -13281,7 +13288,6 @@ function init() {
     primeSpeech();
     $('#start').classList.add('hidden'); $('#hud').classList.remove('hidden');
     if (AI_WRITERS && store.get('lOn', 'off') === 'on') startLocal();
-    else if (!workerUrl()) setTimeout(() => toast('Tip: in ⚙ Settings, tap "Download and start" for free on-phone minds, so the AI writes new stories.', 8000), 1500);
     if (KOKO.engine() === 'kokoro' || KOKO.engine() === 'local') KOKO.start();   // already downloaded before: it loads from this device
     if (!SHOW.started) { SHOW.started = true; SHOW.lastLineEnd = performance.now(); showLoop(); }
   };
