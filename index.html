@@ -7724,13 +7724,14 @@ const Q_INNER_SIDE = qAxes([.42, 0, -.91], [0, 1, 0]);
 async function recTakeOut(p, al, quick) {
   const J = al.jacket, S = shelfPose(al);
   await stepTo(p, RC.gusAt.shelf);
+  recHandle('rec-browse', .8, quick ? 1.4 : 2.6); await sleep(ms(1600, quick));      // a quick flip through the shelf for the right one
   // a hand on the top of the spine; slide the album straight out of the shelf
   const sh = S.p.y > p.pos().y ? -1 : 1;
   holdOn(p, sh, J, [-JACKET[0] / 2 + .012, JACKET[1] / 2 - .025, 0], { want: [1, -.5, 0] });
   if (al.owner === 'G') { const up = P_(S.p, qAxes([-1, 0, 0], [0, 0, 1])); up.p.y += .028; up.p.z = RC.cubbyFloor + JACKET[1] / 2 + .001; await tweenTo(J, up, ms(600, quick)); }
-  const slid = poseOf(J); slid.p.x += .24; await tweenTo(J, slid, ms(1400, quick)); SFX.paper();
+  const slid = poseOf(J); slid.p.x += .24; SFX.paper(); await tweenTo(J, slid, ms(1400, quick));
   // turn it to face him, then lift it up in front; the other hand takes the spine, near the bottom
-  await tweenTo(J, P_([.6, Math.max(.3, Math.min(.5, slid.p.y)), .3], Q_UPRIGHT_FACING), ms(1100, quick));
+  recHandle('rec-cover', .75); await tweenTo(J, P_([.6, Math.max(.3, Math.min(.5, slid.p.y)), .3], Q_UPRIGHT_FACING), ms(1100, quick));
   await tweenTo(J, HELD(), ms(1300, quick)); al.state = 'out';
   holdOn(p, 1, J, [-JACKET[0] / 2 + .012, -.1, 0], { want: [1, .3, 0] }); await handsReady(J);
   if (sh === -1) letGo(p, -1); await sleep(ms(300, quick));
@@ -7742,7 +7743,7 @@ async function recSleeveOut(p, al, quick) {
   if (holds) { const D = holds.disc; if (D.parent !== COLL.props) COLL.props.attach(D); applyPose(D, poseOf(J)); D.visible = true; REC.discIn = { d: D, o: I, al: holds }; }
   al.holds = null; I.userData.holds = holds;
   holdOn(p, -1, I, [JACKET[0] / 2 - .035, .02, 0], { want: [-1, 0, 0] });
-  await tweenTo(I, offsetPose(poseOf(J), [.32, .015, 0]), ms(1700, quick)); SFX.paper();
+  recHandle('rec-sleeve-1', .85); await tweenTo(I, offsetPose(poseOf(J), [.32, .015, 0]), ms(1700, quick));
 }
 async function recJacketDown(p, al, quick, at = RC.free) {
   const J = al.jacket, flat = P_([at[0], at[1], pileTop() + JACKET[2] / 2 + .0005], Q_FLAT), up = P_([.47, at[1] + .02, .84], qAxes([0, 1, 0], [-1, 0, 1]));
@@ -7757,7 +7758,7 @@ async function recDiscOut(p, al, quick, keepSleeve) {
   // the other slides in: fingers on the label, thumb on the edge; the record comes out sideways, touching nothing else
   holdOn(p, -1, D, [0, .1, .008], { want: [0, -1, 0], grip: .5 });
   await handsReady(D); REC.discIn = null; I.userData.holds = null;
-  await tweenTo(D, offsetPose(poseOf(I), [0, .31, 0]), ms(1900, quick)); SFX.paper();
+  recHandle('rec-sleeve-2', .85); await tweenTo(D, offsetPose(poseOf(I), [0, .31, 0]), ms(1900, quick));
   holdOn(p, -1, D, [0, DISC_R - .004, 0], { want: [0, -1, 0], grip: .6 });
   if (!keepSleeve) {
     // the sleeve goes down on top of the pile; that hand comes back to the record's other edge
@@ -7787,7 +7788,7 @@ async function discFlat(p, D, at, quick) {
 async function recOntoPlatter(p, owner, quick) {
   owner = owner || REC.inHand; const D = owner.disc, [cx, cy] = RC.platter;
   // tip it flat, still held by the edges, and carry it over the spindle while stepping across
-  await discFlat(p, D, [.62, .52, .8], quick);
+  recHandle('rec-disc', .7, 1.6); await discFlat(p, D, [.62, .52, .8], quick);
   await Promise.all([stepTo(p, RC.gusAt.deck), tweenTo(D, P_([.6, .74, .8], FLAT_DISC()), ms(1300, quick))]);
   await tweenTo(D, P_([cx, cy, REC.platterTop + .06], FLAT_DISC()), ms(1400, quick));
   await tweenTo(D, P_([cx, cy, REC.platterTop + .0011], FLAT_DISC()), ms(1500, quick), null, true); SFX.thunk();
@@ -7946,6 +7947,13 @@ function recBuf(name) { if (!RECSND.bufs[name]) RECSND.bufs[name] = fetch(`sound
 async function recClip(name, vol) {
   if (!AC) return false; const b = await recBuf(name); if (!b) return false;
   const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = b; g.gain.value = vol; s.connect(g); g.connect(musicGain || sfxGain); s.start(); return true;
+}
+// handling sounds from naticalachica's CC0 "Handling vinyl records": flipping through the shelf, a jacket turned,
+// a record sliding out of its sleeve, a disc turned in the hands. `dur` plays only part of a longer clip (from a random spot)
+function recHandle(name, vol = .9, dur = 0) {
+  if (!AC) return; recBuf(name).then(b => { if (!b) return; const s = AC.createBufferSource(), g = AC.createGain(), t = AC.currentTime;
+    s.buffer = b; s.playbackRate.value = .94 + Math.random() * .12; s.connect(g); g.connect(sfxGain); g.gain.setValueAtTime(vol, t);
+    if (dur && dur < b.duration) { const off = Math.random() * (b.duration - dur); g.gain.setValueAtTime(vol, t + dur - .2); g.gain.linearRampToValueAtTime(0, t + dur); s.start(t, off, dur); } else s.start(t); });
 }
 function recCrackle(on) {
   if (on === RECSND.want || !AC) return; RECSND.want = on;
