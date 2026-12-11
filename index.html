@@ -7693,6 +7693,8 @@ function turntableTick(dt) {
   if (REF.platterBoost > 0) REF.platterBoost -= dt;
   // while a record plays, the arm creeps inward through the grooves
   if (REC.needle && MUSIC.playing && !REC.manual) { REC.progress = recProgress(); A.yaw = yawForRadius(MUSIC.playing.radius ? MUSIC.playing.radius(REC.progress) : .14 - REC.progress * .075); }
+  // the surface crackle of the vinyl (a real recording, looped quietly) for as long as the needle is down on a turning record
+  recCrackle(REC.needle && A.curLift < .5);
   // auto-return: music stopped on its own with the needle still down
   if (REC.needle && !MUSIC.playing && !REC.busy && !REC.manual) { REC.autoReturn += dt; if (REC.autoReturn > 1.2) { REC.needle = false; A.lift = 1; setTimeout(() => { if (!REC.busy && !REC.needle) { A.yaw = 0; setTimeout(() => { if (!REC.needle) A.lift = 0; }, 900); } }, 700); } } else REC.autoReturn = 0;
   A.curYaw = (A.curYaw ?? 0) + (A.yaw - (A.curYaw ?? 0)) * (1 - Math.exp(-dt * (REC.manual ? 30 : 2.5)));
@@ -7934,8 +7936,26 @@ function startAlbumMusic(al) {
 Object.assign(SFX, {
   paper() { noise(.35, .05, 0, 3200, 'bandpass'); },
   thunk() { tone(140, .08, 'sine', .08); noise(.05, .03, 0, 900, 'lowpass'); },
-  needle() { tone(90, .05, 'sine', .07); for (let k = 0; k < 14; k++) noise(.02, .04 + Math.random() * .05, .05 + k * .09 + Math.random() * .05, 5000, 'highpass', musicGain || sfxGain); }
+  // the needle dropping into the groove (one of two CC0 recordings: Breviceps' or musicvision31's, picked at random), with the old made-up crackle as a fallback
+  needle() { RECSND.v = Math.random() < .5 ? '' : '-2'; recClip('rec-needle' + RECSND.v, 1).then(ok => { if (!ok) { tone(90, .05, 'sine', .07); for (let k = 0; k < 14; k++) noise(.02, .04 + Math.random() * .05, .05 + k * .09 + Math.random() * .05, 5000, 'highpass', musicGain || sfxGain); } }); }
 });
+const RECSND = { bufs: {}, crackle: null, want: false, v: '' };      // v: which of the two recordings (each drop has its own matching crackle)
+function recBuf(name) { if (!RECSND.bufs[name]) RECSND.bufs[name] = fetch(`sounds/${name}.m4a`).then(r => r.arrayBuffer()).then(a => AC.decodeAudioData(a)).catch(() => null); return RECSND.bufs[name]; }
+async function recClip(name, vol) {
+  if (!AC) return false; const b = await recBuf(name); if (!b) return false;
+  const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = b; g.gain.value = vol; s.connect(g); g.connect(musicGain || sfxGain); s.start(); return true;
+}
+function recCrackle(on) {
+  if (on === RECSND.want || !AC) return; RECSND.want = on;
+  if (on) recBuf('rec-crackle' + RECSND.v).then(b => {
+    if (!b || !RECSND.want || RECSND.crackle) return;
+    const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = b; s.loop = true; s.loopStart = .06; s.loopEnd = b.duration - .02;
+    g.gain.setValueAtTime(0, AC.currentTime); g.gain.linearRampToValueAtTime(.55, AC.currentTime + 1.2);
+    s.connect(g); g.connect(musicGain || sfxGain); s.start(AC.currentTime, 1.4); RECSND.crackle = { s, g };
+  });
+  else if (RECSND.crackle) { const { s, g } = RECSND.crackle; RECSND.crackle = null; const t = AC.currentTime;
+    g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + .25); s.stop(t + .3); }
+}
 // ============================================================================
 // SKIT: "Gus Plays His Biscuits of Thunder Record for Wendell"
 // Gus asks to play his Lightning Biscuit album; Wendell teaches him to handle records the careful way, step by step.
@@ -13259,7 +13279,7 @@ function init() {
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { ITEMS, MIC, WEN, GUS, LAIR, LB, chessHandshake, lairTrip, lairPreload, bookcaseTo, shaftRide, lairDark, CHART, chartChange, chartPoint, chartAction, chartSet, tvTime, bathPrivacy, bathDoor, TALK, letterStep, LET, lettersReset, fillCanAtSink, kitchenTap, waterFlowers, stoolUp, stoolDown, fetchStool, returnStool, turnTaps, pourBubbleBath, BATH, BUB, teaStep, TEA, sallyStep, KX, setDown, ITEMS, wbErase, wbWrite, WB, SFX, tuckIn, morningWake, nightLoop, showTitle, hideTitle, titleGag, titleShot, TITLE, KOKO, sprocketNear, performLine, M, KLAB, speak, wrongSleeveSkit, albumNamed, previewDreamOnly, recResetInstant, REC, RC, playRecordCareful, stopRecordCareful, putRecordAway, startAlbumMusic, biscuitRecordSkit, biscuitDream, FANT, HOWL, REAL, fantLoad, recShot, laserGrab, laserDrop, bedQuilt, pressMagicButton, CREAK: CREAK_OGG, SFX, BG, BG_TUNE, JAZZ, bgMusicTick, TVS, parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, freeSpot, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { ITEMS, MIC, WEN, GUS, LAIR, LB, chessHandshake, REC, SFX, lairTrip, lairPreload, bookcaseTo, shaftRide, lairDark, CHART, chartChange, chartPoint, chartAction, chartSet, tvTime, bathPrivacy, bathDoor, TALK, letterStep, LET, lettersReset, fillCanAtSink, kitchenTap, waterFlowers, stoolUp, stoolDown, fetchStool, returnStool, turnTaps, pourBubbleBath, BATH, BUB, teaStep, TEA, sallyStep, KX, setDown, ITEMS, wbErase, wbWrite, WB, SFX, tuckIn, morningWake, nightLoop, showTitle, hideTitle, titleGag, titleShot, TITLE, KOKO, sprocketNear, performLine, M, KLAB, speak, wrongSleeveSkit, albumNamed, previewDreamOnly, recResetInstant, REC, RC, playRecordCareful, stopRecordCareful, putRecordAway, startAlbumMusic, biscuitRecordSkit, biscuitDream, FANT, HOWL, REAL, fantLoad, recShot, laserGrab, laserDrop, bedQuilt, pressMagicButton, CREAK: CREAK_OGG, SFX, BG, BG_TUNE, JAZZ, bgMusicTick, TVS, parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, freeSpot, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
