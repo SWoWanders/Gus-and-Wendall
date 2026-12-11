@@ -7412,7 +7412,7 @@ const SWOW_SHELF_STICKER = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2
 // The shelf: the console's front is two open cubbies. Wendell's records stand upright, tight, in alphabetical
 // order by artist (of course). Gus's lean against the divider, a little higher-spirited.
 // ============================================================================
-const REC = { atWork: new Set(), stall: new Map(), albums: [], byKey: {}, tweens: [], hands: [], pile: [], onPlatter: null, busy: false, spin: 0, spinT: 0, needle: false, progress: 0, autoReturn: 0 };
+const REC = { faceWork: new Map(), atWork: new Set(), stall: new Map(), albums: [], byKey: {}, tweens: [], hands: [], pile: [], onPlatter: null, busy: false, spin: 0, spinT: 0, needle: false, progress: 0, autoReturn: 0 };
 // layout (root-local, metres, Z up): console x .06-.52, y .12-.98, top at .62
 const RC = {
   top: .62, front: .52, cubbyFloor: .13, cubbyTop: .58, divider: [.54, .56],
@@ -7727,6 +7727,8 @@ function turntableTick(dt) {
   if (REC.needle && MUSIC.playing && !REC.manual) { REC.progress = recProgress(); A.yaw = yawForRadius(MUSIC.playing.radius ? MUSIC.playing.radius(REC.progress) : .14 - REC.progress * .075); }
   // the surface crackle of the vinyl (a real recording, looped quietly) for as long as the needle is down on a turning record
   recCrackle(REC.needle && A.curLift < .5);
+  // whoever is handling a record keeps facing the shelf and the turntable until the job is done, whatever else is going on
+  for (const [p, f] of REC.faceWork) if (!p.move) { p.faceToward(f[0], f[1]); p.look = recWorkFocus(p); }
   // auto-return: music stopped on its own with the needle still down
   if (REC.needle && !MUSIC.playing && !REC.busy && !REC.manual) { REC.autoReturn += dt; if (REC.autoReturn > 1.2) { REC.needle = false; A.lift = 1; setTimeout(() => { if (!REC.busy && !REC.needle) { A.yaw = 0; setTimeout(() => { if (!REC.needle) A.lift = 0; }, 900); } }, 700); } } else REC.autoReturn = 0;
   A.curYaw = (A.curYaw ?? 0) + (A.yaw - (A.curYaw ?? 0)) * (1 - Math.exp(-dt * (REC.manual ? 30 : 2.5)));
@@ -7746,7 +7748,7 @@ async function stepTo(p, xy, face = [.3, xy[1]]) {
   else if (d > .02) { const dur = 400 + d / .3 * 1000, t0 = performance.now(); let k = 0;
     while (k < 1) { k = Math.min(1, (performance.now() - t0) / dur); const e = easeIO(k); p.root.position.x = x0 + (xy[0] - x0) * e; p.root.position.y = y0 + (xy[1] - y0) * e; p.root.position.z = Math.abs(Math.sin(k * Math.PI * Math.max(1, Math.round(d / .12)))) * .012; await sleep(20); }
     p.root.position.z = 0; }
-  p.faceToward(...face); await sleep(200);
+  p.faceToward(...face); if (REC.faceWork.has(p)) REC.faceWork.set(p, face); await sleep(200);
 }
 // held up in front, leaning back a little (top toward the wall) so both the one holding it and the camera can see it
 const Q_HELD = qAxes([0, 1, 0], [-.42, 0, .91]);
@@ -7889,7 +7891,7 @@ async function recSwing(p, toYaw, quick) {
 // the whole careful routine: shelf -> sleeves -> platter -> start -> cue -> needle down. Returns when the needle lands.
 // while handling records, he faces the console and keeps his eyes on his hands until the job is done
 function recWorkFocus(p) { const y = p.pos().y; return V(.42, y, .82); }
-function recAtWork(p) { const had = REC.atWork.has(p); REC.atWork.add(p); p.look = recWorkFocus(p); return () => { if (!had) REC.atWork.delete(p); }; }
+function recAtWork(p) { const had = REC.atWork.has(p); REC.atWork.add(p); p.look = recWorkFocus(p); REC.faceWork.set(p, [.3, p.pos().y]); return () => { REC.faceWork.delete(p); if (!had) REC.atWork.delete(p); }; }
 async function playRecordCareful(p, key, opts = {}) {
   const al = REC.byKey[key]; if (!al) return false; const q = opts.quick;
   REC.busy = true; REC.manual = true; const off = recAtWork(p);
@@ -8074,7 +8076,7 @@ function previewWake() {
   SHOW.mode = 'day'; SHOW.camLock = false; applyLight();
 }
 function recResetInstant() {
-  REC.tweens = []; REC.hands = []; REC.atWork.clear(); letGoAll(WEN); letGoAll(GUS); REC.discIn = null; REC.needle = false; REC.busy = false; REC.manual = false; REC.spinT = 0;
+  REC.tweens = []; REC.hands = []; REC.atWork.clear(); REC.faceWork.clear(); letGoAll(WEN); letGoAll(GUS); REC.discIn = null; REC.needle = false; REC.busy = false; REC.manual = false; REC.spinT = 0;
   if (REC.arm) { REC.arm.yaw = 0; REC.arm.lift = 0; REC.arm.cue = 0; }
   for (const al of REC.albums) { if (al.disc.parent !== COLL.props) COLL.props.attach(al.disc); al.inner.visible = al.disc.visible = false; applyPose(al.jacket, shelfPose(al)); al.state = 'shelf'; al.holds = al; al.inner.userData.holds = null; }
   REC.onPlatter = null; REC.inHand = null; REC.pile = [];
@@ -11044,6 +11046,7 @@ const WATER_LINES = {
   after: ["See? They're standing up taller already.", "Happy flowers, happy Thimblewhistles.", "All done! Same time tomorrow, flowers."]
 };
 async function waterFlowers() {
+  await settleActs();
   const S = SHOW, L = (who, say, e = 'happy', extra = {}) => performLine({ who, say, e, ...extra });
   try {
     if (S.planter) await leavePlanter();
@@ -11297,7 +11300,8 @@ async function maybeJazz() {
   const say = Math.random() < .6 ? pickR(fresh.length ? fresh : JAZZ_LINES) : null;
   try {
     if (say) await performLine({ who: 'Wendell', say, a: 'play_jazz', e: 'happy' });
-    else await withTimeout(doAction(WEN, 'play_jazz'), 20000);
+    else await withTimeout(trackAct(doAction(WEN, 'play_jazz')), 300000);
+    await settleActs();                    // the record is on and put right before anything else starts
   } catch (e) { diag('Jazz: ' + e.message); }
 }
 // ============================================================================
