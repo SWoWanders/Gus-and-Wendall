@@ -1394,6 +1394,35 @@ function buildSally(hx, hy, bx, by, zs) {
   const eyes = [0, 1].map(() => { const e = new THREE.Mesh(sg, M.Pupil); e.scale.setScalar(.0012); e.visible = false; COLL.ext.add(e); return e; });
   REF.sally = { segs, eyes, hole: [hx, hy, zs], bowl: [bx, by, zs + .011], k: 0, phase: 'idle', t: 0, next: 12 + Math.random() * 20, bowlMeshes: [bowl, inner, rim], zs };
 }
+// ---- pipe-cleaner arms: two fuzzy chenille segments that bend at the elbow; the very tip is the hand ----
+const PIPE_COLS = ['#FF5FA2', '#3FC5F0', '#9BE34A', '#FF9A2E', '#B37CFF', '#FFE14D', '#FF4A4A', '#2ED3B7'];
+const _pipeTex = {};
+function pipeTex() {
+  if (_pipeTex.t) return _pipeTex.t;
+  const { ctx: c, tex } = canvasTex(64, 128); const R = mulberry32(9);
+  c.fillStyle = '#ffffff'; c.fillRect(0, 0, 64, 128);
+  for (let i = 0; i < 900; i++) { const x = R() * 64, y = R() * 128, l = 2 + R() * 4, v = 200 + R() * 55 | 0; c.strokeStyle = `rgb(${v},${v},${v})`; c.lineWidth = .8; c.beginPath(); c.moveTo(x, y); c.lineTo(x + (R() - .5) * l, y + (R() - .5) * l); c.stroke(); }
+  for (let y = 0; y < 128; y += 16) { c.fillStyle = 'rgba(0,0,0,.07)'; c.fillRect(0, y, 64, 3); }        // the faint twist of the wire core
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.needsUpdate = true; return (_pipeTex.t = tex);
+}
+function famArms(f) {
+  const h = f.h, i = FAMILY.indexOf(f), r = h * .04, L1 = h * .21, L2 = h * .21;
+  f.arms = {};
+  for (const s of [1, -1]) {
+    const col = PIPE_COLS[(i * 3 + (s > 0 ? 0 : 1)) % PIPE_COLS.length];
+    const m = new THREE.MeshPhysicalMaterial({ color: col, map: pipeTex(), roughness: .95, sheen: 1, sheenRoughness: .5, sheenColor: new THREE.Color(col).lerp(new THREE.Color('#ffffff'), .5) });
+    const seg = L => { const g = new THREE.CylinderGeometry(r, r, L, 8, 6, true); g.rotateX(Math.PI / 2); g.translate(0, 0, -L / 2);
+      const uv = g.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setY(k, uv.getY(k) * L / (r * 6)); return new THREE.Mesh(g, m); };
+    const ball = () => new THREE.Mesh(new THREE.SphereGeometry(r * 1.02, 8, 6), m);
+    const sh = new THREE.Group(); sh.position.set(-h * .01, s * h * .135, h * .5); f.g.add(sh);
+    const up = seg(L1); sh.add(up); sh.add(ball());
+    const el = new THREE.Group(); el.position.z = -L1; sh.add(el); el.add(ball());
+    const fo = seg(L2); el.add(fo);
+    const tip = new THREE.Group(); tip.position.z = -L2; el.add(tip); const hand = ball(); hand.scale.setScalar(1.15); tip.add(hand);
+    for (const o of [up, fo, hand]) o.castShadow = true;
+    f.arms[s] = { sh, el, tip, raise: 0, out: .28, bend: .45 };
+  }
+}
 function buildFamily() {
   const zs = PLANTER.zt - .03, xc = PLANTER.xIn - PLANTER.dep / 2;
   for (const f of FAMILY) {
@@ -1403,7 +1432,15 @@ function buildFamily() {
     p.sphere([0, 0, h * .8], h * .24, capM, { upper: true, segs: 12, rings: 6 });
     p.rod([0, 0, h * .8 + h * .22], [0, 0, h * .8 + h * .3], h * .03, M.Walnut, 6);
     for (const s of [-1, 1]) p.sphere([-h * .18, s * h * .07, h * .74], h * .035, M.Pupil, { segs: 6, rings: 4 });
+    if (f.key === 'Fennel') {      // Papa Thimblewhistle's bushy grey beard: a cloud of fluffy tufts round his chin, and a moustache
+      const beard = mat('FennelBeard', '#B4B2AC', .95), R = mulberry32(5);
+      for (let i = 0; i < 16; i++) { const a = -1.15 + 2.3 * (i % 8) / 7, row = i < 8 ? 0 : 1, z = h * (.66 - row * .085 - (row ? Math.abs(a) * .02 : 0)), rr = h * (.165 - row * .035);
+        p.sphere([-Math.cos(a) * rr * .9 - h * .02, Math.sin(a) * rr, z + (R() - .5) * h * .02], h * (.065 + R() * .025 - row * .008), beard, { segs: 8, rings: 6 }); }
+      p.sphere([-h * .2, 0, h * .545], h * .06, beard, { segs: 8, rings: 6 });
+      for (const sd of [-1, 1]) p.sphere([-h * .205, sd * h * .045, h * .675], h * .042, beard, { segs: 8, rings: 6 });
+    }
     f.g = p.build('ext', { loc: [xc + .04, f.y, zs] });      // eyes on the -x side: they face the garden, three-quarters to the window
+    famArms(f);
     f.g.rotation.z = (Math.random() - .5) * .6;
     f.base = f.g.position.clone(); f.hop = 0; f.hide = 0;
     // a paper cocktail umbrella, folded away until it rains (or Big Gus waters the flowers)
@@ -10963,9 +11000,24 @@ function updateWater(dt) {
   const want = (performance.now() < WATER.umbUntil || (isRainy() && SHOW.mode === 'day')) ? 1 : 0;
   for (const f of FAMILY) { const U = f.umb; if (!U) continue; const lag = FAMILY.indexOf(f) * .12;
     U.k += ((want ? 1 : 0) - U.k) * (1 - Math.exp(-dt * (want ? 5 - lag * 8 : 3)));
-    U.u.visible = U.k > .02; const o = .12 + .88 * U.k; U.cg.scale.set(o, o, 1 + (1 - U.k) * 1.6); U.u.position.z = -U.k * 0 ; U.spin += dt * (.4 + U.k); U.cg.rotation.z = U.spin; U.u.rotation.x = .22 + Math.sin(U.spin * .7) * .06 * U.k; }
+    U.u.visible = U.k > .02; const o = .12 + .88 * U.k; U.cg.scale.set(o, o, 1 + (1 - U.k) * 1.6); U.spin += dt * (.4 + U.k); U.cg.rotation.z = U.spin; U.u.rotation.x = .12 + Math.sin(U.spin * .7) * .05 * U.k;
+    famArmPose(f, dt, U.k);
+    // the umbrella's toothpick sits in the tip of the raised pipe-cleaner arm, held a little way up the stick
+    if (U.u.visible && f.arms) { f.g.updateMatrixWorld(true); const tip = f.g.worldToLocal(f.arms[1].tip.getWorldPosition(V())); U.u.position.copy(tip).sub(V(0, 0, f.h * .5).applyEuler(U.u.rotation)); } }
   if (REF.kTap) { REF.kTap.visible = (REF.kTapOn || 0) > 0; REF.kTapOn = Math.max(0, (REF.kTapOn || 0) - dt);
     const top = 1.085, bot = REF.kTapBottom != null ? Math.min(top - .02, REF.kTapBottom) : .785; REF.kTap.scale.z = (top - bot) / .3; REF.kTap.position.z = (top + bot) / 2; }   // the stream ends on whatever is under it
+}
+// the pipe-cleaner arms: hanging easy and swaying a little; the left one waves about while that one talks;
+// the right one comes up, bent at the elbow, to hold the umbrella (k: how far the umbrella is up)
+function famArmPose(f, dt, k) {
+  const A = f.arms; if (!A) return; const t = performance.now() / 1000, i = FAMILY.indexOf(f), talking = TALK.active && TALK.active.fam === f, e = 1 - Math.exp(-dt * 8);
+  const want = {
+    1: { raise: .14 + .05 * Math.sin(t * 1.3 + i) + k * 1.0, out: .3 * (1 - k) + .14 * k, bend: .45 + .08 * Math.sin(t * 1.1 + i) + k * 1.55 },
+    [-1]: talking ? { raise: .95 + .38 * Math.sin(t * 6.5 + i), out: .42, bend: 1.25 + .45 * Math.sin(t * 6.5 + 1.2) } : { raise: .12 + .05 * Math.sin(t * 1.25 + i * 2), out: .3, bend: .45 + .08 * Math.sin(t * 1.05 + i) }
+  };
+  for (const sd of [1, -1]) { const a = A[sd], w = want[sd];
+    a.raise += (w.raise - a.raise) * e; a.out += (w.out - a.out) * e; a.bend += (w.bend - a.bend) * e;
+    a.sh.rotation.set(sd * a.out, a.raise, 0); a.el.rotation.y = a.bend; }
 }
 async function famSay(who, say) { const i = FAMILY.findIndex(f => f.key === who), L = guardLine({ who, say }, null); if (!L || i < 0) return; caption(L); rememberLine(L); TALK.active = null; await speak(L.say, who, null, i); }
 const WATER_LINES = {
@@ -13283,7 +13335,7 @@ function init() {
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { ITEMS, MIC, WEN, GUS, LAIR, LB, chessHandshake, REC, SFX, spaceDream, FANT, HOWL, MUSIC, lairTrip, lairPreload, bookcaseTo, shaftRide, lairDark, CHART, chartChange, chartPoint, chartAction, chartSet, tvTime, bathPrivacy, bathDoor, TALK, letterStep, LET, lettersReset, fillCanAtSink, kitchenTap, waterFlowers, stoolUp, stoolDown, fetchStool, returnStool, turnTaps, pourBubbleBath, BATH, BUB, teaStep, TEA, sallyStep, KX, setDown, ITEMS, wbErase, wbWrite, WB, SFX, tuckIn, morningWake, nightLoop, showTitle, hideTitle, titleGag, titleShot, TITLE, KOKO, sprocketNear, performLine, M, KLAB, speak, wrongSleeveSkit, albumNamed, previewDreamOnly, recResetInstant, REC, RC, playRecordCareful, stopRecordCareful, putRecordAway, startAlbumMusic, biscuitRecordSkit, biscuitDream, FANT, HOWL, REAL, fantLoad, recShot, laserGrab, laserDrop, bedQuilt, pressMagicButton, CREAK: CREAK_OGG, SFX, BG, BG_TUNE, JAZZ, bgMusicTick, TVS, parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, freeSpot, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { ITEMS, MIC, WEN, GUS, LAIR, LB, chessHandshake, REC, SFX, spaceDream, FANT, HOWL, MUSIC, WATER, FAMILY, lairTrip, lairPreload, bookcaseTo, shaftRide, lairDark, CHART, chartChange, chartPoint, chartAction, chartSet, tvTime, bathPrivacy, bathDoor, TALK, letterStep, LET, lettersReset, fillCanAtSink, kitchenTap, waterFlowers, stoolUp, stoolDown, fetchStool, returnStool, turnTaps, pourBubbleBath, BATH, BUB, teaStep, TEA, sallyStep, KX, setDown, ITEMS, wbErase, wbWrite, WB, SFX, tuckIn, morningWake, nightLoop, showTitle, hideTitle, titleGag, titleShot, TITLE, KOKO, sprocketNear, performLine, M, KLAB, speak, wrongSleeveSkit, albumNamed, previewDreamOnly, recResetInstant, REC, RC, playRecordCareful, stopRecordCareful, putRecordAway, startAlbumMusic, biscuitRecordSkit, biscuitDream, FANT, HOWL, REAL, fantLoad, recShot, laserGrab, laserDrop, bedQuilt, pressMagicButton, CREAK: CREAK_OGG, SFX, BG, BG_TUNE, JAZZ, bgMusicTick, TVS, parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, freeSpot, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
