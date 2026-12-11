@@ -7934,7 +7934,9 @@ function startAlbumMusic(al) {
 
 // little sounds of handling records
 Object.assign(SFX, {
-  paper() { noise(.35, .05, 0, 3200, 'bandpass'); },
+  // a sleeve or jacket sliding (mtjohnson's CC0 sliding envelope), a little higher or lower each time
+  paper() { if (!AC) return; recBuf('rec-slide').then(b => { if (!b) { noise(.35, .05, 0, 3200, 'bandpass'); return; }
+    const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = b; s.playbackRate.value = .88 + Math.random() * .26; g.gain.value = .8; s.connect(g); g.connect(sfxGain); s.start(); }); },
   thunk() { tone(140, .08, 'sine', .08); noise(.05, .03, 0, 900, 'lowpass'); },
   // the needle dropping into the groove (one of two CC0 recordings: Breviceps' or musicvision31's, picked at random), with the old made-up crackle as a fallback
   needle() { RECSND.v = Math.random() < .5 ? '' : '-2'; recClip('rec-needle' + RECSND.v, 1).then(ok => { if (!ok) { tone(90, .05, 'sine', .07); for (let k = 0; k < 14; k++) noise(.02, .04 + Math.random() * .05, .05 + k * .09 + Math.random() * .05, 5000, 'highpass', musicGain || sfxGain); } }); }
