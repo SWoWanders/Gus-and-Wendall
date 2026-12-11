@@ -7955,16 +7955,17 @@ function recHandle(name, vol = .9, dur = 0) {
     s.buffer = b; s.playbackRate.value = .94 + Math.random() * .12; s.connect(g); g.connect(sfxGain); g.gain.setValueAtTime(vol, t);
     if (dur && dur < b.duration) { const off = Math.random() * (b.duration - dur); g.gain.setValueAtTime(vol, t + dur - .2); g.gain.linearRampToValueAtTime(0, t + dur); s.start(t, off, dur); } else s.start(t); });
 }
+// the surface crackle: heard once, just after the needle settles into the groove, then fading quickly away under the music
 function recCrackle(on) {
   if (on === RECSND.want || !AC) return; RECSND.want = on;
   if (on) recBuf('rec-crackle' + RECSND.v).then(b => {
     if (!b || !RECSND.want || RECSND.crackle) return;
-    const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = b; s.loop = true; s.loopStart = .06; s.loopEnd = b.duration - .02;
-    g.gain.setValueAtTime(0, AC.currentTime); g.gain.linearRampToValueAtTime(.55, AC.currentTime + 1.2);
-    s.connect(g); g.connect(musicGain || sfxGain); s.start(AC.currentTime, 1.4); RECSND.crackle = { s, g };
+    const s = AC.createBufferSource(), g = AC.createGain(), t = AC.currentTime; s.buffer = b;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.32, t + .25); g.gain.setValueAtTime(.32, t + 1.1); g.gain.exponentialRampToValueAtTime(.001, t + 3.6);
+    s.connect(g); g.connect(musicGain || sfxGain); s.start(t, .2); s.stop(t + 3.7); RECSND.crackle = { s, g }; s.onended = () => { if (RECSND.crackle && RECSND.crackle.s === s) RECSND.crackle = null; };
   });
   else if (RECSND.crackle) { const { s, g } = RECSND.crackle; RECSND.crackle = null; const t = AC.currentTime;
-    g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + .25); s.stop(t + .3); }
+    try { g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + .2); s.stop(t + .25); } catch {} }
 }
 // ============================================================================
 // SKIT: "Gus Plays His Biscuits of Thunder Record for Wendell"
@@ -8354,6 +8355,8 @@ const HOWLROUND_PRESETS = {
 };
 // the order the looks play in: gentle first, wilder through the middle, softer again toward the end
 const HOWL_ORDER = ['Ghost Trails', 'Colour Seventies', 'Tunnel of Screens', 'Spiral Mandala', 'Pop Studio ’80s', 'Fractal Drift', 'Negative Kaleido', 'Vortex ’63', 'Smoke Ring', 'Ghost Trails'];
+// the gentle looks only, for The Planets: soft trails, a warm colour wash, a slow tunnel of screens, then soft trails again
+const HOWL_MILD = ['Ghost Trails', 'Colour Seventies', 'Tunnel of Screens', 'Colour Seventies', 'Ghost Trails'];
 const HOWL = { eng: null, el: null, k: 0, kT: 0, idx: -1, from: null, to: null, blendT: 1, lastSwitch: 0 };
 function howlInit() {
   if (HOWL.eng) return HOWL.eng;
@@ -8774,6 +8777,8 @@ async function spaceDream(planetKey, opts = {}) {
   camera.far = 2.6e5; camera.updateProjectionMatrix();
   FANT_SKY.copy(scene.background); scene.fog = new THREE.Fog(scene.background.clone(), 260, 900);
   const T = fantTimes(opts.duration || 400), clock0 = performance.now();
+  // in The Planets: the gold notes come circling in halfway through the piece; the feedback looks (only the gentle ones) at three quarters
+  T.N0 = T.D * .5; T.HW = Math.min(T.D * .75, T.E1 - 8);
   const songT = () => (REAL.el && MUSIC.playing && MUSIC.playing.real ? REAL.el.currentTime : (performance.now() - clock0) / 1000);
   const cam = { p: C0.clone(), l: L0.clone() };
   let seated = false, home = false, lookAway = null, ret = null, look = -1;
@@ -8794,7 +8799,7 @@ async function spaceDream(planetKey, opts = {}) {
       const orbit = S.clone().add(V(Math.cos(th) * rr, Math.sin(th) * rr, h + Math.sin(t * .11) * .6)), target = S.clone().add(V(0, 0, .45));
       if (u < 1) { const k = ease3(u); cam.p.lerpVectors(Pend, orbit, k); const dl = slerpDir(F.clone().sub(Pend), target.clone().sub(cam.p), k); cam.l.copy(cam.p).addScaledVector(dl, 10); }
       else { cam.p.copy(orbit); cam.l.copy(target); }
-      if (t > T.H0) { HOWL.kT = .97; const li = Math.min(HOWL_ORDER.length - 1, Math.floor((t - T.H0) / ((T.E1 - T.H0) / HOWL_ORDER.length))); if (li !== look) { look = li; if (li === 0 && HOWL.eng) { HOWL.eng.set(HOWLROUND_PRESETS[HOWL_ORDER[0]]); HOWL.eng.clear(); } else howlLook(HOWL_ORDER[li]); } }
+      if (t > T.HW) { HOWL.kT = .85; const li = Math.min(HOWL_MILD.length - 1, Math.floor((t - T.HW) / ((T.E1 - T.HW) / HOWL_MILD.length))); if (li !== look) { look = li; if (li === 0 && HOWL.eng) { HOWL.eng.set(HOWLROUND_PRESETS[HOWL_MILD[0]]); HOWL.eng.clear(); } else howlLook(HOWL_MILD[li]); } }
     } else if (t < T.E2) {
       const u = (t - T.E1) / (T.E2 - T.E1); if (!lookAway) lookAway = { p: cam.p.clone(), l: cam.l.clone(), away: cam.p.clone().add(cam.p.clone().sub(S).setZ(0).normalize().multiplyScalar(10)).add(V(0, 0, 6)) };
       cam.p.copy(lookAway.p); const dl = slerpDir(lookAway.l.clone().sub(lookAway.p), lookAway.away.clone().sub(lookAway.p), ease3(Math.min(1, u * 1.6))); cam.l.copy(cam.p).addScaledVector(dl, 10);
@@ -8813,7 +8818,7 @@ async function spaceDream(planetKey, opts = {}) {
       spaceTick(t);
       // the seat turns so the two of them always face the camera
       const b = FANT.biscuit, want = Math.atan2(cam.p.y - S.y, cam.p.x - S.x); let dy = want - b.rotation.z; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); b.rotation.z += dy * (1 - Math.exp(-dt * 3)); fantPlacePuppets();
-      for (const n of FANT.notes) { n.a += dt * n.w; const comeIn = ease3((t - T.H0 + 6) / 12), R2 = n.in0 + (n.R - n.in0) * comeIn; n.m.visible = t > T.H0 - 6;
+      for (const n of FANT.notes) { n.a += dt * n.w; const comeIn = ease3((t - T.N0 + 6) / 12), R2 = n.in0 + (n.R - n.in0) * comeIn; n.m.visible = t > T.N0 - 6;
         n.m.position.set(S.x + Math.cos(n.a) * R2, S.y + Math.sin(n.a) * R2, S.z + n.h + Math.sin(t * .8 + n.ph) * .25); n.m.rotation.z += dt * n.spin; n.m.rotation.x = Math.sin(t * .5 + n.ph) * .3; }
       if (!FANT.nextG || t > FANT.nextG) { FANT.nextG = t + 6 + Math.random() * 6; GUS.play(pickR(['conduct', 'cheer', 'nod', 'wave'])); GUS.look = Math.random() < .4 ? WEN : null; }
       if (!FANT.nextW || t > FANT.nextW) { FANT.nextW = t + 6 + Math.random() * 7; WEN.play(Math.random() < .65 ? 'conduct' : 'nod'); WEN.look = Math.random() < .4 ? GUS : null; }
@@ -13289,7 +13294,7 @@ function init() {
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { ITEMS, MIC, WEN, GUS, LAIR, LB, chessHandshake, REC, SFX, lairTrip, lairPreload, bookcaseTo, shaftRide, lairDark, CHART, chartChange, chartPoint, chartAction, chartSet, tvTime, bathPrivacy, bathDoor, TALK, letterStep, LET, lettersReset, fillCanAtSink, kitchenTap, waterFlowers, stoolUp, stoolDown, fetchStool, returnStool, turnTaps, pourBubbleBath, BATH, BUB, teaStep, TEA, sallyStep, KX, setDown, ITEMS, wbErase, wbWrite, WB, SFX, tuckIn, morningWake, nightLoop, showTitle, hideTitle, titleGag, titleShot, TITLE, KOKO, sprocketNear, performLine, M, KLAB, speak, wrongSleeveSkit, albumNamed, previewDreamOnly, recResetInstant, REC, RC, playRecordCareful, stopRecordCareful, putRecordAway, startAlbumMusic, biscuitRecordSkit, biscuitDream, FANT, HOWL, REAL, fantLoad, recShot, laserGrab, laserDrop, bedQuilt, pressMagicButton, CREAK: CREAK_OGG, SFX, BG, BG_TUNE, JAZZ, bgMusicTick, TVS, parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, freeSpot, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { ITEMS, MIC, WEN, GUS, LAIR, LB, chessHandshake, REC, SFX, spaceDream, FANT, HOWL, MUSIC, lairTrip, lairPreload, bookcaseTo, shaftRide, lairDark, CHART, chartChange, chartPoint, chartAction, chartSet, tvTime, bathPrivacy, bathDoor, TALK, letterStep, LET, lettersReset, fillCanAtSink, kitchenTap, waterFlowers, stoolUp, stoolDown, fetchStool, returnStool, turnTaps, pourBubbleBath, BATH, BUB, teaStep, TEA, sallyStep, KX, setDown, ITEMS, wbErase, wbWrite, WB, SFX, tuckIn, morningWake, nightLoop, showTitle, hideTitle, titleGag, titleShot, TITLE, KOKO, sprocketNear, performLine, M, KLAB, speak, wrongSleeveSkit, albumNamed, previewDreamOnly, recResetInstant, REC, RC, playRecordCareful, stopRecordCareful, putRecordAway, startAlbumMusic, biscuitRecordSkit, biscuitDream, FANT, HOWL, REAL, fantLoad, recShot, laserGrab, laserDrop, bedQuilt, pressMagicButton, CREAK: CREAK_OGG, SFX, BG, BG_TUNE, JAZZ, bgMusicTick, TVS, parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, freeSpot, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
