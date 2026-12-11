@@ -61,7 +61,6 @@
 </div>
 
 <div id="hud" class="hidden">
-  <button class="hb" id="bAI" title="Is the AI writing?">🧠</button>
   <button class="hb" id="bChat" title="Talk to them">💬</button>
   <button class="hb" id="bSet" title="Settings">⚙</button>
   <button class="hb" id="bRec" title="Hide buttons for recording">🎬</button>
@@ -84,23 +83,6 @@
   <h4>The Magic Frame's art</h4>
   <div class="note">The frame only shows art you have chosen. Every piece comes from a museum that releases it as CC0 (free for any use, commercial too).</div>
   <div class="row"><a class="btn pri" href="art-picker.html" target="_blank" rel="noopener">🖼 Open the Art Picker</a></div>
-  <h4>Smart mode (your free Cloudflare Worker)</h4>
-  <label for="wUrl">Worker address</label>
-  <input type="text" id="wUrl" placeholder="https://two-minds-smart.yourname.workers.dev" autocomplete="off" inputmode="url">
-  <div class="row"><select id="wOn" style="width:auto"><option value="on">Smart mode on</option><option value="off">Smart mode off</option></select><button class="btn" id="wTest">Test</button></div>
-  <div class="note" id="wState"></div>
-  <label for="budget">Most AI calls per day (keeps you inside the free allowance)</label>
-  <input type="number" id="budget" min="50" max="900" step="10">
-  <label for="polish">Each puppet polishes its own lines</label>
-  <select id="polish"><option value="on">On (both AIs voice their own character; uses more calls)</option><option value="off">Off (fewer calls)</option></select>
-  <h4>On-phone minds (free, no account)</h4>
-  <div class="note">The same llama.cpp minds Pip and Moss uses, running inside this browser. The first start downloads them once (they are then saved on this device). Smart mode is used first whenever it is set up and answering.</div>
-  <label for="lW">Wendell's mind (also runs the writers' room and the Thimblewhistles)</label><select id="lW"></select>
-  <label for="lG">Gus's mind</label><select id="lG"></select>
-  <label for="lOn">Start them automatically when I tune in</label>
-  <select id="lOn"><option value="on">Yes</option><option value="off">No</option></select>
-  <div class="row"><button class="btn pri" id="lStart">Download and start</button><button class="btn" id="lStop">Stop</button></div>
-  <div class="note" id="lState">Not running.</div>
   <h4>Watching</h4>
   <label for="camMode">Camera</label>
   <select id="camMode"><option value="director">Director (TV style)</option><option value="free">Free (drag to look around)</option></select>
@@ -9896,7 +9878,13 @@ let cloudDownUntil = 0, cloudFails = 0;
 const callsKey = () => 'calls_' + new Date().toISOString().slice(0, 10);
 const callsToday = () => store.get(callsKey(), 0);
 const budget = () => clamp(+store.get('budget', 600) || 600, 50, 900);
-const aiReady = () => store.get('wOn', 'on') === 'on' && /^https:\/\//.test(workerUrl()) && navigator.onLine !== false && Date.now() > cloudDownUntil && callsToday() < budget();
+// ============================================================================
+// NO AI WRITERS (Dec 2026): smart mode and the on-phone minds are retired. Everything is performed from premade
+// skits, premade pools and the offline improv. The writers' prompts, story ideas, character sheets, house rules and
+// guardrails below are kept on purpose, as a reference library for writing new premade pools.
+// ============================================================================
+const AI_WRITERS = false;
+const aiReady = () => AI_WRITERS && store.get('wOn', 'on') === 'on' && /^https:\/\//.test(workerUrl()) && navigator.onLine !== false && Date.now() > cloudDownUntil && callsToday() < budget();
 async function ai(who, messages, max = 220, temp = .85, ms = 14000) {
   if (!aiReady()) throw new Error('smart mode is not available');
   store.set(callsKey(), callsToday() + 1); FLOW.calls++;
@@ -9926,10 +9914,11 @@ const LOCAL_MODELS = [
 ];
 const LOCAL = { mod: null, eng: {}, busy: Promise.resolve(), state: 'off' };
 const WL_LOG = { debug() {}, log() {}, warn: console.warn, error: e => { console.error(e); diag('llama.cpp: ' + e); } };
-const localReady = who => !!LOCAL.eng[who === 'Gus' ? 'Gus' : 'Wendell'];
+const localReady = who => AI_WRITERS && !!LOCAL.eng[who === 'Gus' ? 'Gus' : 'Wendell'];
 const mindReady = who => aiReady() || localReady(who);
 function localStatus(t) { const el = $('#lState'); if (el) el.textContent = t; }
 async function startLocal() {
+  if (!AI_WRITERS) return false;
   if (LOCAL.state === 'loading') return false;
   LOCAL.state = 'loading';
   const pickW = store.get('lW', 'qwen05'), pickG = store.get('lG', 'smol360');
@@ -11473,6 +11462,28 @@ const SPROCKET_SAYS = /\bSprocket(?:'s)?\s+(?:says|said|thinks|agrees|wants|like
 // a wound-up Sprocket buzzes in Gus's hand for a moment: small quick jiggles, then still again
 function sprocketWiggle(p, secs) { const it = ITEMS.sprocket; if (it && it.holder === p) it.wiggle = { t0: performance.now(), secs }; }
 async function leavePlanter() { SHOW.planter = false; GUS.root.position.z = 0; await GUS.walkPath([NODES.window]); GUS.look = WEN; }
+// premade replies to the chat box, picked by what kind of message it is (never the same reply twice in a row)
+const CHAT_REPLIES = {
+  hello: { Wendell: ['Oh! Hello, {v}. How lovely of you to stop by.', 'Good day to you, {v}. Do make yourself comfortable.', 'Ah, {v}! A visitor. I shall put the kettle on.', 'Hello, {v}. You have caught us at a splendid moment.'],
+           Gus: ['Hi, {v}! Want to hang out with us?', 'Hey, {v}! Hi hi hi!', '{v}! You came! This is the best day!', 'Hi, {v}! Wendell, look, it is {v}!'] },
+  question: { Wendell: ['A very good question, {v}. I shall have to think about that over a cup of tea.', 'Let me consult my encyclopedia on that one, {v}. Later. Quietly.', 'Excellent question, {v}. The answer is probably in a book somewhere.'],
+              Gus: ['Ooh, good question, {v}! I do not know. But I like it!', 'I think the answer is... yes? Or maybe banana.', 'Wendell knows everything. Wendell? {v} has a question!'] },
+  kind: { Wendell: ['Why, thank you, {v}. That is very kind.', 'How thoughtful of you, {v}. You have made my afternoon.', 'Thank you, {v}. I am quite touched. Do not tell Gus.'],
+          Gus: ['Thank you, {v}! You are super nice!', 'Aw, {v}! That made my buttons happy!', 'You are my favourite, {v}! Do not tell Wendell.'] },
+  idea: { Wendell: ['What an interesting idea, {v}. I shall write it down in my notebook.', 'Hmm. That is a splendid idea, {v}. Perhaps another day.', 'Noted, {v}. Gus will certainly want to try that.'],
+          Gus: ['That is so silly. I love it!', 'Ooh! Can we, Wendell? Can we, can we?', 'Best idea ever, {v}! Let us do it someday!'] },
+  bye: { Wendell: ['Goodbye, {v}. Do come again.', 'Cheerio, {v}! Mind how you go.', 'Farewell, {v}. The door is always open. Well, the window.'],
+         Gus: ['Bye, {v}! Come back soon!', 'Bye bye, {v}! See you later, alligator!', 'Aw, already? Bye, {v}!'] },
+  any: { Wendell: ['Thank you for saying so, {v}.', 'Quite right, {v}. Quite right.', 'How interesting, {v}. Tell me more another time.', 'I see, {v}. Well, well.'],
+         Gus: ['Cool, {v}!', 'Wow! Really, {v}?', 'Ha! {v}, you are funny!', 'I like talking to you, {v}!'] }
+};
+function chatReply(whoList, text) {
+  const t = String(text || '').toLowerCase();
+  const kind = /\b(bye|goodbye|good night|goodnight|see you|later)\b/.test(t) ? 'bye' : /\b(hi|hello|hey|howdy|bonjour|good morning|good afternoon)\b/.test(t) ? 'hello'
+    : /\b(love|thank|thanks|great|awesome|cool|best|nice|cute)\b/.test(t) ? 'kind' : /\b(idea|what if|could you|can you|let's|lets|maybe|you should)\b/.test(t) ? 'idea' : /\?\s*$/.test(t) ? 'question' : 'any';
+  return whoList.map(n => { const pool = CHAT_REPLIES[kind][n], last = CHAT.last && CHAT.last[n]; let say = pickR(pool.filter(x => x !== last).length ? pool.filter(x => x !== last) : pool);
+    CHAT.last = CHAT.last || {}; CHAT.last[n] = say; say = say.replace(/\{v\}/g, vname()); return { who: n, say: say[0].toUpperCase() + say.slice(1) }; });
+}
 async function handleChat() {
   if (!CHAT.q.length) return;
   const m = CHAT.q.shift(), whoList = m.to === 'both' ? ['Gus', 'Wendell'] : [m.to];
@@ -11489,7 +11500,7 @@ async function handleChat() {
       lines = parseLines(t);
     } catch {}
   }
-  if (!lines || !lines.length) lines = whoList.map(n => ({ who: n, say: n === 'Wendell' ? `Oh! Hello, ${vname()}. How lovely of you to stop by.` : `Hi, ${vname()}! Want to hang out with us?` }));
+  if (!lines || !lines.length) lines = chatReply(whoList, m.text);
   for (const raw of lines.slice(0, 4)) { const L = guardLine({ ...raw, toViewer: true, asked: /again|repeat/i.test(m.text) }, SHOW.story); if (L) { await performLine(L); addChat(L.who, L.say); } }
 }
 // ---- night ----
@@ -13139,19 +13150,6 @@ function renderFlow() {
 function wireUI() {
   $('#bChat').onclick = () => togglePanel('#chat'); $('#bSet').onclick = () => togglePanel('#settings');
   $('#chatSend').onclick = sendChat; $('#chatIn').addEventListener('keydown', e => { if (e.key === 'Enter') sendChat(); });
-  const u = $('#wUrl'), on = $('#wOn'), st = $('#wState');
-  u.value = workerUrl(); on.value = store.get('wOn', 'on');
-  const show = () => { st.textContent = on.value !== 'on' ? 'Off: the show runs on hand-written scenes and quieter moments.' : !/^https:\/\//.test(u.value.trim()) ? 'Paste your Worker address (starts with https://). It is the same one Pip and Moss uses.' : 'On: the writers\' room and both puppets think on your free Worker.'; };
-  u.onchange = () => { store.set('wUrl', u.value.trim().replace(/\/+$/, '')); cloudDownUntil = 0; show(); };
-  on.onchange = () => { store.set('wOn', on.value); cloudDownUntil = 0; show(); };
-  $('#wTest').onclick = async () => {
-    store.set('wUrl', u.value.trim().replace(/\/+$/, '')); st.textContent = 'Testing…';
-    try { const r = await fetch(workerUrl(), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ping: 1 }) }); const j = await r.json(); st.textContent = `Connected. Gus thinks with ${j.models && j.models.pip || '?'}, Wendell with ${j.models && j.models.moss || '?'}.`; cloudDownUntil = 0; }
-    catch (e) { st.textContent = `Couldn't reach it (${e.message}). Check the address, and that the Worker allows this page's address.`; }
-  };
-  show();
-  $('#budget').value = budget(); $('#budget').onchange = e => store.set('budget', clamp(+e.target.value || 600, 50, 900));
-  $('#polish').value = store.get('polish', 'on'); $('#polish').onchange = e => store.set('polish', e.target.value);
   $('#camMode').value = store.get('cam', 'director'); $('#camMode').onchange = e => { store.set('cam', e.target.value); setCamMode(); };
   $('#caps').value = store.get('caps', 'on'); $('#caps').onchange = e => { store.set('caps', e.target.value); if (e.target.value !== 'on') $('#cap').classList.remove('on'); };
   $('#viewer').value = store.get('viewer', ''); $('#viewer').onchange = e => store.set('viewer', e.target.value.trim());
@@ -13174,22 +13172,6 @@ function wireUI() {
   $('#mFile').onchange = async e => { try { const j = JSON.parse(await e.target.files[0].text()); if (j.mem) { Object.assign(MEM, j.mem); saveMem(); toast('Memory imported'); } } catch { toast("That file didn't look right"); } };
   $('#mReset').onclick = e => { const b = e.target; if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Tap again to forget'; setTimeout(() => { delete b.dataset.sure; b.textContent = 'Forget everything'; }, 3500); return; } for (const k of Object.keys(MEM)) store.set(k, null); location.reload(); };
   setInterval(() => { if (!$('#settings').classList.contains('hidden')) renderFlow(); }, 2000);
-  for (const [id, key, def] of [['#lW', 'lW', 'qwen05'], ['#lG', 'lG', 'smol360']]) {
-    const sel = $(id); sel.innerHTML = LOCAL_MODELS.map(m => `<option value="${m.id}">${m.name} · ≈${m.mb} MB · ${m.note}</option>`).join('');
-    sel.value = store.get(key, def); sel.onchange = e => { store.set(key, e.target.value); localStatus(LOCAL.state === 'on' ? 'Tap Download and start again to switch minds.' : 'Not running.'); };
-  }
-  $('#lOn').value = store.get('lOn', 'off'); $('#lOn').onchange = e => store.set('lOn', e.target.value);
-  $('#lStart').onclick = async () => { await stopLocal(); store.set('lOn', 'on'); $('#lOn').value = 'on'; if (await startLocal()) toast('On-phone minds are running'); };
-  $('#lStop').onclick = () => stopLocal();
-  const aiBtn = $('#bAI');
-  const aiState = () => !aiReady() && LOCAL.state === 'on' ? [`On-phone minds are writing (free, on this device).${workerUrl() ? '' : ' Smart mode is not set up.'}`, .85]
-    : !aiReady() && LOCAL.state === 'loading' ? ['On-phone minds are loading. Progress is in ⚙ Settings.', .6]
-    : !workerUrl() ? ['No AI yet: open ⚙ Settings and tap "Download and start" under On-phone minds, or add a Worker address. Until then they improvise offline.', .35]
-    : store.get('wOn', 'on') !== 'on' ? ['Smart mode is off in ⚙ Settings, so they improvise offline.', .35]
-    : !aiReady() ? [Date.now() < cloudDownUntil ? 'The Worker is not answering right now; they improvise offline until it does. Details in ⚙ → Diagnostics.' : "Today's AI budget is used up; offline improv until tomorrow.", .5]
-    : [`AI writing is on. ${callsToday()} of ${budget()} calls used today.`, 1];
-  setInterval(() => { aiBtn.style.opacity = aiState()[1]; }, 2000);
-  aiBtn.onclick = () => toast(aiState()[0], 6000);
   if ('speechSynthesis' in window) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
 }
 function setCamMode() {
@@ -13300,7 +13282,7 @@ function init() {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
     primeSpeech();
     $('#start').classList.add('hidden'); $('#hud').classList.remove('hidden');
-    if (store.get('lOn', 'off') === 'on') startLocal();
+    if (AI_WRITERS && store.get('lOn', 'off') === 'on') startLocal();
     else if (!workerUrl()) setTimeout(() => toast('Tip: in ⚙ Settings, tap "Download and start" for free on-phone minds, so the AI writes new stories.', 8000), 1500);
     if (KOKO.engine() === 'kokoro' || KOKO.engine() === 'local') KOKO.start();   // already downloaded before: it loads from this device
     if (!SHOW.started) { SHOW.started = true; SHOW.lastLineEnd = performance.now(); showLoop(); }
