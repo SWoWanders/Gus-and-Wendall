@@ -1432,12 +1432,19 @@ function buildFamily() {
     p.sphere([0, 0, h * .8], h * .24, capM, { upper: true, segs: 12, rings: 6 });
     p.rod([0, 0, h * .8 + h * .22], [0, 0, h * .8 + h * .3], h * .03, M.Walnut, 6);
     for (const s of [-1, 1]) p.sphere([-h * .18, s * h * .07, h * .74], h * .035, M.Pupil, { segs: 6, rings: 4 });
-    if (f.key === 'Fennel') {      // Papa Thimblewhistle's bushy grey beard: a cloud of fluffy tufts round his chin, and a moustache
-      const beard = mat('FennelBeard', '#B4B2AC', .95), R = mulberry32(5);
-      for (let i = 0; i < 16; i++) { const a = -1.15 + 2.3 * (i % 8) / 7, row = i < 8 ? 0 : 1, z = h * (.66 - row * .085 - (row ? Math.abs(a) * .02 : 0)), rr = h * (.165 - row * .035);
-        p.sphere([-Math.cos(a) * rr * .9 - h * .02, Math.sin(a) * rr, z + (R() - .5) * h * .02], h * (.065 + R() * .025 - row * .008), beard, { segs: 8, rings: 6 }); }
-      p.sphere([-h * .2, 0, h * .545], h * .06, beard, { segs: 8, rings: 6 });
-      for (const sd of [-1, 1]) p.sphere([-h * .205, sd * h * .045, h * .675], h * .042, beard, { segs: 8, rings: 6 });
+    if (f.key === 'Fennel') {      // Papa Thimblewhistle's bushy grey beard: a full, shaggy beard from cheek to cheek that hangs down over his front, and a droopy moustache
+      const shades = ['#B9B7B1', '#A9A7A1', '#C8C6C0', '#9E9C96'].map((c, k) => mat('FennelBeard' + k, c, .97)), R = mulberry32(5);
+      const front = z => { const dz = z - h * .72, face = dz * dz < (h * .2) ** 2 ? Math.sqrt((h * .2) ** 2 - dz * dz) : 0, body = z < h * .6 ? h * (.28 - .16 * z / (h * .6)) : 0; return Math.max(face, body); };
+      for (let row = 0; row < 7; row++) {
+        const z = h * (.68 - row * .045), w = h * (.17 - row * .019), n = Math.max(2, 6 - Math.floor(row / 2));
+        for (let k = 0; k < n; k++) {
+          const yy = (n === 1 ? 0 : -w + 2 * w * k / (n - 1)) + (R() - .5) * h * .02, x = -front(z) * Math.cos(Math.min(1.1, Math.abs(yy) / (h * .2))) - h * (.015 + R() * .015);
+          const r = h * (.05 + R() * .02 - row * .003), g = new THREE.SphereGeometry(1, 9, 7);
+          p._add(g, shades[(row + k) % shades.length], mtx([x, yy, z + (R() - .5) * h * .015], [R() * 40, R() * 40, R() * 40], [r * 1.05, r * 1.2, r * 1.35]));
+        }
+      }
+      // the moustache: two soft drooping tufts under the eyes
+      for (const sd of [-1, 1]) p._add(new THREE.SphereGeometry(1, 10, 7), shades[2], mtx([-h * .205, sd * h * .055, h * .655], [sd * 25, 0, 0], [h * .03, h * .065, h * .03]));
     }
     f.g = p.build('ext', { loc: [xc + .04, f.y, zs] });      // eyes on the -x side: they face the garden, three-quarters to the window
     famArms(f);
