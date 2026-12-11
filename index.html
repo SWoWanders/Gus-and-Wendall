@@ -3558,6 +3558,57 @@ function tidySay(text) {
   if (t && !/[a-z0-9]/i.test(t)) t = '';
   return t ? t.replace(/^(["'(]?)([a-z])/, (m, q, c) => q + c.toUpperCase()) : '';
 }
+
+// ---- Gus's real hums and whistles (CC0 recordings from Freesound), because the voices can't hum or whistle ----
+// a line of Gus's is split into pieces; a piece made only of hum sounds ("Doo doo dee dum", "Hmm hmm hmmm") or whistle
+// sounds ("Fweet, fweet", "Fwee...") is played from a recording, and the words around it are spoken as usual
+const NOISE = { bufs: {} };
+const NOISE_CLIPS = { hm: ['gus-hm'], hum: ['gus-hum-1', 'gus-hum-2'], fail: ['gus-whistle-fail'], whistle: ['gus-whistle-short'], tune: ['gus-whistle-tune'] };
+async function noiseBuf(name) {
+  if (!NOISE.bufs[name]) NOISE.bufs[name] = fetch(`sounds/${name}.m4a`).then(r => r.arrayBuffer()).then(a => AC.decodeAudioData(a)).catch(() => null);
+  return NOISE.bufs[name];
+}
+const HUM_W = /^(?:h?m+|hm+|hmm+|mm+|doo+|dum+|dee+|di+|bum+|hmhm+|mhm)$/i, WHISTLE_W = /^(?:fwee+t*|fweet+|tweet+|wheet+|phwee+t*|fwoo+t*)$/i;
+function noiseKind(chunk, line) {
+  const w = chunk.toLowerCase().replace(/[^a-z\s-]/g, ' ').split(/[\s-]+/).filter(Boolean);
+  if (!w.length) return null;
+  if (w.every(x => WHISTLE_W.test(x))) {
+    if (/squeak|whistle a whole|song/i.test(line) && !w.some(x => /t$/.test(x))) return 'fail';      // "Fwee... squeak!": it doesn't come out right
+    if (w.every(x => !/t$/.test(x))) return 'fail';                                                         // no "t" on the end: not quite a whistle yet
+    return w.length >= 3 ? 'tune' : 'whistle';
+  }
+  if (w.every(x => HUM_W.test(x))) return w.length <= 1 && /^h?m+$|^hm+$/i.test(w[0]) ? 'hm' : 'hum';
+  return null;
+}
+// [{text, kind}] in order; kind null = spoken
+function noiseSplit(text) {
+  const parts = String(text).split(/(?<=[.!?,…;:])\s+|\s*\.{3}\s*/).filter(x => x.trim());
+  const out = [];
+  for (const p of parts) { const k = noiseKind(p, text); const last = out[out.length - 1];
+    if (last && last.kind === k) last.text += ' ' + p; else out.push({ text: p, kind: k }); }
+  return out;
+}
+function noiseLine(who, text) { return who === 'Gus' && AC && noiseSplit(text).some(x => x.kind); }
+async function playNoise(kind, p) {
+  const list = NOISE_CLIPS[kind] || NOISE_CLIPS.hum, buf = await noiseBuf(list[Math.floor(Math.random() * list.length)]);
+  if (!buf) return false;
+  const src = AC.createBufferSource(), g = AC.createGain(); src.buffer = buf; g.gain.value = 1; src.connect(g); g.connect(master);
+  if (musicGain && MUSIC.playing) duckMusic(.45);
+  const t0 = performance.now(), ms = buf.duration * 1000;
+  // the mouth: a small round "o" for a whistle, nearly closed and humming for a hum
+  p.speaking = true; const tick = setInterval(() => { const t = (performance.now() - t0) / 1000;
+    p.jawOpen = kind === 'hum' || kind === 'hm' ? .05 + .04 * Math.abs(Math.sin(t * 7)) : .16 + .03 * Math.sin(t * 11); }, 30);
+  src.start(); await sleep(ms + 60); clearInterval(tick); p.speaking = false; p.jawOpen = 0;
+  if (musicGain && MUSIC.playing) duckMusic(1);
+  return true;
+}
+// speak a line that has hums or whistles in it: words spoken, sounds played, in order
+async function speakWithNoises(text, who, p, famIdx) {
+  for (const seg of noiseSplit(text)) {
+    if (seg.kind) { if (await playNoise(seg.kind, p)) { await sleep(120); continue; } }
+    const t = seg.text.trim(); if (t && /[a-z]/i.test(t)) await speak(t, who, p, famIdx);
+  }
+}
 // names the voices get wrong, spelled the way they are said (every voice, every path: lines, songs, prefetching)
 // Regina, Saskatchewan: rej-EYE-na (rhymes with vagina), never re-JEE-na
 // toque (and tuque, touque): /tuːk/, rhyming with Luke, never "toke"
@@ -10838,7 +10889,7 @@ async function doAction(p, act) {
     case 'paint': { await goTo(p, 'bMid'); await p.walkPath([ART.painter]); p.faceToward(...ART.easel); used('art'); const S = ART_SUBJECTS(), k = pickR(Object.keys(S).filter(x => x !== 'frame')), st2 = S[k].make(mulberry32(Date.now() % 9999), p === WEN ? 4 : 14, null, p === WEN ? 'Wendell' : 'Gus');
       blankPaper(); p.take('marker', 1); await drawOut(p, st2.filter(s => s.t !== 'dab'), .3, p === WEN); signArt(p === WEN ? 'Wendell' : 'Gus'); p.putBack('marker'); return; }
     case 'water': if (p === GUS) await waterFlowers(); else { await goTo(p, 'window'); p.faceToward(0, 3.5); p.play('point'); } return;
-    case 'hum': p.play('nod'); SFX.hum && SFX.hum(); return;
+    case 'hum': p.play('nod'); if (p !== GUS) SFX.hum && SFX.hum(); return;      // Gus's hum is his line itself, from a real recording
     case 'letter': await letterStep(p, arg); used('planter'); return;
     case 'thunder': lightning(true); await sleep(400); return;
   }
@@ -11116,7 +11167,7 @@ async function performLine(L) {
   caption(L); SHOW.inLine = true; SHOW.lastLine = L;
   rememberLine(L);
   LAUGH.duck();
-  await speak(L.say, L.who, p, famIdx >= 0 ? famIdx : null);
+  if (noiseLine(L.who, L.say)) await speakWithNoises(L.say, L.who, p, famIdx >= 0 ? famIdx : null); else await speak(L.say, L.who, p, famIdx >= 0 ? famIdx : null);
   SHOW.inLine = false; SHOW.lastLineEnd = performance.now();
   setTimeout(() => { if (!SHOW.inLine) $('#cap').classList.remove('on'); }, 900);
   // the studio audience: laugh after a punchline, then hold for it before the next line
