@@ -10604,7 +10604,7 @@ const GAGS = {
 };
 function playGag(el) {
   switch (el) {
-    case 'toaster': REF.toastSlices.visible = true; REF.toastPop = 1; SFX.pop(); setTimeout(() => { REF.toastSlices.visible = false; }, 1800); break;
+    case 'toaster': REF.toastSlices.visible = true; REF.toastPop = 1; toasterClip('pop'); setTimeout(() => { REF.toastSlices.visible = false; }, 1800); break;
     case 'fridge': REF.fridgeTarget = 1; SFX.fridge(); setTimeout(() => { REF.fridgeTarget = 0; }, 4000); break;
     case 'tv': TVS.show = 'kaboom'; TVS.t0 = clock.elapsedTime; SFX.boom(); break;
     case 'records': SFX.scratch(); REF.platterBoost = 3; break;
@@ -10828,7 +10828,7 @@ async function doAction(p, act) {
       if (arg !== 'toast') return;
       await goTo(p, 'toaster'); p.faceToward(1.05, 6.2); p.play('reach'); used('toaster');
       REF.toastSlices.visible = true; REF.toastSlices.position.z = REF.toastZ - .05; toasterLever();
-      setTimeout(() => { SFX.pop(); REF.toastPop = 1; }, 3500);
+      setTimeout(() => { toasterClip('pop'); REF.toastPop = 1; }, 3500);
       setTimeout(() => { REF.toastSlices.visible = false; const tm = ITEMS.toast.obj.children.find(m => m.material === M.Toast); if (tm) { tm.visible = true; tm.scale.setScalar(1); } bites.toast = 0; }, 6500);
       await sleep(800); return;
     }
@@ -11482,13 +11482,15 @@ function chatReply(whoList, text) {
   return whoList.map(n => { const pool = CHAT_REPLIES[kind][n], last = CHAT.last && CHAT.last[n]; let say = pickR(pool.filter(x => x !== last).length ? pool.filter(x => x !== last) : pool);
     CHAT.last = CHAT.last || {}; CHAT.last[n] = say; say = say.replace(/\{v\}/g, vname()); return { who: n, say: say[0].toUpperCase() + say.slice(1) }; });
 }
-// the toaster's lever pushed down (quatricise's CC0 toaster recording), with the old click as a fallback
-let TOASTER_BUF = null;
-function toasterLever() {
-  if (!AC) return SFX.click();
-  (TOASTER_BUF = TOASTER_BUF || fetch('sounds/toaster-lever.m4a').then(r => r.arrayBuffer()).then(a => AC.decodeAudioData(a)).catch(() => null))
-    .then(b => { if (!b) return SFX.click(); const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = b; g.gain.value = .9; s.connect(g); g.connect(sfxGain); s.start(); });
+// the toaster: the lever pushed down (quatricise) and the toast popping up (jawbutch), both CC0, old synth sounds as fallback
+const TOASTER_BUF = {};
+function toasterClip(which) {
+  const fall = () => which === 'pop' ? SFX.pop() : SFX.click();
+  if (!AC) return fall();
+  (TOASTER_BUF[which] = TOASTER_BUF[which] || fetch(`sounds/toaster-${which}.m4a`).then(r => r.arrayBuffer()).then(a => AC.decodeAudioData(a)).catch(() => null))
+    .then(b => { if (!b) return fall(); const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = b; g.gain.value = 1; s.connect(g); g.connect(sfxGain); s.start(); });
 }
+const toasterLever = () => toasterClip('lever');
 async function handleChat() {
   if (!CHAT.q.length) return;
   const m = CHAT.q.shift(), whoList = m.to === 'both' ? ['Gus', 'Wendell'] : [m.to];
