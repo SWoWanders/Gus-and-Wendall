@@ -3643,6 +3643,16 @@ async function speakWithNoises(text, who, p, famIdx) {
     const t = seg.text.trim(); if (t && /[a-z]/i.test(t)) await speak(t, who, p, famIdx);
   }
 }
+// a recorded sound effect from sounds/, optionally only part of it (from a given or random spot), faded at the ends
+const SND = {};
+function sndBuf(name) { return (SND[name] = SND[name] || fetch(`sounds/${name}.m4a`).then(r => r.arrayBuffer()).then(a => AC.decodeAudioData(a)).catch(() => null)); }
+async function sndClip(name, { vol = 1, dur = 0, off = null, rate = 1 } = {}) {
+  if (!AC) return false; const b = await sndBuf(name); if (!b) return false;
+  const s = AC.createBufferSource(), g = AC.createGain(), t = AC.currentTime; s.buffer = b; s.playbackRate.value = rate; s.connect(g); g.connect(sfxGain);
+  const len = dur && dur < b.duration ? dur : b.duration, o = off != null ? off : (dur && dur < b.duration ? Math.random() * (b.duration - dur) : 0);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .08); g.gain.setValueAtTime(vol, t + Math.max(.1, len - .3)); g.gain.linearRampToValueAtTime(0, t + len);
+  s.start(t, o, len); return true;
+}
 // names the voices get wrong, spelled the way they are said (every voice, every path: lines, songs, prefetching)
 // Regina, Saskatchewan: rej-EYE-na (rhymes with vagina), never re-JEE-na
 // toque (and tuque, touque): /tuːk/, rhyming with Luke, never "toke"
@@ -10946,7 +10956,10 @@ async function doAction(p, act) {
     case 'brush': {
       const tb = p === GUS ? 'toothbrush_gus' : 'toothbrush';
       await goTo(p, 'aSink'); p.faceToward(4.6, 5.0); p.play('reach'); await sleep(400); if (p.holding[1] && p.holding[-1]) p.putBack(p.holding[1]); p.take(tb, 1); p.toRight(tb); usedProp('toothbrush');
-      p.play('brush', 3.4); SFX.brush(); await sleep(3400); p.putBack(tb); return;
+      // wet the brush under the tap (shelbyshark's CC0 recording: the faucet running and draining), then a good brush;
+      // each brother's brushing comes from a different part of the recording, so two at the sink never sound the same
+      p.play('reach'); sndClip('brush-water', { vol: .85 }).then(ok => ok || SFX.splash && SFX.splash()); await sleep(2600);
+      const bt = 6.5; p.play('brush', bt); sndClip('brush-scrub', { vol: .9, dur: bt + .2, rate: p === GUS ? 1.06 : .96 }).then(ok => ok || SFX.brush()); await sleep(bt * 1000); p.putBack(tb); return;
     }
     case 'gag': { playGag((SHOW.story && SHOW.story.element) || pickR(Object.keys(GAGS))); await sleep(500); return; }
     case 'straighten': { await goTo(p, 'portrait'); p.faceToward(4.45, 2.0); p.play('reach'); await sleep(500); REF.portraitTilt = 0; return; }
