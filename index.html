@@ -6681,6 +6681,7 @@ function buildKitchenExtras() {
   // ---- the foil cupboard: the base-cabinet door right of the sink swings open ----
   const x0 = EXT_T / 2, x1 = 2.55, w = (x1 - x0) / 5, cx = x0 + w * 4.5, yb = KX.yw - .58, yf = yb - .011, z0 = .1, top = .72, gap = .008;
   const piv = new THREE.Group(); piv.position.set(x1 - .004, yf, 0); COLL.kitchen.add(piv); KX.doorPiv = piv;
+  KX.doorHandle = V(cx - (w / 2 - .05) - (x1 - .004), -.03, top - .1);      // the chrome pull, in the door's own frame
   new Part('Foil_Cupboard_Door', .003).box([-(w - gap) / 2 - .004, 0, (z0 + top) / 2], [w - gap, .022, top - z0 - gap], M.Walnut)
     .box([cx - (w / 2 - .05) - (x1 - .004), -.018, top - .1], [.012, .012, .1], M.Chrome).build('kitchen', { parent: piv });
   // inside: a dark cupboard with a shelf, and the box of foil (only seen while the door is open)
@@ -6842,14 +6843,14 @@ async function sallyStep(p, step) {
       if (SHOW.planter) await leavePlanter();
       const fpos = KX.foilHome; await goTo(G, 'kMid');
       if (store.get('cam', 'director') === 'director') { DIRECTOR.set(V(1.15, 5.0, 1.4), V(2.25, 5.85, .62), false); SHOW.camLock = true; KX.cam = true; } await G.walkPath([[fpos.x + .05, fpos.y - .45]]); G.faceToward(fpos.x, fpos.y);
-      G.play('reach'); KX.doorTarget = 1; SFX.creak && SFX.creak(); await sleep(700); G.play('reach'); await sleep(350); G.take('foil', 1); SFX.click();
+      await cupboardDoor(G, true); await takeWithHand(G, 'foil');
       await G.walkPath([[KX.jarSpot.x, KX.jarSpot.y - .62]]); G.faceToward(KX.jarSpot.x, KX.jarSpot.y); G.look = KX.jarSpot.clone();
       G.reach2 = { side: -1, on: true, grip: .6, target: RW(KX.jarSpot.clone().add(V(0, -.05, .12))), lean: .3 }; await sleep(500);
       for (let i = 0; i < 4; i++) { SFX.crinkle ? SFX.crinkle() : noise(.18, .06, 0, 5000, 'highpass'); await sleep(220); }
       KX.foilCap.visible = true; MEM.jarFoil = true; saveMem(); G.reach2.on = false; await sleep(250);
-      await G.walkPath([[fpos.x + .05, fpos.y - .45]]); G.faceToward(fpos.x, fpos.y); G.play('reach'); await sleep(400); G.putBack('foil'); KX.doorTarget = 0; SFX.click(); await sleep(400);
+      await G.walkPath([[fpos.x + .05, fpos.y - .45]]); G.faceToward(fpos.x, fpos.y); G.play('reach'); await sleep(400); G.putBack('foil'); await cupboardDoor(G, false); SFX.click(); await sleep(200);
       await G.walkPath([[KX.jarSpot.x, KX.jarSpot.y - .62]]); G.faceToward(KX.jarSpot.x, KX.jarSpot.y); G.play('reach'); await sleep(400); G.take('jam', 1); camFree();
-      await goTo(G, 'fridge'); G.faceToward(3.95, 6.0); G.play('reach'); REF.fridgeTarget = 1; SFX.fridge(); await sleep(700); G.putBack('jam'); await sleep(400); REF.fridgeTarget = 0; SFX.fridge(); await sleep(300); return;
+      await goTo(G, 'fridge'); G.faceToward(3.95, 6.0); await fridgeDoor(G, true); G.play('reach'); await sleep(400); G.putBack('jam'); await sleep(300); await fridgeDoor(G, false); return;
     }
   }
 }
@@ -6972,7 +6973,7 @@ async function teaStep(p, step) {
       setDown(G, 'tea_cosy', S.station.clone().add(V(0, 0, .0)), 0); G.reach.on = false; SFX.click(); return;
     }
     case 'milk': {    // Wendell brings the milk jug, and snips the corner off the pouch with the scissors
-      await goTo(W, 'fridge'); W.faceToward(3.95, 6.0); W.play('reach'); REF.fridgeTarget = 1; SFX.fridge(); await sleep(600); W.take('milk_jug', 1); await sleep(300); REF.fridgeTarget = 0; SFX.fridge();
+      await goTo(W, 'fridge'); W.faceToward(3.95, 6.0); await fridgeDoor(W, true); await takeWithHand(W, 'milk_jug'); await fridgeDoor(W, false);
       if (KX.cam) teaCam(); await goTo(W, 'toaster'); await W.walkPath([S.wenAt]); W.faceToward(S.station.x, S.station.y);
       W.reach = { side: 1, on: true, grip: 1, target: RW(S.cups[1].clone().add(V(.12, -.08, .12))), lean: .3 }; await sleep(600);
       setDown(W, 'milk_jug', S.cups[1].clone().add(V(.15, -.06, 0)), Math.PI); W.reach.on = false; await sleep(200);
@@ -7019,7 +7020,7 @@ async function teaStep(p, step) {
     }
     case 'tidy': {    // milk back in the fridge; Gus down off his stool and the stool put away
       await W.walkPath([S.wenAt]); W.reach = { side: 1, on: true, grip: 1, target: RW(ITEMS.milk_jug.obj.position.clone().add(V(0, 0, .12))), lean: .3 }; await sleep(500); W.take('milk_jug', 1); W.reach.on = false;
-      const ws = (async () => { await goTo(W, 'fridge'); W.faceToward(3.95, 6.0); W.play('reach'); REF.fridgeTarget = 1; SFX.fridge(); await sleep(600); W.putBack('milk_jug'); await sleep(300); REF.fridgeTarget = 0; SFX.fridge(); })();
+      const ws = (async () => { await goTo(W, 'fridge'); W.faceToward(3.95, 6.0); await fridgeDoor(W, true); W.play('reach'); await sleep(400); W.putBack('milk_jug'); await sleep(250); await fridgeDoor(W, false); })();
       G.root.position.z = .11; G.root.position.y = S.stoolAt.y - .18; await sleep(220); G.root.position.z = 0; G.root.position.y = S.stoolAt.y - .32; G.scriptedHold = false; await sleep(250);
       G.faceToward(S.stoolAt.x, S.stoolAt.y); G.play('reach'); await sleep(350); G.take('footstool', 1);
       const h = KX.stoolHome; await G.walkPath([[h.x + .38, h.y - .2]]); G.faceToward(h.x, h.y); G.play('reach'); await sleep(350); G.putBack('footstool'); SFX.click(); camFree(); await ws; return;
@@ -9618,9 +9619,8 @@ async function basketFetch() {
   const fpos = KX.foilHome; await goTo(WEN, 'kMid');
   if (store.get('cam', 'director') === 'director') { DIRECTOR.set(V(1.15, 5.0, 1.4), V(2.25, 5.85, .62), false); SHOW.camLock = true; }
   await WEN.walkPath([[fpos.x + .05, fpos.y - .48]]); WEN.faceToward(fpos.x, fpos.y);
-  WEN.play('reach'); KX.doorTarget = 1; SFX.creak && SFX.creak(); await sleep(800);
-  WEN.play('reach'); await sleep(400); WEN.take('potato_basket', 1); SFX.click(); await sleep(300);
-  KX.doorTarget = 0; await sleep(300); SFX.click();
+  await cupboardDoor(WEN, true); await takeWithHand(WEN, 'potato_basket'); await sleep(200);
+  await cupboardDoor(WEN, false); SFX.click();
   WEN.look = GUS; SHOW.camLock = false;
 }
 async function basketDown() {
@@ -10881,20 +10881,20 @@ async function doAction(p, act) {
     }
     case 'sit': await sitDown(p); return;
     case 'nap': await sitDown(p); p.emotion = 'sleepy'; return;
-    case 'open': if (arg === 'fridge') { await goTo(p, 'fridge'); p.play('reach'); REF.fridgeTarget = 1; REF.fridgeOpener = p; REF.fridgeAt = performance.now(); SFX.fridge(); used('fridge'); await sleep(600); } return;
+    case 'open': if (arg === 'fridge') { await goTo(p, 'fridge'); p.faceToward(3.95, 6.0); await fridgeDoor(p, true); REF.fridgeOpener = p; REF.fridgeAt = performance.now(); used('fridge'); await sleep(600); } return;
     case 'close': if (arg === 'laptop') { await goTo(p, 'stoolsBack'); p.faceToward(LAPTOP.x, LAPTOP.y); p.play('reach'); await sleep(400); closeLaptop(); await sleep(400); return; }
-      if (arg === 'fridge') { REF.fridgeAt = 0; await goTo(p, 'fridge'); p.play('reach'); REF.fridgeTarget = 0; SFX.fridge(); await sleep(400); } return;
+      if (arg === 'fridge') { REF.fridgeAt = 0; await goTo(p, 'fridge'); p.faceToward(3.95, 6.0); await fridgeDoor(p, false); } return;
     case 'take': {
       const key = ITEM_LIST.includes(arg) ? arg : arg === 'flakes' ? 'fish_flakes' : arg === 'cookies' ? 'cookie' : null; if (!key) return;
       const it = ITEMS[key]; if (!it || it.gone) return;
       if (it.holder === p) return;
       if (it.holder) { await goTo(p, nearestNode(it.holder.pos().x, it.holder.pos().y)); it.holder.giveTo(p, key); usedProp(key); return; }
       const n = itemNode(key); if (n) await goTo(p, n);
-      if (n === 'fridge') { REF.fridgeTarget = 1; SFX.fridge(); used('fridge'); await sleep(500); }
+      if (n === 'fridge') { p.faceToward(3.95, 6.0); await fridgeDoor(p, true); used('fridge'); }
       p.faceToward(...(() => { const v = V(); it.obj.getWorldPosition(v); const a = root.worldToLocal(v); return [a.x, a.y]; })());
-      p.play('reach'); await sleep(500); p.take(key, 1); usedProp(key); SFX.click();
+      await takeWithHand(p, key); usedProp(key);
       if (key === 'watering_can' && p === GUS && !WATER.full) { p.toRight('watering_can'); await fetchStool(GUS); await stoolUp(GUS); await fillCanAtSink(GUS); WATER.full = true; await stoolDown(GUS); await returnStool(GUS); }   // a watering can is filled at the sink, from his footstool
-      if (n === 'fridge') { await sleep(300); REF.fridgeTarget = 0; }
+      if (n === 'fridge') { await sleep(200); await fridgeDoor(p, false); }
       return;
     }
     case 'eat': {
@@ -11652,6 +11652,33 @@ async function pasteCap(p, on) {
     await touchOn(p, 1, capW(), { ms: 550, grip: .9, lean: .2 }); for (let k = 0; k < 3; k++) { p.reach.target = RW(capW().add(V(0, 0, .01 * k))); await sleep(160); }
     cap.visible = true; PASTE.capOff = false; SFX.click && SFX.click(); touchOff(p, 1);
   }
+}
+// opening or closing the fridge (lower door) or the foil cupboard: the left hand takes the handle and goes with the door as it swings
+async function swingWithHand(p, ptFn, set, followMs) {
+  await touchOn(p, -1, ptFn(), { ms: 550, grip: .85, lean: .35 }); set();
+  const t0 = performance.now(); while (performance.now() - t0 < followMs) { if (p.reach2) p.reach2.target = RW(ptFn()); await sleep(30); }
+  touchOff(p, -1);
+}
+async function fridgeDoor(p, open) {
+  const piv = REF.fridgeDoors && REF.fridgeDoors[1]; if (!piv) { REF.fridgeTarget = open ? 1 : 0; SFX.fridge(); return; }
+  const z = p === GUS ? .62 : .8;
+  // stand on the handle side, just clear of the door's swing, so the door opens past him rather than through him
+  const spot = [3.6, 5.24]; if (Math.hypot(p.pos().x - spot[0], p.pos().y - spot[1]) > .08) await p.walkPath([spot]);
+  p.faceToward(3.85, 5.95);
+  await swingWithHand(p, () => root.worldToLocal(piv.localToWorld(V(-.7, -.07, z))), () => { REF.fridgeTarget = open ? 1 : 0; SFX.fridge(); }, open ? 420 : 650);
+  await sleep(open ? 250 : 150);
+}
+async function cupboardDoor(p, open) {
+  const piv = KX.doorPiv; if (!piv || !KX.doorHandle) { KX.doorTarget = open ? 1 : 0; return; }
+  await swingWithHand(p, () => root.worldToLocal(piv.localToWorld(KX.doorHandle.clone())), () => { KX.doorTarget = open ? 1 : 0; if (open) SFX.creak && SFX.creak(); }, open ? 500 : 600);
+  await sleep(200);
+}
+// picking something up: the right hand goes to the thing itself, closes on it, and only then is it taken
+async function takeWithHand(p, key) {
+  const it = ITEMS[key]; if (!it) return;
+  if (it.obj.visible !== false) { const v = root.worldToLocal(it.obj.getWorldPosition(V())); const box = new THREE.Box3().setFromObject(it.obj), h = Math.min(.25, box.max.y - box.min.y);
+    await touchOn(p, 1, v.add(V(0, 0, h * (GRIP_AT[key] != null ? GRIP_AT[key] : .5))), { ms: 650, grip: .8 }); touchOff(p, 1); }
+  p.take(key, 1); SFX.click();
 }
 async function touchOn(p, side, pt, { grip = .7, ms = 600, lean = .3 } = {}) {
   const k = side === 1 ? 'reach' : 'reach2'; p[k] = { side, on: true, grip: 0, target: RW(pt.clone()), lean }; await sleep(ms); if (p[k]) p[k].grip = grip;
