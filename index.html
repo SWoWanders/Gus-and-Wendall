@@ -9104,7 +9104,7 @@ function buildLairScene(g) {
     for (const [x, y] of [[x0, y0], [x1, y0], [x0, y1], [x1, y1]]) et.box([x, y, E.h / 2], [.12, .12, E.h], iron);
     for (let z = 2.4; z < E.h; z += 1.6) { et.box([E.x, y0, z], [E.w, .1, .1], brass); et.box([E.x, y1, z], [E.w, .1, .1], brass); et.box([x0, E.y, z], [.1, E.w, .1], brass); et.box([x1, E.y, z], [.1, E.w, .1], brass); }
     et.box([E.x, y1, 1.2], [E.w, .08, 2.4], iron); et.box([x0, E.y, 1.2], [.08, E.w, 2.4], iron); et.box([x1, E.y, 1.2], [.08, E.w, 2.4], iron);
-    et.box([E.x - .7, y0, 1.15], [.3, .1, 2.3], iron); et.box([E.x + .7, y0, 1.15], [.3, .1, 2.3], iron); et.box([E.x, y0, 2.35], [E.w, .12, .2], brass);   // door frame
+    et.box([E.x - .7, y0, 1.15], [.3, .1, 2.3], iron); et.box([E.x + .7, y0, 1.15], [.3, .1, 2.3], iron); et.box([E.x, y0, 2.33], [E.w - .02, .16, .2], brass);   // door frame (deeper than the posts and lower than the ring, so no two faces share a plane and flicker)
     for (let z = 2.6; z < E.h - .3; z += 1.6) { et.box([E.x, y0 + .01, z + .8], [E.w - .1, .02, 1.45], glass); et.box([x0 + .01, E.y, z + .8], [.02, E.w - .1, 1.45], glass); et.box([x1 - .01, E.y, z + .8], [.02, E.w - .1, 1.45], glass); }
     et.box([E.x, E.y, .03], [E.w - .1, E.w - .1, .06], brass);                                           // the car's floor
     et.box([E.x, E.y, 2.3], [E.w - .14, E.w - .14, .08], brass);                                         // the car's roof
