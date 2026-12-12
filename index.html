@@ -8470,6 +8470,23 @@ function fantLoad() {
   });
   return FANT.loading;
 }
+// stand-in notes, drawn here, for when models/notes.glb cannot be fetched: a quarter note, an eighth note, two beamed eighths
+function noteStandIns() {
+  if (FANT.noteFake) return FANT.noteFake;
+  const head = (sh, x, y) => { const h = new THREE.Shape(); h.absellipse(x, y, .085, .06, 0, Math.PI * 2, false, .45); sh.push(h); };
+  const rect = (sh, x0, y0, x1, y1) => { const r = new THREE.Shape(); r.moveTo(x0, y0); r.lineTo(x1, y0); r.lineTo(x1, y1); r.lineTo(x0, y1); r.closePath(); sh.push(r); };
+  const flag = (sh, x, y) => { const f = new THREE.Shape(); f.moveTo(x, y); f.bezierCurveTo(x + .02, y - .1, x + .16, y - .12, x + .1, y - .3); f.bezierCurveTo(x + .12, y - .18, x + .04, y - .14, x, y - .12); f.closePath(); sh.push(f); };
+  const mk = shapes => { const g = new THREE.ExtrudeGeometry(shapes, { depth: .05, bevelEnabled: true, bevelThickness: .015, bevelSize: .012, bevelSegments: 3, curveSegments: 16 }); g.center(); g.rotateX(Math.PI / 2); g.computeVertexNormals(); return g; };
+  const q = []; head(q, 0, 0); rect(q, .065, 0, .09, .42);
+  const e = []; head(e, 0, 0); rect(e, .065, 0, .09, .42); flag(e, .075, .42);
+  const b = []; head(b, 0, 0); head(b, .26, 0); rect(b, .065, 0, .09, .42); rect(b, .325, 0, .35, .42); rect(b, .065, .36, .35, .44);
+  return FANT.noteFake = [mk(q), mk(e), mk(b)];
+}
+// the real notes, fetched again if the first try failed (a dropped connection on a phone)
+async function noteGeosReady() {
+  if (FANT.noteGeos && FANT.noteGeos.length) return;
+  await new Promise(res => { const t = setTimeout(res, 6000); new GLTFLoader().load('models/notes.glb', g => { FANT.noteGeos = []; g.scene.traverse(o => { if (o.isMesh) { const ge = o.geometry.clone(); ge.rotateX(Math.PI / 2); ge.computeVertexNormals(); FANT.noteGeos.push(ge); } }); clearTimeout(t); res(); }, undefined, () => { clearTimeout(t); res(); }); });
+}
 function fantBuild(S) {
   const g = new THREE.Group(); g.name = 'Fantasy'; COLL.props.add(g); FANT.group = g;
   // the giant biscuit, 2.6 m across
@@ -8480,7 +8497,7 @@ function fantBuild(S) {
   bis.position.copy(S);
   // giant gold musical notes, drifting in from far away to circle them
   const gold = new THREE.MeshStandardMaterial({ color: '#E8B64A', metalness: 1, roughness: .22, envMapIntensity: 1.4 });
-  const geos = FANT.noteGeos && FANT.noteGeos.length ? FANT.noteGeos : [new THREE.TorusKnotGeometry(.2, .06, 60, 8)];
+  const geos = FANT.noteGeos && FANT.noteGeos.length ? FANT.noteGeos : noteStandIns();
   FANT.notes = [];
   const r = mulberry32(7);
   for (let i = 0; i < 16; i++) {
@@ -8544,7 +8561,7 @@ function fantTimes(D) {
   return { A: 24 * s, B: 31 * s, C: 41 * s, H0: 150 * s, E1: 315 * s, E2: 328 * s, END: 348 * s, D };
 }
 async function biscuitDream(opts = {}) {
-  await fantLoad();
+  await fantLoad(); await noteGeosReady();
   const F = (() => { const a = WEN.headWorld(), b = GUS.headWorld(); return root.worldToLocal(a.add(b).multiplyScalar(.5)); })();
   const C0 = DIRECTOR.pos.clone(), L0 = DIRECTOR.look.clone(), dir0 = C0.clone().sub(F).normalize(), dirTop = V(.32, -.5, 1).normalize(), FAR = 640;
   const Pend = F.clone().addScaledVector(dirTop, FAR), R = 5.6, h = 1.25, S = Pend.clone().add(V(R + 3.5, 0, -h));
@@ -8816,7 +8833,7 @@ function spaceBuild(S, seatName) {
   FANT.day0 = Date.now(); FANT.daysPerSec = seatP[8] * (25 / 360) / Math.max(120, FANT.songLen || 400);
   // giant gold musical notes, as in the biscuit daydream
   const gold = new THREE.MeshStandardMaterial({ color: '#E8B64A', metalness: 1, roughness: .22, envMapIntensity: 1.4 });
-  const geos = FANT.noteGeos && FANT.noteGeos.length ? FANT.noteGeos : [new THREE.TorusKnotGeometry(.2, .06, 60, 8)];
+  const geos = FANT.noteGeos && FANT.noteGeos.length ? FANT.noteGeos : noteStandIns();
   FANT.notes = []; const r = mulberry32(11);
   for (let i = 0; i < 16; i++) { const m = new THREE.Mesh(geos[i % geos.length], gold), s = .45 + r() * .3; m.scale.setScalar(s); g.add(m); FANT.notes.push({ m, R: 2.3 + r() * 1.2, a: i / 16 * Math.PI * 2 + r() * .3, w: (.18 + r() * .14) * (i % 3 === 2 ? -1 : 1), h: -.2 + r() * 2.1, ph: r() * 6, spin: .4 + r() * .8, in0: 9 + r() * 6 }); }
   // the stars: far beyond Neptune
@@ -8840,7 +8857,7 @@ function spaceTick(t) {
   const sunW = FANT.sol.position.clone(); FANT.key.position.copy(sunW.sub(FANT.seatCentre).normalize().multiplyScalar(12).add(FANT.seatCentre));
 }
 async function spaceDream(planetKey, opts = {}) {
-  await fantLoad();
+  await fantLoad(); await noteGeosReady();
   const seatName = planetKey[0].toUpperCase() + planetKey.slice(1);
   const F = (() => { const a = WEN.headWorld(), b = GUS.headWorld(); return root.worldToLocal(a.add(b).multiplyScalar(.5)); })();
   const C0 = DIRECTOR.pos.clone(), L0 = DIRECTOR.look.clone(), dir0 = C0.clone().sub(F).normalize(), dirTop = V(.32, -.5, 1).normalize(), FAR = 640;
@@ -13504,7 +13521,7 @@ function init() {
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { ITEMS, MIC, WEN, GUS, LAIR, LB, chessHandshake, REC, SFX, spaceDream, FANT, HOWL, MUSIC, WATER, FAMILY, lairTrip, lairPreload, bookcaseTo, shaftRide, lairDark, CHART, chartChange, chartPoint, chartAction, chartSet, tvTime, bathPrivacy, bathDoor, TALK, letterStep, LET, lettersReset, fillCanAtSink, kitchenTap, waterFlowers, stoolUp, stoolDown, fetchStool, returnStool, turnTaps, pourBubbleBath, BATH, BUB, teaStep, TEA, sallyStep, KX, setDown, ITEMS, wbErase, wbWrite, WB, SFX, tuckIn, morningWake, nightLoop, showTitle, hideTitle, titleGag, titleShot, TITLE, KOKO, sprocketNear, performLine, M, KLAB, speak, wrongSleeveSkit, albumNamed, previewDreamOnly, recResetInstant, REC, RC, playRecordCareful, stopRecordCareful, putRecordAway, startAlbumMusic, biscuitRecordSkit, biscuitDream, FANT, HOWL, REAL, fantLoad, recShot, laserGrab, laserDrop, bedQuilt, pressMagicButton, CREAK: CREAK_OGG, SFX, BG, BG_TUNE, JAZZ, bgMusicTick, TVS, parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, freeSpot, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { ITEMS, MIC, WEN, GUS, LAIR, LB, chessHandshake, REC, SFX, spaceDream, FANT, HOWL, MUSIC, WATER, FAMILY, lairTrip, lairPreload, bookcaseTo, shaftRide, lairDark, CHART, chartChange, chartPoint, chartAction, chartSet, tvTime, bathPrivacy, bathDoor, TALK, letterStep, LET, lettersReset, fillCanAtSink, kitchenTap, waterFlowers, stoolUp, stoolDown, fetchStool, returnStool, turnTaps, pourBubbleBath, BATH, BUB, teaStep, TEA, sallyStep, KX, setDown, ITEMS, wbErase, wbWrite, WB, SFX, tuckIn, morningWake, nightLoop, showTitle, hideTitle, titleGag, titleShot, TITLE, KOKO, sprocketNear, performLine, M, KLAB, speak, wrongSleeveSkit, albumNamed, previewDreamOnly, recResetInstant, REC, RC, playRecordCareful, stopRecordCareful, putRecordAway, startAlbumMusic, biscuitRecordSkit, biscuitDream, FANT, HOWL, REAL, fantLoad, noteStandIns, recShot, laserGrab, laserDrop, bedQuilt, pressMagicButton, CREAK: CREAK_OGG, SFX, BG, BG_TUNE, JAZZ, bgMusicTick, TVS, parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, freeSpot, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
