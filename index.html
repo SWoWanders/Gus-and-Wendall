@@ -7808,7 +7808,7 @@ async function recSleeveOut(p, al, quick) {
   if (holds) { const D = holds.disc; if (D.parent !== COLL.props) COLL.props.attach(D); applyPose(D, poseOf(J)); D.visible = true; REC.discIn = { d: D, o: I, al: holds }; }
   al.holds = null; I.userData.holds = holds;
   holdOn(p, -1, I, [JACKET[0] / 2 - .035, .02, 0], { want: [-1, 0, 0] });
-  recHandle('rec-sleeve-1', .85); await tweenTo(I, offsetPose(poseOf(J), [.32, .015, 0]), ms(1700, quick));
+  recHandle('rec-sleeve-cover', .8); await tweenTo(I, offsetPose(poseOf(J), [.32, .015, 0]), ms(1700, quick));
 }
 async function recJacketDown(p, al, quick, at = RC.free) {
   const J = al.jacket, flat = P_([at[0], at[1], pileTop() + JACKET[2] / 2 + .0005], Q_FLAT), up = P_([.47, at[1] + .02, .84], qAxes([0, 1, 0], [-1, 0, 1]));
@@ -7823,7 +7823,7 @@ async function recDiscOut(p, al, quick, keepSleeve) {
   // the other slides in: fingers on the label, thumb on the edge; the record comes out sideways, touching nothing else
   holdOn(p, -1, D, [0, .1, .008], { want: [0, -1, 0], grip: .5 });
   await handsReady(D); REC.discIn = null; I.userData.holds = null;
-  recHandle('rec-sleeve-2', .85); await tweenTo(D, offsetPose(poseOf(I), [0, .31, 0]), ms(1900, quick));
+  setTimeout(() => recHandle('rec-disc-sleeve', .8), 250); await tweenTo(D, offsetPose(poseOf(I), [0, .31, 0]), ms(1900, quick));
   holdOn(p, -1, D, [0, DISC_R - .004, 0], { want: [0, -1, 0], grip: .6 });
   if (!keepSleeve) {
     // the sleeve goes down on top of the pile; that hand comes back to the record's other edge
@@ -7878,7 +7878,7 @@ async function discIntoSleeve(p, owner, I, quick) {
   await tweenTo(D, P_([D.position.x, D.position.y, D.position.z + .07], D.quaternion), ms(1000, quick)); pileTake(D);
   await tweenTo(D, offsetPose(poseOf(I), [0, .32, 0]), ms(1700, quick), P_([(D.position.x + I.position.x) / 2 + .05, (D.position.y + I.position.y) / 2 + .1, .9], qAxes([0, 1, 0], [-.6, 0, 1])));
   holdOn(p, -1, D, [0, .1, .008], { want: [0, -1, 0], grip: .5 }); await handsReady(D);
-  await tweenTo(D, poseOf(I), ms(1500, quick), null, true); SFX.paper(); REC.discIn = { d: D, o: I, al: owner }; I.userData.holds = owner; letGo(p, -1);
+  setTimeout(() => recHandle('rec-disc-sleeve', .8), 300); await tweenTo(D, poseOf(I), ms(1500, quick), null, true); REC.discIn = { d: D, o: I, al: owner }; I.userData.holds = owner; letGo(p, -1);
 }
 // the sleeve (record inside) into a jacket lying on the pile: in from the open side, the sleeve's own opening facing up
 async function sleeveIntoFlatJacket(p, al, quick) {
@@ -7888,7 +7888,7 @@ async function sleeveIntoFlatJacket(p, al, quick) {
   const beside = offsetPose(jP, [.3, 0, .03]); beside.q = jP.q.clone().multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), .12));
   await tweenTo(I, beside, ms(1600, quick), P_([.5, .45, .84], qAxes([0, 1, 0], [-1, 0, 1])));
   holdOn(p, -1, I, [.12, -.08, 0], { want: [-1, 0, 0] });
-  await tweenTo(I, offsetPose(jP, [0, 0, 0]), ms(1700, quick), null, true); SFX.paper();
+  recHandle('rec-sleeve-cover', .8); await tweenTo(I, offsetPose(jP, [0, 0, 0]), ms(1700, quick), null, true);
   al.holds = I.userData.holds; I.userData.holds = null; I.visible = false; if (REC.discIn) REC.discIn.d.visible = false; REC.discIn = null; letGo(p, -1);
 }
 // an album (in hand, at the HELD pose) slid back onto the shelf: spine out, standing straight
@@ -8013,8 +8013,9 @@ async function recClip(name, vol) {
   if (!AC) return false; const b = await recBuf(name); if (!b) return false;
   const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = b; g.gain.value = vol; s.connect(g); g.connect(musicGain || sfxGain); s.start(); return true;
 }
-// handling sounds from naticalachica's CC0 "Handling vinyl records": flipping through the shelf, a jacket turned,
-// a record sliding out of its sleeve, a disc turned in the hands. `dur` plays only part of a longer clip (from a random spot)
+// handling sounds from naticalachica's CC0 "Handling vinyl records": flipping through the shelf, a jacket turned, a disc turned in the hands;
+// the sleeve sliding in and out of the cover is mtjohnson's CC0 "sliding envelope" (rec-sleeve-cover), the record sliding in and out
+// of its sleeve is korczu's CC0 "slide paper on paper" (rec-disc-sleeve). `dur` plays only part of a longer clip (from a random spot)
 function recHandle(name, vol = .9, dur = 0) {
   if (!AC) return; recBuf(name).then(b => { if (!b) return; const s = AC.createBufferSource(), g = AC.createGain(), t = AC.currentTime;
     s.buffer = b; s.playbackRate.value = .94 + Math.random() * .12; s.connect(g); g.connect(sfxGain); g.gain.setValueAtTime(vol, t);
@@ -8026,7 +8027,7 @@ function recCrackle(on) {
   if (on) recBuf('rec-crackle' + RECSND.v).then(b => {
     if (!b || !RECSND.want || RECSND.crackle) return;
     const s = AC.createBufferSource(), g = AC.createGain(), t = AC.currentTime; s.buffer = b;
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.32, t + .25); g.gain.setValueAtTime(.32, t + 1.1); g.gain.exponentialRampToValueAtTime(.001, t + 3.6);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.11, t + .25); g.gain.setValueAtTime(.11, t + 1.1); g.gain.exponentialRampToValueAtTime(.001, t + 3.6);
     s.connect(g); g.connect(musicGain || sfxGain); s.start(t, .2); s.stop(t + 3.7); RECSND.crackle = { s, g }; s.onended = () => { if (RECSND.crackle && RECSND.crackle.s === s) RECSND.crackle = null; };
   });
   else if (RECSND.crackle) { const { s, g } = RECSND.crackle; RECSND.crackle = null; const t = AC.currentTime;
@@ -8238,7 +8239,7 @@ async function wrongSleeveSkit() {
     const I = LB.inner, start = offsetPose(JG, [.32, 0, 0]);
     await tweenTo(I, start, 1400, P_([.6, .3, .9], qAxes([0, -1, 0], [0, 0, 1])));
     holdOn(WEN, 1, I, [.12, -.06, 0], { want: [-1, 0, 0] }); await handsReady(I); letGo(WEN, -1);
-    await tweenTo(I, poseOf(J), 1700, null, true); SFX.paper();
+    recHandle('rec-sleeve-cover', .8); await tweenTo(I, poseOf(J), 1700, null, true);
     LB.holds = I.userData.holds; I.userData.holds = null; I.visible = false; if (REC.discIn) REC.discIn.d.visible = false; REC.discIn = null; letGo(WEN, 1);
     // Wendell takes the album back from Gus, and it goes back on Gus's shelf
     holdOn(WEN, -1, J, [JACKET[0] / 2 - .03, .1, 0], { want: [-1, 0, 0] }); await handsReady(J); letGo(GUS, -1);
