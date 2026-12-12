@@ -1231,11 +1231,27 @@ function buildBathroom() {
   sf.box([face + .05, sky, .88], [.1, .4, .04], M.CeramicWhite);
   sf.path([[face + .05, sky, .9], [face + .05, sky, 1.0], [face + .15, sky, 1.0], [face + .15, sky, .97]], .01, M.Chrome);
   sf.cyl([face + .05, sky + .15, .95], .025, .07, M.Glass, { segs: 14 });
+  // the tap handle: a little chrome cross on a stem, beside the spout, for a hand to turn
+  sf.cyl([face + .05, sky - .12, .915], .012, .035, M.Chrome, { segs: 10 }); sf.box([face + .05, sky - .12, .935], [.05, .012, .012], M.Chrome); sf.box([face + .05, sky - .12, .935], [.012, .05, .012], M.Chrome);
+  sf.sphere([face + .05, sky - .12, .942], .011, M.Chrome, { segs: 10, rings: 6 });
   sf.build('bath');
+  REF.sinkTap = V(face + .05, sky - .12, .94); REF.sinkSpout = V(face + .15, sky, .95); REF.sinkBrushAt = V(face + .05, sky + .15, .97);
   const tb = new Part('Toothbrush', .003).box([0, 0, .085], [.014, .01, .17], M.ToothHandle).box([0, -.009, .158], [.012, .01, .03], M.Bristle).box([0, -.0095, .148], [.0125, .011, .008], M.BristleBlue);
   regItem('toothbrush', tb.build('props', { loc: [face + .05, sky + .15, .93] }), "Wendell's toothbrush");
   const tg = new Part('Toothbrush_Gus', .003).box([0, 0, .085], [.014, .01, .17], M.CapBlueW).box([0, -.009, .158], [.012, .01, .03], M.Bristle).box([0, -.0095, .148], [.0125, .011, .008], M.Jam);
   regItem('toothbrush_gus', tg.build('props', { loc: [face + .065, sky + .135, .93] }), "Gus's toothbrush");
+  // a dab of toothpaste for each brush (shown on the bristles once it's squeezed on)
+  for (const k of ['toothbrush', 'toothbrush_gus']) { const g = ITEMS[k].obj, d = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 6), mat('Toothpaste', '#F3F7FB', .45));
+    d.scale.set(.0065, .006, .016); d.position.set(0, -.0165, .158); d.visible = false; d.name = 'paste'; g.add(d); ITEMS[k].paste = d; }
+  // the toothpaste tube, standing on its cap at the end of the ledge, and its red screw cap (which comes off)
+  const tp = new Part('Toothpaste', .002);
+  tp.cyl([0, 0, .062], .017, .1, mat('PasteTube', '#F2F2EE', .5), { segs: 16, scale: [1, .72, 1] });
+  tp.cyl([0, 0, .075], .0173, .04, mat('PasteBand', '#2E7FD1', .45), { segs: 16, scale: [1, .72, 1] });
+  tp.box([0, 0, .116], [.036, .009, .012], mat('PasteTube', '#F2F2EE', .5)); tp.cyl([0, 0, .009], .006, .008, mat('PasteTube', '#F2F2EE', .5), { segs: 10 });
+  const tube = tp.build('props', { loc: [face + .05, sky + .205, .9] });
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(.0105, .0105, .014, 14), mat('PasteCap', '#D8343A', .5)); cap.rotation.x = Math.PI / 2; cap.position.set(0, 0, .006); cap.castShadow = true; tube.add(cap);
+  regItem('toothpaste', tube, 'the toothpaste'); ITEMS.toothpaste.cap = cap;
+  REF.pasteCapSpot = V(face + .035, sky + .085, .905);      // where the cap sits on the ledge while it's off
   buildCalendar();
   const mr = new Part('Bath_Mirror'), wf = 4.5 + INT_T / 2;
   mr.ellipseOnWall('y', [wf + .01, sky, 1.6], .26, .34, .02, M.Gold, 40); mr.ellipseOnWall('y', [wf + .022, sky, 1.6], .22, .3, .006, M.Mirror, 40); mr.build('bath');
@@ -2240,7 +2256,7 @@ const FINGERING = { C: [[2, 3, 3]], Am: [[1, 0, 2]], F: [[0, 2, 1], [1, 0, 2]], 
   Dm: [[0, 2, 1], [1, 0, 2], [2, 1, 2]], Em: [[0, 3, 2], [1, 2, 3], [2, 1, 4]], Gm: [[0, 3, 1], [1, 1, 2], [2, 2, 3]], C7: [[0, 3, 1]], Bb: [[0, 2.5, 1], [1, 1, 2], [2, 0, 3]] };
 const _fk = { m: new THREE.Matrix4(), a: new THREE.Vector3(), b: new THREE.Vector3(), c: new THREE.Vector3(), d: new THREE.Vector3(), q: new THREE.Quaternion(), x: new THREE.Vector3(), y: new THREE.Vector3(), z: new THREE.Vector3() };
 const UKE_POSE = [-1.0, -.15, -.85, -.3, -.8, -1.0];   // fretting arm reaches along the neck, strumming hand rests over the soundhole
-const GRIP_AT = { potato_basket: .97, masher: .88, pointer: .9, kettle: .9, teapot: .62, milk_jug: .62, footstool: .95, tea_cosy: .8, stand_w: .3, stand_g: .22, watering_can: .88, toast: .3, book: .5, toothbrush: .3, carrot: .5, sprocket: .5, leftovers: .5 };   // where on the thing the hand closes (0 bottom, 1 top)
+const GRIP_AT = { toothpaste: .6, potato_basket: .97, masher: .88, pointer: .9, kettle: .9, teapot: .62, milk_jug: .62, footstool: .95, tea_cosy: .8, stand_w: .3, stand_g: .22, watering_can: .88, toast: .3, book: .5, toothbrush: .3, carrot: .5, sprocket: .5, leftovers: .5 };   // where on the thing the hand closes (0 bottom, 1 top)
 const GRIP_YAW = { book: Math.PI / 2, carrot: Math.PI / 2 };
 // ---- sitting properly on the sofa ----
 // The sofa (p3: buildSeating at [1.5, 2.0], turned 90°) has its seat cushions' top at .55 and their front edge at x 1.94; the
@@ -8130,6 +8146,7 @@ async function previewLoop(kind) {
     const n = new URLSearchParams(location.search).get('ukesong'); if (n !== null) store.set('ukeSongN', +n);
     for (;;) { try { await ukuleleTime(); } catch (e) { diag('Preview recovered from: ' + (e && e.message)); } if (MIC.out || MIC.pocket) micHome(); await sleep(3000); }
   }
+  if (kind === 'idle') { previewWake(); for (;;) await sleep(60000); }      // ?preview=idle: the flat, awake, nothing scheduled (for trying things out)
   if (kind === 'handshake') {   // ?preview=handshake: the end of a chess game (both stand up from their seats, then shake hands), over and over
     previewWake(); await sleep(1500);
     for (;;) { try { for (const p of [WEN, GUS]) { letGoAll(p); for (const s of [1, -1]) if (p.holding[s]) p.putBack(p.holding[s]); const c = CHESS_SPOT[p.name]; p.stand(); p.setPlace(c.stand[0], c.stand[1], c.seat[2]);
@@ -10893,8 +10910,10 @@ async function doAction(p, act) {
     case 'put': { const key = p.held(); if (key) { const n = itemNode(key); if (n && ITEMS[key].home.parent) p.putBack(key); } return; }
     case 'make': {
       if (arg !== 'toast') return;
-      await goTo(p, 'toaster'); p.faceToward(1.05, 6.2); p.play('reach'); used('toaster');
-      REF.toastSlices.visible = true; REF.toastSlices.position.z = REF.toastZ - .05; toasterLever();
+      await goTo(p, 'toaster'); if (p.holding[1]) await setDownHeld(p); await p.walkPath([[1.22, 5.68]]); p.faceToward(1.19, 6.2); used('toaster');
+      // the right hand finds the lever on the toaster's side and pushes it down
+      const lv = V(1.205, 6.2, 1.03); await touchOn(p, 1, lv, { ms: 650, grip: .7, lean: .45 }); p.reach.target = RW(lv.clone().add(V(0, 0, -.045))); await sleep(220);
+      REF.toastSlices.visible = true; REF.toastSlices.position.z = REF.toastZ - .05; toasterLever(); await sleep(250); touchOff(p, 1);
       setTimeout(() => { toasterClip('pop'); REF.toastPop = 1; }, 3500);
       setTimeout(() => { REF.toastSlices.visible = false; const tm = ITEMS.toast.obj.children.find(m => m.material === M.Toast); if (tm) { tm.visible = true; tm.scale.setScalar(1); } bites.toast = 0; }, 6500);
       await sleep(800); return;
@@ -10957,18 +10976,43 @@ async function doAction(p, act) {
       setTimeout(camFree, 1500); return;
     }
     case 'brush': {
-      const tb = p === GUS ? 'toothbrush_gus' : 'toothbrush';
-      await goTo(p, 'aSink'); p.faceToward(4.6, 5.0); p.play('reach'); await sleep(400); if (p.holding[1] && p.holding[-1]) p.putBack(p.holding[1]); p.take(tb, 1); p.toRight(tb); usedProp('toothbrush');
+      const tb = p === GUS ? 'toothbrush_gus' : 'toothbrush', B = ITEMS[tb];
+      await goTo(p, 'aSink'); p.faceToward(4.6, 5.0); if (p.holding[1] || p.holding[-1]) await putAwayHeld(p);
+      const tapOn = async (ms, under) => {       // left hand on the tap handle (and the brush under the spout, when wetting or rinsing it)
+        if (REF.sinkTap) await touchOn(p, -1, REF.sinkTap, { ms: 500, grip: .8 });
+        if (under && REF.sinkSpout) touchOn(p, 1, REF.sinkSpout.clone().add(V(0, 0, -.05)), { ms: 300, grip: 1, lean: .25 });
+        await sleep(ms); touchOff(p, -1); if (under) touchOff(p, 1);
+      };
+      // toothpaste first: one at a time at the tube. The first one takes the cap off and sets it on the ledge
+      while (PASTE.busy) await sleep(250); PASTE.busy = true;
+      try {
+        await pasteTake(p);
+        if (!PASTE.capOff) await pasteCap(p, false);
+        if (REF.sinkBrushAt) { await touchOn(p, 1, REF.sinkBrushAt, { ms: 650 }); touchOff(p, 1); }
+        p.take(tb, 1); p.toRight(tb); usedProp('toothbrush');
+        // squeeze a dab onto the bristles: the tube's nozzle comes over the brush head
+        const head = () => root.worldToLocal(B.obj.localToWorld(V(0, -.02, .19)));
+        p.reach2 = { side: -1, on: true, grip: 1, target: RW(head()), lean: .2 }; await sleep(700);
+        SFX.squish ? SFX.squish() : noise(.18, .03, 0, 900, 'lowpass'); if (B.paste) { B.paste.visible = true; B.paste.scale.set(.0065, .006, .004); const t0 = performance.now(); while (performance.now() - t0 < 600) { B.paste.scale.z = .004 + .012 * (performance.now() - t0) / 600; await sleep(30); } }
+        touchOff(p, -1); p.putBack('toothpaste'); if (ITEMS.toothpaste.cap) ITEMS.toothpaste.cap.visible = !PASTE.capOff;
+        PASTE.users++;
+      } finally { PASTE.busy = false; }
       // wet the brush under the tap (shelbyshark's CC0 recording: the faucet running and draining), then a good brush;
       // each brother's brushing comes from a different part of the recording, so two at the sink never sound the same
-      p.play('reach'); sndClip('brush-water', { vol: .85 }).then(ok => ok || SFX.splash && SFX.splash()); await sleep(2600);
-      const bt = 6.5; p.play('brush', bt); sndClip('brush-scrub', { vol: .9, dur: bt + .2, rate: p === GUS ? 1.06 : .96 }).then(ok => ok || SFX.brush()); await sleep(bt * 1000);
+      sndClip('brush-water', { vol: .85 }).then(ok => ok || SFX.splash && SFX.splash()); await tapOn(2100, true);
+      const bt = 6.5; p.play('brush', bt); sndClip('brush-scrub', { vol: .9, dur: bt + .2, rate: p === GUS ? 1.06 : .96 }).then(ok => ok || SFX.brush());
+      setTimeout(() => { if (B.paste) B.paste.visible = false; }, 1500); await sleep(bt * 1000);
       // rinse and spit: a little water from the tap, a swish, and into the sink it goes
-      sndClip('brush-water', { vol: .6, off: .3, dur: 1.3 }); p.play('rinse', 1.8); await sleep(1900);
+      sndClip('brush-water', { vol: .6, off: .3, dur: 1.3 }); await tapOn(600); p.play('rinse', 1.8); await sleep(1900);
       p.play('spit', 1.2); await sleep(250); sndClip('brush-spit', { vol: .75, rate: p === GUS ? 1.08 : .95 }); await sleep(1300);
-      // and a splash of water round the sink to rinse it clean
-      p.play('reach', 2); sndClip('brush-water', { vol: .7, off: .6, dur: 2.1 }); await sleep(2200);
-      p.putBack(tb); return;
+      // rinse the toothbrush under the tap, then a splash round the sink to rinse it clean
+      sndClip('brush-water', { vol: .7, off: .4, dur: 3.2 }); p.play('brush', 1.2); await tapOn(1500, true); await tapOn(1500);
+      if (REF.sinkBrushAt) { await touchOn(p, 1, REF.sinkBrushAt, { ms: 600 }); touchOff(p, 1); }
+      p.putBack(tb);                                           // back in the glass, bristles up
+      // the last one done puts the cap back on the toothpaste
+      PASTE.users = Math.max(0, PASTE.users - 1);
+      if (PASTE.users === 0 && PASTE.capOff) { while (PASTE.busy) await sleep(250); PASTE.busy = true; try { if (PASTE.capOff) { await pasteTake(p); await pasteCap(p, true); p.putBack('toothpaste'); } } finally { PASTE.busy = false; } }
+      return;
     }
     case 'gag': { playGag((SHOW.story && SHOW.story.element) || pickR(Object.keys(GAGS))); await sleep(500); return; }
     case 'straighten': { await goTo(p, 'portrait'); p.faceToward(4.45, 2.0); p.play('reach'); await sleep(500); REF.portraitTilt = 0; return; }
@@ -11584,6 +11628,35 @@ function toasterClip(which) {
     .then(b => { if (!b) return fall(); const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = b; g.gain.value = 1; s.connect(g); g.connect(sfxGain); s.start(); });
 }
 const toasterLever = () => toasterClip('lever');
+// a hand onto a real thing in the room (side 1 = right hand, -1 = left), gripping when it gets there; handOff lets go
+// ---- the toothpaste tube and its cap (the cap comes off before brushing and goes back on after) ----
+const PASTE = { busy: false, capOff: false, users: 0 };
+async function pasteTake(p) {
+  const T = ITEMS.toothpaste; if (!T) return;
+  await touchOn(p, -1, root.worldToLocal(T.obj.getWorldPosition(V())).add(V(0, 0, .07)), { ms: 600 }); touchOff(p, -1);
+  p.take('toothpaste', -1); if (T.cap) T.cap.visible = !PASTE.capOff;
+}
+// the right hand twists the cap off (and sets it down on the ledge), or picks it up and screws it back on
+async function pasteCap(p, on) {
+  const T = ITEMS.toothpaste, cap = T && T.cap; if (!cap) { PASTE.capOff = !on; return; }
+  const capW = () => root.worldToLocal(T.obj.localToWorld(V(0, 0, .006)));
+  if (!on) {
+    await touchOn(p, 1, capW(), { ms: 600, grip: .9, lean: .2 }); SFX.click && SFX.click(); for (let k = 0; k < 3; k++) { p.reach.target = RW(capW().add(V(0, 0, -.01 * k))); await sleep(160); }
+    cap.visible = false; PASTE.capOff = true;
+    if (REF.pasteCapSpot) { if (!PASTE.ledgeCap) { PASTE.ledgeCap = cap.clone(); root.add(PASTE.ledgeCap); }
+      PASTE.ledgeCap.visible = false; p.reach.target = RW(REF.pasteCapSpot.clone().add(V(0, 0, .03))); await sleep(500);
+      PASTE.ledgeCap.position.copy(REF.pasteCapSpot); PASTE.ledgeCap.visible = true; }
+    touchOff(p, 1);
+  } else {
+    if (PASTE.ledgeCap) { await touchOn(p, 1, REF.pasteCapSpot.clone().add(V(0, 0, .01)), { ms: 600, grip: .9 }); PASTE.ledgeCap.visible = false; }
+    await touchOn(p, 1, capW(), { ms: 550, grip: .9, lean: .2 }); for (let k = 0; k < 3; k++) { p.reach.target = RW(capW().add(V(0, 0, .01 * k))); await sleep(160); }
+    cap.visible = true; PASTE.capOff = false; SFX.click && SFX.click(); touchOff(p, 1);
+  }
+}
+async function touchOn(p, side, pt, { grip = .7, ms = 600, lean = .3 } = {}) {
+  const k = side === 1 ? 'reach' : 'reach2'; p[k] = { side, on: true, grip: 0, target: RW(pt.clone()), lean }; await sleep(ms); if (p[k]) p[k].grip = grip;
+}
+function touchOff(p, side) { const k = side === 1 ? 'reach' : 'reach2'; if (p[k]) { p[k].grip = 0; p[k].on = false; } }
 async function handleChat() {
   if (!CHAT.q.length) return;
   const m = CHAT.q.shift(), whoList = m.to === 'both' ? ['Gus', 'Wendell'] : [m.to];
