@@ -8147,6 +8147,15 @@ async function previewLoop(kind) {
     const n = new URLSearchParams(location.search).get('ukesong'); if (n !== null) store.set('ukeSongN', +n);
     for (;;) { try { await ukuleleTime(); } catch (e) { diag('Preview recovered from: ' + (e && e.message)); } if (MIC.out || MIC.pocket) micHome(); await sleep(3000); }
   }
+  if (kind === 'teeth') {   // ?preview=teeth: the bedtime tooth-brushing, over and over
+    previewWake(); diag('Preview: brushing teeth, over and over'); await sleep(1500);
+    for (;;) { try { await settleActs(); for (const p of [WEN, GUS]) { for (const sd of [-1, 1]) { const h = p.holding[sd]; if (h) p.putBack(h); } if (p.posture !== 'stand') p.stand(); }
+        await performLine({ who: 'Wendell', say: "Look at the time. Teeth, then bed.", g: 'point', e: 'prim' });
+        await performLine({ who: 'Gus', say: 'Teeth time! Top, bottom, round and round.', g: 'nod', e: 'happy' });
+        await Promise.all([doAction(WEN, 'brush_teeth'), sleep(900).then(() => doAction(GUS, 'brush_teeth'))]);
+        await performLine({ who: 'Gus', say: 'Minty!', e: 'excited' });
+        await Promise.all([goTo(GUS, 'sofa2'), sleep(600).then(() => goTo(WEN, 'sofa1'))]); } catch (e) { diag('Preview recovered from: ' + (e && e.message)); } await sleep(3000); }
+  }
   if (kind === 'idle') { previewWake(); for (;;) await sleep(60000); }      // ?preview=idle: the flat, awake, nothing scheduled (for trying things out)
   if (kind === 'handshake') {   // ?preview=handshake: the end of a chess game (both stand up from their seats, then shake hands), over and over
     previewWake(); await sleep(1500);
@@ -10907,7 +10916,18 @@ async function doAction(p, act) {
       return;
     }
     case 'give': { const key = p.held(), o = other(p); if (!key || !o) return; await goTo(p, nearestNode(o.pos().x, o.pos().y)); p.faceToward(o.pos().x, o.pos().y); p.play('reach'); await sleep(500); p.giveTo(o, key); usedProp(key); return; }
-    case 'put': { const key = p.held(); if (key) { const n = itemNode(key); if (n && ITEMS[key].home.parent) p.putBack(key); } return; }
+    case 'put': {   // walk it home (the fridge things go back in the fridge), and the hand sets it in its place
+      const key = p.held(); if (!key || !ITEMS[key].home.parent || ITEMS[key].gone) return;
+      const hp = homeLocal(key), fr = itemNode(key) === 'fridge';
+      if (fr && !p.holding[1]) p.toRight(key);
+      await goTo(p, fr ? 'fridge' : nearestNode(hp.x, hp.y));
+      if (fr) await fridgeDoor(p, true);
+      else { const here = p.pos(), dx = here.x - hp.x, dy = here.y - hp.y, dl = Math.hypot(dx, dy) || 1; if (dl > .55) await p.walkPath([[hp.x + dx / dl * .45, hp.y + dy / dl * .45]]); }
+      p.faceToward(hp.x, hp.y); await sleep(200);
+      if (ITEMS[key].holder === p) await putWithHand(p, key, hp, () => p.putBack(key));
+      if (fr) { await sleep(200); await fridgeDoor(p, false); }
+      return;
+    }
     case 'make': {
       if (arg !== 'toast') return;
       await goTo(p, 'toaster'); if (p.holding[1]) await setDownHeld(p); await p.walkPath([[1.22, 5.68]]); p.faceToward(1.19, 6.2); used('toaster');
@@ -11680,6 +11700,15 @@ async function takeWithHand(p, key) {
     await touchOn(p, 1, v.add(V(0, 0, h * (GRIP_AT[key] != null ? GRIP_AT[key] : .5))), { ms: 650, grip: .8 }); touchOff(p, 1); }
   p.take(key, 1); SFX.click();
 }
+// putting something down: the hand carries it to the very spot and lets go there (place() does the letting go)
+function homeLocal(key) { const it = ITEMS[key], hp = it.home.pos.clone(); if (it.home.parent) { it.home.parent.updateWorldMatrix(true, false); hp.applyMatrix4(it.home.parent.matrixWorld); } return root.worldToLocal(hp); }
+async function putWithHand(p, key, pt, place) {
+  const sd = p.holding[1] === key ? 1 : p.holding[-1] === key ? -1 : 0, here = p.pos();
+  if (!sd || Math.hypot(pt.x - here.x, pt.y - here.y) > .95) { p.play('reach'); await sleep(450); place(); return; }
+  const box = new THREE.Box3().setFromObject(ITEMS[key].obj), h = Math.min(.25, box.max.y - box.min.y);
+  await touchOn(p, sd, pt.clone().add(V(0, 0, h * (GRIP_AT[key] != null ? GRIP_AT[key] : .5) + .01)), { ms: 650, grip: .8 });
+  place(); SFX.click(); await sleep(180); touchOff(p, sd); await sleep(200);
+}
 async function touchOn(p, side, pt, { grip = .7, ms = 600, lean = .3 } = {}) {
   const k = side === 1 ? 'reach' : 'reach2'; p[k] = { side, on: true, grip: 0, target: RW(pt.clone()), lean }; await sleep(ms); if (p[k]) p[k].grip = grip;
 }
@@ -11930,7 +11959,7 @@ async function putAwayHeld(p) {
     await goTo(p, best);
     const here = p.pos(), dx = here.x - hp.x, dy = here.y - hp.y, dl = Math.hypot(dx, dy) || 1;
     if (dl > .5) await p.walkPath([[hp.x + dx / dl * .45, hp.y + dy / dl * .45]]);
-    p.faceToward(hp.x, hp.y); await sleep(250); p.play('reach'); await sleep(450); p.putBack(key); await sleep(300);
+    p.faceToward(hp.x, hp.y); await sleep(250); await putWithHand(p, key, hp, () => p.putBack(key)); await sleep(150);
   }
 }
 // Wendell sets up the board by hand: every piece that is not on its starting square gets picked up and put there
@@ -12256,9 +12285,8 @@ async function setDownHeld(p, keep = []) {
   try {
     await goTo(p, o.s.node); if (o.s.step) await p.walkPath([o.s.step]);
     p.faceToward(o.s.at[0], o.s.at[1]); await sleep(300);
-    held.forEach((k, j) => setItemAt(null, k, o.s.at[0], o.s.at[1] + (j ? .14 : 0), o.s.at[2], p.heading + (Math.random() - .5) * .6));
-    p.dropRef(held[0]); if (held[1]) p.dropRef(held[1]);
-    p.play('reach'); await sleep(600);
+    for (let j = 0; j < held.length; j++) { const k = held[j], y = o.s.at[1] + (j ? .14 : 0), yaw = p.heading + (Math.random() - .5) * .6;
+      await putWithHand(p, k, V(o.s.at[0], y, o.s.at[2]), () => { setItemAt(null, k, o.s.at[0], y, o.s.at[2], yaw); p.dropRef(k); }); }
   } finally { SURF_USED.delete(o.i); }
 }
 // whatever happens, the stands go home folded and the books go back in the trunk
