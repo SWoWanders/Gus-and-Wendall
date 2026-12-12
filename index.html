@@ -2117,7 +2117,7 @@ const SKY = {
   flySheep() { this.sheep = { age: 0, life: 6.5, dir: Math.random() < .5 ? 1 : -1 }; this.sheepM.visible = true; },
   // ---- Wendell's laser pointer: from the tip of the pointer to a moving red dot ----
   laserTo(targets, from) { this.laser = { targets: targets.filter(Boolean), i: 0, t: 0, from, cur: null }; this.dotM.visible = this.beam.visible = this.laser.targets.length > 0; },
-  laserOff() { this.laser = null; this.dotM.visible = this.beam.visible = false; },
+  laserOff() { this.laser = null; if (typeof WEN !== 'undefined' && WEN && WEN.eyeLook === this.eyeV) WEN.eyeLook = null; this.dotM.visible = this.beam.visible = false; },
   // ---- every frame ----
   update(dt, t, k) {
     this.k = k; const on = k > .01;
@@ -2166,6 +2166,7 @@ const SKY = {
       const wob = [Math.sin(t * 7.3) * .006, Math.sin(t * 5.1 + 1) * .006];
       const pp = s === 'w' ? [p[0], p[1] + wob[0], p[2] + wob[1]] : [p[0] + wob[1], p[1] + wob[0], p[2]];
       this.placeQuad(this.dotM, pp, s, .07, .07, 0, .006); this.dotM.material.opacity = 1; this.dotM.visible = true;
+      if (typeof WEN !== 'undefined' && WEN) WEN.eyeLook = (this.eyeV || (this.eyeV = new THREE.Vector3())).set(pp[0], pp[1], pp[2]);   // his eyes follow the dot
       const from = L.from && L.from(); if (from) { const ba = this.beam.geometry.attributes.position.array; ba.set([from.x, from.y, from.z, pp[0], pp[1], pp[2]]); this.beam.geometry.attributes.position.needsUpdate = true; this.beam.material.opacity = .22 + .06 * Math.sin(t * 9); this.beam.visible = true; }
     }
   }
@@ -2780,7 +2781,7 @@ const EMO = {
   neutral: {}, happy: { brow: .5, headX: -.04 }, excited: { brow: 1, jaw: .1, headX: -.08 }, silly: { brow: .8, tilt: .3, jaw: .08 },
   proud: { brow: .3, lid: .25, headX: -.12 }, prim: { brow: .2, lid: .35, headX: -.1 }, cross: { brow: -.6, tilt: -.7, headX: .06 },
   sad: { brow: -.2, tilt: .8, lid: .3, headX: .15 }, sorry: { brow: -.1, tilt: .7, lid: .2, headX: .18 }, worried: { brow: .4, tilt: .8 },
-  surprised: { brow: 1.2, jaw: .25 }, sleepy: { lid: .7, headX: .12 }, thinking: { brow: .3, tilt: -.2, headX: -.1, headY: .1 }
+  surprised: { brow: 1.2, jaw: .25 }, sleepy: { lid: .5, headX: .12 }, thinking: { brow: .3, tilt: -.2, headX: -.1, headY: .1 }
 };
 const GEST_DUR = { rinse: 1.8, spit: 1.2, wave: 2, shrug: 1.4, point: 1.6, facepalm: 2, clap: 1.6, arms_crossed: 3, hand_on_hip: 3, nod: 1, head_shake: 1.2, thinking: 2.6, jump: .6, hug: 2.4, double_take: 1.2, turn_to_camera: 1.8, air_guitar: 3, conduct: 3, eat: 2.2, read: 4, cheer: 1.8, hat: 1.4, slow_burn: 2.4, adjust_glasses: 1.5, fidget: 2, wind: 2.2, reach: 1.2, brush: 3, splash: 2 };
 const GEST_USES = { rinse: [1], spit: [], hat: [-1, 1], adjust_glasses: [1], wave: [1], point: [1], facepalm: [1], clap: [-1, 1], arms_crossed: [-1, 1], hand_on_hip: [-1, 1], thinking: [1], hug: [-1, 1], air_guitar: [-1, 1], conduct: [1], eat: [1], read: [-1, 1], cheer: [-1, 1], wind: [-1, 1], reach: [1], brush: [1], splash: [-1, 1] };
@@ -12682,7 +12683,9 @@ function camSky(pr) {
   else DIRECTOR.set(V(Math.max(4.95, x - 1.6), 1.65 + (y - 1.65) * .3, 1.12), V(x, y, z), true);
 }
 async function skyLine(L, at) {
-  const [who, say] = L, p = who === 'Wendell' ? WEN : GUS; p.emotion = who === 'Gus' ? 'happy' : 'sleepy';
+  const [who, say] = L, p = who === 'Wendell' ? WEN : GUS, aiming = ITEMS.laser && ITEMS.laser.holder === WEN;
+  p.emotion = who === 'Gus' ? 'happy' : aiming ? 'neutral' : 'sleepy';   // eyes wide open while he aims the laser
+  if (aiming) WEN.emotion = 'neutral';
   if (at) p.look = V(...at.p); const line = { who, say }; caption(line); rememberLine(line);
   await speak(say, who, p, null, { rateMul: .9 }); await sleep(380 + Math.random() * 380);
 }
@@ -12694,10 +12697,10 @@ async function laserGrab() {
   if (ITEMS.laser && ITEMS.laser.holder === WEN) return;
   const q = bedQuilt('Wendell');
   if (q && q.slideT < COVERS_DOWN) { q.before = q.target; WEN.play('reach'); await sleep(300); q.slideT = COVERS_DOWN; SFX.sigh && SFX.sigh(); await sleep(1300); }
-  WEN.play('reach'); await sleep(450); WEN.take('laser', 1); SFX.click(); await sleep(300);
+  WEN.play('reach'); await sleep(450); WEN.take('laser', 1); SFX.click(); WEN.emotion = 'neutral'; await sleep(300);
 }
 async function laserDrop() {
-  SKY.laserOff();
+  SKY.laserOff(); WEN.eyeLook = null;
   if (ITEMS.laser && ITEMS.laser.holder === WEN) { WEN.play('reach'); await sleep(400); WEN.putBack('laser'); SFX.click(); await sleep(500); }
   const q = bedQuilt('Wendell');
   if (q && q.slideT > 0) { WEN.play('reach'); await sleep(300); q.slideT = 0; if (q.before != null) q.target = q.before; q.before = null; SFX.sigh && SFX.sigh(); await sleep(1200); }
