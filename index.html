@@ -9273,23 +9273,13 @@ function buildLairScene(g) {
     lbPanel(g, lbSign('FOR SAVING\nSUDBURY', 512, 220, '#2a1a08', '#d4a84a', 'bold 64px Georgia, serif'), .7, .3, [X, Y - .56, .5], 0, false);
     const nl = new THREE.SpotLight('#fff2d8', 3.5, 7, .5, .4, 1); nl.position.set(X - 1.2, Y - 2.6, 4.2); nl.target.position.set(X, Y, 2.1); g.add(nl, nl.target);
   }
-  // ---- the cosy corner: the mustard sofa, the spool table, rugs ----
+  // ---- the cosy corner: the spool table and the rugs ----
   { const X = .4, Y = .9, so = P('Lair_Sofa'), mus = mat('LairMustard', '#d4a33a', .9, 0);
-    so.box([X, Y, .25], [2.0, .8, .4], mus); so.box([X, Y + .35, .75], [2.0, .25, .7], mus); for (const s of [-1, 1]) so.box([X + s * .95, Y, .5], [.25, .8, .5], mus);
-    so.build(null, { parent: g });
-    lbPanel(g, lbEmblem('W', '#e6d3a0', '#5a3a8a'), .38, .38, [X - .5, Y + .18, .72], 0, false, { transparent: true });
-    lbPanel(g, lbEmblem('G', '#e6d3a0', '#22348a'), .38, .38, [X + .5, Y + .18, .72], 0, false, { transparent: true });
     const tb = P('Lair_Spool'); tb.cyl([X, Y - 1.0, .45], .5, .06, wood, { segs: 24 }); tb.cyl([X, Y - 1.0, .22], .18, .44, woodD, { segs: 16 }); tb.cyl([X, Y - 1.0, .02], .45, .04, wood, { segs: 24 });
     tb.cyl([X - .15, Y - 1.05, .53], .05, .1, mat('LairMug', '#e8e0d0', .6, 0), { segs: 12 }); tb.build(null, { parent: g });
     const rug = lbTex(256, 256, (c, S) => { c.fillStyle = '#2f6f8a'; c.fillRect(0, 0, S, S); c.strokeStyle = '#e8a33a'; c.lineWidth = 12; for (let i = -S; i < S * 2; i += 40) { c.beginPath(); c.moveTo(i, 0); c.lineTo(i + 40, S / 2); c.lineTo(i, S); c.stroke(); } c.strokeStyle = '#c8343b'; c.lineWidth = 10; c.strokeRect(10, 10, S - 20, S - 20); });
     const rg = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.8), new THREE.MeshStandardMaterial({ map: rug, roughness: 1 })); rg.position.set(X, Y - .7, .006); g.add(rg);
     const rg2 = rg.clone(); rg2.position.set(3.0, 4.2, .006); rg2.rotation.z = .2; g.add(rg2);
-  }
-  // ---- the little crystal pond (left, front) ----
-  {
-    const pond = new THREE.Mesh(new THREE.CircleGeometry(1.1, 32), new THREE.MeshStandardMaterial({ color: '#0d3a5a', roughness: .05, metalness: .3, emissive: '#0a3a6a', emissiveIntensity: .5 })); pond.position.set(-5.2, 3.6, .01); g.add(pond);
-    const ps = P('Lair_PondStones'); for (const [x, y] of [[-4.6, 3.0], [-5.0, 3.5], [-5.5, 4.0], [-4.9, 4.2]]) ps.cyl([x, y, .04], .18, .08, stone, { segs: 10 }); for (const [x, y] of [[-5.6, 3.2], [-5.3, 4.4]]) ps.cyl([x, y, .02], .12, .02, mat('LairLily', '#3f8f4a', .8, 0), { segs: 10 });
-    ps.build(null, { parent: g });
   }
   // ---- string lights, hanging lanterns ----
   { const sl = P('Lair_StringLights'); for (const [a, b] of [[[-5, 8, 6.2], [4.5, 9.5, 6.6]], [[-5.5, 3, 5.2], [5.2, 4, 5.6]]]) { for (let i = 0; i <= 18; i++) { const t = i / 18, p = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t - Math.sin(t * Math.PI) * .7]; sl.sphere(p, .045, warmBulb, { segs: 8, rings: 5 }); } }
