@@ -9108,7 +9108,8 @@ function buildLairScene(g) {
   const warmBulb = mat('LairBulb', '#ffd890', .3, 0, { emissive: '#ffc060', ei: 3 }), stone = mat('LairStone', '#8f8c86', .95, 0), stoneD = mat('LairStoneD', '#67635d', .95, 0), tire = mat('LairTire', '#2a2a2a', .9, 0);
   // ---- the cavern: a lumpy dome, with stalactites ----
   { const geo = new THREE.SphereGeometry(1, 72, 30, 0, Math.PI * 2, 0, Math.PI / 2); geo.rotateX(Math.PI / 2); const pa = geo.attributes.position, n = lbNoise(7), v = V(0, 0, 0);
-    for (let i = 0; i < pa.count; i++) { v.fromBufferAttribute(pa, i); const k = 1 + .14 * (n(v.x * 3 + 5, v.y * 3, v.z * 3) - .5) * 2 + .05 * (n(v.x * 9, v.y * 9 + 3, v.z * 9) - .5) * 2; pa.setXYZ(i, v.x * 7.6 * k, v.y * 8.2 * k, Math.max(0, v.z) * 9.5 * k); }
+    for (let i = 0; i < pa.count; i++) { v.fromBufferAttribute(pa, i); const k = 1 + .14 * (n(v.x * 3 + 5, v.y * 3, v.z * 3) - .5) * 2 + .05 * (n(v.x * 9, v.y * 9 + 3, v.z * 9) - .5) * 2; const bx = v.x * 7.6, by = v.y * 8.2, ce = Math.max(0, 1 - Math.hypot((by + .4) / 2.6, Math.max(0, 6.4 - bx) / 1.6) ** 2) * (v.z < .45 ? 1 : Math.max(0, 1 - (v.z - .45) / .2));   // the rock stays well behind the cellar room
+      const kk = Math.max(k, k + (1.32 - k) * ce); pa.setXYZ(i, v.x * 7.6 * kk, v.y * 8.2 * kk, Math.max(0, v.z) * 9.5 * kk); }
     geo.computeVertexNormals(); const m = new THREE.MeshStandardMaterial({ color: '#3a3350', roughness: .95, side: THREE.BackSide, flatShading: true });
     const dome = new THREE.Mesh(geo, m); dome.position.set(0, 5, -.2); dome.receiveShadow = true; g.add(dome); LB.dome = { n, k: (x, y, z) => 1 };
     const st = P('Lair_Stalactites'), r = mulberry32(5);
@@ -9237,8 +9238,7 @@ function buildLairScene(g) {
         cl.sphere([X0 - .2 - .01 - rnd() * .02, y, z], rr, rocks[(rnd() * 5) | 0], { scale: [.42, 1.05 + rnd() * .2, .8 + rnd() * .15], segs: 9, rings: 6 }); } }
     // the room inside
     const X1 = 7.6; cl.box([(X0 + X1) / 2, Yc - 1.0, 1.4], [X1 - X0, .2, 2.8], stoneD); cl.box([(X0 + X1) / 2, Yc + 1.0, 1.4], [X1 - X0, .2, 2.8], stoneD); cl.box([X1, Yc, 1.4], [.2, 2.2, 2.8], stoneD); cl.box([(X0 + X1) / 2, Yc, 2.75], [X1 - X0, 2.2, .1], woodD);
-    for (const z of [.5, 1.05, 1.6]) { cl.box([X1 - .3, Yc, z], [.45, 1.8, .05], wood); for (let i = 0; i < 9; i++) cl.sphere([X1 - .35 + (i % 3) * .1, Yc - .75 + i * .18, z + .07], .06, pot, { scale: [1.2, 1, .8], segs: 8, rings: 5 }); }
-    for (const [dx, dy] of [[-.4, -.6], [-.1, -.75], [-.5, .55]]) cl.sphere([X1 - 1.0 + dx, Yc + dy, .3], .26, bag, { scale: [1, .85, 1.25], segs: 12, rings: 8 });
+    for (const z of [.5, 1.05, 1.6]) { cl.box([X1 - .55, Yc, z], [.45, 1.6, .05], wood); for (let i = 0; i < 9; i++) cl.sphere([X1 - .6 + (i % 3) * .1, Yc - .7 + i * .17, z + .07], .06, pot, { scale: [1.2, 1, .8], segs: 8, rings: 5 }); }
     cl.box([X1 - 1.2, Yc + .7, .2], [.5, .4, .4], wood);
     for (let i = 0; i < 4; i++) for (let k = 0; k < 5; k++) cl.sphere([X0 + .45 + i * .12, Yc + .85, 2.4 - k * .1], .04, mat('LairGarlic', '#efe6d0', .8, 0), { segs: 6, rings: 4 });
     cl.build(null, { parent: g });
@@ -9321,7 +9321,7 @@ function lairGroup() {
   const sackM = new THREE.Mesh(new THREE.CylinderGeometry(.2, .23, .42, 18, 1, true), burlap); sackM.rotation.x = Math.PI / 2; sackM.position.z = .21; bag.add(sackM);
   const lip = new THREE.Mesh(new THREE.TorusGeometry(.2, .03, 6, 18), burlap); lip.position.z = .42; bag.add(lip);
   for (let k = 0; k < 9; k++) { const p = new THREE.Mesh(new THREE.SphereGeometry(.05, 9, 7), potM); p.scale.set(1.25, 1, .8); const a = k * 2.4; p.position.set(Math.cos(a) * .1 * (k % 3) / 2, Math.sin(a) * .1 * (k % 3) / 2, .37 + (k % 2) * .02); bag.add(p); }
-  bag.position.set(6.95, 4.95, 0); g.add(bag); LAIR.bag = bag;
+  bag.position.set(6.6, 4.95, 0); g.add(bag); LAIR.bag = bag;
   return g;
 }
 // the lift doors in the lair: slide open or shut
@@ -9565,12 +9565,12 @@ async function lairVisit(say, shot) {
     await say('Gus', 'And a really, really big nickel! With a beaver!', 'surprised', 'point');
     await say('Wendell', 'Mm. Potatoes, Gus.', 'prim');
     cam([3.1, 3.0, 1.8], [6.4, 4.6, 1.2]);
-    await both([[5.25, 4.95], [6.1, 4.35]], [[5.3, 4.5], [6.55, 4.85]], 200);
-    WEN.faceToward(...LP(6.55, 4.85)); GUS.faceToward(...LP(6.95, 4.95));
+    await both([[5.25, 4.95], [6.1, 4.35]], [[5.3, 4.5], [6.12, 4.88]], 200);
+    WEN.faceToward(...LP(6.12, 4.88)); GUS.faceToward(...LP(6.6, 4.95));
     await say('Wendell', 'There is the bag. Four nice ones, please, Gus.', 'happy');
     const count = ['One potato,', 'two potato,', 'three potato,', 'four!'];
     for (let k = 0; k < 4; k++) {
-      GUS.faceToward(...LP(6.95, 4.95)); GUS.play('reach'); await sleep(450);
+      GUS.faceToward(...LP(6.6, 4.95)); GUS.play('reach'); await sleep(450);
       GUS.faceToward(...LP(6.1, 4.35)); GUS.play('reach'); await sleep(350); basketPotatoes(k + 1); SFX.click();
       await say('Gus', count[k], k === 3 ? 'excited' : 'happy');
     }
