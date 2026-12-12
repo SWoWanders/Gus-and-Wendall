@@ -573,17 +573,35 @@ function buildFlowerbox() {
   box.box([xc, yc, zt - .05], [dep - 2 * t, y1 - y0 - 2 * t, .04], M.Soil);
   box.build('ext');
   const fl = new Part('Flowerbox_Flowers'), n = 11, used = [0, 0];
+  // does a flower (its leaning stem and two leaves) touch any Thimblewhistle standing at home? (same shapes they walk round at night)
+  const soil = zt - .03, homes = FAMILY.map(f => ({ x: xc + .04, y: f.y, R: f.h * .3 + .006, top: f.h * 1.12 + .004 }));
+  const clash = c => {
+    for (const h of homes) {
+      for (const k of [0, .5, 1]) { const hz = .1 * k; if (Math.hypot(c.fx + (c.hx - c.fx) * (hz / c.hgt) - h.x, c.fy - h.y) < .015 + h.R) return true; }
+      for (const [side, lz] of [[-1, c.lz[0]], [1, c.lz[1]]]) for (let k = 0; k <= 8; k++) {
+        const u = -.07 + k * .0175, w = Math.sqrt(Math.max(0, 1 - (u / .07) ** 2)), low = lz + u * .423 - .0285 * w - soil;
+        if (w > .2 && low < h.top && Math.hypot(c.fx - .01 - h.x, c.fy + side * (.06 + u * .906) - h.y) < .0175 * w + .002 + h.R) return true;
+      }
+    }
+    return false;
+  };
   for (let i = 0; i < n; i++) {
-    let fy = y0 + .12 + (y1 - y0 - .24) * (i + uni(-.3, .3)) / (n - 1);
-    const fx = xc + uni(-.1, .1);
-    let hgt = uni(.35, .7);
-    // leave a little gap in front of the stepladder, so Gus's face shows through when he visits
-    // (two flowers pushed out of the gap used to land on the very same spot, one right in front of the other: spread them)
-    if (Math.abs(fy - 3.5) < .24) { const sd = Math.sign(fy - 3.5 || 1), k = used[sd > 0 ? 1 : 0]++; fy = 3.5 + sd * (.26 + k * .11); hgt *= .75; }
-    const base = [fx, fy, zt - .04], head = [fx - uni(.02, .1), fy + uni(-.06, .06), zt + hgt];
-    (PLANTER.stems || (PLANTER.stems = [])).push({ x: fx, y: fy, hx: head[0], hgt });     // remembered, so the Thimblewhistles can walk round the stems and under the leaves
+    // try a few placements until one stays clear of the family's spots (no leaf through anyone's cap)
+    let c = null;
+    for (let tries = 0; tries < 60; tries++) {
+      let fy = y0 + .12 + (y1 - y0 - .24) * (i + uni(-.3, .3)) / (n - 1), hgt = uni(.35, .7), gap = 0;
+      const fx = xc + uni(-.1, .1);
+      // leave a little gap in front of the stepladder, so Gus's face shows through when he visits
+      // (two flowers pushed out of the gap used to land on the very same spot, one right in front of the other: spread them)
+      if (Math.abs(fy - 3.5) < .24) { const sd = Math.sign(fy - 3.5 || 1); gap = sd; fy = 3.5 + sd * (.26 + used[sd > 0 ? 1 : 0] * .11); hgt *= .75; }
+      const cand = { fx, fy, hgt, gap, hx: fx - uni(.02, .1), hy: fy + uni(-.06, .06), lz: [zt + hgt * uni(.2, .55), zt + hgt * uni(.2, .55)] };
+      c = cand; if (!clash(cand)) break;
+    }
+    if (c.gap) used[c.gap > 0 ? 1 : 0]++;
+    const { fx, fy, hgt } = c, base = [fx, fy, zt - .04], head = [c.hx, c.hy, zt + hgt];
+    (PLANTER.stems || (PLANTER.stems = [])).push({ x: fx, y: fy, hx: head[0], hgt, leafL: c.lz[0], leafR: c.lz[1] });     // remembered, so the Thimblewhistles can walk round the stems and under the leaves
     fl.rod(base, head, .012, M.Stem, 8);
-    for (let k = 0; k < 2; k++) { const lz = zt + hgt * uni(.2, .55), side = k ? 1 : -1; PLANTER.stems[PLANTER.stems.length - 1][k ? 'leafR' : 'leafL'] = lz; fl.sphere([fx - .01, fy + side * .06, lz], .07, M.Leaf, { scale: [.25, 1, .45], rot: [side * 25, 0, 0], segs: 12, rings: 6 }); }
+    for (let k = 0; k < 2; k++) { const lz = c.lz[k], side = k ? 1 : -1; fl.sphere([fx - .01, fy + side * .06, lz], .07, M.Leaf, { scale: [.25, 1, .45], rot: [side * 25, 0, 0], segs: 12, rings: 6 }); }
     const r = uni(.06, .11), petal = pick(M.petals), centre = pick([M.Mustard, M.Black, M.Ebony, M.Orange]), petals = 5 + Math.floor(rand() * 4);
     fl.sphere([head[0] - .01, head[1], head[2]], r * .4, centre, { scale: [.6, 1, 1], segs: 14, rings: 7 });
     for (let k = 0; k < petals; k++) { const a = 2 * Math.PI * k / petals; fl.sphere([head[0], head[1] + r * .8 * Math.cos(a), head[2] + r * .8 * Math.sin(a)], r * .55, petal, { scale: [.3, 1, .6], rot: [a / DEG, 0, 0], segs: 12, rings: 6 }); }
