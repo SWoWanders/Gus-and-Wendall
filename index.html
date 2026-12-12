@@ -9182,7 +9182,7 @@ function buildLairScene(g) {
     const glow = new THREE.PointLight('#5fd8ff', 5, 9, 1.2); glow.position.set(0, 9.2, 4.6); g.add(glow);
   }
   // ---- the glowing platform, the stone motorcycle and the giant G jar ----
-  { const C = LB.plat = { x: .3, y: 6.0 }, pl = P('Lair_Platform');
+  { const C = LB.plat = { x: .3, y: 6.0 }, pl = P('Lair_Platform'), nKids = g.children.length;
     pl.cyl([C.x, C.y, .1], 1.75, .2, iron, { segs: 48 }); pl.cyl([C.x, C.y, .205], 1.45, .02, slate, { segs: 48 });
     pl.build(null, { parent: g });
     for (const [r0, t] of [[1.68, .045], [1.15, .025]]) { const ring = new THREE.Mesh(new THREE.TorusGeometry(r0, t, 8, 64), cyan); ring.position.set(C.x, C.y, .22); g.add(ring); }
@@ -9203,6 +9203,12 @@ function buildLairScene(g) {
     const lab = new THREE.Mesh(new THREE.CylinderGeometry(.425, .425, .38, 32, 1, true, -Math.PI * .25, Math.PI * .5), new THREE.MeshStandardMaterial({ map: lbEmblem('G', '#f4efe2', '#22348a'), roughness: .6, side: THREE.DoubleSide }));
     lab.rotation.x = Math.PI / 2; lab.position.set(sx, sy, 1.35); g.add(lab);
     lbPanel(g, lbEmblem('W', '#8d8a84', '#e8e4da'), .34, .34, [bx - .33, by - .37, .98], 0, false, { transparent: true });
+    // the whole turntable (platform, bike, sidecar, jar) turns slowly on its centre; the cyan glow stays put
+    const turn = new THREE.Group(); turn.name = 'Lair_Turntable'; turn.position.set(C.x, C.y, 0);
+    for (const o of g.children.slice(nKids)) { o.position.x -= C.x; o.position.y -= C.y; turn.add(o); }
+    g.add(turn); LB.turn = turn; let last = 0;
+    const spin = () => { const now = performance.now(), dt = last ? Math.min(.1, (now - last) / 1000) : 0; last = now; turn.rotation.z += dt * .18; };   // about one turn every 35 seconds
+    { let hooked = null; turn.traverse(o => { if (!hooked && o.isMesh) hooked = o; }); if (hooked) { hooked.frustumCulled = false; hooked.onBeforeRender = spin; } }
     const pc = new THREE.PointLight('#3fe6ff', 4, 5, 1.5); pc.position.set(C.x, C.y - 1.2, .8); g.add(pc);
   }
   // ---- the costume case ----
