@@ -9274,8 +9274,10 @@ function buildLairScene(g) {
     // the handlebars: knobbly rock bars curving up and out, with big rounded rock grips
     for (const s of [-1, 1]) { chain([fx + .33, by, 1.36], [fx + .4, by + s * .28, 1.42], .05, 4); chain([fx + .4, by + s * .28, 1.42], [fx + .47, by + s * .46, 1.47], .045, 3); rock([fx + .49, by + s * .5, 1.48], .06, [1, 1.5, 1]); }
     // front and rear fenders: curved slabs of rock over the wheels
-    for (let k = -3; k <= 3; k++) { const a = Math.PI / 2 + k * .22; rock([fx + Math.cos(a) * (R + .07), by, wz + Math.sin(a) * (R + .07)], .07, [1.4, 2.4, .5]); }
-    for (let k = -2; k <= 4; k++) { const a = Math.PI / 2 - k * .2; rock([rx + Math.cos(a) * (R + .09), by, wz + Math.sin(a) * (R + .09)], .085, [1.5, 3, .55]); }
+    // the fenders: one smooth curved band of rock each, hugging the top of the tyre (low and clear of the headlight)
+    const fender = (x, a0, len, w) => { const f = new THREE.Mesh(new THREE.TorusGeometry(R + .045, .03, 6, 20, len), RK[4]); f.rotation.set(Math.PI / 2, 0, 0); f.rotation.order = 'XYZ'; f.scale.z = w / .06;
+      const piv = new THREE.Group(); piv.position.set(x, by, wz); piv.rotation.y = -a0; piv.add(f); g.add(piv); };
+    fender(fx, Math.PI * .3, Math.PI * .44, .2); fender(rx, Math.PI * .12, Math.PI * .6, .24);
     // the frame: rock beams from the steering head back under the tank to the rear axle
     chain([fx + .32, by, 1.2], [bx + .1, by, .62], .09, 7); chain([bx + .1, by, .62], [rx, by, wz + .02], .08, 6); chain([bx + .25, by, 1.0], [rx - .05, by, .78], .075, 5);
     // the body: boulders packed between the steering head, the tank, the engine and the seat, so it reads as one solid rock machine
@@ -9337,7 +9339,7 @@ function buildLairScene(g) {
       { const dome = new THREE.Mesh(new THREE.SphereGeometry(.033, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), jamM); dome.scale.y = .3; dome.position.y = .069; top.add(dome); }   // a smooth, domed gel cushion, inside the glass
       g.add(top);
       const gLabel = new THREE.Mesh(new THREE.CylinderGeometry(.0385, .0385, .032, 32, 1, true, -Math.PI * .28, Math.PI * .56), new THREE.MeshStandardMaterial({ map: lbSign('G', 256, 256, '#4a2412', '#f1e6c6', 'bold 200px Georgia, serif'), roughness: .8, side: THREE.DoubleSide }));
-      gLabel.position.y = .04;   // the G faces out of the sidecar, toward us
+      gLabel.position.y = .04; gLabel.rotation.y = -Math.PI / 2;   // the G faces forward, the way the bike points
       new GLTFLoader().load('models/jamjar.glb', gl => {
         const jar = gl.scene; let ok = 0;
         jar.traverse(o => { if (!o.isMesh) return; const n = o.name.toLowerCase();
