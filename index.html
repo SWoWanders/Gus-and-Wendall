@@ -9297,13 +9297,13 @@ function buildLairScene(g) {
     // glowing purple crystal shards poking out of the rocks round the headlight
     for (const [a, l] of [[.5, .11], [2.4, .09], [3.6, .1], [5.6, .08]]) bk.cyl([fx + .2, by + Math.cos(a) * .22, 1.22 + Math.sin(a) * .19], .02, l, LB.purpleGem, { segs: 5, rot: [a * 180 / Math.PI - 90, 0, 0] });   // each pointing outward
     // ---- the sidecar (toward us): a rock cradle on its own rock wheel, joined to the bike by two stone beams ----
-    const sx = bx + .2, sy = by - .8, sz = .5;
-    for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2; rock([sx + Math.cos(a) * .44, sy + Math.sin(a) * .44, sz], .1, [1.2, 1.2, .8]); }
-    for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; rock([sx + Math.cos(a) * .24, sy + Math.sin(a) * .24, sz - .04], .12, [1, 1, .55]); }
+    const sx = bx + .2, sy = by - .9, sz = .5;
+    for (let k = 0; k < 20; k++) { const a = k / 20 * Math.PI * 2; rock([sx + Math.cos(a) * .55, sy + Math.sin(a) * .55, sz], .1, [1.2, 1.2, .8]); }
+    for (let k = 0; k < 10; k++) { const a = k / 10 * Math.PI * 2; rock([sx + Math.cos(a) * .3, sy + Math.sin(a) * .3, sz - .04], .13, [1, 1, .55]); }
     rock([sx, sy, sz - .04], .2, [1.3, 1.3, .4]);
-    for (const dx of [-.4, .4]) chain([sx + dx, sy + .35, sz], [bx + dx * .8, by - .1, .55], .07, 4);
-    wheel(sx + .25, sy - .52, .37, .36, .22);
-    chain([sx + .25, sy - .38, .37], [sx + .1, sy - .3, sz - .05], .06, 2);
+    for (const dx of [-.4, .4]) chain([sx + dx, sy + .45, sz], [bx + dx * .8, by - .1, .55], .07, 4);
+    wheel(sx + .25, sy - .6, .37, .36, .22);
+    chain([sx + .25, sy - .46, .37], [sx + .15, sy - .4, sz - .05], .06, 2);
     bk.build(null, { parent: g });
     // the headlight: a flat stone plate with the W cut right into it; the glowing letter sits at the bottom of the cut
     { const pts = [[-.5, .5], [-.31, .5], [-.19, -.06], [-.08, .34], [.08, .34], [.19, -.06], [.31, .5], [.5, .5], [.29, -.5], [.12, -.5], [0, -.12], [-.12, -.5], [-.29, -.5]];
@@ -9329,15 +9329,25 @@ function buildLairScene(g) {
       const ul = new THREE.PointLight('#9a5cff', 2.4, 1.3, 1.8); ul.position.set(bx, by, .32); g.add(ul);       // the glow under the engine
       const glow = new THREE.Mesh(new THREE.CircleGeometry(.5, 24), new THREE.MeshBasicMaterial({ color: '#9a5cff', transparent: true, opacity: .35, depthWrite: false })); glow.scale.set(1.8, .55, 1); glow.position.set(bx, by, .222 - DECK + .002); g.add(glow); }
     // ---- Gus's jam jar: the real glass jar (CC0, Innerscene) with no lid, a cream label band and a big G, full of red jam gel to sit in ----
-    { const JS = 10, jarAt = V(sx, sy, sz + .05 + DECK);
+    { const JS = 12.5, jarAt = V(sx, sy, sz + .05 + DECK);   // big enough for Gus to sit in
       const glassM = new THREE.MeshPhysicalMaterial({ color: '#eaf6ff', roughness: .04, metalness: 0, transparent: true, opacity: .12, side: THREE.DoubleSide, depthWrite: false, clearcoat: 1, clearcoatRoughness: .05 });
       const jamM = new THREE.MeshStandardMaterial({ color: '#8a0a1e', roughness: .22, metalness: 0, emissive: '#7a0a1c', emissiveIntensity: 1 });   // a warm glow of its own, so it reads as red jam under the lair's cyan and purple lights
       const bandM = new THREE.MeshStandardMaterial({ color: '#efe4c8', roughness: .8 });
       const place = jar => { jar.rotation.x = Math.PI / 2; jar.scale.setScalar(JS); jar.position.copy(jarAt); jar.traverse(o => { if (o.isMesh) o.castShadow = false; }); (LB.turn || g).add(jar); if (LB.turn) { jar.position.x -= LB.plat.x; jar.position.y -= LB.plat.y; } LB.jar = jar; };
-      // the gel cushion on top of the jam: soft rounded lumps, the shape of a seat
-      const top = new THREE.Group(); top.rotation.x = Math.PI / 2; top.scale.setScalar(JS); top.position.copy(jarAt);
-      { const dome = new THREE.Mesh(new THREE.SphereGeometry(.033, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), jamM); dome.scale.y = .3; dome.position.y = .069; top.add(dome); }   // a smooth, domed gel cushion, inside the glass
-      g.add(top);
+      // the jam is smeared round the inside of the glass (thick and streaky low down, thinning to a wavy edge with drips),
+      // with a thin layer on the bottom: the jar is hollow, so there's room for Gus to climb in
+      const smearTex = lbTex(512, 256, (c, W, H) => {
+        const r = lbRand(4242); c.clearRect(0, 0, W, H);
+        for (let x = 0; x < W; x += 2) { const edge = H * (.32 + .14 * Math.sin(x * .031) + .08 * Math.sin(x * .093 + 1) + r() * .03);
+          const gr = c.createLinearGradient(0, edge, 0, H); gr.addColorStop(0, 'rgba(150,12,34,.55)'); gr.addColorStop(.25, 'rgba(140,10,30,.82)'); gr.addColorStop(1, 'rgba(110,6,22,.95)'); c.fillStyle = gr; c.fillRect(x, edge, 2, H - edge); }
+        for (let k = 0; k < 22; k++) { const x = r() * W, y0 = H * (.22 + r() * .25), len = 20 + r() * 50, w = 4 + r() * 6;   // drips running down from the edge
+          c.fillStyle = 'rgba(150,12,34,.8)'; c.beginPath(); c.moveTo(x - w / 2, y0 + 10); c.lineTo(x - w / 2, y0 + len); c.arc(x, y0 + len, w / 2, Math.PI, 0, true); c.lineTo(x + w / 2, y0 + 10); c.fill(); }
+        for (let k = 0; k < 140; k++) { c.fillStyle = `rgba(${r() < .5 ? '70,0,12' : '210,60,80'},${.15 + r() * .25})`; const x = r() * W, y = H * (.5 + r() * .5); c.fillRect(x, y, 1 + r() * 3, 1 + r() * 3); }   // seeds and shine
+      });
+      smearTex.wrapS = THREE.RepeatWrapping;
+      const smearM = new THREE.MeshStandardMaterial({ map: smearTex, transparent: true, side: THREE.DoubleSide, depthWrite: false, roughness: .25, emissive: '#5a0714', emissiveIntensity: .55, emissiveMap: smearTex });
+      const smear = new THREE.Mesh(new THREE.CylinderGeometry(.0352, .0348, .074, 40, 1, true), smearM); smear.position.y = .044; smear.renderOrder = 2;
+      const floor = new THREE.Mesh(new THREE.CircleGeometry(.034, 32), jamM); floor.rotation.x = -Math.PI / 2; floor.position.y = .0075;
       const gLabel = new THREE.Mesh(new THREE.CylinderGeometry(.0385, .0385, .032, 32, 1, true, -Math.PI * .28, Math.PI * .56), new THREE.MeshStandardMaterial({ map: lbSign('G', 256, 256, '#4a2412', '#f1e6c6', 'bold 200px Georgia, serif'), roughness: .8, side: THREE.DoubleSide }));
       gLabel.position.y = .04; gLabel.rotation.y = -Math.PI / 2;   // the G faces forward, the way the bike points
       new GLTFLoader().load('models/jamjar.glb', gl => {
@@ -9346,13 +9356,13 @@ function buildLairScene(g) {
           if (n.includes('lid')) o.visible = false;                         // no lid: Gus sits in it
           else if (n.includes('glass')) { o.material = glassM; o.renderOrder = 3; ok++; }
           else if (n.includes('label')) o.material = bandM;
-          else if (n.includes('contents') || n.includes('jam')) { o.material = jamM; o.scale.y = .98; } });
-        jar.add(gLabel); place(jar); if (top.parent) { top.removeFromParent(); place(top); }
+          else if (n.includes('contents') || n.includes('jam')) o.visible = false; });       // no solid jam: it's smeared on the glass instead
+        jar.add(gLabel, smear, floor); place(jar);
         if (!ok) diag('Jam jar model: glass not found');
       }, undefined, () => {
         // no model: a plain glass jar instead, so the sidecar is never empty
         const jar = new THREE.Group(); jar.add(new THREE.Mesh(new THREE.CylinderGeometry(.037, .037, .085, 32, 1, true).translate(0, .0425, 0), glassM));
-        jar.add(new THREE.Mesh(new THREE.CylinderGeometry(.034, .034, .065, 28).translate(0, .0375, 0), jamM)); jar.add(gLabel); place(jar); if (top.parent) { top.removeFromParent(); place(top); } });
+        jar.add(gLabel, smear, floor); place(jar); });
     }
     // the whole turntable (platform, bike, sidecar, jar) turns slowly on its centre; the cyan glow stays put
     const turn = new THREE.Group(); turn.name = 'Lair_Turntable'; turn.position.set(C.x, C.y, 0);
