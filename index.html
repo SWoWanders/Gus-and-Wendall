@@ -9248,21 +9248,28 @@ function buildLairScene(g) {
     const rock = (p, r, sc = [1, 1, 1], m) => bk.sphere(p, r, m || rk(), { scale: sc.map(v => v * (.85 + rnd() * .3)), rot: [rnd() * 360, rnd() * 360, rnd() * 360], segs: 6 + ((rnd() * 2) | 0), rings: 4 + ((rnd() * 2) | 0) });
     // a chain of rocks from one point to another (forks, frame, handlebars)
     const chain = (a, b, r, n) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]); n = Math.max(n, Math.ceil(L / (r * 1.25))); for (let k = 0; k <= n; k++) { const t = k / n; rock([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t], r, [1.2, 1, 1]); } };   // packed, overlapping rocks
-    // a rock wheel: a stony tyre with chunky tread rocks round it, a dark slate hub and a little purple crystal cap
+    // a big rubber wheel: a fat black tyre with chunky tread blocks, a dark rim, and a shiny purple hubcap ringed with rivets on each side
+    const rubber = LB.rubber || (LB.rubber = new THREE.MeshStandardMaterial({ color: '#1b1a1d', roughness: .88, metalness: 0 }));
+    const capM = LB.capM || (LB.capM = new THREE.MeshStandardMaterial({ color: '#9440ff', roughness: .28, metalness: .55, emissive: '#5a1aa8', emissiveIntensity: .55 }));
+    const rivetM = LB.rivetM || (LB.rivetM = new THREE.MeshStandardMaterial({ color: '#d9d4e8', roughness: .25, metalness: .9 }));
     const wheel = (x, y, z, R, w) => {
-      const n = Math.round(R * 52);
-      for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
-        for (const s of [-1, 1]) rock([x + ca * (R - .07), y + s * w * .27, z + sa * (R - .07)], .075 * R / .43, [1.1, .9, 1]);
-        if (k % 2 === 0) rock([x + ca * (R - .02), y, z + sa * (R - .02)], .06 * R / .43, [1.2, 1.1, .9]); }
-      bk.cyl([x, y, z], R * .62, w * .8, slate, { segs: 18, rot: [90, 0, 0] });
-      for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; rock([x + Math.cos(a) * R * .38, y, z + Math.sin(a) * R * .38], .05, [1, 1.3, 1]); }
-      for (const s of [-1, 1]) bk.sphere([x, y + s * w * .45, z], R * .13, LB.purpleGem, { scale: [1, .5, 1], segs: 6, rings: 4 });
+      const tube = R * .3, ty = new THREE.Mesh(new THREE.TorusGeometry(R - tube, tube, 14, 40), rubber); ty.rotation.x = Math.PI / 2; ty.scale.z = w / (tube * 2) * 1.05; ty.position.set(x, y, z); g.add(ty);
+      const n = Math.round(R * 60);
+      for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a), off = (k % 2 ? .22 : -.22) * w;
+        bk.box([x + ca * (R - .012), y + off, z + sa * (R - .012)], [.045, w * .42, .05], rubber, [0, 90 - a * 180 / Math.PI, 0]); }   // the tread blocks, staggered, each square to the tyre
+      bk.cyl([x, y, z], R - tube * 1.7, w * .78, slate, { segs: 28, rot: [90, 0, 0] });                                                   // the rim
+      for (const s of [-1, 1]) {
+        bk.cyl([x, y + s * w * .4, z], R * .46, .02, capM, { segs: 32, rot: [90, 0, 0] });                                                  // the hubcap
+        bk.sphere([x, y + s * w * .41, z], R * .22, capM, { scale: [1, .45, 1], segs: 20, rings: 10 });                                     // its dome
+        for (let k = 0; k < 10; k++) { const a = k / 10 * Math.PI * 2; bk.sphere([x + Math.cos(a) * R * .37, y + s * w * .415, z + Math.sin(a) * R * .37], R * .028, rivetM, { segs: 8, rings: 5 }); }   // the rivets
+        bk.sphere([x, y + s * w * .5, z], R * .07, rivetM, { segs: 10, rings: 6 });                                                         // the centre bolt
+      }
     };
     LB.purpleGem = LB.purpleGem || new THREE.MeshStandardMaterial({ color: '#b98cff', emissive: '#8a55ff', emissiveIntensity: 1.4, roughness: .3, flatShading: true });
-    const R = .43, fx = bx - .93, rx = bx + .93, wz = R + .01;
-    wheel(fx, by, wz, R, .24); wheel(rx, by, wz, R, .28);
+    const R = .47, fx = bx - .93, rx = bx + .93, wz = R + .01;
+    wheel(fx, by, wz, R, .26); wheel(rx, by, wz, R, .3);
     // forks up from the front hub to the headlight, and the stem to the handlebars
-    for (const s of [-1, 1]) chain([fx, by + s * .13, wz], [fx + .3, by + s * .13, 1.32], .075, 7);
+    for (const s of [-1, 1]) chain([fx + .08, by + s * .19, wz + R * .82], [fx + .3, by + s * .14, 1.32], .075, 5);   // from the top of the tyre up, so the hubcaps stay clear
     // the handlebars: knobbly rock bars curving up and out, with big rounded rock grips
     for (const s of [-1, 1]) { chain([fx + .33, by, 1.36], [fx + .4, by + s * .28, 1.42], .05, 4); chain([fx + .4, by + s * .28, 1.42], [fx + .47, by + s * .46, 1.47], .045, 3); rock([fx + .49, by + s * .5, 1.48], .06, [1, 1.5, 1]); }
     // front and rear fenders: curved slabs of rock over the wheels
@@ -9290,8 +9297,8 @@ function buildLairScene(g) {
     for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; rock([sx + Math.cos(a) * .24, sy + Math.sin(a) * .24, sz - .04], .12, [1, 1, .55]); }
     rock([sx, sy, sz - .04], .2, [1.3, 1.3, .4]);
     for (const dx of [-.4, .4]) chain([sx + dx, sy + .35, sz], [bx + dx * .8, by - .1, .55], .07, 4);
-    wheel(sx + .25, sy - .52, .33, .32, .2);
-    chain([sx + .25, sy - .42, .33], [sx + .1, sy - .32, sz - .05], .06, 2);
+    wheel(sx + .25, sy - .52, .37, .36, .22);
+    chain([sx + .25, sy - .38, .37], [sx + .1, sy - .3, sz - .05], .06, 2);
     bk.build(null, { parent: g });
     // the headlight: a flat stone plate with the W cut right into it; the glowing letter sits at the bottom of the cut
     { const pts = [[-.5, .5], [-.31, .5], [-.19, -.06], [-.08, .34], [.08, .34], [.19, -.06], [.31, .5], [.5, .5], [.29, -.5], [.12, -.5], [0, -.12], [-.12, -.5], [-.29, -.5]];
