@@ -9238,23 +9238,97 @@ function buildLairScene(g) {
     pl.cyl([C.x, C.y, .1], 1.75, .2, iron, { segs: 48 }); pl.cyl([C.x, C.y, .205], 1.45, .02, slate, { segs: 48 });
     pl.build(null, { parent: g });
     for (const [r0, t] of [[1.68, .045], [1.15, .025]]) { const ring = new THREE.Mesh(new THREE.TorusGeometry(r0, t, 8, 64), cyan); ring.position.set(C.x, C.y, .22); g.add(ring); }
-    const bk = P('Lair_Bike'), bx = C.x - .1, by = C.y + .25;
-    for (const [wx] of [[-.85], [.75]]) { bk.cyl([bx + wx, by, .42], .4, .2, tire, { segs: 24, rot: [90, 0, 0] }); bk.cyl([bx + wx, by, .42], .16, .24, brass, { segs: 16, rot: [90, 0, 0] }); }
-    bk.sphere([bx, by, .78], .38, stone, { scale: [1.6, .8, .7], segs: 14, rings: 8 });       // the stone body
-    bk.sphere([bx - .35, by, .98], .26, stoneD, { scale: [1.3, .9, .75], segs: 12, rings: 7 }); // the tank
-    bk.box([bx + .35, by, 1.02], [.6, .3, .1], stoneD); bk.rod([bx - .85, by, .45], [bx - .6, by, 1.15], .04, brass); bk.rod([bx - .6, by - .3, 1.25], [bx - .6, by + .3, 1.25], .03, iron);
-    bk.rod([bx + .75, by, .45], [bx + .3, by, .8], .05, brass);
-    bk.sphere([bx - .72, by, 1.15], .11, warmBulb, { segs: 12, rings: 8 });
-    // the sidecar (toward us), its wheel, and the giant jar
-    const sx = bx + .25, sy = by - .85; bk.box([sx, sy, .55], [1.1, .7, .45], copper); bk.box([sx, sy, .78], [1.12, .72, .05], brass);
-    bk.cyl([sx + .35, sy - .2, .3], .3, .16, tire, { segs: 20, rot: [90, 0, 0] }); bk.rod([bx, by, .6], [sx, sy, .6], .04, brass);
+    // ---- Wendell's super rock-motorbike and Gus's jam-jar sidecar ----
+    // proportions from a real motorcycle (wheels 1.85 apart, 0.86 across), every part made of faceted rocks;
+    // the headlight is a rock slab with a light-purple glowing W set into it, and a purple glow under the engine
+    const bk = P('Lair_RockBike'), bx = C.x, by = C.y + .3, rnd = lbRand(1867);
+    const RK = ['#6f6a62', '#7f786d', '#5f5a54', '#8a8072', '#6a5f55', '#776e64'].map((c, i) => { const m = new THREE.MeshStandardMaterial({ color: c, roughness: .95, metalness: 0, flatShading: true }); m.name = 'LairBikeRock' + i; return m; });
+    const rk = () => RK[(rnd() * RK.length) | 0];
+    // one rough rock: a low-poly lump, squashed and turned at random, so no two look the same
+    const rock = (p, r, sc = [1, 1, 1], m) => bk.sphere(p, r, m || rk(), { scale: sc.map(v => v * (.85 + rnd() * .3)), rot: [rnd() * 360, rnd() * 360, rnd() * 360], segs: 6 + ((rnd() * 2) | 0), rings: 4 + ((rnd() * 2) | 0) });
+    // a chain of rocks from one point to another (forks, frame, handlebars)
+    const chain = (a, b, r, n) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]); n = Math.max(n, Math.ceil(L / (r * 1.25))); for (let k = 0; k <= n; k++) { const t = k / n; rock([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t], r, [1.2, 1, 1]); } };   // packed, overlapping rocks
+    // a rock wheel: a stony tyre with chunky tread rocks round it, a dark slate hub and a little purple crystal cap
+    const wheel = (x, y, z, R, w) => {
+      const n = Math.round(R * 52);
+      for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+        for (const s of [-1, 1]) rock([x + ca * (R - .07), y + s * w * .27, z + sa * (R - .07)], .075 * R / .43, [1.1, .9, 1]);
+        if (k % 2 === 0) rock([x + ca * (R - .02), y, z + sa * (R - .02)], .06 * R / .43, [1.2, 1.1, .9]); }
+      bk.cyl([x, y, z], R * .62, w * .8, slate, { segs: 18, rot: [90, 0, 0] });
+      for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; rock([x + Math.cos(a) * R * .38, y, z + Math.sin(a) * R * .38], .05, [1, 1.3, 1]); }
+      for (const s of [-1, 1]) bk.sphere([x, y + s * w * .45, z], R * .13, LB.purpleGem, { scale: [1, .5, 1], segs: 6, rings: 4 });
+    };
+    LB.purpleGem = LB.purpleGem || new THREE.MeshStandardMaterial({ color: '#b98cff', emissive: '#8a55ff', emissiveIntensity: 1.4, roughness: .3, flatShading: true });
+    const R = .43, fx = bx - .93, rx = bx + .93, wz = R + .01;
+    wheel(fx, by, wz, R, .24); wheel(rx, by, wz, R, .28);
+    // forks up from the front hub to the headlight, and the stem to the handlebars
+    for (const s of [-1, 1]) chain([fx, by + s * .13, wz], [fx + .3, by + s * .13, 1.32], .075, 7);
+    // the handlebars: knobbly rock bars curving up and out, with big rounded rock grips
+    for (const s of [-1, 1]) { chain([fx + .33, by, 1.36], [fx + .4, by + s * .28, 1.42], .05, 4); chain([fx + .4, by + s * .28, 1.42], [fx + .47, by + s * .46, 1.47], .045, 3); rock([fx + .49, by + s * .5, 1.48], .06, [1, 1.5, 1]); }
+    // front and rear fenders: curved slabs of rock over the wheels
+    for (let k = -3; k <= 3; k++) { const a = Math.PI / 2 + k * .22; rock([fx + Math.cos(a) * (R + .09), by, wz + Math.sin(a) * (R + .09)], .085, [1.5, 2.6, .55]); }
+    for (let k = -2; k <= 4; k++) { const a = Math.PI / 2 - k * .2; rock([rx + Math.cos(a) * (R + .09), by, wz + Math.sin(a) * (R + .09)], .085, [1.5, 3, .55]); }
+    // the frame: rock beams from the steering head back under the tank to the rear axle
+    chain([fx + .32, by, 1.2], [bx + .1, by, .62], .09, 7); chain([bx + .1, by, .62], [rx, by, wz + .02], .08, 6); chain([bx + .25, by, 1.0], [rx - .05, by, .78], .075, 5);
+    // the body: boulders packed between the steering head, the tank, the engine and the seat, so it reads as one solid rock machine
+    for (let k = 0; k < 16; k++) rock([bx - .45 + rnd() * .85, by + (rnd() - .5) * .22, .62 + rnd() * .38], .1 + rnd() * .06, [1.1, .9, 1]);
+    for (let k = 0; k < 5; k++) rock([bx + .45 + k * .09, by + (k % 2 ? .08 : -.08), .9 - k * .03], .09, [1.2, 1, .9]);   // under the saddle, down to the rear fender
+    // the engine: a block of squared-off rocks, with the purple glow coming out from under it
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) rock([bx - .22 + i * .2, by + (j - .5) * .17, .55 + (i % 2) * .05], .11, [1.1, .9, .95]);
+    for (let k = 0; k < 4; k++) rock([bx - .12 + k * .1, by, .8 + (k % 2) * .03], .1, [.9, 1.5, .6]);         // the cooling fins
+    // the tank: one great rounded boulder, and smaller rocks packed round it
+    rock([bx - .22, by, 1.12], .32, [1.25, .78, .78], RK[2]); rock([bx - .5, by, .98], .15, [1, 1.1, 1]); rock([bx + .02, by, .97], .14, [1.1, 1.1, .9]);
+    // the saddle: brown leather, stitched and padded
+    bk.sphere([bx + .38, by, 1.08], .25, LB.saddle = LB.saddle || mat('LairSaddle', '#6b3a1e', .55, 0), { scale: [1.35, .82, .32], segs: 18, rings: 10 });
+    bk.sphere([bx + .62, by, 1.13], .14, LB.saddle, { scale: [1, 1, .55], segs: 14, rings: 8 });
+    // the headlight: a big flat rock slab facing forward, the W glowing in it (added below)
+    rock([fx + .21, by, 1.13], .25, [.45, 1.15, .95], RK[1]);
+    // ---- the sidecar (toward us): a rock cradle on its own rock wheel, joined to the bike by two stone beams ----
+    const sx = bx + .2, sy = by - .8, sz = .5;
+    for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2; rock([sx + Math.cos(a) * .44, sy + Math.sin(a) * .44, sz], .1, [1.2, 1.2, .8]); }
+    for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; rock([sx + Math.cos(a) * .24, sy + Math.sin(a) * .24, sz - .04], .12, [1, 1, .55]); }
+    rock([sx, sy, sz - .04], .2, [1.3, 1.3, .4]);
+    for (const dx of [-.4, .4]) chain([sx + dx, sy + .35, sz], [bx + dx * .8, by - .1, .55], .07, 4);
+    wheel(sx + .25, sy - .52, .33, .32, .2);
+    chain([sx + .25, sy - .42, .33], [sx + .1, sy - .32, sz - .05], .06, 2);
     bk.build(null, { parent: g });
-    const jar = new THREE.Mesh(new THREE.CylinderGeometry(.42, .42, 1.1, 32, 1, true), new THREE.MeshPhysicalMaterial({ color: '#dff3ff', roughness: .05, transmission: 0, transparent: true, opacity: .28, side: THREE.DoubleSide })); jar.rotation.x = Math.PI / 2; jar.position.set(sx, sy, 1.33); g.add(jar);
-    const jam = new THREE.Mesh(new THREE.CylinderGeometry(.4, .4, .35, 28), mat('LairJam', '#7a1a52', .3, 0, { opacity: .8 })); jam.rotation.x = Math.PI / 2; jam.position.set(sx, sy, .98); g.add(jam);
-    const lid = new THREE.Mesh(new THREE.CylinderGeometry(.44, .44, .1, 32), iron); lid.rotation.x = Math.PI / 2; lid.position.set(sx, sy, 1.92); g.add(lid);
-    const lab = new THREE.Mesh(new THREE.CylinderGeometry(.425, .425, .38, 32, 1, true, -Math.PI * .25, Math.PI * .5), new THREE.MeshStandardMaterial({ map: lbEmblem('G', '#f4efe2', '#22348a'), roughness: .6, side: THREE.DoubleSide }));
-    lab.rotation.x = Math.PI / 2; lab.position.set(sx, sy, 1.35); g.add(lab);
-    lbPanel(g, lbEmblem('W', '#8d8a84', '#e8e4da'), .34, .34, [bx - .33, by - .37, .98], 0, false, { transparent: true });
+    // the glowing W, set into the headlight slab: a darker purple groove, with the bright letter just inside it
+    { const W = new THREE.Shape(), pts = [[-.5, .5], [-.31, .5], [-.19, -.06], [-.08, .34], [.08, .34], [.19, -.06], [.31, .5], [.5, .5], [.29, -.5], [.12, -.5], [0, -.12], [-.12, -.5], [-.29, -.5]];
+      pts.forEach(([x, y], i) => i ? W.lineTo(x, y) : W.moveTo(x, y)); W.closePath();
+      const basis = new THREE.Matrix4().makeBasis(V(0, -1, 0), V(0, 0, 1), V(-1, 0, 0));
+      const mk = (sz, depth, m, dx) => { const ge = new THREE.ExtrudeGeometry(W, { depth, bevelEnabled: true, bevelThickness: .006, bevelSize: .006, bevelSegments: 2 }); ge.scale(sz, sz, 1); ge.applyMatrix4(basis); const me = new THREE.Mesh(ge, m); me.position.set(fx + .21 - dx, by, 1.15); g.add(me); return me; };
+      mk(.36, .02, new THREE.MeshStandardMaterial({ color: '#2a1c3a', roughness: .9 }), .135);                          // the groove cut into the rock
+      mk(.31, .02, new THREE.MeshStandardMaterial({ color: '#c9a3ff', emissive: '#9d6bff', emissiveIntensity: 1.25, roughness: .35 }), .142);   // the glowing letter, light purple
+      const wl = new THREE.PointLight('#c9a6ff', 2.2, 2.2, 1.6); wl.position.set(fx - .15, by, 1.15); g.add(wl);
+      const ul = new THREE.PointLight('#9a5cff', 2.4, 1.3, 1.8); ul.position.set(bx, by, .32); g.add(ul);       // the glow under the engine
+      const glow = new THREE.Mesh(new THREE.CircleGeometry(.5, 24), new THREE.MeshBasicMaterial({ color: '#9a5cff', transparent: true, opacity: .35, depthWrite: false })); glow.scale.set(1.8, .55, 1); glow.position.set(bx, by, .222); g.add(glow); }
+    // ---- Gus's jam jar: the real glass jar (CC0, Innerscene) with no lid, a cream label band and a big G, full of red jam gel to sit in ----
+    { const JS = 10, jarAt = V(sx, sy, sz + .05);
+      const glassM = new THREE.MeshPhysicalMaterial({ color: '#eaf6ff', roughness: .04, metalness: 0, transparent: true, opacity: .12, side: THREE.DoubleSide, depthWrite: false, clearcoat: 1, clearcoatRoughness: .05 });
+      const jamM = new THREE.MeshStandardMaterial({ color: '#8a0a1e', roughness: .22, metalness: 0, emissive: '#7a0a1c', emissiveIntensity: 1 });   // a warm glow of its own, so it reads as red jam under the lair's cyan and purple lights
+      const bandM = new THREE.MeshStandardMaterial({ color: '#efe4c8', roughness: .8 });
+      const place = jar => { jar.rotation.x = Math.PI / 2; jar.scale.setScalar(JS); jar.position.copy(jarAt); jar.traverse(o => { if (o.isMesh) o.castShadow = false; }); (LB.turn || g).add(jar); if (LB.turn) { jar.position.x -= LB.plat.x; jar.position.y -= LB.plat.y; } LB.jar = jar; };
+      // the gel cushion on top of the jam: soft rounded lumps, the shape of a seat
+      const top = new THREE.Group(); top.rotation.x = Math.PI / 2; top.scale.setScalar(JS); top.position.copy(jarAt);
+      { const dome = new THREE.Mesh(new THREE.SphereGeometry(.0335, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), jamM); dome.scale.y = .32; dome.position.y = .069; top.add(dome);   // a smooth, domed gel cushion
+        for (const [x, z, r] of [[.012, .008, .007], [-.01, .012, .006], [-.004, -.014, .0065], [.017, -.01, .005]]) { const b = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 8), jamM); b.scale.y = .5; b.position.set(x, .0755, z); top.add(b); } }   // a few soft fruit lumps in it
+      g.add(top);
+      const gLabel = new THREE.Mesh(new THREE.CylinderGeometry(.0385, .0385, .032, 32, 1, true, -Math.PI * .28, Math.PI * .56), new THREE.MeshStandardMaterial({ map: lbSign('G', 256, 256, '#4a2412', '#f1e6c6', 'bold 200px Georgia, serif'), roughness: .8, side: THREE.DoubleSide }));
+      gLabel.position.y = .04;   // the G faces out of the sidecar, toward us
+      new GLTFLoader().load('models/jamjar.glb', gl => {
+        const jar = gl.scene; let ok = 0;
+        jar.traverse(o => { if (!o.isMesh) return; const n = o.name.toLowerCase();
+          if (n.includes('lid')) o.visible = false;                         // no lid: Gus sits in it
+          else if (n.includes('glass')) { o.material = glassM; o.renderOrder = 3; ok++; }
+          else if (n.includes('label')) o.material = bandM;
+          else if (n.includes('contents') || n.includes('jam')) { o.material = jamM; o.scale.y = .98; } });
+        jar.add(gLabel); place(jar); if (top.parent) { top.removeFromParent(); place(top); }
+        if (!ok) diag('Jam jar model: glass not found');
+      }, undefined, () => {
+        // no model: a plain glass jar instead, so the sidecar is never empty
+        const jar = new THREE.Group(); jar.add(new THREE.Mesh(new THREE.CylinderGeometry(.037, .037, .085, 32, 1, true).translate(0, .0425, 0), glassM));
+        jar.add(new THREE.Mesh(new THREE.CylinderGeometry(.034, .034, .065, 28).translate(0, .0375, 0), jamM)); jar.add(gLabel); place(jar); if (top.parent) { top.removeFromParent(); place(top); } });
+    }
     // the whole turntable (platform, bike, sidecar, jar) turns slowly on its centre; the cyan glow stays put
     const turn = new THREE.Group(); turn.name = 'Lair_Turntable'; turn.position.set(C.x, C.y, 0);
     for (const o of g.children.slice(nKids)) { o.position.x -= C.x; o.position.y -= C.y; turn.add(o); }
