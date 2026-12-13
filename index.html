@@ -3700,7 +3700,7 @@ async function sndClip(name, { vol = 1, dur = 0, off = null, rate = 1 } = {}) {
 // names the voices get wrong, spelled the way they are said (every voice, every path: lines, songs, prefetching)
 // Regina, Saskatchewan: rej-EYE-na (rhymes with vagina), never re-JEE-na
 // toque (and tuque, touque): /tuːk/, rhyming with Luke, never "toke"
-function sayNames(t) { return String(t).replace(/\bRegina\b/gi, 'Rej-eye-nuh').replace(/\b(?:toque|tuque|touque)(s?)\b/gi, (m, s) => 'tooke' + s); }
+function sayNames(t) { return String(t).replace(/\bRegina\b/gi, 'Rej-eye-nuh').replace(/\b(?:toque|tuque|touque)(s?)\b/gi, (m, s) => 'tuke' + s); }   // toque rhymes with kook: spelled like 'nuke' for the voices (Kokoro also gets the exact sounds, kokoro.js)
 function speechText(text) {
   let t = tidySay(text);
   // "putter" is /ˈpʌt̬.ɚ/: Kokoro (in the browser, or the helper on the computer) gets the word's sounds set by hand;
@@ -3875,10 +3875,13 @@ function check(x) {
 // "putter", said /ˈpʌt̬.ɚ/ (PUT-er, with the t tapped like a quick d, and the r said): the word's sounds are
 // set by hand, since the British voices drop the r and the American ones sometimes say "pooter"
 let fixPutter = false;
+// "toque" (sent as "tuke") said /tuːk/, rhyming with kook: the British voices would say "tyook", so its sounds are set by hand too
+let fixToque = false;
+const TOQUE_PS = /tˈ?j?ˈ?(?:uː|u|ʊ|ju)k/g;
 const PUTTER_PS = /pˈ?ʌ[tɾ](?:əɹ|ɚ|ə)/g;
 function patchPutter() {
   const t0 = tts.tokenizer; if (typeof t0 !== 'function' || t0.__putter) return;
-  const px = new Proxy(t0, { apply(target, self, args) { if (fixPutter && typeof args[0] === 'string') args[0] = args[0].replace(PUTTER_PS, 'pˈʌɾəɹ'); return Reflect.apply(target, self, args); } });
+  const px = new Proxy(t0, { apply(target, self, args) { if (typeof args[0] === 'string') { if (fixPutter) args[0] = args[0].replace(PUTTER_PS, 'pˈʌɾəɹ'); if (fixToque) args[0] = args[0].replace(TOQUE_PS, 'tˈuk'); } return Reflect.apply(target, self, args); } });
   px.__putter = true; tts.tokenizer = px;
 }
 function patch() {
@@ -3922,8 +3925,8 @@ async function handle(m) {
     } else if (m.type === 'say') {
       const parts = m.parts.filter(p => p.w > 0), main = parts.slice().sort((a, b) => b.w - a.w)[0].id;
       current = parts.length > 1 ? await blend(parts) : null;
-      fixPutter = /putter/i.test(m.text);
-      const a = await tts.generate(m.text, { voice: main, speed: m.speed }); fixPutter = false;
+      fixPutter = /putter/i.test(m.text); fixToque = /\btukes?\b/i.test(m.text);
+      const a = await tts.generate(m.text, { voice: main, speed: m.speed }); fixPutter = fixToque = false;
       current = null;
       const data = new Float32Array(a.audio);
       postMessage({ type: 'audio', id: m.id, data, sr: a.sampling_rate || 24000, blended: parts.length > 1 ? blendWorks : null }, [data.buffer]);
