@@ -15258,10 +15258,10 @@ function frame() {
 // ============================================================================
 function placeStart() {
   const h = ottawaNow().hf;
-  WEN.sit(1.62, 1.6, Math.PI / 2, .55); WEN.take('book', 1);
+  WEN.sit(1.62, 1.6, Math.PI / 2, .55);         // empty-handed: anything they need, they fetch
   GUS.setPlace(2.6, 3.0, Math.PI * .9);
   REF.fridgeTarget = 0; REF.tubTarget = 0; REF.bubbleTarget = 0;
-  if (h >= 7 && h < 9.5) { WEN.putBack('book'); WEN.stand(); WEN.setPlace(1.6, 5.3, Math.PI); }
+  if (h >= 7 && h < 9.5) { WEN.stand(); WEN.setPlace(1.6, 5.3, Math.PI); }
 }
 function init() {
   buildMaterials(); buildPropMaterials(); rand = mulberry32(1974);
