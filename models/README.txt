@@ -3,3 +3,5 @@ scone.glb  - the giant biscuit in the "Crumbs of Thunder" daydream. Supplied by 
 notes.glb  - the musical notes that circle the biscuit. Supplied by Stephen (Sketchfab "Musical Symbols / Notes", CC0 public domain),
              trimmed to just the shapes; the show paints them gold.
 
+
+jamjar.glb - "Jam jar with twist-off lid" by Innerscene Corp (innerscene.com), CC0 1.0 (public domain). Used without its lid as Gus's sidecar in the lair.
