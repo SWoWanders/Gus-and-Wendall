@@ -9241,6 +9241,7 @@ function buildLairScene(g) {
     // ---- Wendell's super rock-motorbike and Gus's jam-jar sidecar ----
     // proportions from a real motorcycle (wheels 1.85 apart, 0.86 across), every part made of faceted rocks;
     // the headlight is a rock slab with a light-purple glowing W set into it, and a purple glow under the engine
+    const nBike = g.children.length, DECK = .216;   // everything from here on (the bike and sidecar) stands on the platform's deck, not the floor
     const bk = P('Lair_RockBike'), bx = C.x, by = C.y + .3, rnd = lbRand(1867);
     const RK = ['#6f6a62', '#7f786d', '#5f5a54', '#8a8072', '#6a5f55', '#776e64'].map((c, i) => { const m = new THREE.MeshStandardMaterial({ color: c, roughness: .95, metalness: 0, flatShading: true }); m.name = 'LairBikeRock' + i; return m; });
     const rk = () => RK[(rnd() * RK.length) | 0];
@@ -9324,9 +9325,9 @@ function buildLairScene(g) {
       beam.rotation.z = Math.PI / 2;   // the wide end reaching forward beam.position.set(front - .58, by, hz - .05); g.add(beam);
       const wl = new THREE.PointLight('#c9a6ff', 1.4, 2.2, 1.6); wl.position.set(fx - .3, by, 1.22); g.add(wl);
       const ul = new THREE.PointLight('#9a5cff', 2.4, 1.3, 1.8); ul.position.set(bx, by, .32); g.add(ul);       // the glow under the engine
-      const glow = new THREE.Mesh(new THREE.CircleGeometry(.5, 24), new THREE.MeshBasicMaterial({ color: '#9a5cff', transparent: true, opacity: .35, depthWrite: false })); glow.scale.set(1.8, .55, 1); glow.position.set(bx, by, .222); g.add(glow); }
+      const glow = new THREE.Mesh(new THREE.CircleGeometry(.5, 24), new THREE.MeshBasicMaterial({ color: '#9a5cff', transparent: true, opacity: .35, depthWrite: false })); glow.scale.set(1.8, .55, 1); glow.position.set(bx, by, .222 - DECK + .002); g.add(glow); }
     // ---- Gus's jam jar: the real glass jar (CC0, Innerscene) with no lid, a cream label band and a big G, full of red jam gel to sit in ----
-    { const JS = 10, jarAt = V(sx, sy, sz + .05);
+    { const JS = 10, jarAt = V(sx, sy, sz + .05 + DECK);
       const glassM = new THREE.MeshPhysicalMaterial({ color: '#eaf6ff', roughness: .04, metalness: 0, transparent: true, opacity: .12, side: THREE.DoubleSide, depthWrite: false, clearcoat: 1, clearcoatRoughness: .05 });
       const jamM = new THREE.MeshStandardMaterial({ color: '#8a0a1e', roughness: .22, metalness: 0, emissive: '#7a0a1c', emissiveIntensity: 1 });   // a warm glow of its own, so it reads as red jam under the lair's cyan and purple lights
       const bandM = new THREE.MeshStandardMaterial({ color: '#efe4c8', roughness: .8 });
@@ -9353,7 +9354,7 @@ function buildLairScene(g) {
     }
     // the whole turntable (platform, bike, sidecar, jar) turns slowly on its centre; the cyan glow stays put
     const turn = new THREE.Group(); turn.name = 'Lair_Turntable'; turn.position.set(C.x, C.y, 0);
-    for (const o of g.children.slice(nKids)) { o.position.x -= C.x; o.position.y -= C.y; turn.add(o); }
+    for (const [i, o] of g.children.slice(nKids).entries()) { o.position.x -= C.x; o.position.y -= C.y; if (nKids + i >= nBike) o.position.z += DECK; turn.add(o); }
     g.add(turn); LB.turn = turn; let last = 0;
     const spin = () => { const now = performance.now(), dt = last ? Math.min(.1, (now - last) / 1000) : 0; last = now; turn.rotation.z += dt * .18; };   // about one turn every 35 seconds
     { let hooked = null; turn.traverse(o => { if (!hooked && o.isMesh) hooked = o; }); if (hooked) { hooked.frustumCulled = false; hooked.onBeforeRender = spin; } }
