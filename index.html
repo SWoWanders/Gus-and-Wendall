@@ -9282,7 +9282,8 @@ function buildLairScene(g) {
     bk.sphere([bx + .38, by, 1.08], .25, LB.saddle = LB.saddle || mat('LairSaddle', '#6b3a1e', .55, 0), { scale: [1.35, .82, .32], segs: 18, rings: 10 });
     bk.sphere([bx + .62, by, 1.13], .14, LB.saddle, { scale: [1, 1, .55], segs: 14, rings: 8 });
     // the headlight: a big flat rock slab facing forward, the W glowing in it (added below)
-    rock([fx + .21, by, 1.13], .25, [.45, 1.15, .95], RK[1]);
+    // (a ring of rough rocks frames the flat headlight plate, so it still looks like part of the rock machine)
+    for (let k = 0; k < 14; k++) { const a = k / 14 * Math.PI * 2; rock([fx + .25, by + Math.cos(a) * .27, 1.15 + Math.sin(a) * .23], .07, [1.2, 1, 1]); }
     // ---- the sidecar (toward us): a rock cradle on its own rock wheel, joined to the bike by two stone beams ----
     const sx = bx + .2, sy = by - .8, sz = .5;
     for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2; rock([sx + Math.cos(a) * .44, sy + Math.sin(a) * .44, sz], .1, [1.2, 1.2, .8]); }
@@ -9292,14 +9293,22 @@ function buildLairScene(g) {
     wheel(sx + .25, sy - .52, .33, .32, .2);
     chain([sx + .25, sy - .42, .33], [sx + .1, sy - .32, sz - .05], .06, 2);
     bk.build(null, { parent: g });
-    // the glowing W, set into the headlight slab: a darker purple groove, with the bright letter just inside it
-    { const W = new THREE.Shape(), pts = [[-.5, .5], [-.31, .5], [-.19, -.06], [-.08, .34], [.08, .34], [.19, -.06], [.31, .5], [.5, .5], [.29, -.5], [.12, -.5], [0, -.12], [-.12, -.5], [-.29, -.5]];
-      pts.forEach(([x, y], i) => i ? W.lineTo(x, y) : W.moveTo(x, y)); W.closePath();
-      const basis = new THREE.Matrix4().makeBasis(V(0, -1, 0), V(0, 0, 1), V(-1, 0, 0));
-      const mk = (sz, depth, m, dx) => { const ge = new THREE.ExtrudeGeometry(W, { depth, bevelEnabled: true, bevelThickness: .006, bevelSize: .006, bevelSegments: 2 }); ge.scale(sz, sz, 1); ge.applyMatrix4(basis); const me = new THREE.Mesh(ge, m); me.position.set(fx + .21 - dx, by, 1.15); g.add(me); return me; };
-      mk(.36, .02, new THREE.MeshStandardMaterial({ color: '#2a1c3a', roughness: .9 }), .135);                          // the groove cut into the rock
-      mk(.31, .02, new THREE.MeshStandardMaterial({ color: '#c9a3ff', emissive: '#9d6bff', emissiveIntensity: 1.25, roughness: .35 }), .142);   // the glowing letter, light purple
-      const wl = new THREE.PointLight('#c9a6ff', 2.2, 2.2, 1.6); wl.position.set(fx - .15, by, 1.15); g.add(wl);
+    // the headlight: a flat stone plate with the W cut right into it; the glowing letter sits at the bottom of the cut
+    { const pts = [[-.5, .5], [-.31, .5], [-.19, -.06], [-.08, .34], [.08, .34], [.19, -.06], [.31, .5], [.5, .5], [.29, -.5], [.12, -.5], [0, -.12], [-.12, -.5], [-.29, -.5]];
+      const wPath = (sc, P) => { pts.forEach(([x, y], i) => i ? P.lineTo(x * sc, y * sc) : P.moveTo(x * sc, y * sc)); P.closePath(); return P; };
+      const basis = new THREE.Matrix4().makeBasis(V(0, -1, 0), V(0, 0, 1), V(-1, 0, 0)), Wsz = .32, front = fx + .13;
+      // the plate: a rounded slab of stone, the W-shaped hole right through it
+      const plate = new THREE.Shape(), pw = .25, ph = .21, pr = .07;
+      plate.moveTo(-pw + pr, -ph); plate.lineTo(pw - pr, -ph); plate.quadraticCurveTo(pw, -ph, pw, -ph + pr); plate.lineTo(pw, ph - pr); plate.quadraticCurveTo(pw, ph, pw - pr, ph);
+      plate.lineTo(-pw + pr, ph); plate.quadraticCurveTo(-pw, ph, -pw, ph - pr); plate.lineTo(-pw, -ph + pr); plate.quadraticCurveTo(-pw, -ph, -pw + pr, -ph);
+      plate.holes.push(wPath(Wsz, new THREE.Path()));
+      const pg = new THREE.ExtrudeGeometry(plate, { depth: .06, bevelEnabled: true, bevelThickness: .012, bevelSize: .012, bevelSegments: 2, curveSegments: 6 }); pg.applyMatrix4(basis);
+      const pm = new THREE.Mesh(pg, RK[1]); pm.position.set(front + .06, by, 1.15); g.add(pm);
+      // the back of the cut: dark violet stone, and on it the glowing W, a little smaller than the cut so a stone lip shows all round
+      const back = new THREE.Mesh(new THREE.PlaneGeometry(.5, .42), new THREE.MeshStandardMaterial({ color: '#241634', roughness: .9 })); back.rotation.y = -Math.PI / 2; back.position.set(front + .075, by, 1.15); g.add(back);
+      const wg = new THREE.ExtrudeGeometry(wPath(Wsz * .9, new THREE.Shape()), { depth: .022, bevelEnabled: true, bevelThickness: .004, bevelSize: .004, bevelSegments: 2 }); wg.applyMatrix4(basis);
+      const wm = new THREE.Mesh(wg, new THREE.MeshStandardMaterial({ color: '#c9a3ff', emissive: '#9d6bff', emissiveIntensity: 1.25, roughness: .35 })); wm.position.set(front + .045, by, 1.15); g.add(wm);   // its face sits about 2 cm down inside the cut
+      const wl = new THREE.PointLight('#c9a6ff', 1.4, 2.2, 1.6); wl.position.set(fx - .3, by, 1.15); g.add(wl);
       const ul = new THREE.PointLight('#9a5cff', 2.4, 1.3, 1.8); ul.position.set(bx, by, .32); g.add(ul);       // the glow under the engine
       const glow = new THREE.Mesh(new THREE.CircleGeometry(.5, 24), new THREE.MeshBasicMaterial({ color: '#9a5cff', transparent: true, opacity: .35, depthWrite: false })); glow.scale.set(1.8, .55, 1); glow.position.set(bx, by, .222); g.add(glow); }
     // ---- Gus's jam jar: the real glass jar (CC0, Innerscene) with no lid, a cream label band and a big G, full of red jam gel to sit in ----
@@ -9310,8 +9319,7 @@ function buildLairScene(g) {
       const place = jar => { jar.rotation.x = Math.PI / 2; jar.scale.setScalar(JS); jar.position.copy(jarAt); jar.traverse(o => { if (o.isMesh) o.castShadow = false; }); (LB.turn || g).add(jar); if (LB.turn) { jar.position.x -= LB.plat.x; jar.position.y -= LB.plat.y; } LB.jar = jar; };
       // the gel cushion on top of the jam: soft rounded lumps, the shape of a seat
       const top = new THREE.Group(); top.rotation.x = Math.PI / 2; top.scale.setScalar(JS); top.position.copy(jarAt);
-      { const dome = new THREE.Mesh(new THREE.SphereGeometry(.0335, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), jamM); dome.scale.y = .32; dome.position.y = .069; top.add(dome);   // a smooth, domed gel cushion
-        for (const [x, z, r] of [[.012, .008, .007], [-.01, .012, .006], [-.004, -.014, .0065], [.017, -.01, .005]]) { const b = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 8), jamM); b.scale.y = .5; b.position.set(x, .0755, z); top.add(b); } }   // a few soft fruit lumps in it
+      { const dome = new THREE.Mesh(new THREE.SphereGeometry(.033, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), jamM); dome.scale.y = .3; dome.position.y = .069; top.add(dome); }   // a smooth, domed gel cushion, inside the glass
       g.add(top);
       const gLabel = new THREE.Mesh(new THREE.CylinderGeometry(.0385, .0385, .032, 32, 1, true, -Math.PI * .28, Math.PI * .56), new THREE.MeshStandardMaterial({ map: lbSign('G', 256, 256, '#4a2412', '#f1e6c6', 'bold 200px Georgia, serif'), roughness: .8, side: THREE.DoubleSide }));
       gLabel.position.y = .04;   // the G faces out of the sidecar, toward us
