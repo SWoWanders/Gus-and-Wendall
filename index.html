@@ -10868,7 +10868,7 @@ function sbSprig(c, x, y, s = 1, col = '#7A9A5A') {   // a small leafy ornament 
 
 // ============================================================================
 // WENDELL'S STORYBOOKS: three real picture books on the living-room shelf. The tales are old ones (public domain):
-// fables from Aesop, retold; poems by Edward Lear (1871), Robert Louis Stevenson (1885) and Jane Taylor (1806), word for
+// fables from Aesop, retold; poems by Robert Louis Stevenson (1885) and Jane Taylor (1806), word for
 // word; and two old folk tales, retold. Each page is a picture and the words Wendell reads aloud. Gus's remarks are
 // written for each picture, so what he says always matches what is on the page.
 //   pic: a function that paints the 460 x 300 picture.  t: the words on the page.  moral: a fable's lesson, in italics.
@@ -10947,30 +10947,9 @@ const SB_BOOKS = [
         end: [['Gus', 'Now they can play AND work. Like us.']] }
     ] },
   { id: 'rhymes', title: 'Rhymes & Verses', sub: 'Old poems for little listeners', cloth: '#2B4C7E', clothDark: '#1E385E', gold: '#E2C46A',
-    cover: c => { sbSky(c, 'night'); sbStars(c, 30, 4); sbAt(c, 360, 80, 1, false, () => SBC.moon(c, 'face', 34)); sbSea(c, 220, true); sbAt(c, 200, 250, 1.1, false, () => { SBC.boatBack(c); SBC.owl(c, 'guitar'); }); sbAt(c, 240, 246, .95, false, () => SBC.cat(c)); sbAt(c, 220, 254, 1.1, false, () => SBC.boat(c)); },
+    cover: c => { sbSky(c, 'night'); sbStars(c, 30, 4); sbAt(c, 350, 80, 1, false, () => SBC.moon(c, 'face', 36)); sbStar(c, 120, 70, 16); sbHills(c, '#3E5A4A', '#2E4A3E', 228); sbAt(c, 230, 262, .85, false, () => SBC.house(c)); sbAt(c, 110, 274, 1.1, false, () => SBC.cat(c, 'sit', '#E09A4B')); },
     spine: 'RHYMES & VERSES',
     stories: [
-      { id: 'owl', title: 'The Owl and the Pussy-cat', credit: 'by Edward Lear, 1871', poem: true,
-        pages: [
-          { pic: c => { sbSky(c, 'dusk'); sbCloud(c, 90, 60, .7); sbSea(c, 214); sbAt(c, 236, 262, 1.9, false, () => SBC.boatBack(c)); sbAt(c, 196, 226, 1.6, false, () => SBC.owl(c)); sbAt(c, 262, 224, 1.4, false, () => SBC.cat(c)); sbAt(c, 330, 222, 1.3, false, () => SBC.honey(c)); sbAt(c, 236, 266, 1.9, false, () => SBC.boat(c)); },
-            t: 'The Owl and the Pussy-cat went to sea\nIn a beautiful pea-green boat,\nThey took some honey, and plenty of money,\nWrapped up in a five-pound note.' },
-          { pic: c => { sbSky(c, 'night'); sbStars(c, 34, 8); sbSea(c, 216, true); sbAt(c, 236, 262, 1.9, false, () => SBC.boatBack(c)); sbAt(c, 180, 218, 1.6, false, () => SBC.owl(c, 'guitar')); sbAt(c, 286, 226, 1.4, true, () => SBC.cat(c)); sbAt(c, 236, 266, 1.9, false, () => SBC.boat(c)); },
-            t: 'The Owl looked up to the stars above,\nAnd sang to a small guitar,\n"O lovely Pussy! O Pussy, my love,\nWhat a beautiful Pussy you are,\n    You are,\n    You are!\nWhat a beautiful Pussy you are!"' },
-          { pic: c => { sbSky(c, 'night'); sbStars(c, 20, 2); sbAt(c, 370, 70, 1, false, () => SBC.moon(c, 'full', 30)); sbSea(c, 216, true); sbAt(c, 226, 262, 1.9, false, () => SBC.boatBack(c)); sbAt(c, 190, 226, 1.6, false, () => SBC.owl(c)); sbAt(c, 262, 226, 1.4, true, () => SBC.cat(c)); sbAt(c, 226, 266, 1.9, false, () => SBC.boat(c)); },
-            t: 'Pussy said to the Owl, "You elegant fowl!\nHow charmingly sweet you sing!\nO let us be married! too long we have tarried:\nBut what shall we do for a ring?"' },
-          { pic: c => { sbSky(c, 'dusk'); sbHills(c, '#B5C97A', '#9AB668', 222); sbAt(c, 90, 250, 1.1, false, () => SBC.bongtree(c)); sbAt(c, 380, 246, .8, false, () => SBC.bongtree(c)); sbAt(c, 230, 266, 1.6, false, () => SBC.pig(c, 'ring')); },
-            t: 'They sailed away, for a year and a day,\nTo the land where the Bong-tree grows,\nAnd there in a wood a Piggy-wig stood\nWith a ring at the end of his nose,\n    His nose,\n    His nose,\nWith a ring at the end of his nose.' },
-          { pic: c => { sbSky(c, 'day'); sbShape(c, sbS([[-20, 320], [-20, 230], [140, 150], [260, 170], [480, 236], [480, 320]], false), '#9DBB66', { lw: 1.6 }); sbAt(c, 170, 172, 1.25, false, () => SBC.turkey(c)); sbAt(c, 280, 222, 1.1, true, () => SBC.owl(c)); sbAt(c, 330, 232, 1, true, () => SBC.cat(c)); },
-            t: '"Dear Pig, are you willing to sell for one shilling\nYour ring?" Said the Piggy, "I will."\nSo they took it away, and were married next day\nBy the Turkey who lives on the hill.' },
-          { pic: c => { sbSky(c, 'night'); sbStars(c, 26, 5); sbAt(c, 360, 70, 1, false, () => SBC.moon(c, 'face', 32)); sbSea(c, 196, true); sbShape(c, sbS([[-20, 320], [-20, 240], [200, 226], [480, 246], [480, 320]], false), '#E8D4A0', { lw: 1.6 }); sbAt(c, 200, 270, 1.4, false, () => SBC.owl(c, 'dance')); sbAt(c, 260, 270, 1.25, true, () => SBC.cat(c, 'dance')); },
-            t: 'They dined on mince, and slices of quince,\nWhich they ate with a runcible spoon;\nAnd hand in hand, on the edge of the sand,\nThey danced by the light of the moon,\n    The moon,\n    The moon,\nThey danced by the light of the moon.' }],
-        gus: [[0, ['A pea-green boat! That is my second favourite colour of boat.', 'What is your first?', 'Jam-coloured.'], ['Why do they need money on a boat?', 'For shopping, I suppose. Wherever they land.']],
-          [1, ['An owl playing a guitar! Can owls really do that?', 'Not in real life. Only in poems.'], ['Wendell, you should sing that part. With the ukulele!']],
-          [2, ['They are getting MARRIED? On a boat?', 'They need a ring first. Listen.']],
-          [3, ['A pig with a ring on his NOSE! Silly pig.'], ['What is a Bong-tree?', 'Nobody knows. Mr. Lear made it up. That is the fun of it.']],
-          [4, ['One shilling for a ring? That is a bargain.', 'A very good bargain.'], ['The turkey is wearing a top hat! He looks so important.']],
-          [5, ['What is a runcible spoon?', 'Another word Mr. Lear made up. Some say it is a spoon with a fork on the end.', 'A spork! They ate with a spork!'], ['Aww. Dancing by the moon. That is nice.']]],
-        end: [['Wendell', 'Edward Lear loved to make up words. Bong-tree. Runcible. Piggy-wig.'], ['Gus', 'I am going to make up a word. Jamtastic.'], ['Wendell', 'That one might already exist.']] },
       { id: 'shadow', title: 'My Shadow', credit: 'by Robert Louis Stevenson, 1885', poem: true,
         pages: [
           { pic: c => { sbRoom(c, '#E6D3AE', '#A07048'); sbAt(c, 300, 230, 1.3, false, () => SBC.bed(c)); sbAt(c, 70, 194, 1.1, false, () => SBC.candle(c)); sbAt(c, 230, 186, 2.1, false, () => SBC.child(c, 'stand', { shadow: '#5A4A6A' })); sbAt(c, 160, 236, 1.6, false, () => SBC.child(c, 'jump')); sbShape(c, sbP([[30, 196], [110, 196], [110, 230], [30, 230]]), '#9B6B3E', { lw: 1.4 }); },
