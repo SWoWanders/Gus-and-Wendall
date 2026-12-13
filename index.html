@@ -2635,6 +2635,11 @@ class Puppet {
     }
     return pen;
   }
+  // elbows out to the side, never tucked in across the front: the elbow should be at least `out` wider than the shoulder
+  elbowIn(A, side, out = 0) {
+    const inv = _bodyInv.copy(this.torso.matrixWorld).invert(), sp = _bodyA.setFromMatrixPosition(A.sh.matrixWorld).applyMatrix4(inv), ep = _bodyB.setFromMatrixPosition(A.el.matrixWorld).applyMatrix4(inv);
+    return Math.max(0, sp.x * side + out - ep.x * side) ** 2;
+  }
   reachIK() { this.reachSolve('reach', false); this.reachSolve('reach2', !!(this.reach && this.reach.on)); }
   reachSolve(key, lockTorso) {
     const R = this[key], now = performance.now(), dt = Math.min(.1, (now - (this[key + 'T'] || now)) / 1000); this[key + 'T'] = now;
@@ -2656,7 +2661,7 @@ class Puppet {
       if ((!lockTorso && (a[0] < 0 || a[0] > .75)) || a[4] > .05 || a[4] < -2.4) return 1e9;
       apply(a); p.copy(tip).applyMatrix4(A.wr.matrixWorld); o.setFromMatrixPosition(A.wr.matrixWorld);
       d.copy(p).sub(o).normalize();
-      return p.distanceToSquared(R.target) + (R.wantW || .0006) * (1 - d.dot(want)) + .00008 * a[0] * a[0] + 40 * this.bodyHit(A);
+      return p.distanceToSquared(R.target) + (R.wantW || .0006) * (1 - d.dot(want)) + .00008 * a[0] * a[0] + 40 * this.bodyHit(A) + (R.elbowW ?? 1.5) * this.elbowIn(A, R.side, R.elbowOut || 0);
     };
     const descend = (a, big) => { let e0 = err(a); for (let step = big ? .25 : .05; step > .003; step *= .5) for (let it = 0; it < 2; it++) for (let i = 1; i < 6; i++) for (const sg of [1, -1]) { a[i] += sg * step; const e = err(a); if (e < e0) e0 = e; else a[i] -= sg * step; } return e0; };
     let best = ang, e0 = descend(ang, !this[key + 'Ang']);
@@ -11278,7 +11283,7 @@ function sbHands() {
   for (const side of [1, -1]) {
     const h = SBR.hand[side]; if (!h) continue; const k = side === 1 ? 'reach' : 'reach2', pt = typeof h === 'function' ? h() : h;
     const w = SBR.rig.localToWorld(pt.clone()), inward = pt.x > 0 ? -1 : 1, want = SBR.rig.localToWorld(V(inward, .15, -.7).add(V(0, 0, 0))).sub(SBR.rig.localToWorld(V(0, 0, 0))).normalize();
-    if (!WEN[k] || !WEN[k].on) WEN[k] = { side, on: true, grip: .7, target: w, lean: .08, want, wantW: .0015 }; else { WEN[k].target.copy(w); WEN[k].lean = .08; WEN[k].want = want; WEN[k].wantW = .0015; }
+    if (!WEN[k] || !WEN[k].on) WEN[k] = { side, on: true, grip: .7, target: w, lean: .08, want, wantW: .0015, elbowOut: .065, elbowW: 10 }; else Object.assign(WEN[k], { lean: .08, want, wantW: .0015, elbowOut: .065, elbowW: 10 }), WEN[k].target.copy(w);
   }
 }
 const sbHoldL = () => V(-SBR.W + .012, -.035, SBR.tl + .005);
