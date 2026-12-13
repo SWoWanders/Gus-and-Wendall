@@ -11283,7 +11283,7 @@ function sbHands() {
   for (const side of [1, -1]) {
     const h = SBR.hand[side]; if (!h) continue; const k = side === 1 ? 'reach' : 'reach2', pt = typeof h === 'function' ? h() : h;
     const w = SBR.rig.localToWorld(pt.clone()), inward = pt.x > 0 ? -1 : 1, want = SBR.rig.localToWorld(V(inward, .15, -.7).add(V(0, 0, 0))).sub(SBR.rig.localToWorld(V(0, 0, 0))).normalize();
-    if (!WEN[k] || !WEN[k].on) WEN[k] = { side, on: true, grip: .7, target: w, lean: .08, want, wantW: .0015, elbowOut: .065, elbowW: 10 }; else Object.assign(WEN[k], { lean: .08, want, wantW: .0015, elbowOut: .065, elbowW: 10 }), WEN[k].target.copy(w);
+    if (!WEN[k] || !WEN[k].on) WEN[k] = { side, on: true, grip: .7, target: w, lean: .08, want, wantW: .0015, elbowOut: .025, elbowW: 10 }; else Object.assign(WEN[k], { lean: .08, want, wantW: .0015, elbowOut: .025, elbowW: 10 }), WEN[k].target.copy(w);
   }
 }
 const sbHoldL = () => V(-SBR.W + .012, -.035, SBR.tl + .005);
@@ -13355,8 +13355,15 @@ async function cupboardDoor(p, open) {
   await sleep(200);
 }
 // picking something up: the right hand goes to the thing itself, closes on it, and only then is it taken
+// turn to face a spot (in the room) before reaching for it, and wait until the turn is done
+async function faceFirst(p, x, y) {
+  if (p.posture !== 'stand' || Math.hypot(x - p.pos().x, y - p.pos().y) < .08) return;
+  p.faceToward(x, y); const t0 = performance.now();
+  while (performance.now() - t0 < 900 && Math.abs(Math.atan2(Math.sin(p.heading - p.headingTarget), Math.cos(p.heading - p.headingTarget))) > .06) await sleep(50);
+}
 async function takeWithHand(p, key) {
   const it = ITEMS[key]; if (!it) return;
+  if (it.obj.visible !== false && !it.holder) { const v = root.worldToLocal(it.obj.getWorldPosition(V())); await faceFirst(p, v.x, v.y); }
   if (it.obj.visible !== false) { const v = root.worldToLocal(it.obj.getWorldPosition(V())); const box = new THREE.Box3().setFromObject(it.obj), h = Math.min(.25, box.max.y - box.min.y);
     await touchOn(p, 1, v.add(V(0, 0, h * (GRIP_AT[key] != null ? GRIP_AT[key] : .5))), { ms: 650, grip: .8 }); touchOff(p, 1); }
   p.take(key, 1); SFX.click();
@@ -13365,6 +13372,7 @@ async function takeWithHand(p, key) {
 function homeLocal(key) { const it = ITEMS[key], hp = it.home.pos.clone(); if (it.home.parent) { it.home.parent.updateWorldMatrix(true, false); hp.applyMatrix4(it.home.parent.matrixWorld); } return root.worldToLocal(hp); }
 async function putWithHand(p, key, pt, place) {
   const sd = p.holding[1] === key ? 1 : p.holding[-1] === key ? -1 : 0, here = p.pos();
+  await faceFirst(p, pt.x, pt.y);
   if (!sd || Math.hypot(pt.x - here.x, pt.y - here.y) > .95) { p.play('reach'); await sleep(450); place(); return; }
   const box = new THREE.Box3().setFromObject(ITEMS[key].obj), h = Math.min(.25, box.max.y - box.min.y);
   await touchOn(p, sd, pt.clone().add(V(0, 0, h * (GRIP_AT[key] != null ? GRIP_AT[key] : .5) + .01)), { ms: 650, grip: .8 });
