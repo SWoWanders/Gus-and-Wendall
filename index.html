@@ -853,7 +853,8 @@ function buildBookcase() {
   const comps = levels.slice(0, -1).map((z, i) => [z + .03, levels[i + 1]]), iy0 = y0 + t, iy1 = y1 - t;
   let [zb, zt] = comps[0]; fillBooks(books, xb, iy0, iy1, zb, zt);
   [zb, zt] = comps[1]; fillBooks(books, xb, iy0 + .55, iy1, zb, zt);          // fish bowl lives at the left of this shelf
-  [zb, zt] = comps[2]; fillBooks(books, xb, iy0 + .5, iy1, zb, zt);
+  [zb, zt] = comps[2]; fillBooks(books, xb, iy0 + .5, iy1 - .26, zb, zt);   // the storybooks (storyread.js) and the Big Book of Art stand at the end
+  const storyZ = zb;
   for (const [vy, hgt, m] of [[iy0 + .12, .24, M.CeramicOrange], [iy0 + .3, .16, M.CeramicAvocado]]) { deco.cyl([xb - .15, vy, zb + hgt / 2], .05, hgt, m, { segs: 20, r2: .03 }); deco.sphere([xb - .15, vy, zb + hgt * .35], .07, m, { scale: [1, 1, .8] }); }
   [zb, zt] = comps[3]; fillBooks(books, xb, iy0, iy1, zb, zt);
   [zb, zt] = comps[4]; fillBooks(books, xb, iy0 + .55, iy1, zb, zt);
@@ -888,6 +889,7 @@ function buildBookcase() {
     .box([.004, 0, 0], [.148, .029, .208], M.Pages).box([-.081, 0, .06], [.002, .03, .012], M.Gold).box([-.081, 0, -.06], [.002, .03, .012], M.Gold)
     .build('props', { loc: [xb - .12, iy0 + .7, comps[3][0] + .11] });
   regItem('book', bk, "Wendell's book");
+  buildStorybooks(xb, storyZ);   // storyread.js: Wendell's three picture books
   buildLairBits();       // lair.js: the beaver bookend lever, and the button behind the shelves
 }
 
@@ -2289,7 +2291,14 @@ const GRIP_YAW = { book: Math.PI / 2, carrot: Math.PI / 2 };
 // rest ON it. Gus's legs are short, so he sits like a small child: back to the cushions, legs straight out along the seat.
 // Wendell's are long, so he sits forward with his knees just past the edge, shins hanging down the front, and leans back a little.
 const SOFA_SEAT = { front: 1.94, top: .55, y0: 1.12, y1: 2.88 };
+const CHAIR_SEAT = { x: 3.25, y: .75, h: -147 * Math.PI / 180, front: .44, top: .55 };   // the teal lounge chair (p3: buildSeating, turned -147°)
 function seatFit(p, x, y, heading, seatZ) {
+  { const C = CHAIR_SEAT, dh = Math.atan2(Math.sin(heading - C.h), Math.cos(heading - C.h));
+    if (Math.abs(dh) < .25 && Math.hypot(x - C.x, y - C.y) < .4 && Math.abs(seatZ - C.top) < .06) {
+      const s = p.s, fx = Math.sin(C.h), fy = -Math.cos(C.h), z = C.top + s.legR + .006, d = p.name === 'Gus' ? .02 : C.front + s.legR + .015 - s.thigh;
+      const pose = p.name === 'Gus' ? { hipX: -1.57, knX: 0, anX: -.47, torsoX: 0, shX: 0, shY: .05, elX: -.8 } : { hipX: -1.55, knX: 1.47, torsoX: -.25, shX: .25, shY: .22, shZ: -.5, elX: -1.3 };
+      return { ...pose, x: C.x + fx * d, y: C.y + fy * d, z };
+    } }
   if (Math.abs(heading - Math.PI / 2) > .25 || Math.abs(x - 1.62) > .2 || Math.abs(seatZ - .55) > .05 || y < SOFA_SEAT.y0 || y > SOFA_SEAT.y1) return null;
   const s = p.s, z = SOFA_SEAT.top + s.legR + .006;
   if (p.name === 'Gus') return { x: 1.63, z, hipX: -1.57, knX: 0, anX: -.47, torsoX: 0, shX: 0, shY: .05, elX: -.8 };
@@ -2451,7 +2460,7 @@ class Puppet {
     this.standAt = standAt || [x + Math.sin(heading) * .45, y - Math.cos(heading) * .45];
     // the sofa: settle properly on top of the cushion (see seatFit), not sunk into it
     const fit = this.fit = seatFit(this, x, y, heading, seatZ);
-    if (fit) this.root.position.set(fit.x, y, fit.z - this.s.hipH); else this.root.position.set(x, y, Math.max(0, seatZ - this.s.hipH));
+    if (fit) this.root.position.set(fit.x, fit.y ?? y, fit.z - this.s.hipH); else this.root.position.set(x, y, Math.max(0, seatZ - this.s.hipH));
     // the body arrives seated, so the legs arrive folded too (no sweeping down through the cushion on the way)
     for (const side of [-1, 1]) { this.cur['hipX' + side] = fit ? fit.hipX : -1.45; this.cur['knX' + side] = fit ? fit.knX : 1.4; } }
   stand() { if (this.posture === 'stand') return; this.fit = null; const wasSit = this.posture === 'sit'; this.posture = 'stand'; this.root.position.z = this.standZ || 0;
@@ -2633,7 +2642,7 @@ class Puppet {
       if ((!lockTorso && (a[0] < 0 || a[0] > .75)) || a[4] > .05 || a[4] < -2.4) return 1e9;
       apply(a); p.copy(tip).applyMatrix4(A.wr.matrixWorld); o.setFromMatrixPosition(A.wr.matrixWorld);
       d.copy(p).sub(o).normalize();
-      return p.distanceToSquared(R.target) + .0006 * (1 - d.dot(want)) + .00008 * a[0] * a[0];
+      return p.distanceToSquared(R.target) + (R.wantW || .0006) * (1 - d.dot(want)) + .00008 * a[0] * a[0];
     };
     const descend = (a, big) => { let e0 = err(a); for (let step = big ? .25 : .05; step > .003; step *= .5) for (let it = 0; it < 2; it++) for (let i = 1; i < 6; i++) for (const sg of [1, -1]) { a[i] += sg * step; const e = err(a); if (e < e0) e0 = e; else a[i] -= sg * step; } return e0; };
     let best = ang, e0 = descend(ang, !this[key + 'Ang']);
@@ -3221,7 +3230,7 @@ const LAUGH = {
   chance(L) {
     if (this.vol() <= 0 || this.mode === 'none' || !L || !L.say) return 0;
     const e = L.e || emoFor(L.say);
-    if (e === 'sorry' || e === 'worried' || L.lesson) return 0;
+    if (e === 'sorry' || e === 'worried' || L.lesson || L.reading) return 0;
     const since = performance.now() - this.lastT;
     if (since < 12000) return 0;
     if (L.joke) return since < 20000 ? .5 : .9;
@@ -4824,7 +4833,7 @@ function buildArtCorner() {
   buildBinders();
   // "The Big Book of Art" on the living-room bookcase
   const bk = new Part('Art_Book'); bk.box([0, 0, .15], [.24, .045, .3], mat('ArtBookCover', '#7A2E5E', .55)); bk.box([0, .0235, .15], [.2, .002, .26], mat('ArtBookGold', '#D8B24A', .4, .6));
-  regItem('art_book', bk.build('props', { loc: [4.22, 1.2, .935] }), 'The Big Book of Art');
+  regItem('art_book', bk.build('props', { loc: [4.22, 1.11, .935] }), 'The Big Book of Art');
   buildMagicFrame(); blankPaper();
 }
 function buildMagicFrame() {
@@ -8228,6 +8237,12 @@ async function previewLoop(kind) {
         await performLine({ who: 'Gus', say: 'Minty!', e: 'excited' });
         await Promise.all([goTo(GUS, 'sofa2'), sleep(600).then(() => goTo(WEN, 'sofa1'))]); } catch (e) { diag('Preview recovered from: ' + (e && e.message)); } await sleep(3000); }
   }
+  if (kind === 'reading') {   // ?preview=reading (&book=aesop|rhymes|fairy &story=lion): Reading Time, over and over
+    previewWake(); diag('Preview: Reading Time, over and over'); await sleep(1500);
+    const q = new URLSearchParams(location.search), bq = q.get('book'), sq = q.get('story');
+    for (;;) { try { if (bq) SBR.force = { book: bq, story: sq };
+        await readingTime(); } catch (e) { diag('Preview recovered from: ' + (e && e.message)); } putterCleanup(); await sleep(3000); }
+  }
   if (kind === 'idle') { previewWake(); for (;;) await sleep(60000); }      // ?preview=idle: the flat, awake, nothing scheduled (for trying things out)
   if (kind === 'handshake') {   // ?preview=handshake: the end of a chess game (both stand up from their seats, then shake hands), over and over
     previewWake(); await sleep(1500);
@@ -10369,6 +10384,1097 @@ async function famNightBit() {
 }
 
 // ============================================================================
+// STORYBOOK ART. The pictures and pages in Wendell's three storybooks are painted right here, on canvases, in an
+// old picture-book style: watercolour washes with brown ink lines on cream paper. Nothing is downloaded.
+// Every picture is a little scene, 460 x 300, built from the characters below (each stands on y = 0, facing right).
+// ============================================================================
+const SB_INK = '#3B2A1E', SB_TAU = Math.PI * 2;
+let SB_GRAIN = null, sbK = 1;
+function sbGrain() {
+  if (SB_GRAIN) return SB_GRAIN; const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), d = x.createImageData(128, 128); let s = 7;
+  const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < d.data.length; i += 4) { const v = 185 + r() * 70; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; }
+  x.putImageData(d, 0, 0); return (SB_GRAIN = c);
+}
+function sbRand(seed) { let s = seed * 9301 + 49297; return () => ((s = (s * 16807) % 2147483647) / 2147483647); }
+// a shape: a wash of colour (with a little paper grain and a darker edge where the paint pooled), then an ink line
+function sbShape(c, path, fill, o = {}) {
+  const lw = (o.lw || 2.3) / sbK;
+  c.beginPath(); path(c);
+  if (fill) {
+    c.save(); c.globalAlpha = o.alpha ?? 1; c.fillStyle = fill; c.fill(); c.clip();
+    c.globalAlpha = .24; c.globalCompositeOperation = 'multiply'; c.fillStyle = c.createPattern(sbGrain(), 'repeat'); c.fillRect(-3000, -3000, 6000, 6000);
+    c.globalAlpha = .16; c.lineWidth = 7 / sbK; c.strokeStyle = '#000'; c.stroke();
+    c.restore();
+  }
+  if (o.ink !== false) { c.save(); c.globalAlpha = o.inkA ?? 1; c.lineWidth = lw; c.strokeStyle = o.inkC || SB_INK; c.lineJoin = 'round'; c.lineCap = 'round'; c.stroke(); c.restore(); }
+}
+const sbE = (x, y, rx, ry, r = 0) => c => c.ellipse(x, y, Math.abs(rx), Math.abs(ry), r, 0, SB_TAU);
+const sbC = (x, y, r) => c => c.arc(x, y, r, 0, SB_TAU);
+const sbP = (pts, close = true) => c => { c.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) c.lineTo(pts[i][0], pts[i][1]); if (close) c.closePath(); };
+// a smooth closed (or open) curve through the points
+const sbS = (pts, close = true) => c => {
+  const n = pts.length, P = i => pts[close ? (i + n) % n : Math.max(0, Math.min(n - 1, i))];
+  c.moveTo(P(0)[0], P(0)[1]);
+  for (let i = 0; i < (close ? n : n - 1); i++) {
+    const p0 = P(i - 1), p1 = P(i), p2 = P(i + 1), p3 = P(i + 2);
+    c.bezierCurveTo(p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6, p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6, p2[0], p2[1]);
+  }
+  if (close) c.closePath();
+};
+function sbLine(c, pts, w = 2.3, col = SB_INK, smooth = true) { c.save(); c.beginPath(); (smooth ? sbS(pts, false) : sbP(pts, false))(c); c.lineWidth = w / sbK; c.strokeStyle = col; c.lineCap = 'round'; c.lineJoin = 'round'; c.stroke(); c.restore(); }
+function sbDot(c, x, y, r, col = SB_INK) { c.beginPath(); c.arc(x, y, r, 0, SB_TAU); c.fillStyle = col; c.fill(); }
+// draw a character: at (x, y) on the ground, scale s, facing right (or left with flip)
+function sbAt(c, x, y, s, flip, f) { const k0 = sbK; c.save(); c.translate(x, y); c.scale(flip ? -s : s, s); sbK = k0 * s; f(); c.restore(); sbK = k0; }
+function sbEye(c, x, y, r = 2.6, shut = false) { if (shut) sbLine(c, [[x - r * 1.3, y - r * .2], [x, y + r * .6], [x + r * 1.3, y - r * .2]], 1.8); else { sbDot(c, x, y, r); sbDot(c, x + r * .35, y - r * .35, r * .32, '#fff'); } }
+function sbZ(c, x, y, s = 1) { c.save(); c.fillStyle = SB_INK; c.font = `italic 700 ${16 * s}px Georgia, serif`; c.fillText('z', x, y); c.font = `italic 700 ${22 * s}px Georgia, serif`; c.fillText('z', x + 12 * s, y - 14 * s); c.font = `italic 700 ${28 * s}px Georgia, serif`; c.fillText('Z', x + 26 * s, y - 32 * s); c.restore(); }
+
+// ---------------- backgrounds ----------------
+function sbSky(c, kind = 'day') {
+  const G = { day: ['#B9DCEF', '#F6F0DA'], dusk: ['#E9A46F', '#F6E1B4'], night: ['#18224A', '#3E4A7C'], winter: ['#CFDAE3', '#F1F1EC'], warm: ['#F2D9A8', '#F7EBCF'] }[kind] || ['#B9DCEF', '#F6F0DA'];
+  const g = c.createLinearGradient(0, 0, 0, 300); g.addColorStop(0, G[0]); g.addColorStop(1, G[1]); c.fillStyle = g; c.fillRect(0, 0, 460, 300);
+  c.save(); c.globalAlpha = .2; c.globalCompositeOperation = 'multiply'; c.fillStyle = c.createPattern(sbGrain(), 'repeat'); c.fillRect(0, 0, 460, 300); c.restore();
+}
+function sbCloud(c, x, y, s = 1, col = '#FFFFFF') { sbAt(c, x, y, s, false, () => sbShape(c, sbS([[-40, 0], [-34, -16], [-14, -24], [4, -32], [26, -22], [42, -12], [44, 2]]), col, { lw: 1.6, inkA: .55 })); }
+function sbStars(c, n, seed = 3, y1 = 170) { const r = sbRand(seed); for (let i = 0; i < n; i++) { const x = r() * 460, y = r() * y1, s = .5 + r() * 1.4; sbStar(c, x, y, 2.5 * s, '#FFF3B0', false); } }
+function sbStar(c, x, y, r, col = '#F7D54A', ink = true) { const pts = []; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * .45 : r; pts.push([x + Math.cos(a) * rr, y + Math.sin(a) * rr]); } sbShape(c, sbP(pts), col, { ink, lw: 1.4 }); }
+function sbHills(c, col1 = '#9BBF6A', col2 = '#7FA956', y = 215) {
+  sbShape(c, sbS([[-20, 320], [-20, y - 10], [90, y - 50], [220, y - 18], [330, y - 46], [480, y - 14], [480, 320]], false), col1, { lw: 1.6, inkA: .6 });
+  sbShape(c, sbS([[-20, 320], [-20, y + 20], [120, y - 4], [260, y + 18], [380, y - 2], [480, y + 14], [480, 320]], false), col2, { lw: 1.6, inkA: .6 });
+}
+function sbGround(c, col = '#8DB25E', y = 238, tufts = 14, seed = 5) {
+  sbShape(c, sbS([[-20, 320], [-20, y + 4], [150, y - 4], [310, y + 3], [480, y - 3], [480, 320]], false), col, { lw: 1.6, inkA: .6 });
+  const r = sbRand(seed); for (let i = 0; i < tufts; i++) { const x = r() * 460, yy = y + 8 + r() * 50; sbLine(c, [[x - 4, yy], [x - 6, yy - 7]], 1.4, '#4C6B2E'); sbLine(c, [[x, yy], [x, yy - 9]], 1.4, '#4C6B2E'); sbLine(c, [[x + 4, yy], [x + 6, yy - 7]], 1.4, '#4C6B2E'); }
+}
+function sbRoad(c, y = 250) { sbShape(c, sbS([[-20, y + 10], [160, y - 6], [300, y - 2], [480, y - 14], [480, y + 20], [300, y + 22], [140, y + 26], [-20, y + 40]]), '#D8C08E', { lw: 1.4, inkA: .5 }); }
+function sbSea(c, y = 215, night = false) {
+  const g = c.createLinearGradient(0, y, 0, 300); g.addColorStop(0, night ? '#2B4A78' : '#5E9CC4'); g.addColorStop(1, night ? '#1A2D52' : '#3F7AA6');
+  c.fillStyle = g; c.fillRect(0, y, 460, 300 - y);
+  for (let row = 0; row < 5; row++) { const yy = y + 8 + row * 18, a = .5 - row * .05; c.save(); c.globalAlpha = a; for (let x = -20 + (row % 2) * 18; x < 470; x += 36) sbLine(c, [[x, yy], [x + 9, yy - 5], [x + 18, yy]], 1.6, night ? '#9DB6DA' : '#D8EEF8'); c.restore(); }
+}
+function sbRoom(c, wall = '#E9D7B0', floor = '#B07C4A', y = 230) {
+  c.fillStyle = wall; c.fillRect(0, 0, 460, y);
+  c.save(); c.globalAlpha = .25; for (let i = 0; i < 12; i++) for (let j = 0; j < 7; j++) sbDot(c, 20 + i * 40 + (j % 2) * 20, 18 + j * 34, 3, '#B0896A'); c.restore();
+  sbShape(c, sbP([[0, y], [460, y], [460, 300], [0, 300]]), floor, { lw: 1.4, inkA: .6 });
+  for (let i = 1; i < 6; i++) sbLine(c, [[0, y + i * 14], [460, y + i * 14]], 1, 'rgba(70,40,20,.35)', false);
+  sbShape(c, sbP([[0, y - 8], [460, y - 8], [460, y], [0, y]]), '#8C5A34', { lw: 1.2 });
+}
+function sbWindow(c, x, y, w, h, sky = 'night') {
+  sbShape(c, sbP([[x - 6, y - 6], [x + w + 6, y - 6], [x + w + 6, y + h + 6], [x - 6, y + h + 6]]), '#8C5A34', { lw: 1.6 });
+  c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); c.translate(x, y); c.scale(w / 460, h / 300); sbSky(c, sky); if (sky === 'night') sbStars(c, 14, 11, 300); c.restore();
+  sbLine(c, [[x + w / 2, y], [x + w / 2, y + h]], 3, '#8C5A34', false); sbLine(c, [[x, y + h / 2], [x + w, y + h / 2]], 3, '#8C5A34', false);
+  // curtains
+  sbShape(c, sbS([[x - 10, y - 10], [x + w * .22, y - 10], [x + w * .12, y + h * .5], [x + w * .2, y + h + 12], [x - 10, y + h + 12]]), '#C25B4E', { lw: 1.6 });
+  sbShape(c, sbS([[x + w + 10, y - 10], [x + w * .78, y - 10], [x + w * .88, y + h * .5], [x + w * .8, y + h + 12], [x + w + 10, y + h + 12]]), '#C25B4E', { lw: 1.6 });
+}
+
+// ---------------- the cast ----------------
+const SBC = {};
+SBC.lion = (c, pose = 'stand') => {
+  const B = '#E0AC4E', F = '#ECC06C', Mn = '#A8602A';
+  if (pose === 'sleep') {
+    sbLine(c, [[-52, -14], [-80, -10], [-90, -24]], 4, B); sbShape(c, sbE(-92, -27, 7, 9), Mn, { lw: 1.6 });
+    sbShape(c, sbE(-2, -24, 58, 24), B);
+    sbShape(c, sbE(-34, -6, 20, 7), B); sbShape(c, sbE(44, -5, 24, 7), B); sbShape(c, sbE(30, -3, 22, 6), B);
+    for (let i = 0; i < 12; i++) { const a = i / 12 * SB_TAU; sbShape(c, sbC(52 + Math.cos(a) * 25, -40 + Math.sin(a) * 23, 11), Mn, { lw: 1.4 }); }
+    sbShape(c, sbE(52, -40, 26, 24), Mn, { lw: 1.4 });
+    sbShape(c, sbE(56, -37, 17, 18), F); sbShape(c, sbC(43, -54, 5.5), B, { lw: 1.4 }); sbShape(c, sbC(66, -54, 5.5), B, { lw: 1.4 });
+    sbEye(c, 50, -42, 3, true); sbEye(c, 63, -42, 3, true);
+    sbShape(c, sbE(58, -28, 9, 6), '#F6E7C8', { lw: 1.2 }); sbShape(c, sbP([[54, -34], [62, -34], [58, -29]]), '#5A3220', { lw: 1 });
+    return;
+  }
+  const net = pose === 'net', roar = pose === 'roar';
+  sbLine(c, [[-50, -48], [-74, -58], [-86, -40]], 4, B); sbShape(c, sbE(-88, -36, 7, 9), Mn, { lw: 1.6 });
+  for (const [x, w] of [[-36, 0], [-20, 1]]) { sbShape(c, sbE(x, -18, 9, 20), w ? B : '#D29E45'); sbShape(c, sbE(x + 3, -3, 11, 5), B); }
+  sbShape(c, sbE(0, -46, 52, 25), B);
+  for (const [x, w] of [[26, 0], [40, 1]]) { sbShape(c, sbE(x, -18, 9, 20), w ? B : '#D29E45'); sbShape(c, sbE(x + 3, -3, 11, 5), B); }
+  for (let i = 0; i < 12; i++) { const a = i / 12 * SB_TAU; sbShape(c, sbC(48 + Math.cos(a) * 26, -70 + Math.sin(a) * 25, 12), Mn, { lw: 1.4 }); }
+  sbShape(c, sbE(48, -70, 27, 26), Mn, { lw: 1.4 });
+  sbShape(c, sbE(52, -67, 18, 20), F); sbShape(c, sbC(39, -86, 5.5), B, { lw: 1.4 }); sbShape(c, sbC(63, -86, 5.5), B, { lw: 1.4 });
+  if (net) { sbShape(c, sbP([[41, -76], [50, -73], [44, -70]]), '#fff', { lw: 1 }); sbShape(c, sbP([[57, -73], [66, -76], [63, -70]]), '#fff', { lw: 1 }); sbLine(c, [[40, -81], [50, -76]], 1.8); sbLine(c, [[66, -81], [57, -76]], 1.8); }
+  sbEye(c, 46, -71, 3); sbEye(c, 59, -71, 3);
+  sbShape(c, sbE(54, -56, 10, 8), '#F6E7C8', { lw: 1.2 });
+  if (roar) sbShape(c, sbE(55, -50, 8, 7), '#7A2A20', { lw: 1.4 });
+  else if (pose === 'smile') sbLine(c, [[47, -54], [54, -49], [61, -54]], 1.8);
+  else sbLine(c, [[50, -52], [54, -50], [58, -52]], 1.6);
+  sbShape(c, sbP([[50, -62], [58, -62], [54, -57]]), '#5A3220', { lw: 1 });
+};
+SBC.mouse = (c, pose = 'run') => {
+  const G = '#9C9AA0';
+  if (pose === 'beg') {
+    sbLine(c, [[-4, -4], [-18, -2], [-24, -10]], 1.5, '#D99A9A');
+    sbShape(c, sbE(0, -14, 8, 13), G); sbShape(c, sbE(2, -30, 7, 6.5), G); sbShape(c, sbC(-3, -38, 4.5), '#E9B9B9', { lw: 1.2 }); sbShape(c, sbC(7, -38, 4.5), '#E9B9B9', { lw: 1.2 });
+    sbEye(c, 0, -31, 1.4); sbEye(c, 6, -31, 1.4); sbDot(c, 3, -27, 1.5, '#D97A8A'); sbShape(c, sbE(4, -18, 4, 3), G, { lw: 1.2 }); return;
+  }
+  sbLine(c, [[-12, -6], [-26, -14], [-36, -4]], 1.5, '#D99A9A');
+  sbShape(c, sbE(0, -9, 14, 9), G); sbShape(c, sbE(13, -12, 9, 6.5, -.25), G);
+  sbShape(c, sbC(8, -19, 5), '#E9B9B9', { lw: 1.2 }); sbEye(c, 16, -14, 1.5); sbDot(c, 22, -11, 1.6, '#D97A8A');
+  sbLine(c, [[-6, -1], [-7, 1]], 1.6); sbLine(c, [[7, -1], [8, 1]], 1.6);
+  if (pose === 'chew') sbShape(c, sbE(23, -8, 3, 2), '#fff', { lw: 1 });
+};
+SBC.net = (c, w = 150, h = 110) => {     // a hunter's rope net, draped over whatever is under it (draw it after)
+  c.save(); c.beginPath(); sbS([[-w / 2, 0], [-w / 2 + 10, -h * .7], [0, -h], [w / 2 - 10, -h * .7], [w / 2, 0]], false)(c); c.closePath(); c.clip();
+  for (let x = -w; x < w; x += 16) { sbLine(c, [[x, 0], [x + h, -h]], 2, '#8A6A3A', false); sbLine(c, [[x, -h], [x + h, 0]], 2, '#8A6A3A', false); }
+  c.restore(); sbLine(c, [[-w / 2, 0], [-w / 2 + 10, -h * .7], [0, -h], [w / 2 - 10, -h * .7], [w / 2, 0]], 3, '#7A5A2A');
+};
+SBC.hare = (c, pose = 'stand') => {
+  const B = '#B98B5E', L = '#EAD7BB';
+  if (pose === 'run' || pose === 'late') {
+    sbShape(c, sbE(-26, -12, 18, 7, .5), B); sbShape(c, sbE(-36, -3, 13, 4), B);
+    sbShape(c, sbE(0, -30, 32, 14, -.12), B); sbShape(c, sbE(4, -24, 20, 7, -.1), L, { ink: false });
+    sbShape(c, sbE(-33, -32, 6, 6), '#fff', { lw: 1.2 });
+    sbShape(c, sbE(36, -12, 16, 4, .4), B); sbShape(c, sbE(14, -16, 12, 4, -.6), B);
+    sbShape(c, sbE(18, -60, 4.5, 17, -1.1), B); sbShape(c, sbE(14, -56, 4.5, 17, -1.25), B);
+    sbShape(c, sbE(32, -44, 12, 10), B); sbEye(c, 37, -47, 2.2); sbDot(c, 44, -42, 1.8, '#7A4A3A');
+    for (let i = 0; i < 3; i++) sbLine(c, [[-62 - i * 6, -40 + i * 12], [-90 - i * 6, -40 + i * 12]], 1.6, 'rgba(59,42,30,.6)', false);
+    if (pose === 'late') for (const [x, y] of [[48, -58], [54, -50]]) sbShape(c, sbS([[x, y - 6], [x + 3, y], [x, y + 3], [x - 3, y]]), '#9FD0F0', { lw: 1 });
+    return;
+  }
+  if (pose === 'sleep') {
+    sbShape(c, sbE(-24, -8, 10, 4), B);
+    sbShape(c, sbE(0, -17, 28, 17), B); sbShape(c, sbE(-22, -26, 6, 6), '#fff', { lw: 1.2 });
+    sbShape(c, sbE(-2, -34, 4.5, 18, 1.45), B); sbShape(c, sbE(4, -38, 4.5, 18, 1.35), B);
+    sbShape(c, sbE(24, -16, 12, 10), B); sbEye(c, 27, -18, 2.4, true); sbDot(c, 35, -14, 1.8, '#7A4A3A');
+    sbShape(c, sbE(30, -4, 10, 4), B); return;
+  }
+  // standing up on his hind legs, pointing and laughing
+  sbShape(c, sbE(-8, -4, 15, 5), B); sbShape(c, sbE(8, -4, 15, 5), B);
+  sbShape(c, sbE(0, -34, 16, 26), B); sbShape(c, sbE(3, -30, 9, 18), L, { ink: false });
+  sbShape(c, sbE(-15, -20, 6, 6), '#fff', { lw: 1.2 });
+  sbShape(c, sbE(-2, -92, 4.5, 18, -.12), B); sbShape(c, sbE(9, -93, 4.5, 18, .2), B);
+  sbShape(c, sbE(4, -68, 12, 11), B); sbEye(c, 3, -71, 2.2); sbEye(c, 11, -71, 2.2); sbDot(c, 12, -64, 2, '#7A4A3A');
+  sbShape(c, sbE(10, -59, 5, 3.5), '#7A2A20', { lw: 1.2 });
+  sbShape(c, sbE(24, -42, 14, 4, -.3), B); sbLine(c, [[37, -46], [44, -49]], 2);
+};
+SBC.tortoise = (c, pose = 'walk') => {
+  sbShape(c, sbE(-26, -6, 9, 6), '#C3AE74'); sbShape(c, sbE(20, -6, 9, 6), '#C3AE74');
+  sbShape(c, sbE(32, -16, 7, 6), '#C3AE74'); sbShape(c, sbE(42, -20, 11, 9), '#C3AE74');
+  sbEye(c, 46, -23, 2); sbLine(c, [[45, -16], [48, -15], [51, -17]], 1.5);
+  sbShape(c, sbS([[-36, -8], [-32, -28], [-12, -42], [14, -42], [32, -28], [36, -8]], false), '#7C8F45'); c.closePath && 0;
+  sbShape(c, sbP([[-38, -8], [38, -8], [36, -4], [-36, -4]]), '#5B6B32', { lw: 1.4 });
+  for (const [x, y] of [[-14, -26], [10, -26], [-1, -36], [-24, -14], [0, -14], [24, -14]]) sbShape(c, sbS([[x - 7, y], [x - 4, y - 6], [x + 4, y - 6], [x + 7, y], [x + 4, y + 5], [x - 4, y + 5]]), '#93A658', { lw: 1.2 });
+  if (pose === 'win') { sbShape(c, sbE(56, -40, 7, 4, -.6), '#C3AE74'); }
+};
+SBC.tree = (c, s2 = 1, col = '#5E8C45') => {
+  sbShape(c, sbS([[-10, 0], [-8, -40], [-6, -70], [-18, -92], [-6, -84], [0, -100], [6, -84], [18, -94], [6, -70], [8, -40], [12, 0]]), '#7A5230');
+  for (const [x, y, r] of [[-30, -110, 30], [28, -112, 30], [0, -132, 34], [-40, -86, 22], [40, -88, 22], [0, -96, 26]]) sbShape(c, sbC(x, y, r), col, { lw: 1.6 });
+  c.save(); c.globalAlpha = .35; for (const [x, y, r] of [[-20, -124, 10], [12, -140, 12], [34, -118, 8]]) sbDot(c, x, y, r, '#B9D98A'); c.restore();
+};
+SBC.crow = (c, pose = 'stand') => {
+  const K = '#2E2E38';
+  sbShape(c, sbP([[-16, -18], [-40, -6], [-36, -14], [-42, -16]]), K, { lw: 1.4 });
+  sbLine(c, [[-2, -10], [-4, 0], [-8, 1]], 1.8); sbLine(c, [[6, -10], [6, 0], [2, 1]], 1.8);
+  sbShape(c, sbE(0, -20, 20, 12, -.2), K);
+  const hx = pose === 'peek' ? 22 : 18, hy = pose === 'peek' ? -26 : -36;
+  sbShape(c, sbC(hx, hy, 9), K);
+  sbShape(c, sbP(pose === 'peek' ? [[hx + 6, hy - 2], [hx + 22, hy + 10], [hx + 6, hy + 5]] : [[hx + 7, hy - 3], [hx + 22, hy + 1], [hx + 7, hy + 4]]), '#4A4A50', { lw: 1.3 });
+  sbDot(c, hx + 3, hy - 3, 2.4, '#fff'); sbDot(c, hx + 3.5, hy - 3, 1.3);
+  sbShape(c, sbE(-4, -21, 13, 7, -.35), '#45455A', { lw: 1.2 });
+  if (pose === 'drop') sbShape(c, sbE(hx + 24, hy + 3, 4, 3), '#A9A39A', { lw: 1.2 });
+};
+SBC.pitcher = (c) => {
+  sbShape(c, sbS([[-14, -68], [-24, -52], [-34, -40], [-30, -54], [-22, -70]], false), null, { lw: 4 });
+  sbShape(c, sbS([[-18, 0], [-30, -22], [-28, -48], [-14, -66], [-16, -78], [16, -78], [14, -66], [28, -48], [30, -22], [18, 0]]), '#C9733F');
+  sbShape(c, sbS([[-29, -34], [29, -34], [29, -28], [-30, -28]]), '#E9C27A', { lw: 1.2 });
+  sbShape(c, sbE(0, -78, 16, 4), '#5A3220', { lw: 1.4 });
+};
+SBC.pebbles = (c, n = 6, seed = 2) => { const r = sbRand(seed); for (let i = 0; i < n; i++) sbShape(c, sbE((r() - .5) * 60, -4 - r() * 3, 5 + r() * 3, 3.5 + r() * 2), ['#A9A39A', '#8E8A84', '#C2BBAE'][i % 3], { lw: 1.2 }); };
+SBC.sun = (c, pose = 'smile') => {
+  for (let i = 0; i < 12; i++) { const a = i / 12 * SB_TAU, r0 = 38, r1 = pose === 'shine' ? 64 : 54; sbShape(c, sbP([[Math.cos(a - .12) * r0, Math.sin(a - .12) * r0], [Math.cos(a) * r1, Math.sin(a) * r1], [Math.cos(a + .12) * r0, Math.sin(a + .12) * r0]]), '#F3A93A', { lw: 1.4 }); }
+  if (pose === 'shine') { const g = c.createRadialGradient(0, 0, 20, 0, 0, 110); g.addColorStop(0, 'rgba(255,230,140,.6)'); g.addColorStop(1, 'rgba(255,230,140,0)'); c.fillStyle = g; c.fillRect(-120, -120, 240, 240); }
+  sbShape(c, sbC(0, 0, 36), '#F6CE4E');
+  sbEye(c, -12, -6, 3, pose === 'shine'); sbEye(c, 12, -6, 3, pose === 'shine'); sbDot(c, -20, 6, 5, 'rgba(230,120,90,.45)'); sbDot(c, 20, 6, 5, 'rgba(230,120,90,.45)');
+  sbLine(c, [[-10, 10], [0, 16], [10, 10]], 2);
+};
+SBC.wind = (c, pose = 'blow') => {
+  const blow = pose === 'blow';
+  sbShape(c, sbS([[-50, 10], [-60, -10], [-46, -32], [-20, -40], [4, -48], [30, -38], [50, -22], [56, 0], [40, 16], [10, 20], [-20, 18]]), '#B4C4D6');
+  sbShape(c, sbC(-18, -6, blow ? 13 : 9), 'rgba(230,150,150,.5)', { lw: 1.2 }); sbShape(c, sbC(16, -6, blow ? 13 : 9), 'rgba(230,150,150,.5)', { lw: 1.2 });
+  sbEye(c, -12, -22, 3); sbEye(c, 10, -22, 3); sbLine(c, [[-18, -30], [-8, -32]], 1.8); sbLine(c, [[4, -32], [16, -30]], 1.8);
+  if (blow) { sbShape(c, sbE(0, -2, 6, 7), '#5A3A4A', { lw: 1.4 }); for (let i = 0; i < 4; i++) sbLine(c, [[8 + i * 4, 6 + i * 6], [60, 22 + i * 14], [110, 30 + i * 18], [150, 50 + i * 16]], 2.2, 'rgba(80,100,130,.7)'); }
+  else sbLine(c, [[-8, 4], [0, 1], [8, 4]], 1.8);
+};
+SBC.traveller = (c, pose = 'walk') => {
+  const cloak = '#B4443A', skin = '#F0C9A0', hat = '#6A4A2E';
+  if (pose === 'sit') {
+    sbShape(c, sbS([[-30, 0], [-20, -8], [10, -10], [34, -4], [36, 0]]), cloak, { lw: 1.8 });
+    sbShape(c, sbE(18, -10, 22, 7), '#5C6E86'); sbShape(c, sbE(42, -6, 9, 5), '#3E2E22');
+    sbShape(c, sbS([[-12, -6], [-14, -40], [-4, -56], [10, -54], [12, -30], [8, -6]]), '#E8DCC2');
+    sbShape(c, sbC(0, -66, 12), skin); sbEye(c, 4, -68, 2, true); sbLine(c, [[1, -60], [5, -58], [9, -60]], 1.6);
+    sbShape(c, sbE(24, -50, 13, 4, -.6), hat); sbShape(c, sbE(14, -44, 4, 9, .6), '#E8DCC2', { lw: 1.4 });
+    return;
+  }
+  const wr = pose === 'wrapped';
+  sbShape(c, sbE(-8, -2, 9, 4), '#3E2E22'); sbShape(c, sbE(12, -2, 9, 4), '#3E2E22');
+  sbShape(c, sbP([[-10, -4], [-6, -36], [4, -36], [-2, -4]]), '#5C6E86', { lw: 1.6 }); sbShape(c, sbP([[8, -4], [0, -36], [10, -36], [16, -4]]), '#5C6E86', { lw: 1.6 });
+  sbShape(c, sbS(wr ? [[-18, -26], [-12, -62], [4, -74], [16, -62], [20, -30], [6, -22]] : [[-30, -20], [-14, -66], [2, -74], [14, -62], [10, -28]]), cloak);
+  if (!wr) { sbLine(c, [[30, -48], [40, 0]], 3, '#7A5230', false); sbShape(c, sbE(26, -46, 5, 5), skin, { lw: 1.3 }); }
+  else sbShape(c, sbE(10, -50, 6, 5), skin, { lw: 1.3 });
+  sbShape(c, sbC(6, -84, 11), skin); sbEye(c, 10, -86, 2, wr); sbLine(c, [[8, -78], [12, -77]], 1.6);
+  sbShape(c, sbE(4, -94, 17, 4, wr ? .25 : 0), hat); sbShape(c, sbE(4, -100, 9, 7), hat);
+  if (wr) for (const [x, y] of [[-30, -70], [-36, -50]]) sbLine(c, [[x, y], [x - 12, y + 2]], 1.6, 'rgba(80,100,130,.7)');
+};
+SBC.ant = (c, pose = 'carry') => {
+  const A = '#6B2E1E';
+  for (const sx of [-1, 0, 1]) { sbLine(c, [[sx * 8, -14], [sx * 12 - 4, -6], [sx * 14 - 2, 0]], 1.8); }
+  sbShape(c, sbE(-16, -14, 12, 9), A); sbShape(c, sbE(0, -16, 7, 6), A); sbShape(c, sbC(13, -20, 7.5), A);
+  sbLine(c, [[16, -26], [22, -36], [28, -38]], 1.5); sbLine(c, [[14, -27], [16, -38], [22, -42]], 1.5);
+  sbEye(c, 16, -21, 1.6); sbLine(c, [[15, -16], [18, -15]], 1.3);
+  if (pose === 'carry') sbShape(c, sbE(-6, -34, 13, 8, -.2), '#E2B85A');
+  if (pose === 'bowl') { sbShape(c, sbS([[16, -14], [40, -14], [36, -4], [20, -4]]), '#C78B4E', { lw: 1.4 }); sbShape(c, sbE(28, -15, 11, 3), '#E2B85A', { lw: 1 }); }
+};
+SBC.grasshopper = (c, pose = 'fiddle') => {
+  const G = '#7FB045', cold = pose === 'cold';
+  sbLine(c, [[-6, -30], [-26, -18], [-16, 0], [-24, 2]], 3, G); sbLine(c, [[4, -30], [-8, -16], [4, 0], [-2, 2]], 3, G);
+  sbShape(c, sbE(0, -46, 11, 22, .15), cold ? '#8FB89A' : G);
+  sbShape(c, sbE(6, -76, 10, 9), cold ? '#8FB89A' : G); sbEye(c, 10, -79, 3);
+  sbLine(c, [[4, -84], [0, -104], [-8, -110]], 1.4); sbLine(c, [[8, -84], [10, -104], [16, -112]], 1.4);
+  if (cold) { sbShape(c, sbS([[-8, -66], [12, -66], [14, -60], [-10, -60]]), '#C25B4E', { lw: 1.3 }); sbShape(c, sbE(-8, -50, 4, 12, .5), '#C25B4E', { lw: 1.2 }); sbLine(c, [[6, -70], [10, -72], [14, -70]], 1.5); sbLine(c, [[-12, -48], [12, -48]], 3, G); return; }
+  sbLine(c, [[10, -70], [13, -68], [16, -70]], 1.5);
+  sbShape(c, sbS([[10, -56], [18, -64], [28, -58], [26, -48], [32, -42], [26, -34], [14, -36], [12, -46]]), '#9B5A2E', { lw: 1.6 });
+  sbLine(c, [[22, -64], [40, -86]], 2, '#5A3220', false); sbLine(c, [[-2, -38], [44, -60]], 1.6, '#5A3220', false);
+  sbLine(c, [[-6, -52], [-2, -40]], 3, G); sbLine(c, [[8, -56], [20, -58]], 3, G);
+  for (const [x, y] of [[52, -76], [60, -64]]) { sbDot(c, x, y, 3); sbLine(c, [[x + 3, y], [x + 3, y - 12], [x + 8, y - 10]], 1.5); }
+};
+SBC.anthill = (c) => {
+  sbShape(c, sbS([[-70, 0], [-50, -40], [-14, -62], [20, -60], [52, -36], [70, 0]], false), '#B08A5C');
+  sbShape(c, sbS([[-16, 0], [-16, -26], [0, -36], [16, -26], [16, 0]], false), '#7A4A2A', { lw: 2 }); sbDot(c, 10, -14, 2, '#E9C27A');
+  sbShape(c, sbC(-38, -24, 7), '#F7D98A', { lw: 1.4 }); sbShape(c, sbC(38, -24, 7), '#F7D98A', { lw: 1.4 });
+};
+SBC.snow = (c, n = 60, seed = 9) => { const r = sbRand(seed); for (let i = 0; i < n; i++) sbDot(c, r() * 460, r() * 300, 1.5 + r() * 2.5, 'rgba(255,255,255,.95)'); };
+SBC.fire = (c) => {
+  sbShape(c, sbP([[-50, 0], [-50, -80], [50, -80], [50, 0], [34, 0], [34, -52], [-34, -52], [-34, 0]]), '#B9754A');
+  const g = c.createRadialGradient(0, -14, 4, 0, -14, 40); g.addColorStop(0, 'rgba(255,220,120,.9)'); g.addColorStop(1, 'rgba(255,140,60,0)'); c.fillStyle = g; c.fillRect(-40, -60, 80, 60);
+  sbShape(c, sbS([[-16, 0], [-12, -20], [-4, -14], [0, -34], [6, -16], [12, -24], [16, 0]]), '#F39A3A', { lw: 1.6 });
+  sbShape(c, sbS([[-8, 0], [-4, -12], [0, -20], [4, -10], [8, 0]]), '#FCE07A', { lw: 1 });
+};
+SBC.owl = (c, pose = 'sit') => {
+  const B = '#8C6A45', L = '#D8C29A';
+  sbShape(c, sbE(0, -32, 22, 30), B); sbShape(c, sbE(0, -24, 14, 20), L, { lw: 1.4 });
+  for (let i = 0; i < 6; i++) sbLine(c, [[-6 + (i % 3) * 6, -30 + Math.floor(i / 3) * 10], [-3 + (i % 3) * 6, -26 + Math.floor(i / 3) * 10], [0 + (i % 3) * 6, -30 + Math.floor(i / 3) * 10]], 1.2, '#8C6A45');
+  sbShape(c, sbP([[-18, -56], [-14, -72], [-6, -58]]), B, { lw: 1.4 }); sbShape(c, sbP([[18, -56], [14, -72], [6, -58]]), B, { lw: 1.4 });
+  for (const x of [-9, 9]) { sbShape(c, sbC(x, -50, 9), '#F3E9D0', { lw: 1.4 }); sbShape(c, sbC(x, -50, 5.5), '#E8A33A', { lw: 1 }); sbDot(c, x, -50, 3); sbDot(c, x + 1.4, -51.5, 1, '#fff'); }
+  sbShape(c, sbP([[-3, -44], [3, -44], [0, -38]]), '#E8A33A', { lw: 1.2 });
+  sbLine(c, [[-6, -2], [-6, 2]], 2.4, '#E8A33A'); sbLine(c, [[6, -2], [6, 2]], 2.4, '#E8A33A');
+  if (pose === 'guitar') {
+    sbShape(c, sbS([[2, -22], [14, -30], [24, -24], [24, -14], [14, -10], [4, -14]]), '#D9963E', { lw: 1.4 }); sbDot(c, 15, -20, 3, '#5A3220');
+    sbShape(c, sbP([[20, -27], [42, -50], [46, -46], [24, -23]]), '#7A4A2A', { lw: 1.2 });
+    sbShape(c, sbE(-20, -30, 7, 15, .5), B, { lw: 1.4 }); sbShape(c, sbE(16, -26, 6, 11, -1.1), B, { lw: 1.4 });
+  } else if (pose === 'dance') { sbShape(c, sbE(-22, -42, 6, 14, -.8), B, { lw: 1.4 }); sbShape(c, sbE(24, -40, 6, 14, .9), B, { lw: 1.4 }); }
+  else { sbShape(c, sbE(-20, -30, 7, 16, .15), B, { lw: 1.4 }); sbShape(c, sbE(20, -30, 7, 16, -.15), B, { lw: 1.4 }); }
+};
+SBC.cat = (c, pose = 'sit', col = '#A7A29A') => {
+  const st = col === '#A7A29A' ? '#7E7970' : '#B86A2A';
+  if (pose === 'lie') {
+    sbLine(c, [[-36, -8], [-54, -6], [-60, -16]], 4, col);
+    sbShape(c, sbE(-6, -12, 34, 12), col); sbShape(c, sbE(30, -6, 12, 5), col);
+    sbShape(c, sbC(30, -20, 12), col); sbShape(c, sbP([[21, -28], [22, -40], [29, -31]]), col, { lw: 1.4 }); sbShape(c, sbP([[33, -31], [40, -40], [40, -27]]), col, { lw: 1.4 });
+    sbEye(c, 27, -21, 2, true); sbEye(c, 36, -21, 2, true); sbDot(c, 32, -16, 1.6, '#D97A8A');
+    for (let i = 0; i < 3; i++) sbLine(c, [[-20 + i * 12, -22], [-16 + i * 12, -14]], 1.6, st);
+    return;
+  }
+  const dance = pose === 'dance';
+  sbLine(c, [[-14, -6], [-34, -10], [-36, -36], [-28, -42]], 4.5, col);
+  if (dance) { sbShape(c, sbE(-6, -6, 6, 10), col); sbShape(c, sbE(8, -6, 6, 10), col); sbShape(c, sbE(0, -30, 14, 22), col); }
+  else { sbShape(c, sbS([[-18, 0], [-20, -24], [-10, -42], [10, -42], [18, -22], [18, 0]]), col); sbShape(c, sbE(-8, -2, 7, 4), col, { lw: 1.4 }); sbShape(c, sbE(8, -2, 7, 4), col, { lw: 1.4 }); }
+  for (let i = 0; i < 3; i++) sbLine(c, [[-14, -14 - i * 8], [-6, -12 - i * 8]], 1.6, st);
+  const hy = dance ? -62 : -54;
+  sbShape(c, sbC(2, hy, 15), col); sbShape(c, sbP([[-11, hy - 6], [-10, hy - 22], [-2, hy - 13]]), col, { lw: 1.4 }); sbShape(c, sbP([[6, hy - 13], [14, hy - 22], [15, hy - 6]]), col, { lw: 1.4 });
+  sbShape(c, sbE(-3, hy - 1, 3, 3.6), '#B7D36A', { lw: 1 }); sbShape(c, sbE(8, hy - 1, 3, 3.6), '#B7D36A', { lw: 1 }); sbDot(c, -3, hy - 1, 1.4); sbDot(c, 8, hy - 1, 1.4);
+  sbShape(c, sbP([[1, hy + 4], [5, hy + 4], [3, hy + 6.5]]), '#D97A8A', { lw: .8 }); sbLine(c, [[0, hy + 9], [3, hy + 7], [6, hy + 9]], 1.3);
+  for (const s of [-1, 1]) { sbLine(c, [[3 + s * 6, hy + 6], [3 + s * 22, hy + 3]], .9); sbLine(c, [[3 + s * 6, hy + 7], [3 + s * 21, hy + 9]], .9); }
+  if (dance) { sbShape(c, sbE(-16, -40, 5, 12, .7), col, { lw: 1.4 }); sbShape(c, sbE(16, -42, 5, 12, -.9), col, { lw: 1.4 }); }
+};
+SBC.boatBack = (c) => { sbShape(c, sbP([[-2, -50], [2, -50], [2, -120], [-2, -120]]), '#8C5A34', { lw: 1.4 }); sbShape(c, sbP([[4, -118], [52, -64], [4, -58]]), '#F4EAD0', { lw: 1.6 }); };
+SBC.boat = (c) => {
+  sbShape(c, sbS([[-78, -44], [-64, -10], [-30, 0], [30, 0], [64, -10], [80, -46], [40, -30], [-40, -30]]), '#9BC05A');
+  sbShape(c, sbS([[-74, -36], [-40, -24], [40, -24], [76, -38], [74, -32], [40, -18], [-40, -18], [-72, -30]]), '#6E9A3A', { lw: 1.2 });
+};
+SBC.honey = (c) => { sbShape(c, sbS([[-10, 0], [-13, -12], [-10, -20], [10, -20], [13, -12], [10, 0]]), '#E7A93A', { lw: 1.6 }); sbShape(c, sbE(0, -21, 11, 3), '#F3E6C6', { lw: 1.2 }); c.save(); c.fillStyle = SB_INK; c.font = '700 6px Georgia'; c.textAlign = 'center'; c.fillText('HONEY', 0, -8); c.restore(); };
+SBC.moon = (c, pose = 'full', r = 34) => {
+  const g = c.createRadialGradient(0, 0, r * .6, 0, 0, r * 2.4); g.addColorStop(0, 'rgba(255,246,200,.55)'); g.addColorStop(1, 'rgba(255,246,200,0)'); c.fillStyle = g; c.fillRect(-r * 2.5, -r * 2.5, r * 5, r * 5);
+  sbShape(c, sbC(0, 0, r), '#F6E9AE', { lw: 1.8 });
+  c.save(); c.globalAlpha = .25; sbDot(c, -r * .35, r * .3, r * .16, '#C9B77A'); sbDot(c, r * .3, -r * .35, r * .12, '#C9B77A'); c.restore();
+  if (pose === 'face') { sbEye(c, -r * .3, -r * .12, r * .08, true); sbEye(c, r * .3, -r * .12, r * .08, true); sbLine(c, [[-r * .25, r * .3], [0, r * .42], [r * .25, r * .3]], 1.8); sbDot(c, -r * .5, r * .18, r * .12, 'rgba(230,150,120,.35)'); sbDot(c, r * .5, r * .18, r * .12, 'rgba(230,150,120,.35)'); }
+};
+SBC.pig = (c, pose = 'stand') => {
+  const P = '#F2A7B0';
+  sbLine(c, [[-34, -30], [-42, -36], [-38, -42], [-44, -44]], 2, P);
+  for (const x of [-22, -10, 16, 26]) sbShape(c, sbE(x, -8, 6, 10), P, { lw: 1.6 });
+  sbShape(c, sbE(0, -28, 36, 22), P);
+  sbShape(c, sbC(34, -38, 16), P); sbShape(c, sbP([[24, -50], [26, -62], [34, -52]]), P, { lw: 1.4 }); sbShape(c, sbP([[36, -52], [44, -62], [44, -48]]), P, { lw: 1.4 });
+  sbEye(c, 34, -42, 2.2); sbShape(c, sbE(48, -34, 6, 7), '#F7C2C8', { lw: 1.4 }); sbDot(c, 47, -36, 1.3); sbDot(c, 49, -32, 1.3);
+  sbLine(c, [[36, -30], [40, -28]], 1.4);
+  if (pose === 'ring') { c.save(); c.lineWidth = 2.6 / sbK; c.strokeStyle = '#D9A52A'; c.beginPath(); c.arc(54, -28, 7, 0, SB_TAU); c.stroke(); c.restore(); sbDot(c, 52, -22, 2, '#FFF6C8'); }
+};
+SBC.turkey = (c) => {
+  for (let i = 0; i < 9; i++) { const a = -Math.PI * (.15 + i * .09); sbShape(c, sbE(-12 + Math.cos(a) * 30, -40 + Math.sin(a) * 30, 9, 26, a + Math.PI / 2), i % 2 ? '#8C5A34' : '#C98A3A', { lw: 1.3 }); }
+  sbLine(c, [[-2, -10], [-4, 0]], 2.4, '#D9A52A'); sbLine(c, [[8, -10], [10, 0]], 2.4, '#D9A52A');
+  sbShape(c, sbE(0, -26, 18, 18), '#6A4A2E');
+  sbShape(c, sbS([[8, -40], [14, -60], [24, -64], [26, -56], [18, -46]]), '#B9A08A', { lw: 1.6 });
+  sbEye(c, 21, -60, 1.8); sbShape(c, sbP([[26, -60], [32, -58], [26, -56]]), '#E8A33A', { lw: 1 }); sbShape(c, sbE(27, -51, 3, 6), '#C2352E', { lw: 1.2 });
+  // a little top hat: he is very important
+  sbShape(c, sbP([[14, -66], [30, -66], [30, -68], [14, -68]]), '#2E2E38', { lw: 1.2 }); sbShape(c, sbP([[17, -68], [27, -68], [27, -80], [17, -80]]), '#2E2E38', { lw: 1.2 });
+};
+SBC.bongtree = (c) => {
+  sbLine(c, [[0, 0], [-4, -60], [4, -110], [0, -150]], 5, '#7A5230');
+  sbShape(c, sbC(0, -164, 22), '#E7748C', { lw: 1.6 }); sbShape(c, sbC(-14, -150, 12), '#F1A0B0', { lw: 1.4 }); sbShape(c, sbC(14, -152, 13), '#F1A0B0', { lw: 1.4 });
+  for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + (i - 2) * .5; sbLine(c, [[0, -164], [Math.cos(a) * 34, -164 + Math.sin(a) * 34], [Math.cos(a) * 42, -164 + Math.sin(a) * 40]], 1.6, '#5E8C45'); }
+};
+SBC.child = (c, pose = 'stand', o = {}) => {
+  const skin = o.skin || '#F0C9A0', gown = o.gown || '#F4F1EA', hair = o.hair || '#6B4224', shadow = o.shadow;
+  const sh = (f) => shadow ? (path => sbShape(c, path, shadow, { ink: false, alpha: .7 })) : f;
+  const S = (path, col, op) => shadow ? sbShape(c, path, shadow, { ink: false, alpha: .7 }) : sbShape(c, path, col, op);
+  const jump = pose === 'jump', play = pose === 'play';
+  const armA = jump ? [[-12, -46], [-24, -66]] : play ? [[-12, -46], [-22, -32]] : [[-12, -46], [-16, -28]];
+  const armB = jump ? [[12, -46], [24, -66]] : play ? [[12, -46], [30, -54]] : [[12, -46], [16, -28]];
+  if (jump) { S(sbE(-6, -6, 4, 8), skin, { lw: 1.4 }); S(sbE(8, -10, 4, 8, .6), skin, { lw: 1.4 }); }
+  else { S(sbE(-6, -4, 4, 6), skin, { lw: 1.4 }); S(sbE(6, -4, 4, 6), skin, { lw: 1.4 }); }
+  S(sbS([[-16, -8], [-12, -40], [-6, -50], [6, -50], [12, -40], [16, -8]]), gown);
+  for (const a of [armA, armB]) { if (shadow) sbLine(c, [[a[0][0], a[0][1]], [a[1][0], a[1][1]]], 7, shadow); else { sbLine(c, [[a[0][0], a[0][1]], [a[1][0], a[1][1]]], 8, SB_INK); sbLine(c, [[a[0][0], a[0][1]], [a[1][0], a[1][1]]], 5, gown); } S(sbC(a[1][0], a[1][1], 4), skin, { lw: 1.3 }); }
+  S(sbC(0, -64, 13), skin);
+  if (!shadow) { sbShape(c, sbS([[-14, -64], [-12, -76], [0, -80], [12, -76], [14, -64], [8, -72], [-6, -72]]), hair, { lw: 1.6 }); sbEye(c, -4, -64, 1.8, pose === 'sleepy'); sbEye(c, 5, -64, 1.8, pose === 'sleepy'); sbDot(c, -8, -59, 3, 'rgba(230,120,90,.4)'); sbDot(c, 9, -59, 3, 'rgba(230,120,90,.4)'); sbLine(c, [[-3, -57], [0, -55], [3, -57]], 1.4); }
+};
+SBC.bed = (c, o = {}) => {
+  sbShape(c, sbP([[-70, 0], [-70, -70], [-60, -70], [-60, -30], [70, -30], [70, -50], [80, -50], [80, 0], [72, 0], [72, -10], [-62, -10], [-62, 0]]), '#9B6B3E');
+  sbShape(c, sbE(-40, -38, 20, 9), '#F4F1EA', { lw: 1.4 });
+  if (o.child) { sbShape(c, sbC(-38, -48, 11), '#F0C9A0'); sbShape(c, sbS([[-50, -48], [-46, -60], [-34, -62], [-26, -54]], false), '#6B4224', { lw: 1.4 }); sbEye(c, -36, -48, 1.8, true); sbEye(c, -30, -49, 1.8, true); }
+  sbShape(c, sbS([[-30, -50], [72, -48], [74, -22], [-34, -22]]), o.quilt || '#7B9BC8');
+  for (let i = 0; i < 5; i++) sbLine(c, [[-20 + i * 20, -48], [-22 + i * 20, -22]], 1.2, 'rgba(59,42,30,.5)', false);
+};
+SBC.candle = (c) => {
+  const g = c.createRadialGradient(0, -36, 2, 0, -36, 60); g.addColorStop(0, 'rgba(255,220,130,.7)'); g.addColorStop(1, 'rgba(255,220,130,0)'); c.fillStyle = g; c.fillRect(-60, -96, 120, 120);
+  sbShape(c, sbE(0, -2, 16, 5), '#C9A23A', { lw: 1.4 }); sbShape(c, sbP([[-6, -4], [-6, -28], [6, -28], [6, -4]]), '#F4EED8', { lw: 1.4 });
+  sbShape(c, sbS([[0, -44], [4, -34], [0, -30], [-4, -34]]), '#F7B43A', { lw: 1 });
+};
+SBC.buttercups = (c, n = 7, seed = 4) => { const r = sbRand(seed); for (let i = 0; i < n; i++) { const x = (r() - .5) * 160, h = 20 + r() * 26; sbLine(c, [[x, 0], [x + 2, -h]], 1.6, '#4C6B2E'); sbShape(c, sbS([[x - 7, -h - 2], [x - 5, -h - 10], [x + 2, -h - 12], [x + 9, -h - 10], [x + 11, -h - 2], [x + 2, -h + 2]]), '#F7D23A', { lw: 1.3 }); sbDot(c, x + 6, -h - 8, 2, 'rgba(200,235,255,.95)'); } };
+SBC.wall = (c, w = 200, h = 60) => { sbShape(c, sbP([[0, 0], [0, -h], [w, -h], [w, 0]]), '#C27A5A'); for (let row = 0; row < h / 14; row++) { sbLine(c, [[0, -row * 14], [w, -row * 14]], 1, 'rgba(59,42,30,.5)', false); for (let x = (row % 2) * 14; x < w; x += 28) sbLine(c, [[x, -row * 14], [x, -row * 14 - 14]], 1, 'rgba(59,42,30,.5)', false); } sbShape(c, sbP([[-4, -h], [w + 4, -h], [w + 4, -h - 8], [-4, -h - 8]]), '#A8664A', { lw: 1.4 }); };
+SBC.dog = (c, pose = 'howl', col = '#B07A48') => {
+  if (pose === 'lie') {
+    sbShape(c, sbE(-30, -6, 10, 5), col); sbShape(c, sbE(0, -12, 32, 12), col);
+    sbShape(c, sbC(30, -16, 13), col); sbShape(c, sbE(22, -14, 6, 12, .4), '#7A4A2A', { lw: 1.4 }); sbEye(c, 34, -18, 2, true); sbDot(c, 42, -14, 2.4); sbShape(c, sbE(30, -4, 12, 4), col); return;
+  }
+  sbLine(c, [[-16, -12], [-30, -24], [-28, -34]], 4, col);
+  sbShape(c, sbS([[-18, 0], [-20, -26], [-4, -40], [12, -36], [14, 0]]), col);
+  sbShape(c, sbE(-8, -2, 7, 4), col, { lw: 1.4 }); sbShape(c, sbE(8, -2, 7, 4), col, { lw: 1.4 });
+  sbShape(c, sbE(12, -52, 12, 10, -.7), col); sbShape(c, sbE(20, -66, 8, 6, -1.1), col, { lw: 1.4 }); sbDot(c, 25, -71, 2.4);
+  sbShape(c, sbE(2, -50, 5, 11, .3), '#7A4A2A', { lw: 1.4 }); sbEye(c, 14, -56, 1.8, pose === 'howl');
+  if (pose === 'howl') { sbShape(c, sbE(24, -61, 3, 4, -.6), '#5A2A20', { lw: 1 }); for (let i = 0; i < 3; i++) sbLine(c, [[34 + i * 5, -78 - i * 6], [38 + i * 5, -82 - i * 6], [42 + i * 5, -78 - i * 6]], 1.4); }
+};
+SBC.bat = (c) => { sbShape(c, sbS([[0, -6], [-14, -14], [-26, -10], [-36, -18], [-30, -4], [-18, -2], [-8, 2], [0, 6], [8, 2], [18, -2], [30, -4], [36, -18], [26, -10], [14, -14]]), '#2E2E38', { lw: 1.4 }); sbShape(c, sbP([[-4, -6], [-3, -12], [0, -8], [3, -12], [4, -6]]), '#2E2E38', { lw: 1 }); sbDot(c, -1.5, -5, .8, '#F7D54A'); sbDot(c, 1.5, -5, .8, '#F7D54A'); };
+SBC.house = (c, lit = true) => {
+  sbShape(c, sbP([[-50, 0], [-50, -60], [50, -60], [50, 0]]), '#E8D4AE'); sbShape(c, sbP([[-60, -58], [0, -100], [60, -58]]), '#A8503E');
+  sbShape(c, sbP([[-12, 0], [-12, -36], [12, -36], [12, 0]]), '#7A4A2A', { lw: 1.6 });
+  for (const x of [-34, 34]) sbShape(c, sbP([[x - 10, -26], [x - 10, -46], [x + 10, -46], [x + 10, -26]]), lit ? '#F7D98A' : '#5A6A8A', { lw: 1.4 });
+  sbShape(c, sbP([[24, -82], [24, -104], [36, -104], [36, -74]]), '#A8503E', { lw: 1.4 });
+};
+SBC.tulip = (c, open = false) => { sbLine(c, [[0, 0], [0, -40]], 2, '#4C6B2E'); sbShape(c, sbE(-8, -16, 4, 12, -.5), '#6E9A3A', { lw: 1.2 }); sbShape(c, open ? sbS([[-9, -40], [-11, -56], [-4, -50], [0, -58], [4, -50], [11, -56], [9, -40]]) : sbS([[-7, -40], [-8, -52], [0, -60], [8, -52], [7, -40]]), '#E25A5A', { lw: 1.4 }); };
+SBC.bird = (c) => { sbShape(c, sbE(0, -8, 10, 8), '#C77A5A', { lw: 1.4 }); sbShape(c, sbC(7, -14, 5), '#C77A5A', { lw: 1.4 }); sbEye(c, 9, -15, 1.3, true); sbShape(c, sbP([[11, -14], [15, -13], [11, -12]]), '#E8A33A', { lw: .8 }); };
+SBC.goat = (c, pose = 'walk', col = '#ECE6DA') => {
+  const hd = pose === 'butt' ? [34, -30] : pose === 'eat' ? [36, -12] : [32, -52];
+  for (const [x, w] of [[-22, 0], [-12, 1], [14, 0], [24, 1]]) sbLine(c, [[x, -22], [x + (pose === 'walk' && w ? 4 : 0), -2]], 4.5, w ? col : '#D4CCBE');
+  sbShape(c, sbE(0, -30, 30, 15), col); sbShape(c, sbE(-30, -34, 5, 4), col, { lw: 1.4 });
+  sbShape(c, sbS([[16, -36], [hd[0] - 6, hd[1] - 4], [hd[0] + 2, hd[1] + 6], [20, -24]]), col);
+  sbShape(c, sbE(hd[0], hd[1], 10, 8, pose === 'butt' ? .6 : -.3), col);
+  sbLine(c, [[hd[0] - 2, hd[1] - 6], [hd[0] - 10, hd[1] - 18], [hd[0] - 18, hd[1] - 14]], 3.2, '#A89A80');
+  sbShape(c, sbE(hd[0] - 8, hd[1] - 2, 6, 3, -.4), col, { lw: 1.3 });
+  sbEye(c, hd[0] + 2, hd[1] - 3, 1.7); sbShape(c, sbP([[hd[0] + 4, hd[1] + 6], [hd[0] + 8, hd[1] + 6], [hd[0] + 6, hd[1] + 16]]), '#D4CCBE', { lw: 1.2 });
+};
+SBC.troll = (c, pose = 'peek') => {
+  const T = '#8FA06A';
+  if (pose === 'fall') {
+    sbShape(c, sbE(0, -20, 40, 28, .5), T);
+    sbShape(c, sbE(-30, 4, 14, 8, .4), T); sbShape(c, sbE(34, -46, 12, 7, -.8), T);
+    sbShape(c, sbC(-26, -46, 22), T); sbShape(c, sbE(-48, -44, 14, 6, .3), '#7E8F58');
+    for (const x of [-30, -18]) { sbShape(c, sbC(x, -54, 7), '#fff', { lw: 1.4 }); sbDot(c, x + 1, -53, 2.4); }
+    sbShape(c, sbE(-24, -36, 6, 5), '#5A2A20', { lw: 1.2 });
+    for (let i = 0; i < 7; i++) sbLine(c, [[-46 + i * 6, -66], [-48 + i * 6, -78]], 2.4, '#5A6A3A');
+    return;
+  }
+  // peeking up over the edge of the bridge
+  for (let i = 0; i < 9; i++) sbLine(c, [[-30 + i * 7, -54], [-34 + i * 7, -72]], 3, '#5A6A3A');
+  sbShape(c, sbE(0, -24, 36, 32), T);
+  sbShape(c, sbS([[6, -26], [34, -24], [44, -14], [30, -10], [6, -14]]), '#7E8F58');
+  for (const x of [-12, 10]) { sbShape(c, sbC(x, -40, 10), '#fff', { lw: 1.6 }); sbDot(c, x + 2, -39, 3.6); }
+  sbShape(c, sbE(-34, -30, 7, 11), T, { lw: 1.4 }); sbShape(c, sbE(34, -36, 6, 10), T, { lw: 1.4 });
+  sbLine(c, [[-14, -6], [0, -2], [14, -6]], 2.2); sbShape(c, sbP([[-6, -4], [-4, 2], [-2, -3]]), '#fff', { lw: 1 });
+  for (const x of [-40, 30]) { sbShape(c, sbE(x, 2, 10, 6), T, { lw: 1.4 }); for (let k = 0; k < 3; k++) sbLine(c, [[x - 6 + k * 6, -2], [x - 6 + k * 6, 6]], 1.2); }
+};
+SBC.bridge = (c, w = 300, h = 50) => {
+  sbShape(c, sbS([[-w / 2, 0], [-w / 4, -h], [w / 4, -h], [w / 2, 0], [w / 2 - 10, 0], [w / 4 - 6, -h + 14], [-w / 4 + 6, -h + 14], [-w / 2 + 10, 0]]), '#A06A3E');
+  for (let i = -5; i <= 5; i++) { const x = i * w / 12, y = -h * (1 - Math.pow(Math.abs(x) / (w / 2), 2)) - 2; sbLine(c, [[x, y], [x, y - 22]], 2.6, '#7A4A2A', false); }
+  sbLine(c, [[-w / 2, -20], [-w / 4, -h - 22], [w / 4, -h - 22], [w / 2, -20]], 2.6, '#7A4A2A');
+};
+SBC.river = (c, y = 255, h = 45) => { sbShape(c, sbS([[-20, y], [140, y - 6], [320, y + 4], [480, y - 4], [480, y + h], [-20, y + h]]), '#6FA8CC', { lw: 1.4, inkA: .6 }); c.save(); c.globalAlpha = .6; for (let i = 0; i < 14; i++) { const x = (i * 37) % 460, yy = y + 10 + (i * 13) % (h - 14); sbLine(c, [[x, yy], [x + 8, yy - 3], [x + 16, yy]], 1.4, '#E4F2FA'); } c.restore(); };
+SBC.splash = (c) => { for (let i = 0; i < 9; i++) { const a = -Math.PI * (.1 + i * .1); sbShape(c, sbE(Math.cos(a) * 30, -10 + Math.sin(a) * 30, 4, 8, a + Math.PI / 2), '#9FD0F0', { lw: 1.2 }); } };
+SBC.hen = (c, pose = 'stand') => {
+  const R = '#B5452E';
+  sbLine(c, [[-4, -14], [-6, 0], [-10, 1]], 2.4, '#E0A52A'); sbLine(c, [[6, -14], [6, 0], [2, 1]], 2.4, '#E0A52A');
+  sbShape(c, sbS([[-20, -34], [-34, -50], [-30, -34], [-36, -38], [-26, -24]]), '#7A2A1E', { lw: 1.4 });
+  sbShape(c, sbE(0, -26, 22, 16), R); sbShape(c, sbE(-2, -26, 12, 8, -.2), '#962F22', { lw: 1.2 });
+  sbShape(c, sbC(16, -44, 10), R); sbShape(c, sbS([[10, -52], [12, -60], [16, -55], [19, -61], [22, -53]]), '#E2342E', { lw: 1.2 });
+  sbShape(c, sbP([[24, -46], [32, -43], [24, -40]]), '#E8A33A', { lw: 1 }); sbShape(c, sbE(23, -36, 3, 5), '#E2342E', { lw: 1 }); sbEye(c, 19, -46, 1.8);
+  if (pose === 'scythe') { sbLine(c, [[14, -24], [28, -70]], 2.4, '#7A5230', false); sbShape(c, sbS([[28, -70], [46, -74], [60, -62], [44, -68]]), '#C9CDD2', { lw: 1.3 }); }
+  if (pose === 'sack') sbShape(c, sbS([[-30, -30], [-26, -60], [-20, -64], [-12, -60], [-8, -30]]), '#E8DCC2');
+  if (pose === 'loaf') SBC.loaf(c, 34, -26, .8);
+  if (pose === 'seeds') for (let i = 0; i < 5; i++) sbDot(c, 30 + i * 5, -6 + (i % 2) * 3, 2, '#E2B85A');
+};
+SBC.chick = (c) => { sbLine(c, [[-2, -6], [-2, 0]], 1.6, '#E0A52A'); sbLine(c, [[3, -6], [3, 0]], 1.6, '#E0A52A'); sbShape(c, sbE(0, -10, 9, 7), '#F7D85A', { lw: 1.4 }); sbShape(c, sbC(6, -18, 6), '#F7D85A', { lw: 1.4 }); sbEye(c, 8, -19, 1.2); sbShape(c, sbP([[11, -18], [15, -17], [11, -16]]), '#E8A33A', { lw: .8 }); };
+SBC.duck = (c, pose = 'stand') => {
+  if (pose === 'lie') { sbShape(c, sbE(0, -12, 24, 12), '#F7F5EE'); sbShape(c, sbC(24, -20, 10), '#F7F5EE'); sbShape(c, sbE(36, -18, 8, 3.5), '#EE9A2E', { lw: 1.2 }); sbEye(c, 26, -22, 1.6, true); return; }
+  sbLine(c, [[-2, -10], [-2, 0]], 2.4, '#EE9A2E'); sbLine(c, [[6, -10], [6, 0]], 2.4, '#EE9A2E');
+  sbShape(c, sbS([[-26, -22], [-20, -32], [4, -30], [20, -22], [18, -10], [-10, -8]]), '#F7F5EE');
+  sbShape(c, sbC(18, -40, 10), '#F7F5EE'); sbShape(c, sbE(30, -38, 9, 3.5), '#EE9A2E', { lw: 1.2 }); sbEye(c, 20, -42, 1.7);
+};
+SBC.wheat = (c, n = 9, h = 70, seed = 6) => { const r = sbRand(seed); for (let i = 0; i < n; i++) { const x = (i - n / 2) * 9 + r() * 4, hh = h * (.8 + r() * .3); sbLine(c, [[x, 0], [x + 3, -hh]], 1.6, '#B8962E'); for (let k = 0; k < 5; k++) { sbShape(c, sbE(x + 3 - 3, -hh + k * 6, 2.4, 4, -.5), '#E2B85A', { lw: .9 }); sbShape(c, sbE(x + 3 + 3, -hh + k * 6 + 2, 2.4, 4, .5), '#E2B85A', { lw: .9 }); } } };
+SBC.windmill = (c) => {
+  sbShape(c, sbP([[-24, 0], [-16, -90], [16, -90], [24, 0]]), '#E8D4AE'); sbShape(c, sbP([[-20, -88], [0, -112], [20, -88]]), '#A8503E');
+  sbShape(c, sbS([[-8, 0], [-8, -18], [0, -24], [8, -18], [8, 0]]), '#7A4A2A', { lw: 1.4 });
+  for (let i = 0; i < 4; i++) { const a = .5 + i * Math.PI / 2, x1 = Math.cos(a) * 70, y1 = -96 + Math.sin(a) * 70; sbShape(c, sbP([[0, -96], [x1 + Math.cos(a + 1.57) * 9, y1 + Math.sin(a + 1.57) * 9], [x1, y1], [Math.cos(a) * 14, -96 + Math.sin(a) * 14]]), '#F4EAD0', { lw: 1.4 }); }
+  sbShape(c, sbC(0, -96, 5), '#7A4A2A', { lw: 1.2 });
+};
+SBC.loaf = (c, x = 0, y = 0, s = 1) => { sbAt(c, x, y, s, false, () => { sbShape(c, sbS([[-24, 0], [-26, -12], [-16, -22], [0, -26], [16, -22], [26, -12], [24, 0]]), '#C7893F'); for (const xx of [-10, 0, 10]) sbLine(c, [[xx - 4, -20], [xx + 4, -14]], 1.6, '#8C5A2A'); }); };
+SBC.table = (c, w = 120) => { sbShape(c, sbP([[-w / 2, -44], [w / 2, -44], [w / 2, -36], [-w / 2, -36]]), '#9B6B3E'); for (const x of [-w / 2 + 8, w / 2 - 8]) sbShape(c, sbP([[x - 4, -36], [x + 4, -36], [x + 4, 0], [x - 4, 0]]), '#8A5A30', { lw: 1.4 }); };
+SBC.bowl = (c) => { sbShape(c, sbS([[-20, -14], [20, -14], [14, 0], [-14, 0]]), '#C78B4E'); sbShape(c, sbE(0, -14, 20, 4), '#E2B85A', { lw: 1.2 }); };
+
+// ---------------- decorations ----------------
+function sbSprig(c, x, y, s = 1, col = '#7A9A5A') {   // a small leafy ornament for page corners and "The End"
+  sbAt(c, x, y, s, false, () => {
+    sbLine(c, [[-40, 0], [0, -4], [40, 0]], 1.6, col);
+    for (const sx of [-1, 1]) for (let i = 0; i < 3; i++) { const xx = sx * (10 + i * 10); sbShape(c, sbE(xx, -8, 5, 2.4, sx * -.6), col, { lw: .8, inkA: .6 }); sbShape(c, sbE(xx + sx * 3, 4, 5, 2.4, sx * .6), col, { lw: .8, inkA: .6 }); }
+    sbShape(c, sbC(0, -4, 3.5), '#C25B4E', { lw: .8 });
+  });
+}
+
+// ============================================================================
+// WENDELL'S STORYBOOKS: three real picture books on the living-room shelf. The tales are old ones (public domain):
+// fables from Aesop, retold; poems by Edward Lear (1871), Robert Louis Stevenson (1885) and Jane Taylor (1806), word for
+// word; and two old folk tales, retold. Each page is a picture and the words Wendell reads aloud. Gus's remarks are
+// written for each picture, so what he says always matches what is on the page.
+//   pic: a function that paints the 460 x 300 picture.  t: the words on the page.  moral: a fable's lesson, in italics.
+//   gus: [page, [one remark], [another remark], ...] where a remark is ['Gus line', 'Wendell reply'?, 'Gus again'?]
+// ============================================================================
+const SB_BOOKS = [
+  { id: 'aesop', title: "Aesop's Fables", sub: 'Old fables, retold for little folk', cloth: '#2F5D3A', clothDark: '#22452B', gold: '#D9B45A',
+    cover: c => { sbSky(c, 'warm'); sbGround(c, '#9DBB66', 236); sbAt(c, 230, 262, 1.5, false, () => SBC.lion(c, 'sleep')); sbAt(c, 150, 262, 1.6, false, () => SBC.mouse(c, 'beg')); },
+    spine: 'AESOP\'S FABLES',
+    stories: [
+      { id: 'lion', title: 'The Lion and the Mouse', credit: 'A fable of Aesop',
+        pages: [
+          { pic: c => { sbSky(c, 'warm'); sbAt(c, 60, 238, .7, false, () => SBC.tree(c)); sbGround(c, '#A9BE6A', 236); sbAt(c, 220, 268, 1.6, false, () => SBC.lion(c, 'sleep')); sbAt(c, 302, 206, 1.3, false, () => SBC.mouse(c)); sbZ(c, 330, 150, .9); },
+            t: 'A great Lion lay asleep in the warm sun. A little Mouse came scampering by, and, not looking where she was going, she ran right across the Lion\'s nose.' },
+          { pic: c => { sbSky(c, 'warm'); sbGround(c, '#A9BE6A', 236); sbAt(c, 274, 262, 1.5, false, () => SBC.mouse(c, 'beg')); sbAt(c, 170, 262, 1.75, false, () => SBC.lion(c, 'roar')); },
+            t: 'Up woke the Lion with a roar, and he caught her under his enormous paw. "Oh, please let me go!" squeaked the Mouse. "One day, I might help you." The Lion laughed. "You? Help ME?" But he lifted his paw, and let her go.' },
+          { pic: c => { sbSky(c, 'day'); sbAt(c, 70, 238, .8, false, () => SBC.tree(c, 1, '#4E7A3A')); sbAt(c, 400, 238, .7, false, () => SBC.tree(c, 1, '#4E7A3A')); sbGround(c, '#8DAE5E', 236); sbAt(c, 230, 262, 1.6, false, () => { SBC.lion(c, 'net'); SBC.net(c, 220, 140); }); },
+            t: 'Not long after, the Lion was caught in a hunter\'s net. He pulled, and he tugged, and he roared, but the ropes only held him tighter.' },
+          { pic: c => { sbSky(c, 'day'); sbGround(c, '#8DAE5E', 236); sbAt(c, 200, 262, 1.6, false, () => SBC.lion(c, 'smile')); sbAt(c, 120, 262, 1.1, false, () => SBC.net(c, 120, 40)); sbAt(c, 104, 252, 1.4, false, () => SBC.mouse(c, 'chew')); },
+            t: 'The little Mouse heard him, and came running. She gnawed and she gnawed at the ropes until, snap, the Lion was free. "You laughed at me," said the Mouse, "but you see, even a little friend can be a great help."',
+            moral: 'Little friends may prove great friends.' }],
+        gus: [[0, ['That lion has the fluffiest hair I have ever seen.', "It's called a mane, Gus."], ['If a mouse ran across MY nose, I would sneeze her right into next week.'], ['Look at his big sleepy face. He is SO comfy.']],
+          [1, ['I would let her go too. She asked so politely.', 'Manners matter, even to lions.'], ['Look at her little paws! She is saying please with her whole body.']],
+          [2, ['Oh no. Oh no no no. Who puts a net there?', 'A hunter, Gus. Keep listening.'], ['He looks like a lion in a hammock.', 'A very unhappy lion in a hammock.']],
+          [3, ['Go, mouse, go! Chomp, chomp, chomp!'], ['See? Small friends are the best friends. Like me.', 'Like you, Gus.'], ['Look, the lion is smiling now.']]],
+        end: [['Gus', 'Can mice really chew through rope?'], ['Wendell', 'Mice can chew through almost anything. That is why we keep the crackers in a tin.']] },
+      { id: 'hare', title: 'The Hare and the Tortoise', credit: 'A fable of Aesop',
+        pages: [
+          { pic: c => { sbSky(c, 'day'); sbCloud(c, 340, 60); sbHills(c); sbGround(c, '#94B861', 240); sbAt(c, 160, 262, 1.6, false, () => SBC.hare(c, 'stand')); sbAt(c, 300, 262, 1.6, true, () => SBC.tortoise(c)); },
+            t: 'A Hare was always boasting about how fast he could run. One day, he laughed at the Tortoise. "You are so slow! Do you ever get anywhere at all?" "Let us have a race," said the Tortoise calmly, "and we shall see."' },
+          { pic: c => { sbSky(c, 'day'); sbCloud(c, 120, 50, .8); sbHills(c); sbRoad(c, 248); sbAt(c, 340, 250, 1.3, false, () => SBC.hare(c, 'run')); sbAt(c, 90, 270, 1.3, false, () => SBC.tortoise(c)); },
+            t: 'Off went the Hare, as quick as a whistle, and soon he was far down the road. The Tortoise did not hurry. Plod, plod, plod, he went, one steady step after another.' },
+          { pic: c => { sbSky(c, 'day'); sbHills(c); sbRoad(c, 250); sbAt(c, 130, 236, .9, false, () => SBC.tree(c)); sbAt(c, 140, 246, 1.3, false, () => SBC.hare(c, 'sleep')); sbZ(c, 170, 190, .8); sbAt(c, 330, 274, 1.3, false, () => SBC.tortoise(c)); },
+            t: 'The Hare looked back. The Tortoise was so far behind! "I have time for a little nap," he yawned, and he lay down in the shade. And plod, plod, plod, the Tortoise went right past him.' },
+          { pic: c => { sbSky(c, 'day'); sbHills(c); sbGround(c, '#94B861', 244);
+              sbLine(c, [[300, 270], [300, 170]], 4, '#7A5230', false); sbLine(c, [[420, 270], [420, 170]], 4, '#7A5230', false); sbShape(c, sbP([[300, 172], [420, 172], [420, 196], [300, 196]]), '#F4EAD0', { lw: 1.6 }); c.save(); c.fillStyle = '#B4443A'; c.font = '700 15px Georgia'; c.textAlign = 'center'; c.fillText('FINISH', 360, 190); c.restore();
+              sbAt(c, 350, 276, 1.4, false, () => SBC.tortoise(c, 'win')); sbAt(c, 110, 262, 1.2, false, () => SBC.hare(c, 'late')); },
+            t: 'When the Hare woke up, he ran as fast as he could go. But it was too late. The Tortoise had already crossed the finish line.', moral: 'Slow and steady wins the race.' }],
+        gus: [[0, ['That hare is a big show-off.', 'He certainly is.'], ['The tortoise has his house on his back. He can nap anywhere!']],
+          [1, ['Plod, plod, plod. Wendell, that is how you walk to the kitchen.', 'I walk at a sensible pace, thank you.'], ['The hare is going so fast his ears are flying backwards!']],
+          [2, ['He is napping in the middle of a RACE?', 'Some people never learn.'], ['Wake up, Mister Hare! ...He can\'t hear me, can he?', 'He is in a book, Gus.']],
+          [3, ['Yay, tortoise! Slow and steady!'], ['Look at the hare. He is all sweaty. Too late, mister.']]],
+        end: [['Gus', 'Wendell, are you a hare or a tortoise?'], ['Wendell', 'A tortoise, I think. Sensible, and steady.'], ['Gus', "Then I'm a hare. But I won't nap. Probably."]] },
+      { id: 'crow', title: 'The Crow and the Pitcher', credit: 'A fable of Aesop',
+        pages: [
+          { pic: c => { sbSky(c, 'warm'); sbAt(c, 360, 70, .7, false, () => SBC.sun(c)); sbGround(c, '#D8C08E', 238); sbAt(c, 220, 268, 1.7, false, () => SBC.pitcher(c)); sbAt(c, 222, 132, 1.5, false, () => SBC.crow(c, 'peek')); sbAt(c, 330, 266, 1.4, false, () => SBC.pebbles(c, 7)); },
+            t: 'It had not rained for a long, long time, and a Crow was very thirsty. At last she found a pitcher with a little water at the bottom. But her beak could not reach it.' },
+          { pic: c => { sbSky(c, 'warm'); sbGround(c, '#D8C08E', 238); sbAt(c, 180, 268, 1.7, false, () => SBC.pitcher(c)); sbAt(c, 290, 262, 1.6, true, () => SBC.crow(c, 'drop')); sbAt(c, 330, 268, 1.4, false, () => SBC.pebbles(c, 4, 7)); for (const [x, y] of [[176, 118], [190, 108], [166, 112]]) sbShape(c, sbE(x, y, 3, 5), '#9FD0F0', { lw: 1 }); },
+            t: 'The Crow thought, and she thought. Then she picked up a pebble, and dropped it in. Plink! Then another, and another. Little by little, the water rose, until at last she could drink.', moral: 'Little by little does the trick.' }],
+        gus: [[0, ['Why doesn\'t she just tip it over?', 'Then all the water would spill out onto the ground.'], ['Poor crow. I would share my juice with her.']],
+          [1, ['Ohh! Clever crow! The pebbles push the water up!', 'Exactly. Very clever.'], ['Plink, plink, plink! Can we try that in the bath?', 'Absolutely not.']]],
+        end: [['Gus', 'I am going to remember that. In case I am ever a thirsty crow.']] },
+      { id: 'wind', title: 'The North Wind and the Sun', credit: 'A fable of Aesop',
+        pages: [
+          { pic: c => { sbSky(c, 'day'); sbAt(c, 110, 80, 1.1, false, () => SBC.wind(c, 'talk')); sbAt(c, 350, 76, 1, false, () => SBC.sun(c)); sbHills(c); sbRoad(c, 252); sbAt(c, 230, 266, .8, false, () => SBC.traveller(c)); },
+            t: 'The North Wind and the Sun were arguing about which of them was the stronger. Just then, a traveller came walking down the road, wrapped in a warm cloak. "Whoever can make him take off his cloak," said the Sun, "is the stronger."' },
+          { pic: c => { sbSky(c, 'winter'); sbAt(c, 100, 90, 1.3, false, () => SBC.wind(c, 'blow')); sbHills(c, '#A9BE8A', '#93AA74'); sbRoad(c, 252); sbAt(c, 330, 268, 1.25, false, () => SBC.traveller(c, 'wrapped')); },
+            t: 'The North Wind went first. He blew, and he blew, and he BLEW. But the harder he blew, the more tightly the traveller wrapped his cloak around him.' },
+          { pic: c => { sbSky(c, 'warm'); sbAt(c, 360, 70, 1, false, () => SBC.sun(c, 'shine')); sbHills(c); sbGround(c, '#94B861', 244); sbAt(c, 120, 250, 1, false, () => SBC.tree(c)); sbAt(c, 150, 270, 1.3, false, () => SBC.traveller(c, 'sit')); },
+            t: 'Then it was the Sun\'s turn. He came out and shone, warm and kind. Soon the traveller grew so warm that he took off his cloak, and sat down to rest in the shade.', moral: 'Gentleness often wins where force cannot.' }],
+        gus: [[0, ['The wind has puffy cheeks. Like me when I am grumpy.', 'You are never grumpy, Gus.', 'I am a LITTLE grumpy before breakfast.'], ['The sun looks so friendly. I like his rosy cheeks.']],
+          [1, ['Whoosh! Hold on to your hat, mister!'], ['That looks like Ottawa in January.', 'Very like Ottawa in January.']],
+          [2, ['The sun wins! Being nice wins!'], ['Now he can have a little picnic. I hope he brought jam.']]],
+        end: [['Gus', 'Being gentle is stronger than blowing. I will remember that.'], ['Wendell', 'That is the whole lesson, Gus.']] },
+      { id: 'ant', title: 'The Ant and the Grasshopper', credit: 'A fable of Aesop, kindly retold',
+        pages: [
+          { pic: c => { sbSky(c, 'warm'); sbAt(c, 380, 60, .7, false, () => SBC.sun(c)); sbGround(c, '#9DBB66', 232); sbAt(c, 150, 268, 1.5, false, () => SBC.grasshopper(c)); sbAt(c, 330, 268, 1.6, false, () => SBC.ant(c, 'carry')); sbAt(c, 300, 278, .9, false, () => SBC.wheat(c, 4, 40)); },
+            t: 'All summer long, the Grasshopper sang and fiddled in the sunny fields, while the Ant worked hard, carrying grain to her nest. "Why work so hard?" laughed the Grasshopper. "Come and play!" "I am getting ready for winter," said the Ant.' },
+          { pic: c => { sbSky(c, 'winter'); sbGround(c, '#F2F4F6', 226); sbAt(c, 300, 258, 1.4, false, () => SBC.anthill(c)); sbAt(c, 170, 270, 1.4, false, () => SBC.grasshopper(c, 'cold')); SBC.snow(c); },
+            t: 'Then winter came, and snow covered the fields. The Grasshopper was cold, and very hungry, and he knocked at the Ant\'s little door.' },
+          { pic: c => { sbRoom(c, '#E9D2A8', '#9B6B3E'); sbAt(c, 360, 230, 1.2, false, () => SBC.fire(c)); sbAt(c, 150, 260, 1.5, false, () => SBC.grasshopper(c)); sbAt(c, 270, 262, 1.6, true, () => SBC.ant(c, 'bowl')); },
+            t: 'The Ant gave him a bowl of grain and a warm place by the fire. "Thank you," said the Grasshopper. "Next summer, I will help you work, and you can help me play." And they were friends ever after.', moral: 'Work first, then play, and share what you have.' }],
+        gus: [[0, ['I like the grasshopper. He has a fiddle!', 'He does play beautifully.'], ['Ants can carry things way bigger than they are. That is SO strong.']],
+          [1, ['Brrr. I am cold just looking at him.'], ['Let him in! Let him in!']],
+          [2, ['Yay! She shared!', 'In the very oldest version, she didn\'t. I like this one better.'], ['Work first, then play. That is like tidying up before ukuleles.', 'Precisely like that.']]],
+        end: [['Gus', 'Now they can play AND work. Like us.']] }
+    ] },
+  { id: 'rhymes', title: 'Rhymes & Verses', sub: 'Old poems for little listeners', cloth: '#2B4C7E', clothDark: '#1E385E', gold: '#E2C46A',
+    cover: c => { sbSky(c, 'night'); sbStars(c, 30, 4); sbAt(c, 360, 80, 1, false, () => SBC.moon(c, 'face', 34)); sbSea(c, 220, true); sbAt(c, 200, 250, 1.1, false, () => { SBC.boatBack(c); SBC.owl(c, 'guitar'); }); sbAt(c, 240, 246, .95, false, () => SBC.cat(c)); sbAt(c, 220, 254, 1.1, false, () => SBC.boat(c)); },
+    spine: 'RHYMES & VERSES',
+    stories: [
+      { id: 'owl', title: 'The Owl and the Pussy-cat', credit: 'by Edward Lear, 1871', poem: true,
+        pages: [
+          { pic: c => { sbSky(c, 'dusk'); sbCloud(c, 90, 60, .7); sbSea(c, 214); sbAt(c, 236, 262, 1.9, false, () => SBC.boatBack(c)); sbAt(c, 196, 226, 1.6, false, () => SBC.owl(c)); sbAt(c, 262, 224, 1.4, false, () => SBC.cat(c)); sbAt(c, 330, 222, 1.3, false, () => SBC.honey(c)); sbAt(c, 236, 266, 1.9, false, () => SBC.boat(c)); },
+            t: 'The Owl and the Pussy-cat went to sea\nIn a beautiful pea-green boat,\nThey took some honey, and plenty of money,\nWrapped up in a five-pound note.' },
+          { pic: c => { sbSky(c, 'night'); sbStars(c, 34, 8); sbSea(c, 216, true); sbAt(c, 236, 262, 1.9, false, () => SBC.boatBack(c)); sbAt(c, 180, 218, 1.6, false, () => SBC.owl(c, 'guitar')); sbAt(c, 286, 226, 1.4, true, () => SBC.cat(c)); sbAt(c, 236, 266, 1.9, false, () => SBC.boat(c)); },
+            t: 'The Owl looked up to the stars above,\nAnd sang to a small guitar,\n"O lovely Pussy! O Pussy, my love,\nWhat a beautiful Pussy you are,\n    You are,\n    You are!\nWhat a beautiful Pussy you are!"' },
+          { pic: c => { sbSky(c, 'night'); sbStars(c, 20, 2); sbAt(c, 370, 70, 1, false, () => SBC.moon(c, 'full', 30)); sbSea(c, 216, true); sbAt(c, 226, 262, 1.9, false, () => SBC.boatBack(c)); sbAt(c, 190, 226, 1.6, false, () => SBC.owl(c)); sbAt(c, 262, 226, 1.4, true, () => SBC.cat(c)); sbAt(c, 226, 266, 1.9, false, () => SBC.boat(c)); },
+            t: 'Pussy said to the Owl, "You elegant fowl!\nHow charmingly sweet you sing!\nO let us be married! too long we have tarried:\nBut what shall we do for a ring?"' },
+          { pic: c => { sbSky(c, 'dusk'); sbHills(c, '#B5C97A', '#9AB668', 222); sbAt(c, 90, 250, 1.1, false, () => SBC.bongtree(c)); sbAt(c, 380, 246, .8, false, () => SBC.bongtree(c)); sbAt(c, 230, 266, 1.6, false, () => SBC.pig(c, 'ring')); },
+            t: 'They sailed away, for a year and a day,\nTo the land where the Bong-tree grows,\nAnd there in a wood a Piggy-wig stood\nWith a ring at the end of his nose,\n    His nose,\n    His nose,\nWith a ring at the end of his nose.' },
+          { pic: c => { sbSky(c, 'day'); sbShape(c, sbS([[-20, 320], [-20, 230], [140, 150], [260, 170], [480, 236], [480, 320]], false), '#9DBB66', { lw: 1.6 }); sbAt(c, 170, 172, 1.25, false, () => SBC.turkey(c)); sbAt(c, 280, 222, 1.1, true, () => SBC.owl(c)); sbAt(c, 330, 232, 1, true, () => SBC.cat(c)); },
+            t: '"Dear Pig, are you willing to sell for one shilling\nYour ring?" Said the Piggy, "I will."\nSo they took it away, and were married next day\nBy the Turkey who lives on the hill.' },
+          { pic: c => { sbSky(c, 'night'); sbStars(c, 26, 5); sbAt(c, 360, 70, 1, false, () => SBC.moon(c, 'face', 32)); sbSea(c, 196, true); sbShape(c, sbS([[-20, 320], [-20, 240], [200, 226], [480, 246], [480, 320]], false), '#E8D4A0', { lw: 1.6 }); sbAt(c, 200, 270, 1.4, false, () => SBC.owl(c, 'dance')); sbAt(c, 260, 270, 1.25, true, () => SBC.cat(c, 'dance')); },
+            t: 'They dined on mince, and slices of quince,\nWhich they ate with a runcible spoon;\nAnd hand in hand, on the edge of the sand,\nThey danced by the light of the moon,\n    The moon,\n    The moon,\nThey danced by the light of the moon.' }],
+        gus: [[0, ['A pea-green boat! That is my second favourite colour of boat.', 'What is your first?', 'Jam-coloured.'], ['Why do they need money on a boat?', 'For shopping, I suppose. Wherever they land.']],
+          [1, ['An owl playing a guitar! Can owls really do that?', 'Not in real life. Only in poems.'], ['Wendell, you should sing that part. With the ukulele!']],
+          [2, ['They are getting MARRIED? On a boat?', 'They need a ring first. Listen.']],
+          [3, ['A pig with a ring on his NOSE! Silly pig.'], ['What is a Bong-tree?', 'Nobody knows. Mr. Lear made it up. That is the fun of it.']],
+          [4, ['One shilling for a ring? That is a bargain.', 'A very good bargain.'], ['The turkey is wearing a top hat! He looks so important.']],
+          [5, ['What is a runcible spoon?', 'Another word Mr. Lear made up. Some say it is a spoon with a fork on the end.', 'A spork! They ate with a spork!'], ['Aww. Dancing by the moon. That is nice.']]],
+        end: [['Wendell', 'Edward Lear loved to make up words. Bong-tree. Runcible. Piggy-wig.'], ['Gus', 'I am going to make up a word. Jamtastic.'], ['Wendell', 'That one might already exist.']] },
+      { id: 'shadow', title: 'My Shadow', credit: 'by Robert Louis Stevenson, 1885', poem: true,
+        pages: [
+          { pic: c => { sbRoom(c, '#E6D3AE', '#A07048'); sbAt(c, 300, 230, 1.3, false, () => SBC.bed(c)); sbAt(c, 70, 194, 1.1, false, () => SBC.candle(c)); sbAt(c, 230, 186, 2.1, false, () => SBC.child(c, 'stand', { shadow: '#5A4A6A' })); sbAt(c, 160, 236, 1.6, false, () => SBC.child(c, 'jump')); sbShape(c, sbP([[30, 196], [110, 196], [110, 230], [30, 230]]), '#9B6B3E', { lw: 1.4 }); },
+            t: 'I have a little shadow that goes in and out with me,\nAnd what can be the use of him is more than I can see.\nHe is very, very like me from the heels up to the head;\nAnd I see him jump before me, when I jump into my bed.' },
+          { pic: c => { sbSky(c, 'dusk'); sbGround(c, '#94B861', 236); sbAt(c, 140, 254, 3.2, false, () => SBC.child(c, 'stand', { shadow: '#4A3A5A' })); sbAt(c, 330, 254, .55, false, () => SBC.child(c, 'stand', { shadow: '#4A3A5A' })); sbAt(c, 240, 256, 1.5, false, () => SBC.child(c, 'stand')); },
+            t: 'The funniest thing about him is the way he likes to grow,\nNot at all like proper children, which is always very slow;\nFor he sometimes shoots up taller like an india-rubber ball,\nAnd he sometimes gets so little that there\'s none of him at all.' },
+          { pic: c => { sbSky(c, 'day'); sbGround(c, '#94B861', 236); sbAt(c, 180, 258, 1.6, false, () => SBC.child(c, 'play')); sbAt(c, 290, 262, 1.6, false, () => SBC.child(c, 'play', { shadow: '#4A3A5A' })); sbShape(c, sbC(232, 150, 10), '#C2352E', { lw: 1.6 }); },
+            t: 'He hasn\'t got a notion of how children ought to play,\nAnd can only make a fool of me in every sort of way.\nHe stays so close beside me, he\'s a coward you can see;\nI\'d think shame to stick to nursie as that shadow sticks to me!' },
+          { pic: c => { sbSky(c, 'dusk'); sbAt(c, 380, 230, 1, false, () => SBC.sun(c, 'shine')); sbGround(c, '#94B861', 226); sbAt(c, 160, 270, 1.4, false, () => SBC.buttercups(c, 9)); sbAt(c, 300, 262, 1.4, false, () => SBC.child(c, 'stand')); },
+            t: 'One morning, very early, before the sun was up,\nI rose and found the shining dew on every buttercup;\nBut my lazy little shadow, like an arrant sleepy-head,\nHad stayed at home behind me and was fast asleep in bed.' }],
+        gus: [[0, ['I have a shadow too! He is very short.', 'He matches you nicely.'], ['Is the shadow scary?', 'Not at all. He just copies everything you do.']],
+          [1, ['India-rubber ball! Boing!'], ['Look, one shadow is a giant and one is teeny tiny!']],
+          [2, ['He is a copycat shadow.'], ['Gus is a copycat too. Gus is a copycat too.', 'Very funny.']],
+          [3, ['The shadow is still in bed! What a sleepyhead!', 'Shadows can\'t come out until the sun does.']]],
+        end: [['Wendell', 'Robert Louis Stevenson wrote that more than a hundred years ago, about being a child.'], ['Gus', 'He must have had a really good shadow.']] },
+      { id: 'moon', title: 'The Moon', credit: 'by Robert Louis Stevenson, 1885', poem: true,
+        pages: [
+          { pic: c => { sbSky(c, 'night'); sbStars(c, 20, 6); sbAt(c, 330, 90, 1, false, () => SBC.moon(c, 'face', 40)); sbAt(c, 90, 240, .9, false, () => SBC.tree(c, 1, '#3E5E4A')); sbAt(c, 70, 136, 1, false, () => SBC.bird(c)); sbAt(c, 180, 250, 1, false, () => SBC.wall(c, 280, 64)); sbGround(c, '#4E6E4A', 248); },
+            t: 'The moon has a face like the clock in the hall;\nShe shines on thieves on the garden wall,\nOn streets and fields and harbour quays,\nAnd birdies asleep in the forks of the trees.' },
+          { pic: c => { sbSky(c, 'night'); sbStars(c, 16, 12); sbAt(c, 230, 70, 1, false, () => SBC.moon(c, 'face', 30)); sbAt(c, 360, 130, 1.3, false, () => SBC.bat(c)); sbAt(c, 360, 236, .8, false, () => SBC.house(c)); sbGround(c, '#4E6E4A', 236); sbAt(c, 300, 266, 1.2, false, () => SBC.dog(c, 'howl')); sbAt(c, 110, 262, 1.2, false, () => SBC.cat(c, 'sit', '#E09A4B')); sbAt(c, 190, 266, 1.4, false, () => SBC.mouse(c)); },
+            t: 'The squalling cat and the squeaking mouse,\nThe howling dog by the door of the house,\nThe bat that lies in bed at noon,\nAll love to be out by the light of the moon.' },
+          { pic: c => { sbRoom(c, '#D9CBB0', '#8C6440'); sbAt(c, 330, 110, 1, false, () => sbWindow(c, 0, 0, 110, 90)); sbAt(c, 190, 238, 1.4, false, () => SBC.bed(c, { child: true })); sbAt(c, 60, 236, 1, false, () => { SBC.tulip(c); sbAt(c, 16, 0, .9, false, () => SBC.tulip(c)); }); },
+            t: 'But all of the things that belong to the day\nCuddle to sleep to be out of her way;\nAnd flowers and children close their eyes\nTill up in the morning the sun shall arise.' }],
+        gus: [[0, ['The moon has a face like a clock? I think it looks more like a pancake.', 'A very round, silver pancake.'], ['Thieves on the garden wall! Wendell, lock the door!', 'It is only a poem, Gus.']],
+          [1, ['A squalling cat, a squeaking mouse AND a howling dog. That is a noisy night.'], ['A bat that lies in bed at noon. Like you on a Sunday.', 'I have never slept until noon in my life.']],
+          [2, ['Cuddle to sleep. I like that bit.'], ['The flowers are closed up too. Goodnight, flowers.']]],
+        end: [['Gus', 'The moon is out tonight. I am going to check if she has a face.'], ['Wendell', 'Let me know what you find.']] },
+      { id: 'star', title: 'The Star', credit: 'by Jane Taylor, 1806', poem: true,
+        pages: [
+          { pic: c => { sbSky(c, 'night'); sbStars(c, 24, 21); sbHills(c, '#3E5A4A', '#2E4A3E', 230); sbStar(c, 230, 110, 46); sbEye(c, 220, 108, 3, false); sbEye(c, 240, 108, 3, false); sbLine(c, [[222, 122], [230, 127], [238, 122]], 1.8); },
+            t: 'Twinkle, twinkle, little star,\nHow I wonder what you are!\nUp above the world so high,\nLike a diamond in the sky.\n\nWhen the blazing sun is gone,\nWhen he nothing shines upon,\nThen you show your little light,\nTwinkle, twinkle, all the night.' },
+          { pic: c => { sbSky(c, 'night'); sbStars(c, 18, 31); sbStar(c, 360, 64, 18); sbHills(c, '#3E5A4A', '#2E4A3E', 226); sbRoad(c, 256); sbAt(c, 180, 268, 1.1, false, () => { SBC.traveller(c); SBC.candle && sbAt(c, 30, -40, .5, false, () => SBC.candle(c)); }); },
+            t: 'Then the traveller in the dark\nThanks you for your tiny spark;\nHe could not see which way to go,\nIf you did not twinkle so.\n\nIn the dark blue sky you keep,\nAnd often through my curtains peep,\nFor you never shut your eye,\nTill the sun is in the sky.' },
+          { pic: c => { sbRoom(c, '#D9CBB0', '#8C6440'); sbWindow(c, 160, 40, 140, 120); sbStar(c, 230, 84, 16); sbAt(c, 230, 262, 1.5, false, () => SBC.child(c, 'stand')); },
+            t: '\'Tis your bright and tiny spark\nLights the traveller in the dark,\nThough I know not what you are,\nTwinkle, twinkle, little star.' }],
+        gus: [[0, ['Hey, I know this one! It is a song!', 'It was a poem first. Then it became a song.'], ['The star has a face! Hello, star!']],
+          [1, ['The star helps the traveller find his way. That is a good job for a star.'], ['The star peeks in my curtains too. I wave at it.', 'I have seen you do it.']],
+          [2, ['That child is waving at the star. Just like me!']]],
+        end: [['Wendell', 'Jane Taylor wrote that poem more than two hundred years ago. Children still say it every night.'], ['Gus', 'Twinkle, twinkle, little star. I know EXACTLY what you are. You are a big ball of hot gas.'], ['Wendell', 'Spoken like a true astronomer.']] },
+      { id: 'bed', title: 'Bed in Summer', credit: 'by Robert Louis Stevenson, 1885', poem: true,
+        pages: [
+          { pic: c => { sbRoom(c, '#E6D3AE', '#A07048'); sbAt(c, 110, 180, 1, false, () => SBC.candle(c)); sbShape(c, sbP([[70, 182], [150, 182], [150, 230], [70, 230]]), '#9B6B3E', { lw: 1.4 }); sbWindow(c, 250, 40, 150, 110, 'day'); sbAt(c, 300, 84, .9, false, () => SBC.bird(c)); sbAt(c, 330, 280, 1.4, false, () => SBC.bed(c, { child: true })); },
+            t: 'In winter I get up at night\nAnd dress by yellow candle-light.\nIn summer, quite the other way,\nI have to go to bed by day.\n\nI have to go to bed and see\nThe birds still hopping on the tree,\nOr hear the grown-up people\'s feet\nStill going past me in the street.' },
+          { pic: c => { sbRoom(c, '#E6D3AE', '#A07048'); sbWindow(c, 120, 30, 220, 150, 'day'); sbAt(c, 230, 262, 1.6, false, () => SBC.child(c, 'stand')); sbAt(c, 180, 100, .9, false, () => SBC.bird(c)); },
+            t: 'And does it not seem hard to you,\nWhen all the sky is clear and blue,\nAnd I should like so much to play,\nTo have to go to bed by day?' }],
+        gus: [[0, ['Going to bed when it is still light out is the WORST.', 'Summer bedtimes are hard. It\'s true.']],
+          [1, ['Exactly! I agree with this poem completely.'], ['Wendell, can our bedtime be in winter all year?', 'That is not how seasons work, Gus.']]],
+        end: [['Wendell', 'Even poets had to go to bed on time.'], ['Gus', 'Even poets. Huh.']] }
+    ] },
+  { id: 'fairy', title: 'Old Fairy Tales', sub: 'Told by the fireside', cloth: '#8E2C2C', clothDark: '#6C1F20', gold: '#E3C36A',
+    cover: c => { sbSky(c, 'day'); sbHills(c); sbAt(c, 230, 236, 1, false, () => SBC.bridge(c, 320, 46)); SBC.river(c, 246, 54); sbAt(c, 200, 192, 1, false, () => SBC.goat(c, 'walk')); sbAt(c, 320, 262, .9, false, () => SBC.troll(c)); },
+    spine: 'OLD FAIRY TALES',
+    stories: [
+      { id: 'goats', title: 'The Three Billy Goats Gruff', credit: 'An old tale from Norway, retold',
+        pages: [
+          { pic: c => { sbSky(c, 'day'); sbCloud(c, 100, 60); sbHills(c, '#A9C97A', '#8FBA5E', 206); SBC.river(c, 250, 50); sbAt(c, 230, 252, 1, false, () => SBC.bridge(c, 260, 40)); sbAt(c, 60, 252, .7, false, () => SBC.goat(c, 'walk')); sbAt(c, 110, 254, .95, false, () => SBC.goat(c, 'walk')); sbAt(c, 40, 274, 1.2, false, () => SBC.goat(c, 'walk', '#D9D0C0')); },
+            t: 'Once upon a time there were three billy goats, and the name of all three was Gruff. They wanted to cross the bridge and go up the hillside, to eat the sweet green grass there and grow fat.' },
+          { pic: c => { sbSky(c, 'dusk'); SBC.river(c, 236, 70); sbAt(c, 230, 160, 1.4, false, () => SBC.bridge(c, 420, 70)); sbAt(c, 230, 272, 1.7, false, () => SBC.troll(c)); },
+            t: 'But under the bridge lived a great ugly Troll, with eyes as big as saucers, and a nose as long as a poker.' },
+          { pic: c => { sbSky(c, 'day'); SBC.river(c, 244, 60); sbAt(c, 230, 250, 1.4, false, () => SBC.bridge(c, 420, 70)); sbAt(c, 250, 174, 1, false, () => SBC.goat(c, 'walk')); sbAt(c, 100, 258, 1.2, false, () => SBC.troll(c)); for (const x of [210, 240]) { c.save(); c.fillStyle = SB_INK; c.font = 'italic 700 14px Georgia'; c.fillText(x === 210 ? 'trip' : 'trap', x, 120); c.restore(); } },
+            t: 'First came the littlest Billy Goat Gruff. Trip, trap! went the bridge. "Who\'s that tripping over my bridge?" roared the Troll. "Don\'t eat me!" said the little goat. "Wait for the second Billy Goat Gruff. He\'s much bigger." "Very well," said the Troll. "Be off with you!"' },
+          { pic: c => { sbSky(c, 'day'); SBC.river(c, 244, 60); sbAt(c, 230, 250, 1.4, false, () => SBC.bridge(c, 420, 70)); sbAt(c, 250, 176, 1.3, false, () => SBC.goat(c, 'walk')); sbAt(c, 100, 258, 1.2, false, () => SBC.troll(c)); },
+            t: 'Next came the second Billy Goat Gruff. Trip, trap! Trip, trap! "Who\'s that tripping over my bridge?" roared the Troll. "Wait for the big Billy Goat Gruff," said the second goat. "He\'s bigger still!" And the Troll let him pass.' },
+          { pic: c => { sbSky(c, 'day'); SBC.river(c, 236, 70); sbAt(c, 160, 246, 1.4, false, () => SBC.bridge(c, 420, 70)); sbAt(c, 150, 174, 1.6, false, () => SBC.goat(c, 'butt', '#D9D0C0')); sbAt(c, 340, 262, 1.1, false, () => { SBC.splash(c); SBC.troll(c, 'fall'); }); },
+            t: 'Then came the big Billy Goat Gruff. TRIP, TRAP! TRIP, TRAP! went the bridge. Up jumped the Troll. But the big goat put down his horns, and butted that Troll right off the bridge and into the river, splash! And he was never seen again.' },
+          { pic: c => { sbSky(c, 'day'); sbCloud(c, 330, 50); sbShape(c, sbS([[-20, 320], [-20, 160], [200, 120], [480, 180], [480, 320]], false), '#9DC56A', { lw: 1.6 }); sbAt(c, 120, 200, 1, false, () => SBC.goat(c, 'eat')); sbAt(c, 250, 210, 1.3, false, () => SBC.goat(c, 'eat', '#D9D0C0')); sbAt(c, 370, 236, .8, true, () => SBC.goat(c, 'walk')); sbAt(c, 200, 290, 1, false, () => SBC.buttercups(c, 8, 9)); },
+            t: 'Then the three Billy Goats Gruff went up the hillside, and they ate the sweet green grass until they were so fat they could hardly walk home. And snip, snap, snout, this tale\'s told out.' }],
+        gus: [[0, ['Why are they ALL called Gruff?', 'It\'s their family name. Like the Thimblewhistles.'], ['The littlest one is so cute. I want a little goat beard.']],
+          [1, ['Eyes as big as saucers! Is the troll scary?', 'Only a little. And only in the book.'], ['His nose is so long, he could smell a pie in Montreal.']],
+          [2, ['Trip, trap! Trip, trap! Wendell, I am a goat!', 'A very good goat.'], ['Clever little goat! Send the troll to your brother!']],
+          [3, ['That troll is not very good at counting goats.']],
+          [4, ['Splash! Bye-bye, troll!'], ['The big one is SO brave. Look at those horns!']],
+          [5, ['Snip, snap, snout! Can I say that at the end of every story?', 'I don\'t see why not.'], ['Look at their round tummies. Too much grass.']]],
+        end: [['Gus', 'Snip, snap, snout, this tale\'s told out!'], ['Wendell', 'Very nicely said.']] },
+      { id: 'hen', title: 'The Little Red Hen', credit: 'An old farmyard tale, retold',
+        pages: [
+          { pic: c => { sbSky(c, 'day'); sbAt(c, 390, 236, .9, false, () => SBC.house(c)); sbGround(c, '#A9BE6A', 232); sbAt(c, 110, 262, 1.5, false, () => SBC.hen(c, 'seeds')); sbAt(c, 230, 258, 1.1, false, () => SBC.cat(c, 'lie', '#E09A4B')); sbAt(c, 320, 268, 1.1, false, () => SBC.dog(c, 'lie')); sbAt(c, 410, 280, 1.1, true, () => SBC.duck(c, 'lie')); },
+            t: 'A Little Red Hen lived on a farm with a Cat, a Dog and a Duck. One day, she found some grains of wheat. "Who will help me plant this wheat?" she asked. "Not I," said the Cat. "Not I," said the Dog. "Not I," said the Duck. "Then I will do it myself," said the Little Red Hen. And she did.' },
+          { pic: c => { sbSky(c, 'warm'); sbGround(c, '#B8C470', 240); sbAt(c, 130, 270, 1.3, false, () => SBC.wheat(c, 12, 90)); sbAt(c, 330, 270, 1.3, false, () => SBC.wheat(c, 10, 90, 3)); sbAt(c, 230, 268, 1.5, false, () => SBC.hen(c, 'scythe')); },
+            t: 'The wheat grew tall and golden. "Who will help me cut the wheat?" "Not I," said the Cat, the Dog and the Duck. So the Little Red Hen cut it herself.' },
+          { pic: c => { sbSky(c, 'day'); sbCloud(c, 90, 50, .8); sbHills(c); sbAt(c, 330, 250, 1.4, false, () => SBC.windmill(c)); sbAt(c, 150, 262, 1.5, false, () => SBC.hen(c, 'sack')); },
+            t: '"Who will help me take the wheat to the mill, to be ground into flour?" "Not I," said the Cat, the Dog and the Duck. So the Little Red Hen took it to the mill herself.' },
+          { pic: c => { sbRoom(c, '#EBD9B4', '#9B6B3E'); sbAt(c, 230, 262, 1.3, false, () => SBC.table(c, 160)); SBC.loaf(c, 230, 204, 1.4); sbAt(c, 110, 262, 1.4, false, () => SBC.hen(c)); sbAt(c, 320, 262, 1, false, () => SBC.cat(c, 'sit', '#E09A4B')); sbAt(c, 380, 262, 1, false, () => SBC.dog(c, 'sit')); sbAt(c, 430, 266, 1, true, () => SBC.duck(c)); },
+            t: 'Then she baked the flour into a lovely loaf of bread. "Who will help me EAT this bread?" "I will!" said the Cat. "I will!" said the Dog. "I will!" said the Duck.' },
+          { pic: c => { sbRoom(c, '#EBD9B4', '#9B6B3E'); sbAt(c, 200, 262, 1.3, false, () => SBC.table(c, 180)); SBC.loaf(c, 200, 204, 1.2); sbAt(c, 90, 262, 1.4, false, () => SBC.hen(c)); for (const x of [150, 180, 250]) sbAt(c, x, 206, 1, x > 200, () => SBC.chick(c)); sbAt(c, 370, 262, .9, true, () => SBC.cat(c, 'sit', '#E09A4B')); sbAt(c, 420, 262, .9, true, () => SBC.dog(c, 'sit')); },
+            t: '"No," said the Little Red Hen. "You did not help me plant it, or cut it, or grind it, or bake it. My chicks and I will eat it ourselves." And they did, every crumb. And the next time, the Cat, the Dog and the Duck were the very first to help.' }],
+        gus: [[0, ['Not I, not I, not I. Those three are SO lazy!'], ['The duck is lying down! On a weekday!']],
+          [1, ['I would help. I would help SO much.', 'I know you would, Gus.'], ['That wheat is taller than she is!']],
+          [2, ['A windmill! The wind turns it round and round, and it makes flour. That is amazing.']],
+          [3, ['Oh, NOW they want to help. Ha!'], ['That bread looks so good. I can almost smell it.']],
+          [4, ['Fair is fair. But I would have given them one little crumb.', 'That is because you have a kind heart.'], ['Next time, I am helping with the baking. Then I get bread.', 'That is the lesson exactly.']]],
+        end: [['Gus', 'Wendell, can we bake bread sometime?'], ['Wendell', 'Only if everyone helps.'], ['Gus', 'I will! I will!']] }
+    ] }
+];
+// remarks Gus might make on any page, now and then
+const SB_ANY = [['Turn the page! Turn the page!', 'Patience.'], ['Wait, wait. I am still looking at the picture.', 'Take your time.'], ['I love this part.', 'You have never heard it before.', 'I love it already.'], ['Can you do the voices?', 'I am doing the voices.'], ['Ooh. What happens next?', 'Let us find out.']];
+const SB_READING_INTROS = [
+  [['Wendell', 'I think it is time for a story. A good book and a comfy chair.', 'happy'], ['Gus', 'Can I listen? Please? I will be quiet.', 'excited'], ['Wendell', 'Mostly quiet will do.', 'happy']],
+  [['Gus', 'Wendell, will you read me a story?', 'excited'], ['Wendell', 'What a splendid idea. Reading Time it is.', 'happy']],
+  [['Wendell', 'Reading Time, I think. There is nothing like a good book.', 'happy'], ['Gus', 'With pictures?', 'thinking'], ['Wendell', 'With lots of pictures.', 'happy'], ['Gus', 'Yay!', 'excited']]
+];
+
+// ---------------- the pages ----------------
+const SBP = { W: 512, H: 640 };
+function sbPaper(c, side, tint = '#F4EBD3') {
+  const { W, H } = SBP; c.fillStyle = tint; c.fillRect(0, 0, W, H);
+  c.save(); c.globalAlpha = .16; c.globalCompositeOperation = 'multiply'; c.fillStyle = c.createPattern(sbGrain(), 'repeat'); c.fillRect(0, 0, W, H); c.restore();
+  // the gutter: a soft shadow where the page curves into the spine
+  const gx = side > 0 ? 0 : W, g = c.createLinearGradient(gx, 0, gx + (side > 0 ? 60 : -60), 0); g.addColorStop(0, 'rgba(90,60,30,.32)'); g.addColorStop(1, 'rgba(90,60,30,0)');
+  c.fillStyle = g; c.fillRect(side > 0 ? 0 : W - 60, 0, 60, H);
+  const v = c.createRadialGradient(W / 2, H / 2, H * .35, W / 2, H / 2, H * .75); v.addColorStop(0, 'rgba(120,90,50,0)'); v.addColorStop(1, 'rgba(120,90,50,.18)'); c.fillStyle = v; c.fillRect(0, 0, W, H);
+}
+function sbWrap(c, text, maxW, hang = '') {
+  const out = [];
+  for (const para of String(text).split('\n')) {
+    if (!para.trim()) { out.push(''); continue; }
+    const lead = (para.match(/^ +/) || [''])[0], words = para.trim().split(/\s+/); let line = lead;
+    for (const w of words) { const t = line.trim() ? line + ' ' + w : line + w; if (c.measureText(t).width > maxW && line.trim()) { out.push(line); line = hang + w; } else line = t; }
+    out.push(line);
+  }
+  return out;
+}
+// one side of one page. P: { kind, story, page, n (page number), book }
+function sbDrawPage(c, P) {
+  const { W, H } = SBP, side = P.n % 2 ? 1 : -1, bk = P.book, outer = side > 0 ? 34 : 48, inner = side > 0 ? 48 : 34, L = side > 0 ? inner : outer, R = W - (side > 0 ? outer : inner), TW = R - L;
+  sbPaper(c, side);
+  c.textBaseline = 'alphabetic';
+  if (P.kind === 'endpaper') {
+    c.fillStyle = bk.cloth; c.globalAlpha = .82; c.fillRect(0, 0, W, H); c.globalAlpha = 1;
+    c.save(); c.globalAlpha = .25; for (let y = 20; y < H; y += 46) for (let x = 20 + ((y / 46) % 2) * 23; x < W; x += 46) sbStar(c, x, y, 7, bk.gold, false); c.restore();
+    // a bookplate: "This book belongs to Wendell", and Gus has added his name in crayon
+    sbShape(c, sbP([[106, 190], [406, 190], [406, 430], [106, 430]]), '#F4EBD3', { lw: 2 }); c.strokeStyle = bk.cloth; c.lineWidth = 3; c.strokeRect(118, 202, 276, 216);
+    c.fillStyle = '#3B2A1E'; c.textAlign = 'center'; c.font = 'italic 22px Georgia, serif'; c.fillText('This book belongs to', 256, 256);
+    c.font = '700 40px Georgia, serif'; c.fillText('Wendell', 256, 310); sbSprig(c, 256, 344, 1.1);
+    c.save(); c.translate(296, 392); c.rotate(-.12); c.fillStyle = '#D9532E'; c.font = '700 30px "Comic Sans MS", "Chalkboard", cursive'; c.fillText('& GUS', 0, 0); c.restore();
+    c.textAlign = 'left'; return;
+  }
+  if (P.kind === 'title') {
+    c.textAlign = 'center'; c.fillStyle = bk.cloth; c.font = '700 44px Georgia, serif';
+    const tl = sbWrap(c, bk.title, TW); tl.forEach((l, i) => c.fillText(l.trim(), (L + R) / 2, 120 + i * 50));
+    c.fillStyle = '#5A4A3A'; c.font = 'italic 22px Georgia, serif'; c.fillText(bk.sub, (L + R) / 2, 120 + tl.length * 50 + 6);
+    sbSprig(c, (L + R) / 2, 200 + tl.length * 50, 1.4, '#8A7A5A');
+    const ph = 260, pw = TW, py = 250 + tl.length * 40; sbFramedPic(c, bk.cover, L, py, pw, ph);
+    c.fillStyle = '#5A4A3A'; c.font = '18px Georgia, serif'; c.fillText('With pictures', (L + R) / 2, H - 46);
+    c.textAlign = 'left'; return;
+  }
+  if (P.kind === 'blank' || P.kind === 'end') {
+    if (P.kind === 'end') { c.textAlign = 'center'; c.fillStyle = '#3B2A1E'; c.font = 'italic 40px Georgia, serif'; c.fillText('The End', W / 2, H / 2); sbSprig(c, W / 2, H / 2 + 36, 1.6); c.textAlign = 'left'; }
+    else { const st = P.story; sbSprig(c, W / 2, H / 2, 2, '#9A8A6A'); if (st && st.pages[0]) sbFramedPic(c, st.pages[0].pic, W / 2 - 90, H / 2 - 190, 180, 118, true); }
+    return;
+  }
+  // a story page: title (on the first page), the picture, then the words
+  const st = P.story, pg = st.pages[P.page], first = P.page === 0, poem = !!st.poem;
+  let y = 46;
+  if (first) {
+    c.textAlign = 'center'; c.fillStyle = bk.cloth; c.font = '700 30px Georgia, serif';
+    const tl = sbWrap(c, st.title, TW); tl.forEach((l, i) => c.fillText(l.trim(), (L + R) / 2, y + 28 + i * 34)); y += 28 + (tl.length - 1) * 34 + 8;
+    c.fillStyle = '#6A5A48'; c.font = 'italic 17px Georgia, serif'; c.fillText(st.credit || '', (L + R) / 2, y + 18); y += 30; c.textAlign = 'left';
+  }
+  // fit the words: try the biggest type that still leaves room for a good picture
+  let fs = poem ? 23 : 25, lines, lh;
+  for (;;) {
+    c.font = `${fs}px Georgia, serif`; lines = sbWrap(c, pg.t, TW - (poem ? 10 : 0), poem ? '    ' : ''); lh = fs * (poem ? 1.22 : 1.34);
+    const textH = lines.length * lh + (pg.moral ? 52 : 0), picH = H - 52 - y - 18 - textH;
+    const wraps = poem && lines.length > pg.t.split('\n').length;          // a line of a poem should stay one line
+    if ((picH >= 210 && !wraps) || fs <= 16) break; fs--;
+  }
+  const textH = lines.length * lh + (pg.moral ? 52 : 0), picH = Math.min(300 * TW / 460, H - 52 - y - 18 - textH);
+  sbFramedPic(c, pg.pic, L, y, TW, picH);
+  y += picH + 18 + fs;
+  c.fillStyle = '#2E2218'; c.font = `${fs}px Georgia, serif`;
+  lines.forEach((l, i) => c.fillText(l, L + (poem ? 10 : 0), y + i * lh));
+  if (pg.moral) { c.textAlign = 'center'; c.fillStyle = bk.cloth; c.font = `italic 700 ${Math.min(22, fs)}px Georgia, serif`; c.fillText(pg.moral, (L + R) / 2, y + lines.length * lh + 26); c.textAlign = 'left'; }
+  c.fillStyle = '#7A6A58'; c.font = 'italic 16px Georgia, serif'; c.textAlign = 'center'; c.fillText(String(P.n), side > 0 ? R - 10 : L + 10, H - 24); c.textAlign = 'left';
+}
+// a picture in a thin double-ruled frame, scaled to fit (keeping its shape)
+function sbFramedPic(c, pic, x, y, w, h, small) {
+  const k = Math.min(w / 460, h / 300), pw = 460 * k, ph = 300 * k, px = x + (w - pw) / 2, py = y + (h - ph) / 2;
+  c.save(); c.beginPath(); c.rect(px, py, pw, ph); c.clip(); c.translate(px, py); c.scale(k, k); const k0 = sbK; sbK = k; try { pic(c); } catch (e) { console.warn('storybook picture', e); } sbK = k0; c.restore();
+  c.strokeStyle = '#3B2A1E'; c.lineWidth = small ? 1.5 : 2; c.strokeRect(px, py, pw, ph); c.lineWidth = 1; c.strokeRect(px - 5, py - 5, pw + 10, ph + 10);
+}
+// the cover: book cloth, gold rules and lettering, and a coloured picture pasted on (like old books had)
+function sbDrawCover(c, bk) {
+  const { W, H } = SBP; c.fillStyle = bk.cloth; c.fillRect(0, 0, W, H);
+  c.save(); c.globalAlpha = .3; for (let y = 0; y < H; y += 3) { c.fillStyle = y % 6 ? 'rgba(0,0,0,.25)' : 'rgba(255,255,255,.12)'; c.fillRect(0, y, W, 1); } c.restore();
+  c.save(); c.globalAlpha = .2; c.globalCompositeOperation = 'multiply'; c.fillStyle = c.createPattern(sbGrain(), 'repeat'); c.fillRect(0, 0, W, H); c.restore();
+  c.strokeStyle = bk.gold; c.lineWidth = 4; c.strokeRect(26, 26, W - 52, H - 52); c.lineWidth = 1.5; c.strokeRect(38, 38, W - 76, H - 76);
+  for (const [x, y] of [[38, 38], [W - 38, 38], [38, H - 38], [W - 38, H - 38]]) sbStar(c, x, y, 10, bk.gold, false);
+  c.textAlign = 'center'; c.fillStyle = bk.gold; c.font = '700 46px Georgia, serif';
+  const tl = sbWrap(c, bk.title.toUpperCase(), W - 110); tl.forEach((l, i) => c.fillText(l.trim(), W / 2, 112 + i * 52));
+  c.font = 'italic 20px Georgia, serif'; c.fillText(bk.sub, W / 2, 112 + tl.length * 52);
+  const py = 160 + tl.length * 52; c.fillStyle = '#F4EBD3'; c.fillRect(76, py - 8, W - 152, (W - 136) * .65 + 0);
+  sbFramedPic(c, bk.cover, 84, py, W - 168, (W - 168) * 300 / 460);
+  c.fillStyle = bk.gold; c.font = 'italic 18px Georgia, serif'; c.fillText('~ With Pictures ~', W / 2, H - 62); c.textAlign = 'left';
+}
+function sbDrawSpine(c, bk, w, h) {
+  c.fillStyle = bk.cloth; c.fillRect(0, 0, w, h); c.save(); c.globalAlpha = .2; c.globalCompositeOperation = 'multiply'; c.fillStyle = c.createPattern(sbGrain(), 'repeat'); c.fillRect(0, 0, w, h); c.restore();
+  c.fillStyle = bk.gold; c.fillRect(0, 18, w, 4); c.fillRect(0, h - 22, w, 4); c.fillRect(0, 30, w, 2); c.fillRect(0, h - 32, w, 2);
+  c.save(); c.translate(w / 2 + 7, h / 2); c.rotate(-Math.PI / 2); c.textAlign = 'center'; c.font = `700 ${Math.round(w * .42)}px Georgia, serif`; c.fillText(bk.spine, 0, 0); c.restore();
+}
+// the order of pages in a book: endpaper, title, then each story (starting on a left-hand page), and The End
+function sbLayout(bk) {
+  if (bk.layout) return bk.layout;
+  const L = [{ kind: 'endpaper' }, { kind: 'title' }];
+  for (const st of bk.stories) { st.start = L.length; st.pages.forEach((p, i) => L.push({ kind: 'page', story: st, page: i })); if (L.length % 2) L.push({ kind: 'blank', story: st }); }
+  L.push({ kind: 'end' }); if (L.length % 2) L.push({ kind: 'blank' });
+  L.forEach((p, i) => { p.n = i; p.book = bk; });
+  return (bk.layout = L);
+}
+// what Wendell says for a page: the words, as spoken (no line breaks; shouted words said normally)
+function sbSpeech(pg) { return pg.t.replace(/\n+/g, ' ').replace(/\s+/g, ' ').replace(/\b([A-Z]{2,})\b/g, w => w === 'I' ? w : w[0] + w.slice(1).toLowerCase()).replace(/'Tis/g, 'Tis').trim(); }
+
+// ============================================================================
+// READING TIME. Wendell takes one of the three storybooks (storybooks.js) from the living-room shelf, sits in the teal
+// lounge chair beside the bookcase, opens it on his lap and reads aloud, turning real pages with his fingers. Gus leans
+// on the arm of the chair, peeking over his shoulder, and now and then says something about the story or the picture.
+// The book: a cover on a hinge, two blocks of pages, and one leaf that curls over as it turns. Pages are painted on
+// canvases as they are needed (storyart.js), and thrown away when the book is closed.
+// ============================================================================
+const SBR = {
+  W: .2, H: .25, T: .018, tilt: 28 * Math.PI / 180, items: {}, rig: null, tex: new Map(), spread: 0, book: null, on: false,
+  chair: { x: 3.25, y: .75, h: -147 * Math.PI / 180 },
+  stand: [3.86, 1.21],                   // in front of the storybooks on the shelf
+  toChair: [[3.65, 1.55], [3.2, 1.45]],   // round the front of the chair, clear of the coffee table
+  gusWait: [3.5, 2.6], gusVia: [[3.72, 2.25], [3.68, 1.62]], gusSpot: [3.83, 1.18]
+};
+// a point beside the chair, in the chair's own frame (x across the seat, y front (-) to back (+)), as a spot in the room
+function sbChair(lx, ly) { const { x, y, h } = SBR.chair, c = Math.cos(h), s = Math.sin(h); return [x + lx * c - ly * s, y + lx * s + ly * c]; }
+
+// ---- the three books on the shelf, standing up with their spines out, next to the Big Book of Art ----
+function buildStorybooks(xb, zb) {
+  const D = .21, Tk = .036, Hh = .27;
+  SB_BOOKS.forEach((bk, i) => {
+    const g = new THREE.Group(); g.name = 'Storybook_' + bk.id;
+    const cloth = new THREE.MeshStandardMaterial({ color: bk.cloth, roughness: .78 }), paper = new THREE.MeshStandardMaterial({ color: '#EFE6CF', roughness: .92 });
+    const add = (geo, m, x, y, z) => { const me = new THREE.Mesh(geo, m); me.position.set(x, y, z); me.castShadow = me.receiveShadow = true; g.add(me); return me; };
+    add(new THREE.BoxGeometry(D, .004, Hh), cloth, 0, -Tk / 2 + .002, Hh / 2);
+    add(new THREE.BoxGeometry(D, .004, Hh), cloth, 0, Tk / 2 - .002, Hh / 2);
+    add(new THREE.BoxGeometry(.006, Tk, Hh), cloth, -D / 2 + .003, 0, Hh / 2);
+    add(new THREE.BoxGeometry(D - .008, Tk - .008, Hh - .012), paper, .002, 0, Hh / 2);
+    const { ctx: sc, tex: st } = canvasTex(64, 512); sbDrawSpine(sc, bk, 64, 512); st.needsUpdate = true; st.anisotropy = 4;
+    const sp = new THREE.Mesh(new THREE.PlaneGeometry(Tk, Hh), new THREE.MeshStandardMaterial({ map: st, roughness: .7 })); sp.rotation.set(Math.PI / 2, 0, -Math.PI / 2, 'ZYX'); sp.position.set(-D / 2 - .0006, 0, Hh / 2); g.add(sp);
+    const { ctx: cc, tex: ct } = canvasTex(512, 640); sbDrawCover(cc, bk); ct.needsUpdate = true; ct.anisotropy = 8;
+    const cm = new THREE.MeshStandardMaterial({ map: ct, roughness: .72 });
+    const cv = new THREE.Mesh(new THREE.PlaneGeometry(D, Hh), cm); cv.rotation.x = Math.PI / 2; cv.position.set(0, -Tk / 2 - .0006, Hh / 2); g.add(cv);
+    g.position.set(xb - D / 2 - .006, 1.165 + i * .046, zb);
+    COLL.props.add(g);
+    regItem('story_' + bk.id, g, bk.title);
+    GRIP_AT['story_' + bk.id] = .45;
+    SBR.items[bk.id] = { g, bk, coverMat: cm };
+  });
+}
+
+// ---- the open book, held on Wendell's lap ----
+function sbRig() {
+  if (SBR.rig) return SBR.rig;
+  const { W, H } = SBR, R = new THREE.Group(); R.name = 'Storybook_Open'; R.visible = false;
+  const mk = (geo, m, parent = R) => { const me = new THREE.Mesh(geo, m); me.castShadow = true; me.receiveShadow = true; me.frustumCulled = false; parent.add(me); return me; };
+  const cloth = new THREE.MeshStandardMaterial({ color: '#2F5D3A', roughness: .8 }), edge = new THREE.MeshStandardMaterial({ color: '#EAE0C6', roughness: .95 }), endp = new THREE.MeshStandardMaterial({ color: '#C9BFA6', roughness: .9 });
+  const cover = new THREE.MeshStandardMaterial({ roughness: .72 });
+  const back = mk(new THREE.BoxGeometry(W + .008, H + .012, .004), cloth); back.position.set((W + .008) / 2, 0, -.002);
+  mk(new THREE.BoxGeometry(.012, H + .012, .006), cloth).position.set(0, 0, -.003);
+  const fp = new THREE.Group(); R.add(fp);
+  const fb = mk(new THREE.BoxGeometry(W + .008, H + .012, .004), [cloth, cloth, cloth, cloth, cover, endp], fp); fb.position.set((W + .008) / 2, 0, .002);
+  const lb = mk(new THREE.BoxGeometry(W, H, 1), edge), rb = mk(new THREE.BoxGeometry(W, H, 1), edge); lb.position.x = -W / 2; rb.position.x = W / 2;
+  const pm = () => new THREE.MeshStandardMaterial({ roughness: .9, color: '#ffffff' });
+  const lp = mk(new THREE.PlaneGeometry(W, H), pm()), rp = mk(new THREE.PlaneGeometry(W, H), pm()); lp.position.x = -W / 2; rp.position.x = W / 2;
+  // the turning leaf: a strip of segments that curls as it goes over; the back is the same shape, seen from underneath
+  const n = 14, lg = new THREE.PlaneGeometry(W, H, n, 1); lg.translate(W / 2, 0, 0);
+  const lgB = new THREE.BufferGeometry(); lgB.setIndex(lg.index); lgB.setAttribute('position', lg.attributes.position); lgB.setAttribute('normal', lg.attributes.normal);
+  const uv = lg.attributes.uv.clone(); for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i)); lgB.setAttribute('uv', uv);
+  const lf = mk(lg, new THREE.MeshStandardMaterial({ roughness: .9, side: THREE.FrontSide })), lbk = mk(lgB, new THREE.MeshStandardMaterial({ roughness: .9, side: THREE.BackSide }));
+  lf.visible = lbk.visible = false;
+  Object.assign(SBR, { rig: R, cloth, cover, fp, lb, rb, lp, rp, leafGeo: lg, leafN: n, lf, lbk });
+  // every frame: the hands follow the book (and the turning page)
+  back.onBeforeRender = () => sbHands();
+  return R;
+}
+// how thick the two piles of pages are, with s spreads turned
+function sbPiles(s) { const L = sbLayout(SBR.book).length, f = Math.min(1, (2 * s) / Math.max(2, L - 2)), T = SBR.T; return [Math.max(.0015, T * f), Math.max(.0015, T * (1 - f))]; }
+function sbSetPiles(tl, tr) {
+  const { lb, rb, lp, rp } = SBR; lb.scale.z = tl; lb.position.z = tl / 2; rb.scale.z = tr; rb.position.z = tr / 2; lp.position.z = tl + .0007; rp.position.z = tr + .0007;
+  SBR.tl = tl; SBR.tr = tr;
+}
+function sbPageTex(n) {
+  const bk = SBR.book, L = sbLayout(bk), key = bk.id + ':' + n; if (SBR.tex.has(key)) return SBR.tex.get(key);
+  const { ctx, tex } = canvasTex(SBP.W, SBP.H); if (L[n]) sbDrawPage(ctx, L[n]); else { ctx.fillStyle = '#F4EBD3'; ctx.fillRect(0, 0, SBP.W, SBP.H); }
+  tex.anisotropy = 8; tex.needsUpdate = true; SBR.tex.set(key, tex); return tex;
+}
+function sbShow(mesh, n) { mesh.material.map = sbPageTex(n); mesh.material.needsUpdate = true; }
+// lay the leaf: e = how far over it is (0 flat on the right pile, 1 flat on the left), curled with its corner leading
+function sbLeaf(e) {
+  const { W, leafGeo: g, leafN: n } = SBR, pos = g.attributes.position, th = Math.PI * e, bend = Math.sin(Math.PI * e) * .75;
+  const [, trNext] = sbPiles(SBR.spread), [tlNext] = sbPiles(SBR.spread + 1);
+  const z0 = SBR.tr + .0012, z1 = tlNext + .0012; let x = 0, z = z0 + (z1 - z0) * e; const xs = [0], zs = [z];
+  for (let i = 1; i <= n; i++) { const u = (i - .5) / n, phi = th + bend * u * u; x += Math.cos(phi) * W / n; z += Math.sin(phi) * W / n; xs.push(x); zs.push(Math.max(z, 0)); }
+  for (let row = 0; row < 2; row++) for (let i = 0; i <= n; i++) { const k = row * (n + 1) + i; pos.setX(k, xs[i]); pos.setZ(k, zs[i]); }
+  pos.needsUpdate = true; g.computeVertexNormals(); g.attributes.normal.needsUpdate = true;
+  return V(xs[n], 0, zs[n]);                        // where the outer edge of the page is now (its middle)
+}
+// where the book sits on his lap (in Wendell's own frame: he faces -y, his left is +x, z up from the floor)
+function sbPlace(shift = 0) {
+  const R = SBR.rig, a = SBR.tilt, c = Math.cos(a), s = Math.sin(a), H = SBR.H;
+  const m = new THREE.Matrix4().makeBasis(V(-1, 0, 0), V(0, -c, s), V(0, s, c));
+  R.quaternion.setFromRotationMatrix(m);
+  R.position.set(0, -.17 - H / 2 * c, WEN.s.hipH + WEN.s.legR + .03 + H / 2 * s).addScaledVector(V(-1, 0, 0), shift);
+}
+// the hands: SBR.hand[1] (left) and SBR.hand[-1] (right) are spots on the book (book coordinates), or a function giving one
+function sbHands() {
+  if (!SBR.hold || !SBR.rig.visible) return;
+  for (const side of [1, -1]) {
+    const h = SBR.hand[side]; if (!h) continue; const k = side === 1 ? 'reach' : 'reach2', pt = typeof h === 'function' ? h() : h;
+    const w = SBR.rig.localToWorld(pt.clone()), inward = pt.x > 0 ? -1 : 1, want = SBR.rig.localToWorld(V(inward, .15, -.7).add(V(0, 0, 0))).sub(SBR.rig.localToWorld(V(0, 0, 0))).normalize();
+    if (!WEN[k] || !WEN[k].on) WEN[k] = { side, on: true, grip: .7, target: w, lean: .08, want, wantW: .0015 }; else { WEN[k].target.copy(w); WEN[k].lean = .08; WEN[k].want = want; WEN[k].wantW = .0015; }
+  }
+}
+const sbHoldL = () => V(-SBR.W + .012, -.035, SBR.tl + .005);
+const sbHoldR = () => V(SBR.W - .012, -.035, SBR.tr + .005);
+const sbTw = (ms, f) => new Promise(res => { const t0 = performance.now(); const st = () => { const k = Math.min(1, (performance.now() - t0) / ms), e = k * k * (3 - 2 * k); f(e, k); k < 1 ? requestAnimationFrame(st) : res(); }; st(); });
+// a point on the book, as a spot in the room (for looking and for the camera)
+const sbAtBook = v => { SBR.rig.updateWorldMatrix(true, false); return root.worldToLocal(SBR.rig.localToWorld(v.clone())); };
+
+// sit down with the closed book, then open it on the lap
+async function sbOpen(bk) {
+  const R = sbRig(); SBR.book = bk; SBR.spread = 0; SBR.cloth.color.set(bk.cloth); SBR.cover.map = SBR.items[bk.id].coverMat.map; SBR.cover.needsUpdate = true;
+  WEN.root.add(R); R.visible = true; sbPlace(-SBR.W / 2);
+  const T = SBR.T; sbSetPiles(.0015, T); SBR.fp.position.z = T + .0015; SBR.fp.rotation.y = 0;
+  sbShow(SBR.lp, 0); sbShow(SBR.rp, 1); SBR.lp.visible = false;
+  SBR.hand = { 1: V(.012, 0, T + .004), [-1]: V(SBR.W - .01, -.02, T + .006) }; SBR.hold = true;
+  await sleep(700);
+  // the right hand lifts the cover by its edge and lays it over to the left
+  const edge = () => { const a = SBR.fp.rotation.y; return V(Math.cos(a) * (SBR.W - .015), -.03, SBR.fp.position.z + .006 - Math.sin(a) * (SBR.W - .015)); };
+  SBR.hand[-1] = edge; await sleep(450); SFX.click && SFX.click();
+  await sbTw(1100, e => { SBR.fp.rotation.y = -Math.PI * e; SBR.fp.position.z = (T + .0015) * (1 - e); sbPlace(-SBR.W / 2 * (1 - e)); });
+  SBR.lp.visible = true;
+  SBR.hand[1] = sbHoldL; await sleep(250); SBR.hand[-1] = sbHoldR; await sleep(500);
+}
+// turn over one page, with the right hand at its top corner
+async function sbTurn(ms = 1300) {
+  const s = SBR.spread, L = sbLayout(SBR.book); if (2 * s + 3 > L.length) return false;
+  const { lf, lbk } = SBR;
+  sbShow(lf, 2 * s + 1); sbShow(lbk, 2 * s + 2); sbLeaf(0); lf.visible = lbk.visible = true;
+  sbShow(SBR.rp, 2 * s + 3);
+  const corner = e => { const tip = sbLeaf(e); return V(tip.x, SBR.H / 2 - .035, tip.z + .004); };
+  SBR.hand[-1] = () => corner(0); await sleep(ms * .32);
+  if (typeof sbRustle === 'function') sbRustle();
+  const [, tr1] = sbPiles(s + 1);
+  await sbTw(ms, e => { const t = corner(e); SBR.hand[-1] = t; if (e > .5) sbSetPiles(SBR.tl, tr1); });
+  const [tl1] = sbPiles(s + 1); SBR.spread = s + 1; sbSetPiles(tl1, tr1); sbShow(SBR.lp, 2 * s + 2); lf.visible = lbk.visible = false;
+  SBR.hand[-1] = sbHoldR; await sleep(ms * .3);
+  return true;
+}
+// close the book again (and tidy the pages away)
+async function sbClose() {
+  if (!SBR.rig || !SBR.rig.visible) return;
+  const T = SBR.T; sbSetPiles(.0015, T); SBR.spread = 0; SBR.lp.visible = false;
+  const edge = () => { const a = SBR.fp.rotation.y; return V(Math.cos(a) * (SBR.W - .015), -.03, SBR.fp.position.z + .006 - Math.sin(a) * (SBR.W - .015)); };
+  SBR.hand[-1] = edge; await sleep(400);
+  await sbTw(1000, e => { SBR.fp.rotation.y = -Math.PI * (1 - e); SBR.fp.position.z = (T + .0015) * e; sbPlace(-SBR.W / 2 * e); });
+  SFX.click && SFX.click(); SBR.hand[1] = V(.012, 0, T + .004); SBR.hand[-1] = V(SBR.W - .01, -.02, T + .006); await sleep(400);
+}
+function sbPutAway() {
+  SBR.hold = false; if (SBR.rig) { SBR.rig.visible = false; if (SBR.rig.parent) SBR.rig.parent.remove(SBR.rig); }
+  for (const t of SBR.tex.values()) t.dispose(); SBR.tex.clear();
+  for (const k of ['reach', 'reach2']) if (WEN[k]) WEN[k].on = false;
+}
+// a soft papery rustle for each page (made on the spot: a short burst of filtered noise)
+function sbRustle() {
+  try { if (typeof AC === 'undefined' || !AC) return; const len = Math.floor(AC.sampleRate * .45), b = AC.createBuffer(1, len, AC.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < len; i++) { const t = i / len, env = Math.sin(Math.PI * Math.min(1, t * 1.6)) * (1 - t) ** 1.5 * (.6 + .4 * Math.sin(t * 40)); d[i] = (Math.random() * 2 - 1) * env; }
+    const src = AC.createBufferSource(); src.buffer = b; const f = AC.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 3200; f.Q.value = .6; const g = AC.createGain(); g.gain.value = .22;
+    src.connect(f); f.connect(g); g.connect(typeof SFXBUS !== 'undefined' && SFXBUS ? SFXBUS : AC.destination); src.start(); } catch {}
+}
+
+// ---- the camera ----
+const sbDir = () => store.get('cam', 'director') === 'director';
+// for the close-ups the camera is where Wendell's eyes are, so his head and body step out of the picture (his arms stay)
+function sbPov(on) {
+  if (!!SBR.pov === on) return; SBR.pov = on; const keep = new Set([WEN.arm[1].sh, WEN.arm[-1].sh]), sleeves = [1, -1].flatMap(s => [...WEN.arm[s].sh.children, ...WEN.arm[s].el.children].filter(m => m !== WEN.arm[s].el && m !== WEN.arm[s].wr));   // sleeves and elbow patches
+  const parts = [...WEN.torso.children.filter(ch => !keep.has(ch)), WEN.head, ...sleeves, ...WEN.hips.children.filter(ch => ch !== WEN.torso)].filter(Boolean);   // and his knees, under the book      // (his sleeves too: from up here they would cover the words)
+  if (on) { SBR.povWas = new Map(parts.map(ch => [ch, ch.visible])); for (const ch of parts) ch.visible = false; }      // (remembering what was showing: a smock stays hidden)
+  else { for (const [ch, v] of SBR.povWas || []) ch.visible = v; SBR.povWas = null; }
+}
+function sbCam(kind, side = 1) {
+  if (!sbDir() || !SBR.rig) return; SHOW.camLock = true; const W = SBR.W;
+  sbPov(kind === 'page' || kind === 'spread');
+  if (kind === 'page') {                                // one page, as Wendell sees it from his chair, so you can read along
+    DIRECTOR.set(sbAtBook(V(side * .055, -.03, .43)), sbAtBook(V(side * W / 2, .006, 0)), true); DIRECTOR.closeIn = true;
+  } else if (kind === 'spread') {                       // both pages, and his hands turning them
+    DIRECTOR.set(sbAtBook(V(0, -.05, .56)), sbAtBook(V(0, .005, 0)), true); DIRECTOR.closeIn = true;
+  } else if (kind === 'two') {                          // from in front of the chair: both of them, and the book
+    const w = WEN.root; w.updateWorldMatrix(true, false);
+    const P = root.worldToLocal(w.localToWorld(V(.35, -1.75, 1.25))), L = root.worldToLocal(w.localToWorld(V(-.28, -.1, .95)));
+    DIRECTOR.set(P, L, true);
+  } else if (kind === 'gus') {                          // Gus, peeking in, from the front
+    const g = GUS.headWorld(), w = WEN.root; w.updateWorldMatrix(true, false);
+    const P = root.worldToLocal(w.localToWorld(V(-.15, -1.25, 1.15)));
+    DIRECTOR.set(P, g.clone().add(V(0, 0, -.08)), true);
+  } else if (kind === 'shelf') DIRECTOR.set(V(2.9, 1.0, 1.35), V(4.15, 1.2, 1.0), true);
+  else if (kind === 'chair') DIRECTOR.set(V(2.2, 2.2, 1.35), V(3.25, .9, .75), true);
+}
+
+// ---- Gus, peeking over the arm of the chair ----
+function sbGusLean(on) {
+  if (!on) { for (const k of ['reach', 'reach2']) if (GUS[k]) GUS[k].on = false; return; }
+  const [ax, ay] = sbChair(-.42, -.18), hand = V(ax, ay, .655), loc = GUS.root.worldToLocal(RW(hand)), side = loc.x > 0 ? 1 : -1;
+  GUS.reach = { side, on: true, grip: .2, target: RW(hand), lean: .35 }; GUS.sbLeanSide = side;
+}
+// point at the picture on a page (the other hand stays on the chair)
+async function sbGusPoint(side) {
+  const ps = -(GUS.sbLeanSide || 1), k = 'reach2', tgt = sbAtBook(V(side * SBR.W / 2, .035, .05));
+  GUS[k] = { side: ps, on: true, grip: 0, point: true, target: RW(tgt), lean: .35 }; await sleep(1300); if (GUS[k]) GUS[k].on = false;
+}
+
+// ---- what to read ----
+function sbPlan() {
+  if (SBR.force) { const b = SB_BOOKS.find(x => x.id === SBR.force.book), s = b && b.stories.find(x => x.id === SBR.force.story); if (b) return { bk: b, picks: [s || b.stories[0]] }; }
+  const seen = MEM.readSeen || [], lastBook = (MEM.readBooks || [])[0];
+  const books = SB_BOOKS.filter(b => b.id !== lastBook), score = b => b.stories.filter(s => !seen.includes(b.id + ':' + s.id)).length;
+  const bk = books.sort((a, b) => score(b) - score(a) + (Math.random() - .5) * 1.5)[0];
+  const fresh = bk.stories.filter(s => !seen.includes(bk.id + ':' + s.id)), pool = fresh.length ? fresh : bk.stories;
+  const first = pickR(pool), picks = [first];
+  if (first.pages.length <= 3) { const more = bk.stories.filter(s => s.start > first.start && s.pages.length <= 4); const next = more.find(s => pool.includes(s)) || more[0]; if (next) picks.push(next); }
+  return { bk, picks };
+}
+function sbRemember(bk, st) {
+  const k = bk.id + ':' + st.id; MEM.readSeen = [k, ...(MEM.readSeen || []).filter(x => x !== k)].slice(0, 10);
+  MEM.readBooks = [bk.id, ...(MEM.readBooks || []).filter(x => x !== bk.id)].slice(0, 2); saveMem();
+}
+
+// ---- the whole activity ----
+async function readingTime() {
+  if (SBR.on) return; SBR.on = true; diag('Reading Time');
+  const say = (who, text, e = 'happy', x = {}) => performLine({ who, say: text, e, scripted: true, ...x });
+  const { bk, picks } = (() => { for (const b of SB_BOOKS) sbLayout(b); return sbPlan(); })();
+  const key = 'story_' + bk.id;
+  try {
+    for (const p of [WEN, GUS]) { if (p.posture !== 'stand') p.stand(); if (p.held() && typeof putAwayHeld === 'function') await putAwayHeld(p); }
+    for (const [w, t, e] of pickR(SB_READING_INTROS)) await say(w, t, e);
+    // Wendell chooses a book from the shelf; Gus waits by the television, out of the way
+    const gusOver = (async () => { await sleep(400); await goTo(GUS, 'tvSide'); await GUS.walkPath([SBR.gusWait]); GUS.faceToward(SBR.stand[0], SBR.stand[1]); })();
+    await goTo(WEN, 'shelf'); await WEN.walkPath([SBR.stand]); WEN.faceToward(4.4, SBR.stand[1]);
+    sbCam('shelf'); WEN.look = V(4.25, 1.21, 1.1); await sleep(400);
+    await say('Wendell', pickR([`Now then. Let me see. Ah. ${bk.title}.`, `Hmm. Which one today? ${bk.title}, I think.`, `${bk.title}. A very good choice, if I say so myself.`]), 'thinking');
+    await takeWithHand(WEN, key); WEN.look = null;
+    // round to the front of the chair, turn, and sit down
+    await WEN.walkPath([...SBR.toChair, sbChair(0, -.62)]);
+    const f = [Math.sin(SBR.chair.h), -Math.cos(SBR.chair.h)];
+    WEN.faceToward(WEN.pos().x + f[0], WEN.pos().y + f[1]); await sleep(500);
+    const [sx, sy] = sbChair(0, -.2); WEN.sit(sx, sy, SBR.chair.h, .55, sbChair(0, -.62));
+    await sleep(300);
+    // the book from his hand to his lap
+    ITEMS[key].obj.visible = false; WEN.dropRef(key); ITEMS[key].holder = null;
+    await sbOpen(bk);
+    WEN.look = sbAtBook(V(0, 0, 0)); WEN.emotion = 'happy';
+    // Gus comes over and leans on the arm of the chair
+    await gusOver;
+    const gusIn = (async () => { await GUS.walkPath([...SBR.gusVia, SBR.gusSpot]); const c = sbAtBook(V(0, 0, 0)); GUS.faceToward(c.x, c.y); await sleep(400); sbGusLean(true); GUS.look = c; })();
+    sbCam('two');
+    await say('Gus', pickR(['Ooh, I love this book!', 'Scoot over. I want to see the pictures.', 'I am ready. My ears are open.']), 'excited');
+    await gusIn;
+    await say('Wendell', pickR(['Comfortable?', 'Can you see?', 'All set?']), 'happy');
+    await say('Gus', pickR(['Yep!', 'I can see everything!', 'Comfy as a cushion.']), 'happy');
+    for (let si = 0; si < picks.length; si++) {
+      const st = picks[si], startSpread = st.start / 2;
+      if (si === 0) await say('Wendell', pickR([`Today, I think, ${st.title}.`, `Let us read ${st.title}.`, `Here is one I like. ${st.title}.`]), 'happy');
+      else { await say('Wendell', pickR(['Shall we read one more?', 'There is time for another. A short one.']), 'happy'); await say('Gus', pickR(['One more! One more!', 'Yes, please!']), 'excited'); await say('Wendell', st.title + '.', 'happy'); }
+      // turn to the story, quickly through the pages in between
+      sbCam('spread');
+      while (SBR.spread < startSpread) if (!(await sbTurn(SBR.spread < startSpread - 1 ? 650 : 1200))) break;
+      await sleep(500);
+      // read it, page by page
+      for (let i = 0; i < st.pages.length; i++) {
+        const pg = st.pages[i], n = st.start + i, side = n % 2 ? 1 : -1;
+        if (side === -1 && SBR.spread * 2 < n) { sbCam('spread'); await sbTurn(); await sleep(300); }
+        sbCam('page', side); const look = sbAtBook(V(side * SBR.W / 2, 0, 0)); WEN.look = look; GUS.look = look;
+        if (i + 1 < st.pages.length) try { KOKO.prefetch([{ who: 'Wendell', say: sbSpeech(st.pages[i + 1]) }]); } catch {}
+        await sleep(i === 0 ? 1200 : 700);                                    // a moment to look at the picture first
+        await performLine({ who: 'Wendell', say: sbSpeech(pg), e: /ROAR|BLEW|TRIP, TRAP/.test(pg.t) ? 'excited' : 'happy', scripted: true, reading: true, lookAt: look });
+        if (pg.moral) { await sleep(300); await performLine({ who: 'Wendell', say: pg.moral, e: 'prim', scripted: true, reading: true, lookAt: look }); }
+        // Gus's remark about this page: usually, not always
+        const slot = (st.gus || []).find(g => g[0] === i), chance = i === st.pages.length - 1 ? .75 : .6;
+        if (slot && Math.random() < chance) {
+          const r = pickR(slot.slice(1));
+          if (Math.random() < .45) { sbCam('page', side); await sbGusPoint(side); }
+          sbCam(Math.random() < .5 ? 'gus' : 'two');
+          await performLine({ who: 'Gus', say: r[0], e: /[!?]/.test(r[0]) ? 'excited' : 'happy', scripted: true, lookAt: look, joke: true });
+          if (r[1]) await performLine({ who: 'Wendell', say: r[1], e: 'happy', scripted: true });
+          if (r[2]) await performLine({ who: 'Gus', say: r[2], e: 'silly', scripted: true });
+          GUS.look = look; WEN.look = look;
+        } else if (Math.random() < .08) {
+          const r = pickR(SB_ANY); sbCam('gus');
+          await performLine({ who: 'Gus', say: r[0], e: 'excited', scripted: true, lookAt: look });
+          if (r[1]) await performLine({ who: 'Wendell', say: r[1], e: 'happy', scripted: true }); if (r[2]) await performLine({ who: 'Gus', say: r[2], e: 'silly', scripted: true });
+        }
+      }
+      sbCam('two'); await say('Wendell', 'The end.', 'happy');
+      for (const [w, t] of st.end || []) await say(w, t, w === 'Gus' ? 'excited' : 'happy');
+      sbRemember(bk, st);
+    }
+    // close the book; Gus steps back to let Wendell up; the book goes back on the shelf
+    await say('Wendell', pickR(['And that is enough reading for now.', 'We will save the rest for another day.', 'What a lovely read.']), 'happy');
+    await say('Gus', pickR(['Thank you for reading, Wendell.', 'That was the best. Thank you, Wendell.', 'Can we read again tomorrow?']), 'happy');
+    await say('Wendell', pickR(['Thank you for listening. Mostly quietly.', 'Any time, Gus.', 'Of course we can.']), 'happy');
+    sbGusLean(false); GUS.look = null; sbPov(false);
+    await Promise.all([sbClose(), GUS.walkPath([SBR.gusVia[1], SBR.gusVia[0], SBR.gusWait])]);
+    sbPutAway(); WEN.look = null;
+    ITEMS[key].obj.visible = true; WEN.take(key, 1);
+    WEN.stand(); await sleep(300);
+    await WEN.walkPath([...SBR.toChair.slice().reverse(), SBR.stand]); WEN.faceToward(4.4, SBR.stand[1]); await sleep(300);
+    sbCam('shelf');
+    await putWithHand(WEN, key, homeLocal(key), () => WEN.putBack(key));
+    MEM.log.push({ t: Date.now(), title: 'Reading Time', premise: `Wendell read ${picks.map(s => '"' + s.title + '"').join(' and ')} from ${bk.title} aloud in the lounge chair, while Gus peeked over his shoulder`, lesson: 'the fun of a good story', element: 'none', prop: 'none', script: 'reading', score: 0, src: 'free' }); saveMem();
+  } finally { sbCleanup(); }
+}
+// after anything (an interruption included): the book back on its shelf, hands free, everyone standing
+function sbCleanup() {
+  SBR.on = false; sbGusLean(false); sbPutAway(); if (SBR.pov) sbPov(false);
+  for (const b of SB_BOOKS) { const it = ITEMS['story_' + b.id]; if (!it) continue; it.obj.visible = true; for (const p of [WEN, GUS]) if (p.held && (p.holding[1] === it.key || p.holding[-1] === it.key)) p.putBack(it.key); if (!it.holder) { it.home.parent.add(it.obj); it.obj.position.copy(it.home.pos); it.obj.quaternion.copy(it.home.quat); } }
+  for (const p of [WEN, GUS]) { if (p.reach2 && p.reach2.point) p.reach2.on = false; }
+  if (WEN.posture === 'sit' && Math.hypot(WEN.pos().x - SBR.chair.x, WEN.pos().y - SBR.chair.y) < .5) WEN.stand();
+}
+
+// ============================================================================
 // THE SHOW — characters, writers' room, guardrails, director
 // ============================================================================
 const clock = new THREE.Clock();
@@ -11826,6 +12932,7 @@ async function waitWithBusiness(promise, maxMs = 25000) {
 // ============================================================================
 function caption(L) {
   if (store.get('caps', 'on') !== 'on') return;
+  if (L.reading && SBR.pov) { $('#cap').classList.remove('on'); return; }     // Wendell reading aloud: the words are right there on the page
   const c = $('#cap'), col = { Wendell: '#E8B8DD', Gus: '#A9DAF7' }[L.who] || '#F6E9A8';
   c.innerHTML = `<b style="color:${col}">${L.who}</b>${L.say.replace(/</g, '&lt;')}`; c.classList.add('on');
 }
@@ -11871,6 +12978,7 @@ async function performLine(L) {
   }
   if (SHOW.planter && p === GUS) GUS.look = V(-.27, famIdx >= 0 ? FAMILY[famIdx].y : 3.5, 1.68);
   if (listener && p) { listener.look = p; if (Math.random() < .3) setTimeout(() => listener.play(Math.random() < .5 ? 'nod' : 'thinking', 1), 600); }
+  if (L.lookAt) { if (p) p.look = L.lookAt; if (listener) listener.look = L.lookAt; }      // both looking at the same thing (a page of a book)
   DIRECTOR.onLine(L, p, famIdx);
   const now = performance.now(), gap = (now - SHOW.lastLineEnd) / 1000;
   if (SHOW.mode === 'day' && gap > 0) { FLOW.maxGap = Math.max(FLOW.maxGap, gap); if (gap > 6) FLOW.gaps6++; }
@@ -13049,7 +14157,7 @@ async function ukuleleTime() {
 async function freeTime() {
   FREE.since = 0;
   FREE.count = (FREE.count || 0) + 1;
-  try { const k = FREE.count % 3; if (k === 0) await playChess(); else if (k === 1) await ukuleleTime(); else await artTime(); }
+  try { const k = FREE.count % 4; if (k === 0) await playChess(); else if (k === 1) await ukuleleTime(); else if (k === 2) await artTime(); else await readingTime(); }
   catch (e) { diag('Free time: ' + e.message); }
   // whatever happens, nothing is left out of the trunk
   if (MIC.out || MIC.pocket) micHome();
@@ -13626,10 +14734,11 @@ async function closingChat(st, untilMs) {
 const AFTER_ACT = {
   chess: ['a game of chess', 'A game of chess? Something calm and orderly.', 'Chess! I call the black pieces.'],
   ukuleles: ['some ukulele practice', 'Ukulele practice? It might help us unwind.', 'Ooh, yes! I will get the ukuleles.'],
-  art: ['some painting', 'A bit of painting, perhaps? Something quiet.', 'Painting! I know exactly what I want to paint.']
+  art: ['some painting', 'A bit of painting, perhaps? Something quiet.', 'Painting! I know exactly what I want to paint.'],
+  reading: ['a story', 'A story, perhaps? From one of our picture books.', 'Yes! A story! With pictures!']
 };
 async function afterStoryActivity(st) {
-  const fns = { chess: playChess, ukuleles: ukuleleTime, art: artTime }, last = MEM.lastPutter || [];
+  const fns = { chess: playChess, ukuleles: ukuleleTime, art: artTime, reading: readingTime }, last = MEM.lastPutter || [];
   const pickK = pickR(Object.keys(fns).filter(k => !last.includes(k)).concat(Object.keys(fns)).slice(0, 2));
   const [, w, g] = AFTER_ACT[pickK];
   await performLine({ who: 'Wendell', say: pickR(['After all that, I could use something calm.', 'Well. That was quite enough excitement for now.', 'I think we have earned a little rest.']), e: 'happy', scripted: true });
@@ -13646,7 +14755,7 @@ async function afterStoryActivity(st) {
 // Stories are written by the AI writers inside the guardrails; with no writers, the premade scripts play exactly as written.
 // No story or script repeats in the same Ottawa day: when they run out, that slot becomes another Puttering activity.
 // ============================================================================
-const ACTS = { chess: ['a game of chess', () => playChess()], ukuleles: ['the ukuleles', () => ukuleleTime()], art: ['the Art Corner', () => artTime()], map: ['Map Time at the map of Canada', () => mapTime()] };
+const ACTS = { chess: ['a game of chess', () => playChess()], ukuleles: ['the ukuleles', () => ukuleleTime()], art: ['the Art Corner', () => artTime()], map: ['Map Time at the map of Canada', () => mapTime()], reading: ['Reading Time in the lounge chair', () => readingTime()] };
 // Television Time: at four o'clock, when both favourite shows come on (started like a mealtime, see MEALS)
 async function tvTime() {
   const s = SCRIPTS.find(x => x.id === 'swap'); if (!s) return;
@@ -13660,8 +14769,10 @@ async function puttering(avoid = []) {
   const fresh = keys.filter(k => !last.includes(k)), k = pickR(fresh.length ? fresh : keys);
   MEM.lastPutter = [k, ...last.filter(x => x !== k)].slice(0, 2); saveMem();
   diag('Puttering Time: ' + ACTS[k][0]);
-  await performLine({ who: 'Gus', say: pickR(['Puttering Time!', "It's Puttering Time, Wendell!", 'Ahh. Puttering Time.']), e: 'excited' });
-  await performLine({ who: 'Wendell', say: pickR(['My favourite time for puttering about.', 'Time to putter. Splendid.', 'What shall we putter at?']), e: 'happy' });
+  if (k !== 'reading') {          // Reading Time has its own lead-in (Wendell suggests a story), so it isn't announced
+    await performLine({ who: 'Gus', say: pickR(['Puttering Time!', "It's Puttering Time, Wendell!", 'Ahh. Puttering Time.']), e: 'excited' });
+    await performLine({ who: 'Wendell', say: pickR(['My favourite time for puttering about.', 'Time to putter. Splendid.', 'What shall we putter at?']), e: 'happy' });
+  }
   couchStand();
   try { await ACTS[k][1](); } catch (e) { diag('Puttering: ' + e.message); }
   putterCleanup();
@@ -13807,7 +14918,7 @@ async function putteringTime() {
   await performLine({ who: 'Wendell', say: pickR(['My favourite time for puttering about.', 'Time to putter. Splendid.', 'What shall we putter at first?']), e: 'happy' });
   couchStand();
   // one or two things to do (not always everything), with relaxed chatting in between and after
-  const acts = [['chess', playChess], ['ukuleles', ukuleleTime], ['art', artTime]], last = MEM.lastPutter || [];
+  const acts = [['chess', playChess], ['ukuleles', ukuleleTime], ['art', artTime], ['reading', readingTime]], last = MEM.lastPutter || [];
   const fresh = acts.filter(a => !last.includes(a[0])).sort(() => Math.random() - .5), rest = acts.filter(a => last.includes(a[0])).sort(() => Math.random() - .5);
   const pick = [...fresh, ...rest].slice(0, Math.random() < .45 ? 1 : 2); MEM.lastPutter = pick.map(a => a[0]); saveMem();
   diag('Puttering Time: ' + MEM.lastPutter.join(' and ') + ', with chatting');
@@ -13873,7 +14984,7 @@ const ANCH = {
 const _camRay = new THREE.Raycaster();
 const DIRECTOR = {
   pos: V(2.2, -1.7, 2.0), look: V(2.5, 2, .9), goalPos: V(2.2, -1.7, 2.0), goalLook: V(2.5, 2, .9), drift: 0, lastTypes: [], reactUntil: 0, reactTarget: null,
-  set(pos, look, cut = true) { this.overhead = false; this.goalPos.copy(pos); this.goalLook.copy(look); if (cut) { this.pos.copy(pos); this.look.copy(look); } this.drift = 0; },
+  set(pos, look, cut = true) { this.overhead = false; this.closeIn = false; this.goalPos.copy(pos); this.goalLook.copy(look); if (cut) { this.pos.copy(pos); this.look.copy(look); } this.drift = 0; },
   shot(name) {
     if (name === 'planter') this.set(V(-1.05, 3.5, 2.15), V(-.2, 3.5, 1.72));   // looking down into the box: the house, Sally's hole and bowl, the tulip, and Gus at the window
     if (name === 'bedroomWide') this.set(V(5.3, .35, 1.35), V(7.5, 2.0, .75));
@@ -13971,6 +15082,7 @@ const DIRECTOR = {
   },
   // a camera is never inside a puppet, nor close enough that a lean, a gesture or a step would put one in its lens
   keepOutOfBodies(P) {
+    if (this.closeIn) return P;          // a deliberate close-up (looking down at the book in Wendell's lap, as he sees it)
     for (const p of [WEN, GUS]) {
       const c = p.root.position, top = this.head(p).z + p.s.headR * 1.4 + .12, R = (p === GUS ? .3 : .24) + .32;
       if (P.z > top) continue;
@@ -14142,7 +15254,7 @@ function init() {
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { ITEMS, MIC, WEN, GUS, LAIR, LB, chessHandshake, REC, SFX, spaceDream, FANT, HOWL, MUSIC, WATER, FAMILY, lairTrip, lairPreload, bookcaseTo, shaftRide, lairDark, CHART, chartChange, chartPoint, chartAction, chartSet, tvTime, bathPrivacy, bathDoor, TALK, letterStep, LET, lettersReset, fillCanAtSink, kitchenTap, waterFlowers, stoolUp, stoolDown, fetchStool, returnStool, turnTaps, pourBubbleBath, BATH, BUB, teaStep, TEA, sallyStep, KX, setDown, ITEMS, wbErase, wbWrite, WB, SFX, tuckIn, morningWake, nightLoop, showTitle, hideTitle, titleGag, titleShot, TITLE, KOKO, sprocketNear, performLine, M, KLAB, speak, wrongSleeveSkit, albumNamed, previewDreamOnly, recResetInstant, REC, RC, playRecordCareful, stopRecordCareful, putRecordAway, startAlbumMusic, biscuitRecordSkit, biscuitDream, FANT, HOWL, REAL, fantLoad, noteStandIns, recShot, laserGrab, laserDrop, bedQuilt, touchOn, touchOff, goTo, famNightBit, FAM_NIGHT, fnStatic, fnR, fnTop, fnSallyRoam, fnWalk, fnEnter, fnExit, fnMorning, FN, FAMILY, PLANTER, CTALKS, pickTalk, pressMagicButton, CREAK: CREAK_OGG, SFX, BG, BG_TUNE, JAZZ, bgMusicTick, TVS, parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, freeSpot, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { readingTime, SBR, sbOpen, sbTurn, sbClose, sbPutAway, sbCam, sbGusLean, sbGusPoint, sbAtBook, sbLayout, SB_BOOKS, sbCleanup, sbChair, ITEMS, MIC, WEN, GUS, LAIR, LB, chessHandshake, REC, SFX, spaceDream, FANT, HOWL, MUSIC, WATER, FAMILY, lairTrip, lairPreload, bookcaseTo, shaftRide, lairDark, CHART, chartChange, chartPoint, chartAction, chartSet, tvTime, bathPrivacy, bathDoor, TALK, letterStep, LET, lettersReset, fillCanAtSink, kitchenTap, waterFlowers, stoolUp, stoolDown, fetchStool, returnStool, turnTaps, pourBubbleBath, BATH, BUB, teaStep, TEA, sallyStep, KX, setDown, ITEMS, wbErase, wbWrite, WB, SFX, tuckIn, morningWake, nightLoop, showTitle, hideTitle, titleGag, titleShot, TITLE, KOKO, sprocketNear, performLine, M, KLAB, speak, wrongSleeveSkit, albumNamed, previewDreamOnly, recResetInstant, REC, RC, playRecordCareful, stopRecordCareful, putRecordAway, startAlbumMusic, biscuitRecordSkit, biscuitDream, FANT, HOWL, REAL, fantLoad, noteStandIns, recShot, laserGrab, laserDrop, bedQuilt, touchOn, touchOff, goTo, famNightBit, FAM_NIGHT, fnStatic, fnR, fnTop, fnSallyRoam, fnWalk, fnEnter, fnExit, fnMorning, FN, FAMILY, PLANTER, CTALKS, pickTalk, pressMagicButton, CREAK: CREAK_OGG, SFX, BG, BG_TUNE, JAZZ, bgMusicTick, TVS, parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, freeSpot, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
