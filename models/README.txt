@@ -5,3 +5,4 @@ notes.glb  - the musical notes that circle the biscuit. Supplied by Stephen (Ske
 
 
 jamjar.glb - "Jam jar with twist-off lid" by Innerscene Corp (innerscene.com), CC0 1.0 (public domain). Used without its lid as Gus's sidecar in the lair.
+thimble.glb - thimble model supplied by Stephen (CC0), simplified from 314,000 to 19,000 triangles; shown in pewter as the Thimblewhistles' thimble.

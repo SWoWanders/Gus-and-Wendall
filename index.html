@@ -1506,8 +1506,11 @@ function buildFamily() {
   const home = new Part('Planter_Bits');
   home.rod([xc + .01, 3.7, zs], [xc - .01, 3.72, zs + .2], .002, M.Walnut, 4); home.rod([xc + .03, 3.7, zs], [xc + .01, 3.72, zs + .2], .002, M.Walnut, 4);
   for (let i = 1; i < 6; i++) home.rod([xc + .01 - i * .004 + .0, 3.7 + i * .004, zs + i * .033], [xc + .03 - i * .004, 3.7 + i * .004, zs + i * .033], .0015, M.Walnut, 4);
-  home.cyl([xc + .06, 3.3, zs + .013], .012, .025, M.Chrome, { segs: 12 });
   home.build('ext');
+  // the family's thimble (their namesake, and their water cup): a real dimpled thimble model, in pewter
+  { const pewter = new THREE.MeshStandardMaterial({ color: '#8d9093', metalness: .7, roughness: .46 }), at = [xc + .06, 3.3, zs];
+    new GLTFLoader().load('models/thimble.glb', gl => { const t = gl.scene; t.traverse(o => { if (o.isMesh) { o.geometry.computeVertexNormals(); o.material = pewter; o.castShadow = true; } }); t.position.set(...at); COLL.ext.add(t); REF.thimble = t; },
+      undefined, () => { const t = new THREE.Mesh(new THREE.CylinderGeometry(.012, .012, .025, 16).rotateX(Math.PI / 2), pewter); t.position.set(at[0], at[1], at[2] + .0125); COLL.ext.add(t); REF.thimble = t; }); }
   // the house, its sign and Sally's hole sit in the middle of the box, right where the camera looks in
   buildYogurtHouse(xc - .02, 3.5, zs);
   buildFamilySign(xc - .075, 3.61, zs);
