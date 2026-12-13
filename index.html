@@ -606,7 +606,7 @@ function buildFlowerbox() {
     fl.sphere([head[0] - .01, head[1], head[2]], r * .4, centre, { scale: [.6, 1, 1], segs: 14, rings: 7 });
     for (let k = 0; k < petals; k++) { const a = 2 * Math.PI * k / petals; fl.sphere([head[0], head[1] + r * .8 * Math.cos(a), head[2] + r * .8 * Math.sin(a)], r * .55, petal, { scale: [.3, 1, .6], rot: [a / DEG, 0, 0], segs: 12, rings: 6 }); }
   }
-  buildTulip(fl, xc - .07, 3.71, zt - .04, .19);
+  buildTulip(fl, xc - .07, 3.71, zt - .032, .28);      // rising from the soil surface, standing tall
   REF.flowers = fl.build('ext');
 }
 // one red tulip beside the Thimblewhistles' house: six pointed petals in a cup (three outside, three inside),
@@ -1379,6 +1379,8 @@ function buildYogurtHouse(x, y, zs) {
   tex.needsUpdate = true;
   const rB = .056, rT = .043, hh = .1, cupM = new THREE.MeshStandardMaterial({ map: tex, roughness: .35, metalness: 0 });
   const cg = new THREE.CylinderGeometry(rT, rB, hh, 40, 1, false); cg.rotateX(Math.PI / 2);
+  // the flat top (the cup's old bottom) is plain white plastic: point its texture at the label's plain white top edge, not a slice of the artwork
+  { const uv = cg.attributes.uv, idx = cg.index; for (const gr of cg.groups) if (gr.materialIndex > 0) for (let i = gr.start; i < gr.start + gr.count; i++) uv.setXY(idx.getX(i), .02, .97); uv.needsUpdate = true; }
   const cup = new THREE.Mesh(cg, cupM); cup.position.set(x, y, zs + hh / 2 - .002); cup.castShadow = cup.receiveShadow = true; COLL.ext.add(cup);
   const lip = new THREE.Mesh(new THREE.TorusGeometry(rB + .002, .003, 6, 40), mat('YogurtLip', '#F3EFE6', .35)); lip.position.set(x, y, zs + .002); COLL.ext.add(lip);
   // the flap Gus cut, hinged on one side and left a little open
@@ -1509,7 +1511,7 @@ function buildFamily() {
   // the house, its sign and Sally's hole sit in the middle of the box, right where the camera looks in
   buildYogurtHouse(xc - .02, 3.5, zs);
   buildFamilySign(xc - .075, 3.61, zs);
-  buildSally(xc - .075, 3.37, xc - .13, 3.34, zs);      // clear of the front door, so the family can get in and out
+  buildSally(xc - .075, 3.37, xc - .115, 3.37, zs);      // her bowl right beside her hole, on the camera's side (SALLY facing us); clear of the front door
 }
 
 // ============================================================================
