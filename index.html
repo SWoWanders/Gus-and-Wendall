@@ -10409,6 +10409,9 @@ async function famNightBit() {
 // Every picture is a little scene, 460 x 300, built from the characters below (each stands on y = 0, facing right).
 // ============================================================================
 const SB_INK = '#3B2A1E', SB_TAU = Math.PI * 2;
+// Gus's crayon handwriting: the Candy Crayon font (fonts/CandyCrayon.ttf), loaded at the start so it is ready for the books
+const SB_CRAYON = '"Candy Crayon", "Comic Sans MS", "Chalkboard", cursive';
+try { const f = new FontFace('Candy Crayon', 'url(fonts/CandyCrayon.ttf)'); f.load().then(ff => document.fonts.add(ff)).catch(() => {}); } catch {}
 let SB_GRAIN = null, sbK = 1;
 function sbGrain() {
   if (SB_GRAIN) return SB_GRAIN; const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), d = x.createImageData(128, 128); let s = 7;
@@ -11084,7 +11087,7 @@ function sbDrawPage(c, P) {
     sbShape(c, sbP([[106, 190], [406, 190], [406, 430], [106, 430]]), '#F4EBD3', { lw: 2 }); c.strokeStyle = bk.cloth; c.lineWidth = 3; c.strokeRect(118, 202, 276, 216);
     c.fillStyle = '#3B2A1E'; c.textAlign = 'center'; c.font = 'italic 22px Georgia, serif'; c.fillText('This book belongs to', 256, 256);
     c.font = '700 40px Georgia, serif'; c.fillText('Wendell', 256, 310); sbSprig(c, 256, 344, 1.1);
-    c.save(); c.translate(296, 392); c.rotate(-.12); c.fillStyle = '#D9532E'; c.font = '700 30px "Comic Sans MS", "Chalkboard", cursive'; c.fillText('& GUS', 0, 0); c.restore();
+    c.save(); c.translate(262, 400); c.rotate(-.1); c.fillStyle = '#D9532E'; c.font = `48px ${SB_CRAYON}`; c.fillText('and GUS', 0, 0); c.restore();   // (the font's & is too small to read, so Gus writes it out)
     c.textAlign = 'left'; return;
   }
   if (P.kind === 'title') {
@@ -11274,6 +11277,7 @@ const sbAtBook = v => { SBR.rig.updateWorldMatrix(true, false); return root.worl
 
 // sit down with the closed book, then open it on the lap
 async function sbOpen(bk, beforeLift) {
+  try { await Promise.race([document.fonts.load('40px "Candy Crayon"'), sleep(1500)]); } catch {}      // Gus's crayon on the bookplate
   const R = sbRig(); SBR.book = bk; SBR.spread = 0; SBR.cloth.color.set(bk.cloth); SBR.cover.map = SBR.items[bk.id].coverMat.map; SBR.cover.needsUpdate = true;
   WEN.root.add(R); R.visible = true; sbPlace(-SBR.W / 2);
   const T = SBR.T; sbSetPiles(.0015, T); SBR.fp.position.z = T + .0015; SBR.fp.rotation.y = 0;
