@@ -11273,19 +11273,24 @@ const sbTw = (ms, f) => new Promise(res => { const t0 = performance.now(); const
 const sbAtBook = v => { SBR.rig.updateWorldMatrix(true, false); return root.worldToLocal(SBR.rig.localToWorld(v.clone())); };
 
 // sit down with the closed book, then open it on the lap
-async function sbOpen(bk) {
+async function sbOpen(bk, beforeLift) {
   const R = sbRig(); SBR.book = bk; SBR.spread = 0; SBR.cloth.color.set(bk.cloth); SBR.cover.map = SBR.items[bk.id].coverMat.map; SBR.cover.needsUpdate = true;
   WEN.root.add(R); R.visible = true; sbPlace(-SBR.W / 2);
   const T = SBR.T; sbSetPiles(.0015, T); SBR.fp.position.z = T + .0015; SBR.fp.rotation.y = 0;
-  sbShow(SBR.lp, 0); sbShow(SBR.rp, 1); SBR.lp.visible = false;
-  SBR.hand = { 1: V(.012, 0, T + .004), [-1]: V(SBR.W - .01, -.02, T + .006) }; SBR.hold = true;
+  sbShow(SBR.lp, 0); sbShow(SBR.rp, 1); SBR.lp.visible = SBR.lb.visible = false;
+  SBR.hand = { 1: V(-.004, -.1, T + .002), [-1]: V(SBR.W + .004, -.1, T + .002) }; SBR.hold = true;      // gripping the sides, clear of the cover picture
   await sleep(700);
+  if (beforeLift) await beforeLift();          // (a good look at the cover first)
   // the right hand lifts the cover by its edge and lays it over to the left
   const edge = () => { const a = SBR.fp.rotation.y; return V(Math.cos(a) * (SBR.W - .015), -.03, SBR.fp.position.z + .006 - Math.sin(a) * (SBR.W - .015)); };
   SBR.hand[-1] = edge; await sleep(450); SFX.click && SFX.click();
   await sbTw(1100, e => { SBR.fp.rotation.y = -Math.PI * e; SBR.fp.position.z = (T + .0015) * (1 - e); sbPlace(-SBR.W / 2 * (1 - e)); });
-  SBR.lp.visible = true;
-  SBR.hand[1] = sbHoldL; await sleep(250); SBR.hand[-1] = sbHoldR; await sleep(500);
+  SBR.lp.visible = SBR.lb.visible = true;
+  SBR.hand[1] = sbHoldL; await sleep(250);
+  // the right hand comes back over the book to its own edge, lifting a little on the way (not jumping)
+  { const a = edge(); let e = 0; SBR.hand[-1] = () => { const b = sbHoldR(); return a.clone().lerp(b, e).add(V(0, 0, Math.sin(Math.PI * e) * .07)); };
+    await sbTw(900, k => { e = k; }); SBR.hand[-1] = sbHoldR; }
+  await sleep(1100);
 }
 // turn over one page, with the right hand at its top corner
 async function sbTurn(ms = 1300) {
@@ -11309,7 +11314,7 @@ async function sbClose() {
   const edge = () => { const a = SBR.fp.rotation.y; return V(Math.cos(a) * (SBR.W - .015), -.03, SBR.fp.position.z + .006 - Math.sin(a) * (SBR.W - .015)); };
   SBR.hand[-1] = edge; await sleep(400);
   await sbTw(1000, e => { SBR.fp.rotation.y = -Math.PI * (1 - e); SBR.fp.position.z = (T + .0015) * e; sbPlace(-SBR.W / 2 * e); });
-  SFX.click && SFX.click(); SBR.hand[1] = V(.012, 0, T + .004); SBR.hand[-1] = V(SBR.W - .01, -.02, T + .006); await sleep(400);
+  SBR.lb.visible = false; SFX.click && SFX.click(); SBR.hand[1] = V(-.004, -.1, T + .002); SBR.hand[-1] = V(SBR.W + .004, -.1, T + .002); await sleep(400);
 }
 function sbPutAway() {
   SBR.hold = false; if (SBR.rig) { SBR.rig.visible = false; if (SBR.rig.parent) SBR.rig.parent.remove(SBR.rig); }
@@ -11335,9 +11340,11 @@ function sbPov(on) {
 }
 function sbCam(kind, side = 1) {
   if (!sbDir() || !SBR.rig) return; SHOW.camLock = true; const W = SBR.W;
-  sbPov(kind === 'page' || kind === 'spread');
+  sbPov(kind === 'page' || kind === 'spread' || kind === 'cover');
   if (kind === 'page') {                                // one page, as Wendell sees it from his chair, so you can read along
     DIRECTOR.set(sbAtBook(V(side * .055, -.03, .43)), sbAtBook(V(side * W / 2, .006, 0)), true); DIRECTOR.closeIn = true;
+  } else if (kind === 'cover') {                       // the closed book on his lap, cover up
+    const T = SBR.T; DIRECTOR.set(sbAtBook(V(W / 2, -.03, .45)), sbAtBook(V(W / 2, .004, T)), true); DIRECTOR.closeIn = true;
   } else if (kind === 'spread') {                       // both pages, and his hands turning them
     DIRECTOR.set(sbAtBook(V(0, -.05, .56)), sbAtBook(V(0, .005, 0)), true); DIRECTOR.closeIn = true;
   } else if (kind === 'two') {                          // from in front of the chair: both of them, and the book
@@ -11403,7 +11410,18 @@ async function readingTime() {
     await sleep(300);
     // the book from his hand to his lap
     ITEMS[key].obj.visible = false; WEN.dropRef(key); ITEMS[key].holder = null;
-    await sbOpen(bk);
+    await sbOpen(bk, async () => {
+      sbCam('cover'); await sleep(900);
+      await say('Wendell', pickR([`${bk.title}. ${bk.sub}.`, `${bk.title}. Oh, I do love this one.`, `${bk.title}. ${bk.sub}.`]), 'happy');
+      await sleep(400);
+    });
+    // inside the cover: the bookplate, with Gus's crayon
+    sbCam('page', -1); await sleep(1500);
+    { const bp = pickR([[['Wendell', 'This book belongs to Wendell.', 'prim'], ['Gus', 'And Gus! I wrote that part!', 'excited'], ['Wendell', 'In crayon. Yes. I noticed.', 'happy']],
+        [['Wendell', 'This book belongs to Wendell. And, apparently, Gus.', 'thinking'], ['Gus', 'We share!', 'excited']],
+        [['Gus', 'Look! My name is in the book!', 'excited'], ['Wendell', 'In orange crayon, right next to mine.', 'happy']]]);
+      for (const [w, t, e] of bp) await say(w, t, e); }
+    await sleep(500);
     WEN.look = sbAtBook(V(0, 0, 0)); WEN.emotion = 'happy';
     // Gus comes over and leans on the arm of the chair
     await gusOver;
