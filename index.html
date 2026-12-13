@@ -1513,7 +1513,7 @@ function buildFamily() {
 }
 
 // ============================================================================
-// THE BATHROOM CALENDAR — an Ottawa scene for each month (original painted
+// THE BEDROOM CALENDAR — an Ottawa scene for each month (original painted
 // illustrations), and the real month's grid with today circled
 // ============================================================================
 const CAL_MONTHS = [['JANUARY', 'janvier'], ['FEBRUARY', 'février'], ['MARCH', 'mars'], ['APRIL', 'avril'], ['MAY', 'mai'], ['JUNE', 'juin'], ['JULY', 'juillet'], ['AUGUST', 'août'], ['SEPTEMBER', 'septembre'], ['OCTOBER', 'octobre'], ['NOVEMBER', 'novembre'], ['DECEMBER', 'décembre']];
@@ -1620,10 +1620,10 @@ function buildCalendar() {
   const W = 512, H = 768, ct = canvasTex(W, H); ct.tex.anisotropy = 8;
   REF.calendar = { ...ct, W, H, key: '' };
   updateCalendar();
-  // hung on the bathroom wall by a little nail, on a cardboard back
-  const x = 4.5 + INT_T / 2 + .012, y = 5.78, z = 1.5;
-  new Part('Calendar_Back').box([x, y, z], [.012, .33, .49], M.Ivory).cyl([x + .01, y, z + .27], .006, .02, M.Brass, { segs: 8, rot: [0, 90, 0] }).build('bath');
-  card('bath', .32, .48, ct.tex, [x + .008, y, z], FACE_POS_X, false);
+  // hung in the bedroom, on the back wall beside Wendell's headboard, by a little nail, on a cardboard back
+  const x = 8.44 - .007, y = 3.52, z = 1.5;
+  new Part('Calendar_Back').box([x, y, z], [.012, .33, .49], M.Ivory).cyl([x - .01, y, z + .27], .006, .02, M.Brass, { segs: 8, rot: [0, 90, 0] }).build('bedroom');
+  card('bedroom', .32, .48, ct.tex, [x - .008, y, z], FACE_NEG_X, false);
 }
 function updateCalendar() {
   const C = REF.calendar; if (!C) return; const ymd = ottawaYMD(), key = `${ymd.y}-${ymd.m}-${ymd.d}`;
@@ -7325,14 +7325,19 @@ function tubShell(mat) {
 BATH.spout = () => V(BATH.c.x, BATH.c.y - .165, .84);
 function waterOval(z) { return [.41 + .5 * (z - .16) - .045, .24 + .25 * (z - .16) - .045]; }
 
-// ---- the bubble bath bottle, on the end of the tub rim ----
+// ---- the bubble bath bottle, on a little wooden shelf on the tiled wall beside the tub (at puppet-hand height) ----
+const BUBBLE_SHELF = { x: 6.855, y: 5.25, z: .718, stand: [6.5, 5.25] };
 function buildBubbleBottle() {
   const pink = mat('BubblePink', '#F28DB8', .25, 0), cap = mat('BubbleCap', '#FFFFFF', .3);
   const lbl = labelMat(128, 128, (c, W, H) => { c.fillStyle = '#FFF6FB'; c.fillRect(0, 0, W, H); c.fillStyle = '#F28DB8'; for (let i = 0; i < 9; i++) { c.beginPath(); c.arc(20 + (i * 37) % 100, 18 + (i * 23) % 40, 5 + i % 3 * 3, 0, 7); c.stroke(); }
     txt(c, 'BUBBLE', W / 2, H * .62, 24, '#C2447A'); txt(c, 'BATH', W / 2, H * .84, 24, '#C2447A'); });
   const b = new Part('Bubble_Bath_Bottle', .002).cyl([0, 0, .07], .035, .14, pink, { segs: 18 }).cyl([0, 0, .07], .0362, .07, lbl, { segs: 18, caps: false })
     .cyl([0, 0, .15], .02, .02, pink, { segs: 14 }).cyl([0, 0, .172], .014, .024, cap, { segs: 12 }).cyl([0, -.012, .18], .004, .02, cap, { segs: 6, rot: [70, 0, 0] });
-  const bo = b.build('bath', { loc: [BATH.c.x + .66, BATH.c.y - .08, .615] }); regItem('bubble_bath', bo, 'the bubble bath');
+  const S = BUBBLE_SHELF, sh = new Part('Bubble_Shelf', .004);
+  sh.box([S.x, S.y, S.z - .013], [.14, .32, .026], M.Teak);                                                     // the shelf board
+  for (const dy of [-.12, .12]) sh.box([S.x + .055, S.y + dy, S.z - .07], [.02, .018, .1], M.Brass);          // two brass brackets under it
+  sh.build('bath');
+  const bo = b.build('bath', { loc: [S.x, S.y, S.z] }); regItem('bubble_bath', bo, 'the bubble bath');
 }
 
 // ---- turning the taps, hands on the wheels ----
@@ -7352,9 +7357,12 @@ async function turnTaps(p, on) {
 }
 // ---- bubble bath from the bottle into the running water ----
 async function pourBubbleBath(p, amount = 1) {
-  bathCam(); await goTo(p, 'tub'); p.faceToward(BATH.c.x, BATH.c.y);
+  bathCam(); await goTo(p, 'tub');
   const it = ITEMS.bubble_bath; if (!it) return;
-  p.reach = { side: 1, on: true, grip: 0, target: RW(it.obj.position.clone().add(V(0, 0, .12))), lean: .35 }; await sleep(600); p.take('bubble_bath', 1);
+  // over to the shelf for the bottle (a hand on it), then back to the taps to pour
+  if (it.holder !== p) { await p.walkPath([BUBBLE_SHELF.stand]); p.faceToward(6.95, BUBBLE_SHELF.y); await sleep(250); await takeWithHand(p, 'bubble_bath'); }
+  await p.walkPath([[6.0, 5.3]]); p.faceToward(BATH.c.x, BATH.c.y); await sleep(200);
+  p.reach = { side: 1, on: true, grip: 0, target: RW(BATH.c.clone().setZ(.85).add(V(.12, -.18, 0))), lean: .35 };
   p.reach.target.copy(RW(BATH.c.clone().setZ(.85).add(V(.12, -.18, 0)))); p.look = V(BATH.c.x, BATH.c.y, .5); await sleep(700);
   for (let k = 0; k <= 10; k++) { it.tilt = k * .14; await sleep(35); }
   const n = Math.round(1 + amount * 2);
@@ -7364,7 +7372,10 @@ async function pourBubbleBath(p, amount = 1) {
     await sleep(1200);
   }
   for (let k = 10; k >= 0; k--) { it.tilt = k * .14; await sleep(30); }
-  p.reach.target.copy(RW(it.home.pos.clone().add(V(0, 0, .12)))); await sleep(600); p.putBack('bubble_bath'); it.tilt = 0; p.reach.on = false;
+  it.tilt = 0; p.reach.on = false; await sleep(300);
+  // and back on its shelf, set down by hand
+  await p.walkPath([BUBBLE_SHELF.stand]); p.faceToward(6.95, BUBBLE_SHELF.y); await sleep(250);
+  if (it.holder === p) await putWithHand(p, 'bubble_bath', V(BUBBLE_SHELF.x, BUBBLE_SHELF.y, BUBBLE_SHELF.z), () => p.putBack('bubble_bath'));
 }
 
 // ---- the bubbles ----
@@ -13354,7 +13365,7 @@ function gratitudeLines() {
   return [{ who: 'Wendell', say: `Thank you for today. For ${w}, and for my good friend Gus.`, e: 'happy' }, { who: 'Gus', say: `And thank you for ${g}, and for Wendell. And Sprocket. Amen.`, e: 'happy' }];
 }
 // Wendell's glasses live on the night table overnight, next to the alarm clock
-const GLASSES_SPOT = [8.1, 1.915, .6];
+const GLASSES_SPOT = [8.22, 2.06, .6];      // well back from the edge, beside the lamp on Wendell's side
 async function nightstandGlasses(p, on) {
   if (p !== WEN || !p.glasses) return;
   p.faceToward(8.2, 1.9); await sleep(300);
