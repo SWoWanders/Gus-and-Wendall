@@ -3919,12 +3919,14 @@ let fixVeg = false;
 // "one.", "turn.", "then." at the end of a sentence came out as "ones", "turnd", "thend": the voice made a little extra sound as it
 // stopped on the n. Ending those on a comma (a softer stop) instead.
 const END_N = /(wˈ?ʌn|tˈ?(?:ɜː|ɜɹ|ɝ)n|ðˈ?ɛn) *[.!?]/g;
+// and any other word that ends on an n at a full stop ("string.", "again.", "down."): the same soft comma stop, so no "d" creeps in
+const END_N2 = /n *[.](?= |$)/g;
 const VEG_PS = /vˈ?ɛ(?:dʒ|ʤ)[^ ]*?b(?:ə|ᵊ|ɐ)?l/g;   // "vegetable": however it came out ("vej-i-tuh-bull", "vedge-ee-table"), it is vej-tuh-bull
 const TOQUE_PS = /tˈ?j?ˈ?(?:uː|u|ʊ|ju)k/g;
 const PUTTER_PS = /ˈ?pˈ?(?:ʌ|ʊ|uː|u)[tɾ](?:əɹ|ɚ|ə|ɜː?|ɐ)/g;   // whatever the voice made of it, the cup vowel or the 'foot' one ("pooter"), stress mark before or after the p
 function patchPutter() {
   const t0 = tts.tokenizer; if (typeof t0 !== 'function' || t0.__putter) return;
-  const px = new Proxy(t0, { apply(target, self, args) { if (typeof args[0] === 'string') { if (fixPutter) args[0] = args[0].replace(PUTTER_PS, 'pˈʌɾəɹ'); if (fixToque) args[0] = args[0].replace(TOQUE_PS, 'tˈuk'); if (fixVeg) args[0] = args[0].replace(VEG_PS, 'vˈɛʤtəbᵊl'); args[0] = args[0].replace(END_N, '$1,'); } return Reflect.apply(target, self, args); } });
+  const px = new Proxy(t0, { apply(target, self, args) { if (typeof args[0] === 'string') { if (fixPutter) args[0] = args[0].replace(PUTTER_PS, 'pˈʌɾəɹ'); if (fixToque) args[0] = args[0].replace(TOQUE_PS, 'tˈuk'); if (fixVeg) args[0] = args[0].replace(VEG_PS, 'vˈɛʤtəbᵊl'); args[0] = args[0].replace(END_N, '$1,').replace(END_N2, 'n,'); } return Reflect.apply(target, self, args); } });
   px.__putter = true; tts.tokenizer = px;
 }
 function patch() {
@@ -13687,7 +13689,7 @@ const LOST_PIECE = {
 };
 // before a move: a little thinking out loud
 const BEFORE_MOVE = {
-  Gus: ["Is it my turn?", "My turn? My turn!", "Okay, okay, okay...", "Ooh, ooh...", "Here I go!", "Which one, which one...", "Ready, set..."],
+  Gus: ["Is it my turn?", "My turn? My turn!", "Okay, okay, okay...", "Ooh, ooh, ooh!", "Here I go!", "Which one, which one...", "Ready, set..."],
   Wendell: ["Let me see...", "Now then.", "Hmm. Let me think.", "Patience, Wendell.", "One moment.", "Ah. Yes, I think so."]
 };
 // after an ordinary move
@@ -14291,7 +14293,7 @@ async function ukuleleTime() {
   two();
   // tuning
   await sayC('Gus', 'Hmm. Mine sounds a bit wobbly.', { e: 'thinking' });
-  await sayC('Wendell', 'They go out of tune in the trunk. We tune each string: G, C, E, A.', { e: 'prim' });
+  await sayC('Wendell', 'They go out of tune in the trunk. So we tune each string to its own note. G, then C, then E, then A.', { e: 'prim' });
   await Promise.all([tuneUke(WEN, 'uke_w'), sleep(300).then(() => tuneUke(GUS, 'uke_g'))]);
   await sayC('Gus', 'Ooh! Now it sounds happy!', { e: 'happy' });
   // learning from the booklet
