@@ -54,7 +54,7 @@
   <div id="findBar">
     <form id="f"><input type="search" id="q" placeholder="Try: cats, lighthouse, snow, Hokusai…" enterkeyhint="search"><button class="btn pri">Search</button></form>
     <div class="opts">
-      <label>Museum <select id="src"><option value="all">All of them</option><option value="nga">National Gallery of Art (Washington)</option><option value="met">The Met (New York)</option><option value="cma">Cleveland Museum of Art</option><option value="mia">Minneapolis Institute of Art</option><option value="wm">Wikimedia Commons</option><option value="ov">Openverse (Smithsonian, Rijksmuseum, Brooklyn, NYPL…)</option><option value="eu">Europeana (European museums)</option><option value="aic">Art Institute of Chicago</option></select></label>
+      <label>Museum <select id="src"><option value="all">All of them</option><option value="nga">National Gallery of Art (Washington)</option><option value="met">The Met (New York)</option><option value="cma">Cleveland Museum of Art</option><option value="mia">Minneapolis Institute of Art</option><option value="wm">Wikimedia Commons</option><option value="ov">Openverse (Smithsonian, Rijksmuseum, Brooklyn, NYPL…)</option><option value="eu">Europeana (European museums)</option><option value="aic">Art Institute of Chicago (not reachable lately)</option></select></label>
       <label>Kind <select id="kind"><option value="paint">Paintings &amp; prints</option><option value="any">Anything</option></select></label>
       <label><input type="checkbox" id="fam" checked> Family filter</label>
     </div>
@@ -159,7 +159,7 @@ SRC.wm = { name: 'Wikimedia Commons', off: 0, async find(q, kind) {
 // Openverse: one search across many open collections (the Smithsonian, Rijksmuseum, Brooklyn Museum, NYPL, Wellcome,
 // Flickr Commons…), asked for CC0 and public-domain-marked pictures only
 SRC.ov = { name: 'Openverse', page: 1, async find(q, kind) {
-    const j = await getJSON(`https://api.openverse.org/v1/images/?q=${encodeURIComponent(q)}&license=cc0,pdm&mature=false&page_size=20&page=${this.page++}${kind === 'any' ? '' : '&category=digitized_artwork,illustration'}`);
+    const j = await getJSON(`https://api.openverse.org/v1/images/?q=${encodeURIComponent(q)}&license=cc0,pdm&mature=false&page_size=20&page=${this.page++}${kind === 'any' ? '' : '&category=digitized_artwork'}`);
     return (j.results || []).filter(a => a.url && /^(cc0|pdm)$/.test(a.license)).map(a => ({
       key: 'ov:' + a.id, source: (a.source || a.provider || 'Openverse').replace(/_/g, ' ') + ' (via Openverse)', licence: a.license === 'cc0' ? 'CC0' : 'Public domain',
       thumb: a.thumbnail, url: a.url, title: a.title || 'Untitled', artist: a.creator || 'Unknown artist', date: '', medium: '', place: '', about: '', link: a.foreign_landing_url || '' }));
@@ -172,7 +172,7 @@ SRC.eu = { name: 'Europeana', start: 1, async find(q, kind) {
       thumb: a.edmPreview[0], url: (a.edmIsShownBy || [])[0] || a.edmPreview[0], alt: a.edmPreview[0], title: ((a.dcTitleLangAware || {}).en || a.title || ['Untitled'])[0], artist: ((a.dcCreator || [])[0]) || 'Unknown artist',
       date: ((a.year || [])[0]) || '', medium: '', place: (a.country || [])[0] || '', about: '', link: (a.guid || '').split('?')[0] }));
   } };
-const ALL = ['nga', 'met', 'cma', 'mia', 'wm', 'ov', 'eu', 'aic'];
+const ALL = ['nga', 'met', 'cma', 'mia', 'wm', 'ov', 'eu'];   // (the Art Institute of Chicago blocks visitors' browsers at the moment, so it is only asked when picked by name)
 
 // ---------- searching ----------
 const THEMES = ['Landscapes', 'Cats', 'Dogs', 'Horses', 'Birds', 'Flowers', 'Boats', 'Lighthouse', 'Winter snow', 'Canada', 'Hokusai', 'Hiroshige', 'Still life', 'Fruit', 'Trains', 'Circus', 'Musical instrument', 'Toys', 'Kites', 'Moon', 'Garden', 'Fish', 'Butterflies', 'Mountains', 'Rain', 'Folk art', 'Maps', 'Clocks', 'Hats'];
