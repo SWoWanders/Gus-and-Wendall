@@ -3927,7 +3927,7 @@ const TOQUE_PS = /tˈ?j?ˈ?(?:uː|u|ʊ|ju)k/g;
 const PUTTER_PS = /ˈ?pˈ?(?:ʌ|ʊ|uː|u)[tɾ](?:əɹ|ɚ|ə|ɜː?|ɐ)/g;   // whatever the voice made of it, the cup vowel or the 'foot' one ("pooter"), stress mark before or after the p
 function patchPutter() {
   const t0 = tts.tokenizer; if (typeof t0 !== 'function' || t0.__putter) return;
-  const px = new Proxy(t0, { apply(target, self, args) { if (typeof args[0] === 'string') { if (fixPutter) args[0] = args[0].replace(PUTTER_PS, 'pˈʌɾəɹ'); if (fixToque) args[0] = args[0].replace(TOQUE_PS, 'tˈuk'); if (fixVeg) args[0] = args[0].replace(VEG_PS, 'vˈɛʤtəbᵊl'); args[0] = args[0].replace(END_N, '$1,').replace(END_N2, 'n,'); } return Reflect.apply(target, self, args); } });
+  const px = new Proxy(t0, { apply(target, self, args) { if (typeof args[0] === 'string') { if (fixPutter) args[0] = args[0].replace(PUTTER_PS, 'pˈʌɾəɹ'); if (fixToque) args[0] = args[0].replace(TOQUE_PS, 'tˈuk'); if (fixVeg) args[0] = args[0].replace(VEG_PS, 'vˈɛʤ tʌbʊl'); args[0] = args[0].replace(END_N, '$1,').replace(END_N2, 'n,'); } return Reflect.apply(target, self, args); } });
   px.__putter = true; tts.tokenizer = px;
 }
 function patch() {
