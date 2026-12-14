@@ -12423,9 +12423,21 @@ function freeSpotNear(x, y, avoid, minD = PERSONAL, maxR = .9) {
 }
 function onFloor(p) { return p.posture === 'stand' && p.root.position.z < .05 && !p.hop && !p.scriptedHold; }   // (up on a stool or step doesn't count)
 // the big solid things a standing puppet must never walk into: [x0, x1, y0, y1]
-const SOLIDS = [[3.55, 4.35, 5.72, 6.44], [.06, .52, .12, .98], [.06, 2.95, 4.2, 4.95, .07]];   // fridge, record console, kitchen peninsula (Gus's big round head needs a little more room there)
+const SOLIDS = [[3.55, 4.35, 5.72, 6.44], [.06, .52, .12, .98], [.06, 2.95, 4.2, 4.95, .07],   // fridge, record console, kitchen peninsula (Gus's big round head needs a little more room there)
+  // the furniture's own footprints, measured from the 3D models, with nothing added on (so no walkway is narrowed)
+  [.06, 3.3, 5.82, 6.44],        // the kitchen counter with the sink, and the stove beside it
+  [1.06, 1.94, .89, 3.11],       // the sofa
+  [2.27, 2.83, 1.45, 2.55],      // the coffee table
+  [2.95, 3.55, .45, 1.05],       // the lounge chair (it sits at an angle: just its middle, well inside the arms and back)
+  [2.42, 2.78, .16, .52],        // the little round side table (its middle)
+  [3.94, 4.45, 1.53, 2.47],      // the TV console
+  [4.07, 4.47, .13, 1.37],       // the bookcase
+  [4.57, 5.05, .4, 1.6],         // the bedroom dresser
+  [7.33, 8.17, 5.38, 5.85],      // the star trunk
+  [3.25, 3.51, 1.87, 2.13]];     // the round pouffe (its middle): walks past the TV used to go straight through it
 function keepOutOfSolids(p) {
-  if (!p || p.posture !== 'stand' || FANT.on) return;
+  if (!p || p.posture !== 'stand' || FANT.on || p.root.position.z > .05 || p.scriptedHold) return;     // (up on a stool, or placed by a scene: leave be)
+  if (p.root.position.x > W + 1) return;                                                                // (down in the lair)
   const c = p.root.position, R0 = (p === GUS ? .22 : .15) + .02;
   for (const [x0, x1, y0, y1, gx] of SOLIDS) {
     const R = R0 + (p === GUS ? gx || 0 : 0);
@@ -12433,6 +12445,26 @@ function keepOutOfSolids(p) {
     if (d >= R) continue;
     if (d > 1e-4) { c.x = nx + dx / d * R; c.y = ny + dy / d * R; }
     else { const m = [[c.x - x0, -1, 0], [x1 - c.x, 1, 0], [c.y - y0, 0, -1], [y1 - c.y, 0, 1]].sort((a, b) => a[0] - b[0])[0]; if (m[1]) c.x = (m[1] < 0 ? x0 : x1) + m[1] * R; else c.y = (m[2] < 0 ? y0 : y1) + m[2] * R; }
+  }
+}
+// WALK CHECK: notices (and notes in Settings > diagnostics) whenever Wendell or Gus is standing deep inside something solid,
+// using the floor map built from the real 3D shapes. It changes nothing; it just keeps a list of where and when.
+const WALKCHECK = { log: (() => { try { return JSON.parse(localStorage.getItem('wg_walkcheck') || '[]'); } catch { return []; } })(), seen: new Map(), t: 0 };
+function walkCheck(dt) {
+  if (!OCC.g || FANT.on) return; WALKCHECK.t += dt; if (WALKCHECK.t < .25) return; WALKCHECK.t = 0;
+  for (const p of [WEN, GUS]) {
+    if (!p || !onFloor(p)) continue;
+    const c = p.root.position; if (c.x < .05 || c.y < .05 || c.x > W - .05 || c.y > D - .05) continue;
+    let n = 0; for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; if (occAt(c.x + Math.cos(a) * .07, c.y + Math.sin(a) * .07)) n++; }
+    if (!occAt(c.x, c.y) || n < 5) continue;                        // deep inside something, not just brushing past
+    if (c.x < .7 && c.y > 3.27 && c.y < 3.73) continue;               // (the window stepladder: Gus climbs it on purpose)
+    const key = p.name + Math.round(c.x * 4) + ',' + Math.round(c.y * 4), now = performance.now();
+    if (now - (WALKCHECK.seen.get(key) || -1e9) < 60000) continue; WALKCHECK.seen.set(key, now);
+    const last = [...diagLines].reverse().find(l => !/Walk check/.test(l)) || '';
+    const e = { who: p.name, x: +c.x.toFixed(2), y: +c.y.toFixed(2), room: roomOf(c.x, c.y), walking: !!p.move, during: last.replace(/^\S+\s+(?:[AP]M\s+)?/, '').slice(0, 90), t: Date.now() };
+    WALKCHECK.log.push(e); if (WALKCHECK.log.length > 150) WALKCHECK.log.shift();
+    try { localStorage.setItem('wg_walkcheck', JSON.stringify(WALKCHECK.log)); } catch {}
+    diag(`Walk check: ${e.who} is inside something in the ${e.room} at (${e.x}, ${e.y})${e.walking ? ', walking' : ''}. Last thing logged: ${e.during}`);
   }
 }
 // a walk target nudged out of the big solids, so nobody aims for a spot inside the fridge and walks on the spot forever
@@ -12881,17 +12913,19 @@ const OCC = { cell: .05, x0: -.2, y0: -.2, nx: 0, ny: 0, g: null };
 function buildOccupancy() {
   const c = OCC.cell; OCC.nx = Math.ceil((W + .4) / c); OCC.ny = Math.ceil((D + .4) / c); OCC.g = new Uint8Array(OCC.nx * OCC.ny);
   const skip = new Set(Object.values(ITEMS).map(it => it.obj));
+  root.updateMatrixWorld(true);       // (first: before this, the house's own turn wasn't counted yet, and nearly nothing landed on the floor map)
   const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), M4 = new THREE.Matrix4(), a = V(), b = V(), d = V(), p = V();
-  root.updateMatrixWorld(true);
   const mark = (x, y) => { const i = Math.floor((x - OCC.x0) / c), j = Math.floor((y - OCC.y0) / c); if (i >= 0 && j >= 0 && i < OCC.nx && j < OCC.ny) OCC.g[j * OCC.nx + i] = 1; };
   for (const k of ['arch', 'living', 'kitchen', 'bedroom', 'bath', 'props']) COLL[k].traverse(o => {
-    if (!o.isMesh || o.isInstancedMesh) return;
+    if (!o.isMesh) return;
     for (let q = o; q; q = q.parent) if (skip.has(q)) return;
     if (o.material && (o.material.transparent || o.material === M.Sky)) return;
     const pos = o.geometry.attributes.position; if (!pos) return;
-    M4.multiplyMatrices(inv, o.matrixWorld);
-    for (let t = 0; t + 2 < pos.count; t += 3) {
-      a.fromBufferAttribute(pos, t).applyMatrix4(M4); b.fromBufferAttribute(pos, t + 1).applyMatrix4(M4); d.fromBufferAttribute(pos, t + 2).applyMatrix4(M4);
+    const idx = o.geometry.index, tris = idx ? idx.count : pos.count, vi = k => idx ? idx.getX(k) : k;
+    // (most furniture is built as instanced pieces: every instance counts, each with its own placement)
+    const mats = o.isInstancedMesh ? Array.from({ length: o.count }, (_, i) => { const im = new THREE.Matrix4(); o.getMatrixAt(i, im); return new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld).multiply(im); }) : [new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld)];
+    for (const MM of mats) for (let t = 0; t + 2 < tris; t += 3) {
+      a.fromBufferAttribute(pos, vi(t)).applyMatrix4(MM); b.fromBufferAttribute(pos, vi(t + 1)).applyMatrix4(MM); d.fromBufferAttribute(pos, vi(t + 2)).applyMatrix4(MM);
       const zmin = Math.min(a.z, b.z, d.z), zmax = Math.max(a.z, b.z, d.z);
       if (zmax < .12 || zmin > 1.05) continue;                    // floor, rugs and things above head height don't block feet or bodies
       const e = Math.max(a.distanceTo(b), b.distanceTo(d), d.distanceTo(a)), n = Math.max(1, Math.ceil(e / (c * .7)));
@@ -12903,16 +12937,16 @@ function buildOccupancy() {
   });
 }
 // nudge any standing spot that sits inside furniture out to the nearest clear floor
-function settleNodes() {
+function settleNodes(dryRun) {      // (dry run: just note which spots are inside furniture; they stay where they are hand-placed)
   const moved = [];
   for (const k in NODES) {
     if (k === 'windowStool') continue;                                 // that one is meant to be on the stepladder
     const [x, y] = NODES[k]; if (clearAt(x, y, .16)) continue;
     let best = null;
     for (let d = .05; d <= .45 && !best; d += .05) for (let i = 0; i < 24; i++) { const a = i * Math.PI / 12, px = x + Math.cos(a) * d, py = y + Math.sin(a) * d; if (clearAt(px, py, .16)) { best = [px, py]; break; } }
-    if (best) { NODES[k][0] = best[0]; NODES[k][1] = best[1]; moved.push(k); }
+    if (best) { if (!dryRun) { NODES[k][0] = best[0]; NODES[k][1] = best[1]; } moved.push(k + (dryRun ? ` (${best.map(v => v.toFixed(2)).join(', ')})` : '')); }
   }
-  if (moved.length) diag('Moved standing spots clear of furniture: ' + moved.join(', '));
+  if (moved.length) diag((dryRun ? 'Walk check: standing spots close to furniture (left as they are): ' : 'Moved standing spots clear of furniture: ') + moved.join(', '));
 }
 function occAt(x, y) { const i = Math.floor((x - OCC.x0) / OCC.cell), j = Math.floor((y - OCC.y0) / OCC.cell); if (i < 0 || j < 0 || i >= OCC.nx || j >= OCC.ny) return 1; return OCC.g[j * OCC.nx + i]; }
 // is there room for a puppet's body (radius r) here?
@@ -15201,7 +15235,7 @@ function frame() {
   if (GUS.snoreT && performance.now() - GUS.snoreT < 1400) GUS.punch = Math.sin((performance.now() - GUS.snoreT) / 1400 * Math.PI) * .9;
   if (FANT.on || REC.busy || WEN.walking || GUS.walking || TALK.active || WEN.ukePlay || GUS.ukePlay || (WEN.reach && WEN.reach.on) || (GUS.reach && GUS.reach.on) || PEN.key || (MUSIC.playing && MUSIC.playing.kind === 'binder') || SHOW.mode !== 'day' || document.hidden) SHOW.lastAct = performance.now();
   recPre(dt);
-  WEN.update(dt, t); GUS.update(dt, t); keepApart(); keepOutOfSolids(WEN); keepOutOfSolids(GUS); WEN.syncHeld(); GUS.syncHeld(); keepHeldClear(WEN, dt); keepHeldClear(GUS, dt); WEN.fretIK(); GUS.fretIK(); WEN.strumIK(); GUS.strumIK(); WEN.reachIK(); GUS.reachIK(); if (WEN.reachK > .01 || WEN.reach2K > .01) WEN.syncHeld(); if (GUS.reachK > .01 || GUS.reach2K > .01) GUS.syncHeld(); recSnap(); updateWater(dt); updateArt(dt); updateLaptop(dt); updateTalk(dt);   // (a held thing goes where the reaching hand went)
+  WEN.update(dt, t); GUS.update(dt, t); keepApart(); keepOutOfSolids(WEN); keepOutOfSolids(GUS); walkCheck(dt); WEN.syncHeld(); GUS.syncHeld(); keepHeldClear(WEN, dt); keepHeldClear(GUS, dt); WEN.fretIK(); GUS.fretIK(); WEN.strumIK(); GUS.strumIK(); WEN.reachIK(); GUS.reachIK(); if (WEN.reachK > .01 || WEN.reach2K > .01) WEN.syncHeld(); if (GUS.reachK > .01 || GUS.reach2K > .01) GUS.syncHeld(); recSnap(); updateWater(dt); updateArt(dt); updateLaptop(dt); updateTalk(dt);   // (a held thing goes where the reaching hand went)
   // seed-folk: idle bob; the moment Wendell looks toward the flower box (or comes near), they dive underground
   const wNear = Math.hypot(WEN.pos().x - NODES.window[0], WEN.pos().y - NODES.window[1]) < 1.5;
   let wLooks = false;
@@ -15281,11 +15315,11 @@ function init() {
     if (MEM.gallery.length !== n) saveMem(); try { syncBinders(); } catch (e) { diag('Binders: ' + e.message); } }
   try { restoreDrying(); } catch {}
   placeStart(); resize(); wireUI(); setCamMode(); applyLight();
-  { const t0 = performance.now(); try { buildOccupancy(); settleNodes(); } catch (e) { OCC.g = null; diag('Floor map failed: ' + e.message); } diag(`Floor map built in ${Math.round(performance.now() - t0)} ms`); }
+  { const t0 = performance.now(); try { buildOccupancy(); settleNodes(true); } catch (e) { OCC.g = null; diag('Floor map failed: ' + e.message); } diag(`Floor map built in ${Math.round(performance.now() - t0)} ms`); }
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { readingTime, SBR, sbOpen, sbTurn, sbClose, sbPutAway, sbCam, sbGusLean, sbGusPoint, sbAtBook, sbLayout, SB_BOOKS, sbCleanup, sbChair, ITEMS, MIC, WEN, GUS, LAIR, LB, chessHandshake, REC, SFX, spaceDream, FANT, HOWL, MUSIC, WATER, FAMILY, lairTrip, lairPreload, bookcaseTo, shaftRide, lairDark, CHART, chartChange, chartPoint, chartAction, chartSet, tvTime, bathPrivacy, bathDoor, TALK, letterStep, LET, lettersReset, fillCanAtSink, kitchenTap, waterFlowers, stoolUp, stoolDown, fetchStool, returnStool, turnTaps, pourBubbleBath, BATH, BUB, teaStep, TEA, sallyStep, KX, setDown, ITEMS, wbErase, wbWrite, WB, SFX, tuckIn, morningWake, nightLoop, showTitle, hideTitle, titleGag, titleShot, TITLE, KOKO, sprocketNear, performLine, M, KLAB, speak, wrongSleeveSkit, albumNamed, previewDreamOnly, recResetInstant, REC, RC, playRecordCareful, stopRecordCareful, putRecordAway, startAlbumMusic, biscuitRecordSkit, biscuitDream, FANT, HOWL, REAL, fantLoad, noteStandIns, recShot, laserGrab, laserDrop, bedQuilt, touchOn, touchOff, goTo, famNightBit, FAM_NIGHT, fnStatic, fnR, fnTop, fnSallyRoam, fnWalk, fnEnter, fnExit, fnMorning, FN, FAMILY, PLANTER, CTALKS, pickTalk, pressMagicButton, CREAK: CREAK_OGG, SFX, BG, BG_TUNE, JAZZ, bgMusicTick, TVS, parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, freeSpot, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { buildOccupancy, COLLX: COLL, diagLines, WALKCHECK, OCC, occAt, readingTime, SBR, sbOpen, sbTurn, sbClose, sbPutAway, sbCam, sbGusLean, sbGusPoint, sbAtBook, sbLayout, SB_BOOKS, sbCleanup, sbChair, ITEMS, MIC, WEN, GUS, LAIR, LB, chessHandshake, REC, SFX, spaceDream, FANT, HOWL, MUSIC, WATER, FAMILY, lairTrip, lairPreload, bookcaseTo, shaftRide, lairDark, CHART, chartChange, chartPoint, chartAction, chartSet, tvTime, bathPrivacy, bathDoor, TALK, letterStep, LET, lettersReset, fillCanAtSink, kitchenTap, waterFlowers, stoolUp, stoolDown, fetchStool, returnStool, turnTaps, pourBubbleBath, BATH, BUB, teaStep, TEA, sallyStep, KX, setDown, ITEMS, wbErase, wbWrite, WB, SFX, tuckIn, morningWake, nightLoop, showTitle, hideTitle, titleGag, titleShot, TITLE, KOKO, sprocketNear, performLine, M, KLAB, speak, wrongSleeveSkit, albumNamed, previewDreamOnly, recResetInstant, REC, RC, playRecordCareful, stopRecordCareful, putRecordAway, startAlbumMusic, biscuitRecordSkit, biscuitDream, FANT, HOWL, REAL, fantLoad, noteStandIns, recShot, laserGrab, laserDrop, bedQuilt, touchOn, touchOff, goTo, famNightBit, FAM_NIGHT, fnStatic, fnR, fnTop, fnSallyRoam, fnWalk, fnEnter, fnExit, fnMorning, FN, FAMILY, PLANTER, CTALKS, pickTalk, pressMagicButton, CREAK: CREAK_OGG, SFX, BG, BG_TUNE, JAZZ, bgMusicTick, TVS, parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, freeSpot, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
