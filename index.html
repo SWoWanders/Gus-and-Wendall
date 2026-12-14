@@ -13236,14 +13236,14 @@ const SONG_FEEL = [
   ["I felt a bit cross and I felt a bit small,", "but now I feel cozy and warm after all!"]
 ];
 const SONG_LEARN = [["What did we learn? Let's sing it with glee:", "{L}, for you and for me!"], ["And here is the thing that we learned today:", "{L}, hip hip hooray!"]];
-const SONG_CLOSE = ["So on we go, to see what's next!", "And now, let's see what happens next!", "Now on we go, the day's not done!"];
+const SONG_CLOSE = ["So on we go, to see what's next!", "And now, let's see what happens next!", "The day's not done, so on we go. This is the Gus and Wendell show!"];
 function templateSong(st) {
   const E = ELEMENTS[st.element] || st.element || 'flat', P = ITEMS[st.prop] ? ITEMS[st.prop].label : (st.prop || 'the toast');
   const Lw = String(st.lesson || 'helping each other'); const L = Lw[0].toUpperCase() + Lw.slice(1);
   const f = x => x.replace(/\{E\}/g, E).replace(/\{P\}/g, P).replace(/\{L\}/g, L);
   const [o1, o2] = pickR(SONG_OPEN), [f1, f2] = pickR(SONG_FEEL), [l1, l2] = pickR(SONG_LEARN);
   const first = Math.random() < .5 ? 'Gus' : 'Wendell', second = first === 'Gus' ? 'Wendell' : 'Gus';
-  return [{ who: first, say: f(o1) }, { who: second, say: f(o2) }, { who: second, say: f(f1) }, { who: first, say: f(f2) }, { who: 'Both', say: f(l1) }, { who: 'Both', say: f(l2) }, { who: 'Both', say: pickR(SONG_CLOSE) }];
+  return [{ who: first, say: f(o1) }, { who: second, say: f(o2) }, { who: second, say: f(f1) }, { who: first, say: f(f2) }, { who: 'Both', say: f(l1) }, { who: 'Both', say: f(l2) }, (c => ({ who: /Gus and Wendell show/.test(c) ? 'Gus' : 'Both', say: c }))(pickR(SONG_CLOSE))];
 }
 function checkSong(lines, max = 8) {
   const ok = lines.filter(l => l.say && l.say.split(/\s+/).length <= 13 && !BANNED.test(l.say) && !NEVER_SAY.test(l.say) && !/\bthe end\b|goodbye|bye[- ]bye|see you next time/i.test(l.say));
@@ -15040,7 +15040,7 @@ function templateDaySong(parts) {
   const L = stories.map(x => String(x.st.lesson || 'helping each other'));
   if (L.length >= 2) out.push({ who: 'Both', say: `We learned about ${L[0]} today,` }, { who: 'Both', say: `and ${L[1]} along the way!` });
   else if (L.length === 1) out.push({ who: 'Both', say: `We learned about ${L[0]} today,` }, { who: 'Both', say: 'and had some fun along the way!' });
-  out.push({ who: 'Both', say: pickR(['Now on we go, the day\'s not done!', 'There\'s more to come, so on we go! This is the Gus and Wendell show!', 'The day\'s not done, so on we go!']) });
+  out.push({ who: 'Gus', say: pickR(['The day\'s not done, so on we go. This is the Gus and Wendell show!', 'There\'s more to come, so on we go! This is the Gus and Wendell show!']) });   // (the show's own line: always Gus)
   return out;
 }
 async function writeDaySong(parts) {
