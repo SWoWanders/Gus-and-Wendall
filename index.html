@@ -2346,17 +2346,20 @@ class Puppet {
       const fo = capsule(s.armR * .9, s.fore - s.armR * 2, M[s.sleeve]); fo.position.z = -s.fore / 2; A.el.add(fo);
       A.wr = grp(A.el, 0, 0, -s.fore);
       const [pw, pd, ph] = s.palm;
-      const palm = new Part('palm', .012).box([0, 0, -ph / 2], [pw, pd, ph], skin).build('cast', { parent: A.wr });
+      // the hand itself (palm, fingers, thumb) can turn on the wrist: hanging free, the palm faces the leg and the thumb points forward,
+      // as a relaxed hand does; holding or reaching, it turns back so the grip works as before
+      A.hand = grp(A.wr); A.twist = 0;
+      const palm = new Part('palm', .012).box([0, 0, -ph / 2], [pw, pd, ph], skin).build('cast', { parent: A.hand });
       A.fingers = [];
       for (let f = 0; f < 4; f++) {
         const fx = (f - 1.5) * pw / 4.2;
-        const f1 = grp(A.wr, fx, 0, -ph);
+        const f1 = grp(A.hand, fx, 0, -ph);
         const seg = s.finger / 2;
         const c1 = capsule(s.fingerR, seg, skin); c1.position.z = -seg / 2; f1.add(c1);
         const f2 = grp(f1, 0, 0, -seg); const c2 = capsule(s.fingerR * .9, seg * .85, skin); c2.position.z = -seg / 2; f2.add(c2);
         A.fingers.push([f1, f2]);
       }
-      A.thumb = grp(A.wr, -side * pw / 2, -pd / 2, -ph * .35);
+      A.thumb = grp(A.hand, -side * pw / 2, -pd / 2, -ph * .35);
       const tc = capsule(s.fingerR * 1.1, s.finger * .5, skin); tc.position.z = -s.finger * .3; A.thumb.add(tc);
       A.thumb.rotation.y = side * .6;
       A.grip = grp(A.wr, 0, -pd, -ph * .8);          // where carried things attach
@@ -2563,6 +2566,8 @@ class Puppet {
       const cu = C['curl' + side];
       for (const [f1, f2] of A.fingers) { f1.rotation.x = -cu * 1.2; f2.rotation.x = -cu * 1.3; }
       A.thumb.rotation.x = -cu * .8;
+      { const busy = this.holding[side] || this.gest || this.ukePlay || this.posture === 'lie' || [this.reach, this.reach2].some(R => R && R.on && (R.side || 1) === side);
+        A.twist += ((busy ? 0 : -side * Math.PI / 2) - A.twist) * Math.min(1, dt * 6); A.hand.rotation.z = A.twist; }
       L.hip.rotation.x = C['hipX' + side]; L.knee.rotation.x = C['knX' + side]; L.ankle.rotation.x = this.posture === 'sit' && this.fit && this.fit.anX !== undefined ? this.fit.anX : -C['hipX' + side] * .3;
     }
     // eyes: blink + brows + pupils toward look
