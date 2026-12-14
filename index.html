@@ -4632,7 +4632,7 @@ function buildPocketMic(tx, ty) {
 // 'ready' (every line made: the light comes on) or 'failed' (the pitch-shifted singing could not be made).
 // resolves 'ready' or 'spoken' (the batteries are dead: a spoken-word version instead)
 const MIC_CHATTER = [['Gus', 'Testing, testing. One, two, three!', 'excited'], ['Wendell', 'Is it switched on?', 'thinking'], ['Gus', 'It is warming up. Autotune microphones are very fussy.', 'happy'],
-  ['Wendell', 'A fussy microphone. Just what we needed.', 'prim'], ['Gus', 'The little light is still thinking about it.', 'happy'], ['Gus', 'Ahem. Mi mi mi mi miii!', 'silly'],
+  ['Wendell', 'A fussy microphone. Just what we needed.', 'prim'], ['Gus', 'The little light is still thinking about it.', 'happy'], ['Gus', 'Ahem. Me me me me meee!', 'silly'],
   ['Wendell', 'Do microphones need a cup of tea to get going? I know I do.', 'prim'], ['Gus', 'Maybe it needs a pep talk. You can do it, microphone!', 'excited'],
   ['Wendell', 'While we wait: a good song needs a good breath. In through the nose.', 'happy'], ['Gus', 'And out through the... ears?', 'silly'], ['Wendell', 'The mouth, Gus. The mouth.', 'prim'],
   ['Gus', 'I am going to sing so high, Mr. Fennimore will do a loop.', 'excited'], ['Wendell', 'And I shall sing low and dignified, like a cello.', 'happy'],
@@ -7014,9 +7014,14 @@ function buildTea() {
   TEA.cups.forEach((p, i) => {
     const c = new Part('Teacup_' + i, .001).cyl([0, 0, .004], .06, .006, white, { segs: 24 }).cyl([0, 0, .035], .042, .055, white, { segs: 24, r2: .03 })
       .path([[.04, 0, .05], [.062, 0, .045], [.06, 0, .025], [.036, 0, .022]], .005, white).cyl([0, 0, .0605], .043, .003, mat('CupRim', '#3C7DB8', .3), { segs: 24, caps: false });
-    const o = c.build('kitchen', { loc: [p.x, p.y, p.z] });
+    const o = c.build('kitchen', { loc: [p.x, p.y, p.z] }); (TEA.cupObj = TEA.cupObj || []).push(o);
     const tea = new THREE.Mesh(new THREE.CircleGeometry(.039, 22), new THREE.MeshStandardMaterial({ color: '#7A3E12', roughness: .15 })); tea.position.z = .056; tea.visible = false; o.add(tea); TEA.cupTea.push(tea);
   });
+  // Gus's tea biscuit (tea is a grown-up drink: Gus gets a biscuit instead), on a little plate where his cup would be
+  { const plate = new Part('Biscuit_Plate', .001).cyl([0, 0, .004], .065, .008, white, { segs: 24 }).cyl([0, 0, .0085], .045, .002, mat('PlateRim', '#3C7DB8', .3), { segs: 24, caps: false });
+    const po = plate.build('kitchen', { loc: [TEA.cups[0].x - .03, TEA.cups[0].y - .02, TEA.cups[0].z] });
+    const bis = new Part('Tea_Biscuit', .001).cyl([0, 0, .028], .034, .036, mat('BiscuitGold', '#D9A55B', .8), { segs: 20, r2: .03 }).sphere([0, 0, .046], .03, mat('BiscuitTop', '#B97A35', .75), { segs: 16, rings: 8, upper: true, scale: [1, 1, .35] }).build('kitchen', { parent: po });
+    po.visible = false; TEA.biscuit = po; TEA.bis = bis; }
   const sp = new Part('Teaspoon', .001).rod([0, 0, 0], [.11, 0, 0], .003, M.Chrome, 6).sphere([.125, 0, 0], .012, M.Chrome, { segs: 10, rings: 6, scale: [1.3, 1, .35] }).build('kitchen', { loc: [TEA.station.x - .05, 5.86, .925] });
   sp.rotation.z = .3; regItem('teaspoon', sp, 'the teaspoon'); ITEMS.teaspoon.home.quat.copy(sp.quaternion);
   // the utensil crock by the toaster, with the kitchen scissors in it
@@ -7038,6 +7043,8 @@ function buildTea() {
 }
 function resetTea() {
   for (const k of ['kettle', 'teapot', 'tea_cosy', 'tea_box', 'teaspoon', 'scissors', 'milk_jug']) { const it = ITEMS[k]; if (!it) continue; if (it.holder) it.holder.putBack(k); else { it.home.parent.add(it.obj); it.obj.position.copy(it.home.pos); it.obj.quaternion.copy(it.home.quat); } it.tilt = 0; }
+  if (TEA.cupObj) TEA.cupObj[0].visible = false;      // only one cup of tea: Wendell's
+  if (TEA.biscuit) { TEA.biscuit.visible = false; TEA.bis.scale.set(1, 1, 1); TEA.bis.position.set(0, 0, 0); }
   TEA.tag.visible = false; TEA.cut.visible = false; for (const t of TEA.cupTea) { t.visible = false; t.material.color.set('#7A3E12'); } TEA.burnerOn = false; if (TEA.glow) TEA.glow.visible = false;
 }
 // a little stream from a spout, and steam
@@ -7079,10 +7086,15 @@ async function teaStep(p, step) {
       W.play('reach'); await sleep(300); SFX.click(); S.burnerOn = true; burnerGlow(true); await sleep(300);
       await W.walkPath([S.wenAt]); W.faceToward(S.station.x, S.station.y); return;
     }
-    case 'bags': {    // one tea bag for each cup, and one for the pot
-      G.look = S.station.clone(); G.reach = { side: 1, on: true, grip: 1, target: RW(V(.2, 6.12, 1.0)), lean: .35 }; await sleep(600);
-      for (let i = 0; i < 3; i++) { G.reach.target.copy(RW(V(.2, 6.12, 1.0))); await sleep(450); G.reach.target.copy(RW(S.station.clone().add(V(0, 0, .2)))); await sleep(500); SFX.click(); }
-      S.tag.visible = true; G.reach.on = false; return;
+    case 'bags': {    // Wendell: one tea bag for his cup, and one for the pot (Gus watches)
+      G.look = S.station.clone(); W.look = S.station.clone(); W.reach = { side: 1, on: true, grip: 1, target: RW(V(.2, 6.12, 1.0)), lean: .35 }; await sleep(600);
+      for (let i = 0; i < 2; i++) { W.reach.target.copy(RW(V(.2, 6.12, 1.0))); await sleep(450); W.reach.target.copy(RW(S.station.clone().add(V(0, 0, .2)))); await sleep(500); SFX.click(); }
+      S.tag.visible = true; W.reach.on = false; return;
+    }
+    case 'biscuit': { // a tea biscuit for Gus, set out where his cup would go
+      W.look = S.cups[0].clone(); W.reach = { side: 1, on: true, grip: 1, target: RW(V(.2, 6.12, 1.05)), lean: .35 }; await sleep(600);
+      W.reach.target.copy(RW(S.cups[0].clone().add(V(-.03, -.02, .12)))); await sleep(650); S.biscuit.visible = true; SFX.click(); await sleep(250); W.reach.on = false;
+      G.look = S.cups[0].clone(); G.play('cheer', 1); return;
     }
     case 'whistle': { // the kettle sings; Wendell turns it off and pours, carefully
       await sleep(1200); teaSFX.whistle(); steamPuff(spoutOf('kettle', .16), 14); await sleep(1600); return;
@@ -7095,10 +7107,10 @@ async function teaStep(p, step) {
       for (let k = 10; k >= 0; k--) { it.tilt = k * .06; await sleep(30); }
       W.reach.target.copy(RW(V(1.0, 5.98, 1.05))); await sleep(500); setDown(W, 'kettle', V(1.0, 5.98, .92), 0); W.reach.on = false; SFX.click(); return;   // set down on the counter to cool
     }
-    case 'cosy': {    // Gus pops the cosy on: a woolly hat for the teapot
-      const cz = ITEMS.tea_cosy; G.reach = { side: 1, on: true, grip: 0, target: RW(cz.obj.position.clone().add(V(0, 0, .08))), lean: .3 }; await sleep(600);
-      G.take('tea_cosy', 1); await sleep(200); G.reach.target.copy(RW(S.station.clone().add(V(0, 0, .25)))); await sleep(500);
-      setDown(G, 'tea_cosy', S.station.clone().add(V(0, 0, .0)), 0); G.reach.on = false; SFX.click(); return;
+    case 'cosy': {    // Wendell pops the cosy on: a woolly hat for the teapot
+      const cz = ITEMS.tea_cosy; W.reach = { side: 1, on: true, grip: 0, target: RW(cz.obj.position.clone().add(V(0, 0, .08))), lean: .3 }; await sleep(600);
+      W.take('tea_cosy', 1); await sleep(200); W.reach.target.copy(RW(S.station.clone().add(V(0, 0, .25)))); await sleep(500);
+      setDown(W, 'tea_cosy', S.station.clone().add(V(0, 0, .0)), 0); W.reach.on = false; SFX.click(); return;
     }
     case 'milk': {    // Wendell brings the milk jug, and snips the corner off the pouch with the scissors
       await goTo(W, 'fridge'); W.faceToward(3.95, 6.0); await fridgeDoor(W, true); await takeWithHand(W, 'milk_jug'); await fridgeDoor(W, false);
@@ -7116,10 +7128,10 @@ async function teaStep(p, step) {
       await W.walkPath([S.wenAt]); W.faceToward(S.station.x, S.station.y); return;
     }
     case 'cups': {    // cosy off, and Wendell pours the tea into both cups
-      const cz = ITEMS.tea_cosy; G.reach = { side: 1, on: true, grip: 0, target: RW(S.station.clone().add(V(0, 0, .2))), lean: .3 }; await sleep(500); G.take('tea_cosy', 1);
-      setDown(G, 'tea_cosy', cz.home.pos.clone(), 0); G.reach.on = false; SFX.click();
+      const cz = ITEMS.tea_cosy; W.reach = { side: 1, on: true, grip: 0, target: RW(S.station.clone().add(V(0, 0, .2))), lean: .3 }; await sleep(500); W.take('tea_cosy', 1);
+      setDown(W, 'tea_cosy', cz.home.pos.clone(), 0); W.reach.on = false; SFX.click(); await sleep(250);
       W.reach = { side: 1, on: true, grip: 0, target: RW(S.station.clone().add(V(0, .06, .1))), lean: .35 }; await sleep(600); W.take('teapot', 1); W.reach.on = false;
-      for (const i of [1, 0]) {
+      for (const i of [1]) {           // one cup: Wendell's
         W.reach = { side: 1, on: true, grip: 1, target: RW(S.cups[i].clone().add(V(0, .1, .2))), lean: .35 }; await sleep(700);
         const it = ITEMS.teapot; for (let k = 0; k <= 8; k++) { it.tilt = k * .07; await sleep(40); }
         teaSFX.pour(1.6); teaStream(spoutOf('teapot', .12), S.cups[i].clone().add(V(0, 0, .06)), 1.6); await sleep(1500); S.cupTea[i].visible = true;
@@ -7127,29 +7139,34 @@ async function teaStep(p, step) {
       }
       W.reach.target.copy(RW(S.station.clone().add(V(0, 0, .2)))); await sleep(500); setDown(W, 'teapot', S.station.clone(), 0); W.reach.on = false; SFX.click(); return;
     }
-    case 'addmilk': { // Gus pours a splash of milk into each cup, and the tea turns a lovely light brown
-      const jug = ITEMS.milk_jug; G.reach = { side: 1, on: true, grip: 1, target: RW(jug.obj.position.clone().add(V(0, 0, .12))), lean: .35 }; await sleep(600); G.take('milk_jug', 1);
-      for (const i of [0, 1]) {
-        G.reach.target.copy(RW(S.cups[i].clone().add(V(0, .08, .2)))); await sleep(700);
-        for (let k = 0; k <= 8; k++) { jug.tilt = k * .08; await sleep(40); }
-        teaSFX.pour(.9); teaStream(spoutOf('milk_jug', .05), S.cups[i].clone().add(V(0, 0, .06)), .9, '#FFFFFF'); await sleep(900); S.cupTea[i].material.color.set('#B07A4A');
-        for (let k = 8; k >= 0; k--) { jug.tilt = k * .08; await sleep(30); }
-      }
-      G.reach.target.copy(RW(S.cups[1].clone().add(V(.15, -.06, .15)))); await sleep(500); setDown(G, 'milk_jug', S.cups[1].clone().add(V(.15, -.06, 0)), Math.PI); G.reach.on = false; return;
+    case 'addmilk': { // Wendell: a splash of milk, and the tea turns a lovely light brown
+      const jug = ITEMS.milk_jug; W.reach = { side: 1, on: true, grip: 1, target: RW(jug.obj.position.clone().add(V(0, 0, .12))), lean: .35 }; await sleep(600); W.take('milk_jug', 1);
+      W.reach.target.copy(RW(S.cups[1].clone().add(V(0, .08, .2)))); await sleep(700);
+      for (let k = 0; k <= 8; k++) { jug.tilt = k * .08; await sleep(40); }
+      teaSFX.pour(.9); teaStream(spoutOf('milk_jug', .05), S.cups[1].clone().add(V(0, 0, .06)), .9, '#FFFFFF'); await sleep(900); S.cupTea[1].material.color.set('#B07A4A');
+      for (let k = 8; k >= 0; k--) { jug.tilt = k * .08; await sleep(30); }
+      W.reach.target.copy(RW(S.cups[1].clone().add(V(.15, -.06, .15)))); await sleep(500); setDown(W, 'milk_jug', S.cups[1].clone().add(V(.15, -.06, 0)), Math.PI); W.reach.on = false; return;
     }
     case 'stir': {    // tink, tink, tink
-      G.take('teaspoon', 1);
-      for (const i of [0, 1]) { G.reach = { side: 1, on: true, grip: 1, target: RW(S.cups[i].clone().add(V(0, 0, .1))), lean: .35 }; for (let k = 0; k < 12; k++) { G.reach.target.copy(RW(V(S.cups[i].x + Math.cos(k) * .02, S.cups[i].y + Math.sin(k) * .02, S.cups[i].z + .1))); if (k % 3 === 0) teaSFX.tink(); await sleep(90); } }
-      G.putBack('teaspoon'); G.reach.on = false; return;
+      W.take('teaspoon', 1); const c = S.cups[1];
+      const R = { side: 1, on: true, grip: 1, target: RW(c.clone().add(V(0, 0, .1))), lean: .35 };
+      for (let k = 0; k < 12; k++) { W.reach = R; R.target.copy(RW(V(c.x + Math.cos(k) * .02, c.y + Math.sin(k) * .02, c.z + .1))); await sleep(110); if (k % 4 === 3) SFX.click(); }
+      W.putBack('teaspoon'); W.reach.on = false; return;
     }
-    case 'sip': {     // a sip each
-      for (const [p, i] of [[G, 0], [W, 1]]) { p.reach = { side: 1, on: true, grip: 1, target: RW(S.cups[i].clone().add(V(0, -.06, .25))), lean: .3 }; }
-      await sleep(900); G.play('nod'); W.play('nod'); await sleep(900); G.reach.on = false; W.reach.on = false; return;
+    case 'sip': {     // Wendell sips his tea; Gus nibbles his biscuit
+      W.reach = { side: 1, on: true, grip: 1, target: RW(S.cups[1].clone().add(V(0, -.06, .25))), lean: .3 };
+      G.reach = { side: 1, on: true, grip: 1, target: RW(S.cups[0].clone().add(V(-.03, -.04, .1))), lean: .3 }; G.look = S.cups[0].clone();
+      await sleep(900); W.play('nod'); G.play('nod');
+      if (S.bis) { S.bis.scale.set(.82, .82, .9); S.bis.position.x = .006; }      // a bite gone
+      await sleep(900); if (S.bis) { S.bis.scale.set(.62, .7, .85); S.bis.position.x = .012; }
+      await sleep(600); G.reach.on = false; W.reach.on = false; return;
     }
     case 'tidy': {    // milk back in the fridge; Gus down off his stool and the stool put away
       await W.walkPath([S.wenAt]); W.reach = { side: 1, on: true, grip: 1, target: RW(ITEMS.milk_jug.obj.position.clone().add(V(0, 0, .12))), lean: .3 }; await sleep(500); W.take('milk_jug', 1); W.reach.on = false;
       const ws = (async () => { await goTo(W, 'fridge'); W.faceToward(3.95, 6.0); await fridgeDoor(W, true); W.play('reach'); await sleep(400); W.putBack('milk_jug'); await sleep(250); await fridgeDoor(W, false); })();
       G.root.position.z = .11; G.root.position.y = S.stoolAt.y - .18; await sleep(220); G.root.position.z = 0; G.root.position.y = S.stoolAt.y - .32; G.scriptedHold = false; await sleep(250);
+      if (S.biscuit) S.biscuit.visible = false;      // (every crumb eaten)
+      if (S.cupObj) S.cupObj[0].visible = true;
       G.faceToward(S.stoolAt.x, S.stoolAt.y); G.play('reach'); await sleep(350); G.take('footstool', 1);
       const h = KX.stoolHome; await G.walkPath([[h.x + .38, h.y - .2]]); G.faceToward(h.x, h.y); G.play('reach'); await sleep(350); G.putBack('footstool'); SFX.click(); camFree(); await ws; return;
     }
@@ -11008,7 +11025,7 @@ const SB_BOOKS = [
         gus: [[0, ['The wind has puffy cheeks. Like me when I am grumpy.', 'You are never grumpy, Gus.', 'I am a LITTLE grumpy before breakfast.'], ['The sun looks so friendly. I like his rosy cheeks.']],
           [1, ['Whoosh! Hold on to your hat, mister!'], ['That looks like Ottawa in January.', 'Very like Ottawa in January.']],
           [2, ['The sun wins! Being nice wins!'], ['Now he can have a little picnic. I hope he brought jam.']]],
-        end: [['Gus', 'Being gentle is stronger than blowing. I will remember that.'], ['Wendell', 'That is the whole lesson, Gus.']] },
+        end: [['Gus', 'So kindness works better than pushing and shoving. I will remember that.'], ['Wendell', 'That is the whole lesson, Gus.']] },
       { id: 'ant', title: 'The Ant and the Grasshopper', credit: 'A fable of Aesop, kindly retold',
         pages: [
           { pic: c => { sbSky(c, 'warm'); sbAt(c, 380, 60, .7, false, () => SBC.sun(c)); sbGround(c, '#9DBB66', 232); sbAt(c, 150, 268, 1.5, false, () => SBC.grasshopper(c)); sbAt(c, 330, 268, 1.6, false, () => SBC.ant(c, 'carry')); sbAt(c, 300, 278, .9, false, () => SBC.wheat(c, 4, 40)); },
@@ -11983,31 +12000,34 @@ const SCRIPTS = [
     S('Wendell', 'And what about Sally\'s old bowl?', 'thinking'), S('Gus', 'Into the craft basket! It could be a paint pot. Or a very tiny hat.', 'cheer', 'sb_basket', 'excited'),
     S('Wendell', 'And the jam? It cannot sit out on the counter with no lid.', 'point'), S('Gus', 'Tin foil! Snug as a bug. And back in the fridge it goes.', 'nod', 'sb_foil', 'happy'),
     S('Wendell', 'Waste not, want not. Well done, Gus.', 'nod', null, 'happy')] },
-  { id: 'tea', title: 'Gus Makes a Cup of Tea', premise: 'Wendell teaches Gus how to make a perfect cup of tea', lesson: 'making a cup of tea, safely', element: 'fridge', prop: 'milk', lines: [
-    S('Gus', 'Wendell, can I make the tea today? A real, proper cup of tea?', 'point', 'go_kitchen', 'excited'), S('Wendell', 'A perfect cup of tea. With a little help from me. Kettles are very hot work.', 'nod', 'go_kitchen', 'happy'),
-    S('Gus', 'Footstool, here I come! Now I can reach the counter.', 'cheer', 'tea_start', 'happy'),
+  { id: 'tea', title: 'Wendell Makes a Cup of Tea', premise: 'Gus watches Wendell make his perfect cup of tea, step by step, and gets a tea biscuit of his own', lesson: 'how a grown-up makes a cup of tea, safely', element: 'fridge', prop: 'milk', lines: [
+    S('Gus', 'Wendell, can I watch you make your tea? I want to see how you do it!', 'point', 'go_kitchen', 'excited'), S('Wendell', 'Of course. A perfect cup of tea, step by step. Come up where you can see.', 'nod', 'go_kitchen', 'happy'),
+    S('Gus', 'Footstool, here I come! Now I can see the whole counter.', 'cheer', 'tea_start', 'happy'),
     S('Wendell', 'Step one. Fresh, cold water in the kettle, and onto the stove it goes.', 'adjust_glasses', 'tea_kettle'),
-    S('Wendell', 'Remember, Gus. The stove and the kettle are for grown-ups. Always ask for help.', 'point'),
-    S('Gus', 'Step two! Tea bags in the pot. One for you, one for me...', 'nod', 'tea_bags', 'happy'), S('Gus', '...and one for the pot!', 'cheer', null, 'excited'),
-    S('Wendell', 'Exactly right. That is the old rule for a good, strong pot.', 'nod', null, 'happy'),
+    S('Wendell', 'Remember, Gus. The stove and the kettle are for grown-ups. Very hot work.', 'point'),
+    S('Wendell', 'Step two. Tea bags in the pot. One for me...', 'nod', 'tea_bags', 'happy'), S('Wendell', '...and one for the pot.', 'nod', null, 'happy'),
+    S('Gus', 'One for the pot? Does the pot drink tea too?', 'thinking', null, 'surprised'), S('Wendell', 'Ha. No. It is an old rule, for a good, strong pot.', 'nod', null, 'happy'),
     S('Gus', 'Is it boiling yet? Is it boiling now?', 'thinking'), S('Wendell', 'A watched pot never boils. Or so they say.', 'thinking'),
     S('Gus', 'It is singing! The kettle is singing!', 'jump', 'tea_whistle', 'excited'),
-    S('Wendell', 'Off the heat. I will pour. Boiling water is far too hot for little hands.', 'nod', 'tea_pour'),
-    S('Gus', 'Now its hat! The tea cosy keeps the teapot warm and cozy.', 'cheer', 'tea_cosy', 'happy'),
+    S('Wendell', 'Off the heat, and I pour. Slowly and carefully.', 'nod', 'tea_pour'),
+    S('Wendell', 'Now its hat. The tea cosy keeps the teapot warm and cozy.', 'nod', 'tea_cosy', 'happy'), S('Gus', 'A woolly hat for a teapot! It looks so snug.', 'cheer', null, 'happy'),
     S('Wendell', 'Now we let it steep for four minutes, so the flavour can come out of the leaves.', 'adjust_glasses'),
     S('Gus', 'Tea comes from leaves? Like tree leaves?', 'thinking', null, 'surprised'),
     S('Wendell', 'From a bush called the tea plant. The leaves are picked, dried, and chopped up small to go in the bags.', 'nod'),
-    S('Wendell', 'While we wait, the milk. In Canada, lots of milk comes in bags!', 'point', 'tea_milk'),
-    S('Gus', 'The bag is still closed! How do we open it?', 'shrug', null, 'thinking'),
+    S('Gus', 'Can I have a cup too?', 'thinking', null, 'happy'),
+    S('Wendell', 'Tea is a grown-up drink, Gus. It has caffeine in it, and that keeps growing bodies wide awake. But I have something just for you.', 'nod', 'tea_biscuit', 'happy'),
+    S('Gus', 'A tea biscuit! A whole one, just for me? Thank you!', 'cheer', null, 'excited'),
+    S('Wendell', 'While it steeps, the milk. In Canada, lots of milk comes in bags!', 'point', 'tea_milk'),
+    S('Gus', 'The bag is still closed! How do you open it?', 'shrug', null, 'thinking'),
     S('Wendell', 'With the kitchen scissors. Ask a parent for help with the scissors!', 'turn_to_camera', null, 'prim'),
     S('Wendell', 'Snip. Just one little corner, so it pours.', 'nod', 'tea_snip'),
     S('Gus', 'Four minutes is SO long. Is it four minutes yet?', 'thinking', null, 'thinking'),
-    S('Wendell', 'Just about. Tea cosy off, please, and I will pour.', 'nod', 'tea_cups'),
-    S('Gus', 'And now a splash of milk. Not too much!', 'nod', 'tea_addmilk', 'happy'), S('Gus', 'Stir, stir. Tink, tink!', 'cheer', 'tea_stir', 'excited'),
-    S('Wendell', 'There. A perfect cup of tea. Careful, it is still hot. Let it cool a little first.', 'nod', 'tea_sip', 'happy'),
-    S('Gus', 'Yum! I made tea! Well. WE made tea.', 'cheer', null, 'happy'),
+    S('Wendell', 'Just about. Tea cosy off, and I will pour.', 'nod', 'tea_cups'),
+    S('Wendell', 'And now a splash of milk. Not too much.', 'nod', 'tea_addmilk', 'happy'), S('Wendell', 'Stir, stir.', 'nod', 'tea_stir', 'happy'), S('Gus', 'Tink, tink!', 'cheer', null, 'excited'),
+    S('Wendell', 'There. A perfect cup of tea for me, and a perfect tea biscuit for you. Cheers, little brother.', 'nod', 'tea_sip', 'happy'),
+    S('Gus', 'Cheers! Mmm. Crumbly and buttery!', 'cheer', null, 'happy'),
     S('Wendell', 'And now we tidy up. Milk back in the fridge, and your stool back in its place.', 'nod', 'tea_tidy'),
-    S('Gus', 'Everybody at home, ask a grown-up to make a cup with you!', 'turn_to_camera', null, 'happy')] },
+    S('Gus', 'Making tea is a grown-up job. But you can always help set out the biscuits!', 'turn_to_camera', null, 'happy')] },
   // ---- mealtime skits: one of these plays in whichever episode is on at 8 am, noon and 5:30 pm (Ottawa time) ----
   { id: 'meal_toastsoldiers', meal: 'breakfast', title: 'Breakfast Time: Toast Soldiers', premise: 'Breakfast time: Wendell shows Gus how to make toast soldiers', lesson: 'a good breakfast', element: 'toaster', prop: 'toast', lines: [
     S('Gus', 'Wendell! My tummy is making a noise. Grrrumble!', 'point', null, 'silly'), S('Wendell', 'That, Gus, is your tummy saying good morning. It is breakfast time.', 'nod', 'go_kitchen', 'happy'),
@@ -15531,7 +15551,7 @@ function init() {
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { songLife, nextArtwork, ART, ART_DEAD, planRoute, planWalk, clearance, WALKPLAN, stepLadderX: stepLadder, trunkOpen, trunkTake, trunkPut, trunkFeel, buildOccupancy, COLLX: COLL, diagLines, WALKCHECK, OCC, occAt, readingTime, SBR, sbOpen, sbTurn, sbClose, sbPutAway, sbCam, sbGusLean, sbGusPoint, sbAtBook, sbLayout, SB_BOOKS, sbCleanup, sbChair, ITEMS, MIC, WEN, GUS, LAIR, LB, chessHandshake, REC, SFX, spaceDream, FANT, HOWL, MUSIC, WATER, FAMILY, lairTrip, lairPreload, bookcaseTo, shaftRide, lairDark, CHART, chartChange, chartPoint, chartAction, chartSet, tvTime, bathPrivacy, bathDoor, TALK, letterStep, LET, lettersReset, fillCanAtSink, kitchenTap, waterFlowers, stoolUp, stoolDown, fetchStool, returnStool, turnTaps, pourBubbleBath, BATH, BUB, teaStep, TEA, sallyStep, KX, setDown, ITEMS, wbErase, wbWrite, WB, SFX, tuckIn, morningWake, nightLoop, showTitle, hideTitle, titleGag, titleShot, TITLE, KOKO, sprocketNear, performLine, M, KLAB, speak, wrongSleeveSkit, albumNamed, previewDreamOnly, recResetInstant, REC, RC, playRecordCareful, stopRecordCareful, putRecordAway, startAlbumMusic, biscuitRecordSkit, biscuitDream, FANT, HOWL, REAL, fantLoad, noteStandIns, recShot, laserGrab, laserDrop, bedQuilt, touchOn, touchOff, goTo, famNightBit, FAM_NIGHT, fnStatic, fnR, fnTop, fnSallyRoam, fnWalk, fnEnter, fnExit, fnMorning, FN, FAMILY, PLANTER, CTALKS, pickTalk, pressMagicButton, CREAK: CREAK_OGG, SFX, BG, BG_TUNE, JAZZ, bgMusicTick, TVS, parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, freeSpot, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { teaStep, TEA, songLife, nextArtwork, ART, ART_DEAD, planRoute, planWalk, clearance, WALKPLAN, stepLadderX: stepLadder, trunkOpen, trunkTake, trunkPut, trunkFeel, buildOccupancy, COLLX: COLL, diagLines, WALKCHECK, OCC, occAt, readingTime, SBR, sbOpen, sbTurn, sbClose, sbPutAway, sbCam, sbGusLean, sbGusPoint, sbAtBook, sbLayout, SB_BOOKS, sbCleanup, sbChair, ITEMS, MIC, WEN, GUS, LAIR, LB, chessHandshake, REC, SFX, spaceDream, FANT, HOWL, MUSIC, WATER, FAMILY, lairTrip, lairPreload, bookcaseTo, shaftRide, lairDark, CHART, chartChange, chartPoint, chartAction, chartSet, tvTime, bathPrivacy, bathDoor, TALK, letterStep, LET, lettersReset, fillCanAtSink, kitchenTap, waterFlowers, stoolUp, stoolDown, fetchStool, returnStool, turnTaps, pourBubbleBath, BATH, BUB, teaStep, TEA, sallyStep, KX, setDown, ITEMS, wbErase, wbWrite, WB, SFX, tuckIn, morningWake, nightLoop, showTitle, hideTitle, titleGag, titleShot, TITLE, KOKO, sprocketNear, performLine, M, KLAB, speak, wrongSleeveSkit, albumNamed, previewDreamOnly, recResetInstant, REC, RC, playRecordCareful, stopRecordCareful, putRecordAway, startAlbumMusic, biscuitRecordSkit, biscuitDream, FANT, HOWL, REAL, fantLoad, noteStandIns, recShot, laserGrab, laserDrop, bedQuilt, touchOn, touchOff, goTo, famNightBit, FAM_NIGHT, fnStatic, fnR, fnTop, fnSallyRoam, fnWalk, fnEnter, fnExit, fnMorning, FN, FAMILY, PLANTER, CTALKS, pickTalk, pressMagicButton, CREAK: CREAK_OGG, SFX, BG, BG_TUNE, JAZZ, bgMusicTick, TVS, parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, freeSpot, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
