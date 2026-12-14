@@ -1789,9 +1789,16 @@ function buildWateringCan() {
 function buildMusicTrunk() {
   const tx = 7.75, ty = 5.62, w = .82, d = .46, hb = .36, lidH = .1;
   const wood = mat('TrunkWood', '#7A4A2A', .6), band = mat('TrunkBand', '#4A2C18', .5), starM = mat('TrunkStar', '#F2C744', .4, .3, { emissive: '#5a4a10', ei: .15 });
-  const t = new Part('Star_Trunk', .01);
-  t.box([0, 0, hb / 2], [w, d, hb], wood);
-  for (const x of [-.3, .3]) t.box([x, 0, hb / 2], [.05, d + .008, hb + .004], band);
+  const t = new Part('Star_Trunk', .01), tw = .025, dark = new THREE.MeshBasicMaterial({ color: '#030303' });
+  // hollow: a floor and four walls, and inside, a pitch-dark lining
+  t.box([0, 0, .015], [w, d, .03], wood);
+  t.box([0, -d / 2 + tw / 2, hb / 2], [w, tw, hb], wood); t.box([0, d / 2 - tw / 2, hb / 2], [w, tw, hb], wood);
+  t.box([-w / 2 + tw / 2, 0, hb / 2], [tw, d - 2 * tw, hb], wood); t.box([w / 2 - tw / 2, 0, hb / 2], [tw, d - 2 * tw, hb], wood);
+  const iw = w - 2 * tw - .002, id = d - 2 * tw - .002;
+  t.box([0, 0, .131], [iw, id, .002], dark);      // a false bottom, so things inside are within reach of a puppet's arm
+  t.box([0, -id / 2, hb / 2 + .016], [iw, .002, hb - .03], dark); t.box([0, id / 2, hb / 2 + .016], [iw, .002, hb - .03], dark);
+  t.box([-iw / 2, 0, hb / 2 + .016], [.002, id, hb - .03], dark); t.box([iw / 2, 0, hb / 2 + .016], [.002, id, hb - .03], dark);
+  for (const x of [-.3, .3]) for (const sy of [-1, 1]) t.box([x, sy * (d / 2 + .003), hb / 2], [.05, .006, hb + .004], band);   // the bands, outside only
   for (const sx of [-1, 1]) for (const sy of [-1, 1]) t.box([sx * (w / 2 - .02), sy * (d / 2 - .02), .02], [.05, .05, .045], M.Brass);
   t.box([0, -d / 2 - .006, hb - .03], [.06, .012, .05], M.Brass);
   for (const sx of [-1, 1]) t.box([sx * (w / 2 + .004), 0, hb * .6], [.012, .12, .03], M.Brass);   // side handles
@@ -1803,6 +1810,7 @@ function buildMusicTrunk() {
   // the lid, hinged at the back
   const pivot = new THREE.Group(); pivot.position.set(tx, ty + d / 2, hb); COLL.bedroom.add(pivot);
   const lid = new Part('Trunk_Lid', .01); lid.box([0, -d / 2, lidH / 2], [w + .01, d + .01, lidH], wood); for (const x of [-.3, .3]) lid.box([x, -d / 2, lidH / 2], [.05, d + .018, lidH + .004], band);
+  lid.box([0, -d / 2, -.001], [w - 2 * tw, d - 2 * tw, .002], dark);      // dark under the lid too
   lid.build('bedroom', { parent: pivot });
   const lidStars = new THREE.Group(); lidStars.position.set(0, -d / 2, lidH + .003); pivot.add(lidStars);
   addStars(lidStars, [[-.25, .05, 0, .04], [0, -.08, 0, .05], [.22, .1, 0, .035], [.1, .12, 0, .02], [-.1, .14, 0, .025], [.32, -.12, 0, .022], [-.34, -.1, 0, .03]], 'top');
@@ -1812,16 +1820,16 @@ function buildMusicTrunk() {
     st.position.set(.25, -.002, .2); st.rotation.set(Math.PI / 2, 0, 0); st.rotateZ(-.24); front.add(st); }
   REF.trunk = { pivot, open: 0, target: 0, x: tx, y: ty };
   // what's inside
-  const ukeW = ukePart('Uke_Wendell', mat('KoaWood', '#A8662E', .45), mat('KoaTop', '#C88A4A', .4), M.Ivory).build('bedroom', { loc: [tx - .19, ty - .04, .1] });
+  const ukeW = ukePart('Uke_Wendell', mat('KoaWood', '#A8662E', .45), mat('KoaTop', '#C88A4A', .4), M.Ivory).build('bedroom', { loc: [tx - .19, ty - .04, .2] });
   ukeW.rotation.z = .08; regItem('uke_w', ukeW, "Wendell's ukulele");
-  const ukeG = ukePart('Uke_Gus', mat('UkeRed', '#C8343B', .35), mat('UkeSun', '#F2C744', .35), M.Ivory).build('bedroom', { loc: [tx - .19, ty + .1, .13] });
+  const ukeG = ukePart('Uke_Gus', mat('UkeRed', '#C8343B', .35), mat('UkeSun', '#F2C744', .35), M.Ivory).build('bedroom', { loc: [tx - .19, ty + .1, .23] });
   ukeG.rotation.z = -.06; regItem('uke_g', ukeG, "Gus's ukulele");
   const bk = new Part('Uke_Booklet', .002); bk.box([0, 0, .004], [.15, .21, .008], M.Ivory);
-  const bookG = bk.build('bedroom', { loc: [tx + .25, ty - .08, .085] });
+  const bookG = bk.build('bedroom', { loc: [tx + .25, ty - .08, .185] });
   const bc = new THREE.Mesh(new THREE.PlaneGeometry(.148, .208), new THREE.MeshStandardMaterial({ map: bookletTexture(), roughness: .8 })); bc.position.set(0, 0, .0087); bookG.add(bc);
   regItem('uke_book', bookG, 'the ukulele booklet');
   const sh = new Part('Sheet_Music'); sh.box([0, 0, .002], [.15, .2, .003], M.Ivory);
-  const shG = sh.build('bedroom', { loc: [tx + .25, ty + .12, .085] });
+  const shG = sh.build('bedroom', { loc: [tx + .25, ty + .12, .185] });
   const sc = new THREE.Mesh(new THREE.PlaneGeometry(.148, .198), new THREE.MeshStandardMaterial({ map: sheetTexture('twinkle'), roughness: .9 })); sc.position.set(0, 0, .0037); shG.add(sc);
   REF.sheet = { mat: sc.material, tex: { twinkle: sc.material.map, early: sheetTexture('early') } };
   for (const k of Object.keys(SONGBOOK)) REF.sheet.tex[k] = songSheet(k);
@@ -2659,7 +2667,7 @@ class Puppet {
     const apply = a => { this.torso.rotation.x = a[0]; A.sh.rotation.set(a[1], a[2], a[3]); A.el.rotation.x = a[4]; A.wr.rotation.x = a[5]; this.torso.updateWorldMatrix(true, false); A.sh.updateWorldMatrix(false, false); A.el.updateWorldMatrix(false, false); A.wr.updateWorldMatrix(false, false); };
     const p = new THREE.Vector3(), o = new THREE.Vector3(), d = new THREE.Vector3();
     const err = a => {
-      if ((!lockTorso && (a[0] < 0 || a[0] > .75)) || a[4] > .05 || a[4] < -2.4) return 1e9;
+      if ((!lockTorso && (a[0] < 0 || a[0] > Math.max(.75, R.lean || 0))) || a[4] > .05 || a[4] < -2.4) return 1e9;   // (a deep bow only when asked for: into the trunk)
       apply(a); p.copy(tip).applyMatrix4(A.wr.matrixWorld); o.setFromMatrixPosition(A.wr.matrixWorld);
       d.copy(p).sub(o).normalize();
       return p.distanceToSquared(R.target) + (R.wantW || .0006) * (1 - d.dot(want)) + .00008 * a[0] * a[0] + 40 * this.bodyHit(A) + (R.elbowW ?? 1.5) * this.elbowIn(A, R.side, R.elbowOut || 0, R.elbowMax);
@@ -3907,12 +3915,15 @@ let fixPutter = false;
 // "toque" (sent as "tuke") said /tuːk/, rhyming with kook: the British voices would say "tyook", so its sounds are set by hand too
 let fixToque = false;
 let fixVeg = false;
-const VEG_PS = /vˈ?ɛ(?:dʒ|ʤ)[^\s]*?b(?:ə|ᵊ|ɐ)?l/g;   // "vegetable": however it came out ("vej-i-tuh-bull", "vedge-ee-table"), it is vej-tuh-bull
+// "one.", "turn.", "then." at the end of a sentence came out as "ones", "turnd", "thend": the voice made a little extra sound as it
+// stopped on the n. Ending those on a comma (a softer stop) instead.
+const END_N = /(wˈ?ʌn|tˈ?(?:ɜː|ɜɹ|ɝ)n|ðˈ?ɛn) *[.!?]/g;
+const VEG_PS = /vˈ?ɛ(?:dʒ|ʤ)[^ ]*?b(?:ə|ᵊ|ɐ)?l/g;   // "vegetable": however it came out ("vej-i-tuh-bull", "vedge-ee-table"), it is vej-tuh-bull
 const TOQUE_PS = /tˈ?j?ˈ?(?:uː|u|ʊ|ju)k/g;
 const PUTTER_PS = /ˈ?pˈ?(?:ʌ|ʊ|uː|u)[tɾ](?:əɹ|ɚ|ə|ɜː?|ɐ)/g;   // whatever the voice made of it, the cup vowel or the 'foot' one ("pooter"), stress mark before or after the p
 function patchPutter() {
   const t0 = tts.tokenizer; if (typeof t0 !== 'function' || t0.__putter) return;
-  const px = new Proxy(t0, { apply(target, self, args) { if (typeof args[0] === 'string') { if (fixPutter) args[0] = args[0].replace(PUTTER_PS, 'pˈʌɾəɹ'); if (fixToque) args[0] = args[0].replace(TOQUE_PS, 'tˈuk'); if (fixVeg) args[0] = args[0].replace(VEG_PS, 'vˈɛʤtəbᵊl'); } return Reflect.apply(target, self, args); } });
+  const px = new Proxy(t0, { apply(target, self, args) { if (typeof args[0] === 'string') { if (fixPutter) args[0] = args[0].replace(PUTTER_PS, 'pˈʌɾəɹ'); if (fixToque) args[0] = args[0].replace(TOQUE_PS, 'tˈuk'); if (fixVeg) args[0] = args[0].replace(VEG_PS, 'vˈɛʤtəbᵊl'); args[0] = args[0].replace(END_N, '$1,'); } return Reflect.apply(target, self, args); } });
   px.__putter = true; tts.tokenizer = px;
 }
 function patch() {
@@ -4531,7 +4542,7 @@ function buildAutotuneMic(tx, ty) {
   const { ctx: c, tex } = canvasTex(256, 64); c.fillStyle = '#1c1d21'; c.fillRect(0, 0, 256, 64); c.fillStyle = '#4ff0ff'; c.font = 'bold 34px Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('AUTO-TUNE', 128, 34);
   const lab = new THREE.Mesh(new THREE.PlaneGeometry(.06, .015), new THREE.MeshStandardMaterial({ map: tex, roughness: .5 })); lab.position.set(-.115, -.0165, .043); lab.rotation.set(Math.PI / 2, -.3, 0); ext.add(lab);
   // in the trunk it lies on its side, folded
-  g.position.set(tx + .38, ty + .17, .2); g.rotation.y = -Math.PI / 2; COLL.bedroom.add(g);
+  g.position.set(tx + .22, ty - .02, .28); g.rotation.y = -Math.PI / 2; COLL.bedroom.add(g);
   regItem('autotune_mic', g, 'the autotune microphone');
 }
 function micExtendTo(e, ms = 1200) {
@@ -4557,16 +4568,18 @@ async function micUp(ready, opts = {}) {
   await say('Gus', 'It nudges our voices right onto the notes. Even yours!', 'silly');
   await say('Wendell', 'Even mine. Charming. Go on, then.', 'prim');
   SHOW.camLock = false; GUS.ukePlay = null; GUS.stand();
-  await goTo(GUS, 'closetIn'); const T = REF.trunk; await GUS.walkPath([[T.x + .1, T.y - .62]]); GUS.faceToward(T.x + .08, T.y);
-  if (T.target < .5) { GUS.play('reach'); await trunkLid(true); }
-  // rummage until the singing is ready (two minutes at most)
+  await goTo(GUS, 'closetIn'); const T = REF.trunk; await GUS.walkPath([[T.x + .1, T.y - .47]]);
+  await trunkOpen(GUS);
+  // rummage, one hand down in the dark, until the singing is ready (two minutes at most)
   const t0 = performance.now(), bag = MIC_RUMMAGE.slice().sort(() => Math.random() - .5); let i = 0;
-  while (!done && performance.now() - t0 < 120000 && SHOW.mode === 'day') {
-    GUS.play('reach'); SFX.trunkCreak && Math.random() < .3 && SFX.trunkCreak(true);
+  const stopFeel = () => done || performance.now() - t0 > 120000 || SHOW.mode !== 'day';
+  const feeling = trunkFeel(GUS, 1, stopFeel);
+  while (!stopFeel()) {
     if (i < bag.length && performance.now() - t0 > i * 7000) await say('Gus', bag[i++], pickR(['thinking', 'silly', 'happy']));
     else await sleep(900);
   }
-  GUS.play('reach'); await sleep(400); GUS.take('autotune_mic', -1);
+  await feeling; if (GUS.reach) GUS.reach.on = false;
+  await trunkTake(GUS, 'autotune_mic', -1);
   if (done) await say('Gus', 'Found it! The autotune microphone!', 'excited', 'cheer');
   else await say('Gus', 'Found it! Oh no. Its batteries are flat. We will just play, then.', 'sorry');
   // back to the sofa: the stand goes between their seats, the pole slides up to their mouths, and they sit close
@@ -13939,7 +13952,49 @@ async function makeOwnSong(sayC, two) {
   MEM.songbook = [song, ...book].slice(0, 10); saveMem();
   return song;
 }
-async function trunkLid(open) { REF.trunk.target = open ? 1 : 0; SFX.trunkCreak(open); await sleep(open ? 1400 : 1000); }
+async function trunkLid(open) { const T = REF.trunk; if ((T.target > .5) === open) return; T.target = open ? 1 : 0; SFX.trunkCreak(open); await sleep(open ? 1400 : 1000); }   // (already open, or shut: no creak)
+// ---- using the star trunk: always facing it, bending over to reach down into its dark inside ----
+const trunkLean = p => p === GUS ? 1.2 : 1.12;
+async function trunkOpen(p, open = true) { const T = REF.trunk; await faceFirst(p, T.x, T.y); if ((T.target > .5) === open) return; p.play('reach'); await trunkLid(open); }
+// a hand down in the dark, feeling about, until stop() says so
+async function trunkFeel(p, side, stop, maxMs = 120000) {
+  const T = REF.trunk, k = side === 1 ? 'reach' : 'reach2', t0 = performance.now(); await faceFirst(p, T.x, T.y);
+  p[k] = { side, on: true, grip: .1, target: RW(V(T.x, T.y, .22)), lean: trunkLean(p) };
+  while (!stop() && performance.now() - t0 < maxMs) {
+    if (!p[k]) break; p[k].target.copy(RW(V(T.x + (Math.random() - .5) * .55, T.y + (Math.random() - .5) * .26, .16 + Math.random() * .12))); p[k].grip = Math.random() * .45;
+    if (Math.random() < .3 && typeof sbRustle === 'function') sbRustle();
+    await sleep(450 + Math.random() * 450);
+  }
+}
+const _tb = new THREE.Box3();
+// wait (a little) until the hand has really got there
+async function handThere(p, k, ms = 1500, near = .03) { const t0 = performance.now(); await sleep(250); while (performance.now() - t0 < ms && !((p[k + 'Err'] ?? 1) < near && (p[k + 'K'] || 0) > .9)) await sleep(80); }
+// reach down into the trunk, find the thing, and lift it right up out of the dark
+async function trunkTake(p, key, side = 1) {
+  const it = ITEMS[key]; if (!it) return; const T = REF.trunk, k = side === 1 ? 'reach' : 'reach2';
+  _tb.setFromObject(it.obj); const c = root.worldToLocal(_tb.getCenter(V()));
+  // step along the front of the trunk until it's in front of the reaching hand
+  { const want = clamp(c.x + side * .1, T.x - .38, T.x + .38), here = p.pos(); if (Math.abs(here.x - want) > .1) await p.walkPath([[want, here.y]]); }
+  await faceFirst(p, T.x + (c.x - T.x) * .5, T.y);
+  p[k] = { side, on: true, grip: 0, target: RW(c.clone().add(V(0, -.08, .14))), lean: trunkLean(p) }; await handThere(p, k, 1600, .05);
+  p[k].target.copy(RW(c.clone().add(V(.05, .03, .03)))); await handThere(p, k, 900);            // feeling for it in the dark
+  p[k].target.copy(RW(c)); await handThere(p, k, 1200); p[k].grip = .8; await sleep(250);
+  p.take(key, side); SFX.click && SFX.click();
+  const up = c.clone().add(V(0, -.28, .55)), from = c.clone();
+  await sbTw(800, e => { if (p[k]) p[k].target.copy(RW(from.clone().lerp(up, e))); });
+  if (p[k]) p[k].on = false; await sleep(250);
+}
+// lower a held thing back down into its place in the trunk, let go, and come back out
+async function trunkPut(p, key, release) {
+  const it = ITEMS[key]; if (!it) return; const T = REF.trunk, side = p.holding[1] === key ? 1 : p.holding[-1] === key ? -1 : 1, k = side === 1 ? 'reach' : 'reach2';
+  await faceFirst(p, T.x, T.y);
+  const home = root.worldToLocal(it.home.parent.localToWorld(it.home.pos.clone())), above = home.clone().add(V(0, -.2, .45));
+  p[k] = { side, on: true, grip: .8, target: RW(above), lean: trunkLean(p) }; await handThere(p, k, 1400, .06);
+  await sbTw(700, e => { if (p[k]) p[k].target.copy(RW(above.clone().lerp(home.clone().add(V(0, 0, .04)), e))); });
+  await sleep(150); if (release) release(); else p.putBack(key); if (p[k]) p[k].grip = 0; SFX.click && SFX.click(); await sleep(250);
+  await sbTw(600, e => { if (p[k]) p[k].target.copy(RW(home.clone().lerp(above, e))); });
+  if (p[k]) p[k].on = false; await sleep(200);
+}
 function fretCam(p, uke) {
   const it = ITEMS[uke]; if (!it) return; const u = it.obj; u.updateWorldMatrix(true, false);
   const at = V(.3, 0, .04).applyMatrix4(u.matrixWorld), from = V(.3, 0, .5).applyMatrix4(u.matrixWorld);
@@ -14095,12 +14150,12 @@ async function ukuleleTime() {
   }
   // to the closet: open the lid, take the ukuleles and books
   await Promise.all([goTo(WEN, 'closet'), sleep(700).then(() => goTo(GUS, 'closetIn'))]);
-  const T = REF.trunk; await WEN.walkPath([[T.x - .15, T.y - .62]]); WEN.faceToward(T.x, T.y);
-  WEN.play('reach'); await trunkLid(true);
+  const T = REF.trunk; await WEN.walkPath([[T.x - .17, T.y - .43]]); await trunkOpen(WEN);
   await say('Gus', 'Ooh. It always smells like adventure in there.', { e: 'happy' });
-  WEN.play('reach'); await sleep(400); WEN.take('uke_w', 1); await sleep(300); WEN.play('reach'); await sleep(400); WEN.take('uke_book', -1);
-  await GUS.walkPath([[T.x + .25, T.y - .62]]); GUS.faceToward(T.x + .1, T.y);
-  GUS.play('reach'); await sleep(400); GUS.take('uke_g', 1); await sleep(300); GUS.play('reach'); await sleep(400); GUS.take('sheet_music', -1);
+  await trunkTake(WEN, 'uke_w', 1); await trunkTake(WEN, 'uke_book', -1);
+  await WEN.walkPath([[T.x - .55, T.y - .75]]);                    // (out of Gus's way)
+  await GUS.walkPath([[T.x + .2, T.y - .47]]);
+  await trunkTake(GUS, 'uke_g', 1); await trunkTake(GUS, 'sheet_music', -1);
   // each to their own music stand: book on the desk, then pick the stand up
   const SW = ITEMS.stand_w.home.pos, SG = ITEMS.stand_g.home.pos;
   const prep = async (p, book, stand, at) => {
@@ -14210,12 +14265,14 @@ async function ukuleleTime() {
     p.play('reach'); await sleep(400); ITEMS[book].onStand = null; p.take(book, -1);
   };
   await Promise.all([unprep(WEN, 'uke_book', 'stand_w', SW), sleep(600).then(() => unprep(GUS, 'sheet_music', 'stand_g', SG))]);
-  await WEN.walkPath([[T.x - .15, T.y - .62]]); WEN.faceToward(T.x, T.y);
-  for (const k of ['uke_w', 'uke_book']) { WEN.play('reach'); await sleep(450); WEN.putBack(k); }
-  await GUS.walkPath([[T.x + .25, T.y - .62]]); GUS.faceToward(T.x + .1, T.y);
-  for (const k of ['uke_g', 'sheet_music']) { GUS.play('reach'); await sleep(450); GUS.putBack(k); }
-  if (MIC.pocket || MIC.out) { GUS.play('reach'); await sleep(450); micHome(); }
-  WEN.play('reach'); await trunkLid(false);
+  await WEN.walkPath([[T.x - .17, T.y - .43]]);
+  for (const k of ['uke_w', 'uke_book']) await trunkPut(WEN, k);
+  await WEN.walkPath([[T.x - .55, T.y - .75]]);
+  await GUS.walkPath([[T.x + .2, T.y - .47]]);
+  for (const k of ['uke_g', 'sheet_music']) await trunkPut(GUS, k);
+  if (MIC.pocket || MIC.out) await trunkPut(GUS, 'autotune_mic', () => micHome());
+  await GUS.walkPath([[T.x + .6, T.y - .8]]);
+  await WEN.walkPath([[T.x - .17, T.y - .43]]); await trunkOpen(WEN, false);
   await say('Gus', 'Goodnight, ukuleles. See you next practice!', { e: 'happy', g: 'wave' });
   MEM.log.push({ t: Date.now(), title: 'Puttering Time: ukuleles', premise: made ? `They made up their own song on the ukuleles, "${made.title}"` : 'They played ' + songTitle(song) + (SONGBOOK[song] && SONGBOOK[song].round ? ' as a round' : '') + ' on the ukuleles from the star trunk', lesson: 'practice makes progress', element: 'none', prop: 'none', script: 'ukulele', score: 0, src: 'free' }); saveMem();
 }
@@ -14868,7 +14925,7 @@ function templateDaySong(parts) {
   const L = stories.map(x => String(x.st.lesson || 'helping each other'));
   if (L.length >= 2) out.push({ who: 'Both', say: `We learned about ${L[0]} today,` }, { who: 'Both', say: `and ${L[1]} along the way!` });
   else if (L.length === 1) out.push({ who: 'Both', say: `We learned about ${L[0]} today,` }, { who: 'Both', say: 'and had some fun along the way!' });
-  out.push({ who: 'Both', say: pickR(['Now on we go, the day\'s not done!', 'And on we go, there\'s more to come!', 'The day\'s not done, so on we go!']) });
+  out.push({ who: 'Both', say: pickR(['Now on we go, the day\'s not done!', 'There\'s more to come, so on we go! This is the Gus and Wendell show!', 'The day\'s not done, so on we go!']) });
   return out;
 }
 async function writeDaySong(parts) {
@@ -15319,7 +15376,7 @@ function init() {
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { buildOccupancy, COLLX: COLL, diagLines, WALKCHECK, OCC, occAt, readingTime, SBR, sbOpen, sbTurn, sbClose, sbPutAway, sbCam, sbGusLean, sbGusPoint, sbAtBook, sbLayout, SB_BOOKS, sbCleanup, sbChair, ITEMS, MIC, WEN, GUS, LAIR, LB, chessHandshake, REC, SFX, spaceDream, FANT, HOWL, MUSIC, WATER, FAMILY, lairTrip, lairPreload, bookcaseTo, shaftRide, lairDark, CHART, chartChange, chartPoint, chartAction, chartSet, tvTime, bathPrivacy, bathDoor, TALK, letterStep, LET, lettersReset, fillCanAtSink, kitchenTap, waterFlowers, stoolUp, stoolDown, fetchStool, returnStool, turnTaps, pourBubbleBath, BATH, BUB, teaStep, TEA, sallyStep, KX, setDown, ITEMS, wbErase, wbWrite, WB, SFX, tuckIn, morningWake, nightLoop, showTitle, hideTitle, titleGag, titleShot, TITLE, KOKO, sprocketNear, performLine, M, KLAB, speak, wrongSleeveSkit, albumNamed, previewDreamOnly, recResetInstant, REC, RC, playRecordCareful, stopRecordCareful, putRecordAway, startAlbumMusic, biscuitRecordSkit, biscuitDream, FANT, HOWL, REAL, fantLoad, noteStandIns, recShot, laserGrab, laserDrop, bedQuilt, touchOn, touchOff, goTo, famNightBit, FAM_NIGHT, fnStatic, fnR, fnTop, fnSallyRoam, fnWalk, fnEnter, fnExit, fnMorning, FN, FAMILY, PLANTER, CTALKS, pickTalk, pressMagicButton, CREAK: CREAK_OGG, SFX, BG, BG_TUNE, JAZZ, bgMusicTick, TVS, parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, freeSpot, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { trunkOpen, trunkTake, trunkPut, trunkFeel, buildOccupancy, COLLX: COLL, diagLines, WALKCHECK, OCC, occAt, readingTime, SBR, sbOpen, sbTurn, sbClose, sbPutAway, sbCam, sbGusLean, sbGusPoint, sbAtBook, sbLayout, SB_BOOKS, sbCleanup, sbChair, ITEMS, MIC, WEN, GUS, LAIR, LB, chessHandshake, REC, SFX, spaceDream, FANT, HOWL, MUSIC, WATER, FAMILY, lairTrip, lairPreload, bookcaseTo, shaftRide, lairDark, CHART, chartChange, chartPoint, chartAction, chartSet, tvTime, bathPrivacy, bathDoor, TALK, letterStep, LET, lettersReset, fillCanAtSink, kitchenTap, waterFlowers, stoolUp, stoolDown, fetchStool, returnStool, turnTaps, pourBubbleBath, BATH, BUB, teaStep, TEA, sallyStep, KX, setDown, ITEMS, wbErase, wbWrite, WB, SFX, tuckIn, morningWake, nightLoop, showTitle, hideTitle, titleGag, titleShot, TITLE, KOKO, sprocketNear, performLine, M, KLAB, speak, wrongSleeveSkit, albumNamed, previewDreamOnly, recResetInstant, REC, RC, playRecordCareful, stopRecordCareful, putRecordAway, startAlbumMusic, biscuitRecordSkit, biscuitDream, FANT, HOWL, REAL, fantLoad, noteStandIns, recShot, laserGrab, laserDrop, bedQuilt, touchOn, touchOff, goTo, famNightBit, FAM_NIGHT, fnStatic, fnR, fnTop, fnSallyRoam, fnWalk, fnEnter, fnExit, fnMorning, FN, FAMILY, PLANTER, CTALKS, pickTalk, pressMagicButton, CREAK: CREAK_OGG, SFX, BG, BG_TUNE, JAZZ, bgMusicTick, TVS, parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, freeSpot, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
