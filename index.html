@@ -2616,7 +2616,7 @@ class Puppet {
     if (this.hop) { this.hop.t += dt; const k = this.hop.t / .45; this.root.position.z = (this.hop.z0) + Math.sin(Math.min(1, k) * Math.PI) * .18; if (k >= 1) { this.root.position.z = this.hop.z0; this.hop = null; } }
   }
   play(name, dur) { this.gest = { name, t0: clock.elapsedTime, dur: dur || GEST_DUR[name] || 1.6, uses: GEST_USES[name] }; if (name === 'jump') this.hop = { t: 0, z0: this.root.position.z }; }
-  walkPath(pts) { return new Promise(res => { if (!pts.length) return res(); if (this.posture !== 'stand') { this.stand(); } this.endMove(); if (typeof freeSpot === 'function') pts = pts.map(t => freeSpot(this, t)); this.move = { pts, i: 0, resolve: res, t0: performance.now(), best: 1e9 }; }); }
+  walkPath(pts) { return new Promise(res => { if (!pts.length) return res(); if (this.posture !== 'stand') { this.stand(); } this.endMove(); if (typeof freeSpot === 'function') pts = pts.map(t => freeSpot(this, t)); if (typeof planWalk === 'function') pts = planWalk(this, pts); this.move = { pts, i: 0, resolve: res, t0: performance.now(), best: 1e9 }; }); }
   // GLASSES: off onto a spot (resting on their rims and arm tips, lenses facing `yaw`), or back on the face
   takeOffGlasses(parent, x, y, z, yaw) {
     const g = this.glasses; if (!g || !this.glassesOn) return; this.glassesOn = false;
@@ -12952,6 +12952,73 @@ function settleNodes(dryRun) {      // (dry run: just note which spots are insid
   }
   if (moved.length) diag((dryRun ? 'Walk check: standing spots close to furniture (left as they are): ' : 'Moved standing spots clear of furniture: ') + moved.join(', '));
 }
+// ============================================================================
+// WALKING ROUND THINGS. From the floor map: how far each spot is from the nearest solid thing. A walk that would pass
+// through furniture is replaced by a route around it (the shortest one on the map, then straightened out so it looks like
+// a person choosing a way, not a zig-zag). A walk that is already clear is left exactly as it was. The start and the end
+// of a walk may be close to furniture (sitting down, reaching a shelf): only the middle has to keep clear.
+// ============================================================================
+const WALKPLAN = { on: true, r: { Wendell: .13, Gus: .14 } };
+function buildClearance() {
+  const { nx, ny, g, cell } = OCC, d = new Float32Array(nx * ny), INF = 1e9, s2 = cell * Math.SQRT2;
+  for (let i = 0; i < d.length; i++) d[i] = g[i] ? 0 : INF;
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i; let v = d[k];
+    if (i > 0) v = Math.min(v, d[k - 1] + cell); if (j > 0) { v = Math.min(v, d[k - nx] + cell); if (i > 0) v = Math.min(v, d[k - nx - 1] + s2); if (i < nx - 1) v = Math.min(v, d[k - nx + 1] + s2); } d[k] = v; }
+  for (let j = ny - 1; j >= 0; j--) for (let i = nx - 1; i >= 0; i--) { const k = j * nx + i; let v = d[k];
+    if (i < nx - 1) v = Math.min(v, d[k + 1] + cell); if (j < ny - 1) { v = Math.min(v, d[k + nx] + cell); if (i < nx - 1) v = Math.min(v, d[k + nx + 1] + s2); if (i > 0) v = Math.min(v, d[k + nx - 1] + s2); } d[k] = v; }
+  OCC.dist = d;
+}
+function clearance(x, y) { const i = Math.floor((x - OCC.x0) / OCC.cell), j = Math.floor((y - OCC.y0) / OCC.cell); if (i < 0 || j < 0 || i >= OCC.nx || j >= OCC.ny) return 0; return OCC.dist[j * OCC.nx + i]; }
+// enough room here? (near the two ends of a walk, only "not inside something")
+function roomFor(x, y, r, a, b) { const c = clearance(x, y); if (c >= r) return true; const near = Math.min(Math.hypot(x - a[0], y - a[1]), Math.hypot(x - b[0], y - b[1])); return near < .3 && c >= .03; }
+function lineClear(a, b, r, ea = a, eb = b) { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(L / .025)); for (let s = 0; s <= n; s++) { const t = s / n, x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t; if (!roomFor(x, y, r, ea, eb)) return false; } return true; }
+function planRoute(a, b, r) {
+  const { nx, ny, cell, x0, y0 } = OCC, ci = x => Math.floor((x - x0) / cell), cj = y => Math.floor((y - y0) / cell), cx = i => x0 + (i + .5) * cell, cy = j => y0 + (j + .5) * cell;
+  const si = ci(a[0]), sj = cj(a[1]), gi = ci(b[0]), gj = cj(b[1]); if (si < 0 || sj < 0 || gi < 0 || gj < 0 || si >= nx || gi >= nx || sj >= ny || gj >= ny) return null;
+  const N = nx * ny, gs = new Float32Array(N).fill(1e9), from = new Int32Array(N).fill(-1), done = new Uint8Array(N), heap = [];
+  const h = (i, j) => { const dx = Math.abs(i - gi), dy = Math.abs(j - gj); return (dx + dy + (Math.SQRT2 - 2) * Math.min(dx, dy)) * cell; };
+  const push = (k, f) => { heap.push([f, k]); let q = heap.length - 1; while (q > 0) { const pq = (q - 1) >> 1; if (heap[pq][0] <= heap[q][0]) break; [heap[pq], heap[q]] = [heap[q], heap[pq]]; q = pq; } };
+  const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let q = 0; for (;;) { const l = 2 * q + 1, rr = l + 1; let m = q; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (rr < heap.length && heap[rr][0] < heap[m][0]) m = rr; if (m === q) break; [heap[m], heap[q]] = [heap[q], heap[m]]; q = m; } } return top; };
+  const s = sj * nx + si, goal = gj * nx + gi; gs[s] = 0; push(s, h(si, sj)); let n = 0;
+  while (heap.length && n++ < 40000) {
+    const [, k] = pop(); if (done[k]) continue; done[k] = 1; if (k === goal) break;
+    const i = k % nx, j = (k / nx) | 0;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { if (!di && !dj) continue; const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= nx || jj >= ny) continue;
+      const kk = jj * nx + ii; if (done[kk] || !roomFor(cx(ii), cy(jj), r, a, b)) continue;
+      const ng = gs[k] + (di && dj ? cell * Math.SQRT2 : cell) * (1 + .6 * Math.max(0, .35 - clearance(cx(ii), cy(jj))));   // (a little extra cost hugging furniture: walk down the middle)
+      if (ng < gs[kk]) { gs[kk] = ng; from[kk] = k; push(kk, ng + h(ii, jj)); } }
+  }
+  if (from[goal] < 0) return null;
+  const cells = []; for (let k = goal; k !== s && k >= 0; k = from[k]) cells.push([cx(k % nx), cy((k / nx) | 0)]); cells.reverse();
+  // straighten: from each point, go straight to the furthest point still in clear view
+  const out = []; let cur = a, i = 0;
+  while (i < cells.length) { let far = i; for (let q = cells.length - 1; q > i; q--) if (lineClear(cur, cells[q], r, a, b)) { far = q; break; } cur = far === cells.length - 1 ? b : cells[far]; out.push(cur); i = far + 1; }
+  if (!out.length || out[out.length - 1] !== b) out.push(b);
+  return out;
+}
+function openNear(q, r) {
+  if (clearance(q[0], q[1]) >= r) return q;
+  for (let d = .05; d <= .5; d += .05) { let best = null, bc = 0; for (let k = 0; k < 24; k++) { const a = k * Math.PI / 12, x = q[0] + Math.cos(a) * d, y = q[1] + Math.sin(a) * d, c = clearance(x, y); if (c >= r && c > bc) { bc = c; best = [x, y]; } } if (best) return best; }
+  return null;
+}
+function planWalk(p, pts) {
+  if (!WALKPLAN.on || !OCC.dist || p.root.position.z > .05 || p.scriptedHold) return pts;
+  const r = WALKPLAN.r[p.name] || .13, out = []; let cur = [p.pos().x, p.pos().y];
+  for (let t of pts) {
+    if (t[0] > 0 && t[1] > 0 && t[0] < W && t[1] < D && clearance(t[0], t[1]) < .02) t = openNear(t, .1) || t;     // a spot right inside furniture (the old spot by the TV was inside the pouffe): the nearest floor instead
+    const inHouse = q => q[0] > 0 && q[1] > 0 && q[0] < W && q[1] < D;
+    if (!inHouse(cur) || !inHouse(t) || lineClear(cur, t, r)) { out.push(t); cur = t; continue; }
+    let route = planRoute(cur, t, r);
+    if (!route) {                       // an end tucked right in against something: plan from (or to) the nearest open floor, then step straight in
+      const a2 = openNear(cur, r), b2 = openNear(t, r), mid = a2 && b2 ? planRoute(a2, b2, r) : null;
+      if (mid) route = [...(a2 === cur ? [] : [a2]), ...mid.slice(0, -1), b2, t];
+    }
+    if (route) { out.push(...route); if (route.length > 1) diag(`Walk: ${p.name} goes round something (${route.length - 1} turn${route.length > 2 ? 's' : ''})`); }
+    else out.push(t);
+    cur = t;
+  }
+  return out;
+}
 function occAt(x, y) { const i = Math.floor((x - OCC.x0) / OCC.cell), j = Math.floor((y - OCC.y0) / OCC.cell); if (i < 0 || j < 0 || i >= OCC.nx || j >= OCC.ny) return 1; return OCC.g[j * OCC.nx + i]; }
 // is there room for a puppet's body (radius r) here?
 // (the floor map only feeds the walk check, unless OCC.steer is turned on: steering walks by it made them look stuck)
@@ -15371,11 +15438,11 @@ function init() {
     if (MEM.gallery.length !== n) saveMem(); try { syncBinders(); } catch (e) { diag('Binders: ' + e.message); } }
   try { restoreDrying(); } catch {}
   placeStart(); resize(); wireUI(); setCamMode(); applyLight();
-  { const t0 = performance.now(); try { buildOccupancy(); settleNodes(true); } catch (e) { OCC.g = null; diag('Floor map failed: ' + e.message); } diag(`Floor map built in ${Math.round(performance.now() - t0)} ms`); }
+  { const t0 = performance.now(); try { buildOccupancy(); buildClearance(); settleNodes(true); } catch (e) { OCC.g = null; diag('Floor map failed: ' + e.message); } diag(`Floor map built in ${Math.round(performance.now() - t0)} ms`); }
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { stepLadderX: stepLadder, trunkOpen, trunkTake, trunkPut, trunkFeel, buildOccupancy, COLLX: COLL, diagLines, WALKCHECK, OCC, occAt, readingTime, SBR, sbOpen, sbTurn, sbClose, sbPutAway, sbCam, sbGusLean, sbGusPoint, sbAtBook, sbLayout, SB_BOOKS, sbCleanup, sbChair, ITEMS, MIC, WEN, GUS, LAIR, LB, chessHandshake, REC, SFX, spaceDream, FANT, HOWL, MUSIC, WATER, FAMILY, lairTrip, lairPreload, bookcaseTo, shaftRide, lairDark, CHART, chartChange, chartPoint, chartAction, chartSet, tvTime, bathPrivacy, bathDoor, TALK, letterStep, LET, lettersReset, fillCanAtSink, kitchenTap, waterFlowers, stoolUp, stoolDown, fetchStool, returnStool, turnTaps, pourBubbleBath, BATH, BUB, teaStep, TEA, sallyStep, KX, setDown, ITEMS, wbErase, wbWrite, WB, SFX, tuckIn, morningWake, nightLoop, showTitle, hideTitle, titleGag, titleShot, TITLE, KOKO, sprocketNear, performLine, M, KLAB, speak, wrongSleeveSkit, albumNamed, previewDreamOnly, recResetInstant, REC, RC, playRecordCareful, stopRecordCareful, putRecordAway, startAlbumMusic, biscuitRecordSkit, biscuitDream, FANT, HOWL, REAL, fantLoad, noteStandIns, recShot, laserGrab, laserDrop, bedQuilt, touchOn, touchOff, goTo, famNightBit, FAM_NIGHT, fnStatic, fnR, fnTop, fnSallyRoam, fnWalk, fnEnter, fnExit, fnMorning, FN, FAMILY, PLANTER, CTALKS, pickTalk, pressMagicButton, CREAK: CREAK_OGG, SFX, BG, BG_TUNE, JAZZ, bgMusicTick, TVS, parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, freeSpot, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { planRoute, planWalk, clearance, WALKPLAN, stepLadderX: stepLadder, trunkOpen, trunkTake, trunkPut, trunkFeel, buildOccupancy, COLLX: COLL, diagLines, WALKCHECK, OCC, occAt, readingTime, SBR, sbOpen, sbTurn, sbClose, sbPutAway, sbCam, sbGusLean, sbGusPoint, sbAtBook, sbLayout, SB_BOOKS, sbCleanup, sbChair, ITEMS, MIC, WEN, GUS, LAIR, LB, chessHandshake, REC, SFX, spaceDream, FANT, HOWL, MUSIC, WATER, FAMILY, lairTrip, lairPreload, bookcaseTo, shaftRide, lairDark, CHART, chartChange, chartPoint, chartAction, chartSet, tvTime, bathPrivacy, bathDoor, TALK, letterStep, LET, lettersReset, fillCanAtSink, kitchenTap, waterFlowers, stoolUp, stoolDown, fetchStool, returnStool, turnTaps, pourBubbleBath, BATH, BUB, teaStep, TEA, sallyStep, KX, setDown, ITEMS, wbErase, wbWrite, WB, SFX, tuckIn, morningWake, nightLoop, showTitle, hideTitle, titleGag, titleShot, TITLE, KOKO, sprocketNear, performLine, M, KLAB, speak, wrongSleeveSkit, albumNamed, previewDreamOnly, recResetInstant, REC, RC, playRecordCareful, stopRecordCareful, putRecordAway, startAlbumMusic, biscuitRecordSkit, biscuitDream, FANT, HOWL, REAL, fantLoad, noteStandIns, recShot, laserGrab, laserDrop, bedQuilt, touchOn, touchOff, goTo, famNightBit, FAM_NIGHT, fnStatic, fnR, fnTop, fnSallyRoam, fnWalk, fnEnter, fnExit, fnMorning, FN, FAMILY, PLANTER, CTALKS, pickTalk, pressMagicButton, CREAK: CREAK_OGG, SFX, BG, BG_TUNE, JAZZ, bgMusicTick, TVS, parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, freeSpot, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
