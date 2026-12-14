@@ -104,10 +104,10 @@ const SRC = {
         about: strip(a.short_description), link: `https://www.artic.edu/artworks/${a.id}` }));
     } },
   met: { name: 'The Met', ids: null, at: 0, async find(q, kind) {
-      if (!this.ids) { const j = await getJSON(`https://collectionapi.metmuseum.org/public/collection/v1/search?hasImages=true&q=${encodeURIComponent(q)}`); this.ids = j.objectIDs || []; }
       const out = [];
-      while (out.length < 12 && this.at < this.ids.length) {
-        const batch = this.ids.slice(this.at, this.at + 12); this.at += 12;
+      for (let round = 0; round < 3 && out.length < 12; round++) {
+        const j = await getJSON(`https://collectionapi.metmuseum.org/public/collection/v1.1/search?q=${encodeURIComponent(q)}&hasImages=true&isPublicDomain=true&offset=${this.at}&limit=12`);   // (the old /v1/search was retired in October 2026)
+        const batch = j.objectIDs || []; this.at += 12; if (!batch.length) break;
         const got = await Promise.all(batch.map(id => getJSON(`https://collectionapi.metmuseum.org/public/collection/v1/objects/${id}`).catch(() => null)));
         for (const a of got) if (a && a.isPublicDomain && a.primaryImageSmall && (kind === 'any' || PAINT.test((a.classification || '') + ' ' + (a.medium || '') + ' ' + (a.objectName || '')))) out.push({
           key: 'met:' + a.objectID, source: 'The Metropolitan Museum of Art', licence: 'CC0',
@@ -148,18 +148,18 @@ SRC.mia = { name: 'Minneapolis Institute of Art', from: 0, async find(q, kind) {
   } };
 // Wikimedia Commons: millions of scans; only files whose licence says public domain or CC0 are kept
 SRC.wm = { name: 'Wikimedia Commons', off: 0, async find(q, kind) {
-    const s = q + (kind === 'any' ? '' : ' painting') + ' filetype:bitmap';
+    const s = q + (kind === 'any' ? ' haswbstatement:P6216=Q19652' : ' ("oil on canvas" OR woodblock OR watercolour OR watercolor OR etching OR lithograph)') + ' filetype:bitmap';
     const j = await getJSON(`https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrnamespace=6&gsrsearch=${encodeURIComponent(s)}&gsrlimit=30&gsroffset=${this.off}&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=843&iiextmetadatafilter=LicenseShortName|Artist|DateTimeOriginal|ImageDescription|ObjectName`); this.off += 30;
     return Object.values((j.query || {}).pages || {}).sort((x, y) => x.index - y.index).filter(p => { const i = (p.imageinfo || [])[0], l = i && i.extmetadata && i.extmetadata.LicenseShortName; return i && i.thumburl && l && /public domain|^cc0|^pdm/i.test(l.value); }).map(p => {
-      const i = p.imageinfo[0], m = i.extmetadata, v = k => strip((m[k] || {}).value || ''), t = v('ObjectName') || p.title.replace(/^File:/, '').replace(/\.[a-z]+$/i, '').replace(/_/g, ' ');
+      const i = p.imageinfo[0], m = i.extmetadata, v = k => strip((m[k] || {}).value || ''), t = p.title.replace(/^File:/, '').replace(/\.[a-z]+$/i, '').replace(/_/g, ' ').replace(/\s*-\s*Google Art Project$/i, '');
       return { key: 'wm:' + p.pageid, source: 'Wikimedia Commons', licence: /cc0/i.test(m.LicenseShortName.value) ? 'CC0' : 'Public domain',
-        thumb: i.thumburl.replace(/\/\d+px-/, '/400px-'), url: i.thumburl, title: t.slice(0, 120), artist: v('Artist').slice(0, 60) || 'Unknown artist', date: v('DateTimeOriginal').slice(0, 30), medium: '', place: '',
+        thumb: i.thumburl.replace(/\/\d+px-/, '/400px-'), url: i.thumburl, title: t.slice(0, 120), artist: v('Artist').replace(/\s*(QS:|label QS|Date of birth|description ).*$/i, '').slice(0, 60) || 'Unknown artist', date: v('DateTimeOriginal').slice(0, 30), medium: '', place: '',
         about: v('ImageDescription').slice(0, 300), link: i.descriptionurl || '' }; });
   } };
 // Openverse: one search across many open collections (the Smithsonian, Rijksmuseum, Brooklyn Museum, NYPL, Wellcome,
 // Flickr Commons…), asked for CC0 and public-domain-marked pictures only
 SRC.ov = { name: 'Openverse', page: 1, async find(q, kind) {
-    const j = await getJSON(`https://api.openverse.org/v1/images/?q=${encodeURIComponent(q)}&license=cc0,pdm&mature=false&page_size=30&page=${this.page++}${kind === 'any' ? '' : '&category=digitized_artwork,illustration'}`);
+    const j = await getJSON(`https://api.openverse.org/v1/images/?q=${encodeURIComponent(q)}&license=cc0,pdm&mature=false&page_size=20&page=${this.page++}${kind === 'any' ? '' : '&category=digitized_artwork,illustration'}`);
     return (j.results || []).filter(a => a.url && /^(cc0|pdm)$/.test(a.license)).map(a => ({
       key: 'ov:' + a.id, source: (a.source || a.provider || 'Openverse').replace(/_/g, ' ') + ' (via Openverse)', licence: a.license === 'cc0' ? 'CC0' : 'Public domain',
       thumb: a.thumbnail, url: a.url, title: a.title || 'Untitled', artist: a.creator || 'Unknown artist', date: '', medium: '', place: '', about: '', link: a.foreign_landing_url || '' }));
