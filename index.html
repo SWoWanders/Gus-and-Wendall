@@ -3012,7 +3012,7 @@ function lightning(force) {
 function updateStorm(dt) {
   const k = WX.kind, wet = WET[k] || 0;
   rainSound();
-  if (STORM.gain) STORM.gain.gain.setTargetAtTime(wet ? (k === 'drizzle' ? .05 : k === 'rain' ? .11 : .16) : 0, AC.currentTime, .8);
+  if (STORM.gain) STORM.gain.gain.setTargetAtTime(wet ? (k === 'drizzle' ? .025 : k === 'rain' ? .055 : .08) : 0, AC.currentTime, .8);
   if (k === 'storm') { STORM.next -= dt; if (STORM.next <= 0) { lightning(false); STORM.next = 9 + Math.random() * 22; } }
   if (STORM.light) {
     if (STORM.flash > 0) {
