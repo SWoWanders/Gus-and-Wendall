@@ -4396,7 +4396,7 @@ function singify(x, sr, notes, opt = {}) {
     for (let k = -half; k <= half; k++) { const si = m.t + k, oi = Math.round(ts) + k; if (si < 0 || si >= x.length || oi < 0 || oi >= N) continue; const g = .5 + .5 * Math.cos(Math.PI * k / (half + 1)); y[oi] += x[si] * g; w[oi] += g; }
     ts += voicedHere ? Pout : hop;
   }
-  let pk = 0; for (let i = 0; i < N; i++) { if (w[i] > .25) y[i] /= w[i]; else y[i] *= Math.min(1, w[i] * 4); pk = Math.max(pk, Math.abs(y[i])); }
+  let pk = 0; for (let i = 0; i < N; i++) { y[i] /= Math.max(w[i], .7); pk = Math.max(pk, Math.abs(y[i])); }   // (a smooth level: the old switch at .25 jumped the level four times over, which crackled)
   let pk0 = 0; for (let i = 0; i < x.length; i++) pk0 = Math.max(pk0, Math.abs(x[i]));
   if (pk > 0) { const g = Math.min(2, pk0 / pk); for (let i = 0; i < N; i++) y[i] *= g; }
   return y;
@@ -14144,10 +14144,10 @@ async function playSung(S, parts, sungP, who, p) {
 }
 // a song from the book: what it is, where it comes from, then play it. Rounds get explained, tried together, then played as a round
 async function playBookSong(key, sayC, two, close) {
-  const S = SONGBOOK[key], sungP = singBookP(key, S.round ? 'Wendell' : 'Gus');      // the singing is made while they talk
+  const S = SONGBOOK[key], sungP = S.round ? null : singBookP(key, 'Gus');      // the singing is made while they talk (a round is played, not sung)
   await sayC('Gus', pickR(['What song is in the book today?', 'Which page are we on today?', 'Ooh, what song is next in the book?']), { e: 'excited' });
   await sayC('Wendell', `${S.title}! ${S.fact}`, { e: 'happy', g: 'read' });
-  await micUp(sungP);      // the autotune microphone, fetched while the singing is made
+  if (!S.round) await micUp(sungP);      // the autotune microphone, fetched while the singing is made
   if (S.round) {
     await sayC('Wendell', 'And this one is special. It is a round.', { e: 'happy' });
     await sayC('Gus', 'A round? Like a circle?', { e: 'thinking' });
@@ -14157,13 +14157,11 @@ async function playBookSong(key, sayC, two, close) {
     await sayC('Wendell', 'That is the clever part. The tune is written so it fits on top of itself, like stacking cups. Two parts at once make harmony.', { e: 'happy' });
     await sayC('Gus', 'And the song chases its own tail, round and round. That is why it is called a round!', { e: 'excited' });
     await sayC('Wendell', 'Exactly. First, let us both learn the tune. Together, the same notes.', { e: 'prim' });
-    two(); await playSung(S, [{ p: WEN, mode: 'melody', start: 0, times: 1 }, { p: GUS, mode: 'melody', start: 0, times: 1 }], sungP, 'Wendell', WEN);
+    two(); await playParts(S, [{ p: WEN, mode: 'melody', start: 0, times: 1 }, { p: GUS, mode: 'melody', start: 0, times: 1 }]);      // (rounds are just the ukuleles: no singing)
     await sayC('Gus', 'Got it! I think. Mostly.', { e: 'happy' });
     await sayC('Wendell', 'Now, as a round. I go first. Listen, and come in when I finish the first line. One, two, three...', { e: 'happy' });
     close(WEN);
-    const sung = await Promise.race([sungP, sleep(3000).then(() => null)]), t0 = performance.now();
     const run = playParts(S, [{ p: WEN, mode: 'melody', start: 0, times: 2 }, { p: GUS, mode: 'melody', start: S.round, times: 2 }]);
-    if (sung) singAlong(sung, 'Wendell', WEN, t0).catch(() => {});      // Wendell sings the lead line
     await sleep(S.round * S.eighth * 1000 - 200); two();       // Gus comes in: both in the shot
     await run;
     await sleep(600);
