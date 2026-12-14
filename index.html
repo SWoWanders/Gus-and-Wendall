@@ -2698,36 +2698,44 @@ class Puppet {
   // the strumming arm: the hand brushes the strings where the neck meets the body, with the elbow out in front and to the side,
   // resting on the top of the ukulele like a real player (never tucked back behind the body)
   strumIK() {
+    const OW = .01;   // how much the hand's angle matters, next to where it is
     const it = this.ukePlay && ITEMS[this.ukePlay], A = this.arm[-1], s = this.s;
     this.strumW = (this.strumW || 0) + ((it ? 1 : 0) - (this.strumW || 0)) * .15;
     if (!it || this.strumW < .02) { this.stAng = null; return; }
     const u = it.obj; u.updateWorldMatrix(true, false); const UW = u.matrixWorld;
     const sk = this.strumK || 0, sy = .028 - (1 - sk) * .056 * (sk > 0 ? 1 : .5);               // sweeps across the strings on each strum
     const spot = new THREE.Vector3(.15, sy, .05).applyMatrix4(UW), N = new THREE.Vector3(0, 0, 1).transformDirection(UW);
-    const knT = spot.clone().addScaledVector(N, .008), wrT = spot.clone().addScaledVector(N, .055);
+    const knT = spot.clone().addScaledVector(N, .02);   // (the wrist: placed below, once the fingers' direction is known)
     const fw = new THREE.Vector3(Math.sin(this.heading), -Math.cos(this.heading), 0).transformDirection(this.root.parent.matrixWorld);
     const sp = new THREE.Vector3().setFromMatrixPosition(A.sh.matrixWorld), tc = new THREE.Vector3().setFromMatrixPosition(this.torso.matrixWorld);
     const out = sp.clone().sub(tc); out.y = 0; out.addScaledVector(fw, -out.dot(fw)).normalize();
-    const base = [A.sh.rotation.x, A.sh.rotation.y, A.sh.rotation.z, A.el.rotation.x, A.wr.rotation.x];
-    const apply = a => { A.sh.rotation.set(a[0], a[1], a[2]); A.el.rotation.x = a[3]; A.wr.rotation.x = a[4]; A.wr.updateWorldMatrix(true, false); };
-    const kn = new THREE.Vector3(), wp = new THREE.Vector3(), ep = new THREE.Vector3(), d = new THREE.Vector3();
+    // like a real player: the palm faces the strings, the hand hangs loosely with the fingers pointing down across them
+    // (the hand can roll on the wrist, a[5], so the back of the hand faces out, never the knuckles of a fist)
+    const dnS = new THREE.Vector3(0, 1, 0).transformDirection(UW); if (dnS.y > 0) dnS.negate();       // across the strings, downward
+    const fdT = dnS.clone().multiplyScalar(.85).addScaledVector(N, -.35).normalize();                 // fingers: down, tipped in toward the top
+    const wrT = knT.clone().addScaledVector(fdT, -s.palm[2] * 1.05).addScaledVector(N, .015);       // the wrist just above the knuckles, out a touch from the top
+    const base = [A.sh.rotation.x, A.sh.rotation.y, A.sh.rotation.z, A.el.rotation.x, A.wr.rotation.x, A.hand.rotation.z];
+    const apply = a => { A.sh.rotation.set(a[0], a[1], a[2]); A.el.rotation.x = a[3]; A.wr.rotation.x = a[4]; A.hand.rotation.z = a[5]; A.hand.updateWorldMatrix(true, false); };
+    const kn = new THREE.Vector3(), wp = new THREE.Vector3(), ep = new THREE.Vector3(), d = new THREE.Vector3(), pn = new THREE.Vector3(), fd = new THREE.Vector3();
     const err = a => {
-      if (a[3] > .05 || a[3] < -2.5) return 1e9;
-      apply(a); wp.setFromMatrixPosition(A.wr.matrixWorld); kn.set(0, 0, -s.palm[2]).applyMatrix4(A.wr.matrixWorld); ep.setFromMatrixPosition(A.el.matrixWorld);
+      if (a[3] > .05 || a[3] < -2.5 || Math.abs(a[5]) > 2.2) return 1e9;
+      apply(a); wp.setFromMatrixPosition(A.wr.matrixWorld); kn.set(0, 0, -s.palm[2]).applyMatrix4(A.hand.matrixWorld); ep.setFromMatrixPosition(A.el.matrixWorld);
+      pn.set(0, -1, 0).transformDirection(A.hand.matrixWorld); fd.set(0, 0, -1).transformDirection(A.hand.matrixWorld);
       d.copy(ep).sub(sp); const fwd = d.dot(fw), side = d.dot(out), up = ep.y - sp.y;
-      return wp.distanceToSquared(wrT) + kn.distanceToSquared(knT) * 1.5
+      return wp.distanceToSquared(wrT) + kn.distanceToSquared(knT) * 1.5 + OW * ((1 + pn.dot(N)) + 1.5 * (1 - fd.dot(fdT)))
         + 3 * Math.max(0, .06 - fwd) ** 2 + 2 * Math.max(0, .03 - side) ** 2 + 2 * Math.max(0, up + .03) ** 2 + 40 * this.bodyHit(A);   // elbow: in front, out to the side, below the shoulder; never inside the body
     };
-    const descend = (a, big) => { let e0 = err(a); for (let step = big ? .2 : .05; step > .004; step *= .5) for (let it2 = 0; it2 < 2; it2++) for (let i = 0; i < 5; i++) for (const sg of [1, -1]) { a[i] += sg * step; const e = err(a); if (e < e0) e0 = e; else a[i] -= sg * step; } return e0; };
-    let ang = this.stAng ? this.stAng.slice() : [-.6, 0, .3, -1.4, 0], e0 = descend(ang, !this.stAng);
-    if (!this.stAng || e0 > .0006) for (const sd of [[-.5, .3, .5, -1.5, .1], [-.8, -.3, .3, -1.2, -.1], [-.3, .5, .8, -1.8, .2], [-.9, .2, -.2, -1.0, 0], [-.4, -.5, .6, -1.6, .3], [-1.1, 0, 0, -.8, 0], [-.7, 0, 0, -1.6, .2]]) for (const mir of [1, -1]) { const seed = [sd[0], sd[1] * mir, sd[2] * mir, sd[3], sd[4]];
+    const descend = (a, big) => { let e0 = err(a); for (let step = big ? .2 : .05; step > .004; step *= .5) for (let it2 = 0; it2 < 2; it2++) for (let i = 0; i < 6; i++) for (const sg of [1, -1]) { a[i] += sg * step; const e = err(a); if (e < e0) e0 = e; else a[i] -= sg * step; } return e0; };
+    let ang = this.stAng ? this.stAng.slice() : [-.6, 0, .3, -1.4, 0, 0], e0 = descend(ang, !this.stAng);
+    if (!this.stAng || e0 > .0015) for (const sd of [[-.5, .3, .5, -1.5, .1], [-.8, -.3, .3, -1.2, -.1], [-.3, .5, .8, -1.8, .2], [-.9, .2, -.2, -1.0, 0], [-.4, -.5, .6, -1.6, .3], [-1.1, 0, 0, -.8, 0], [-.7, 0, 0, -1.6, .2]]) for (const mir of [1, -1]) for (const tw of [0, 1.4, -1.4]) { const seed = [sd[0], sd[1] * mir, sd[2] * mir, sd[3], sd[4], tw];
       const a = seed.slice(), e = descend(a, true); if (e < e0) { e0 = e; ang = a; }
     }
-    this.stAng = ang; this.strumErr = Math.sqrt(e0);
-    const k = this.strumW; apply(base.map((b, i) => b + (ang[i] - b) * k));
-    const cu = .55; for (const [f1, f2] of A.fingers) { f1.rotation.x = -cu * 1.2; f2.rotation.x = -cu * 1.3; } A.thumb.rotation.x = -.5;   // a loose fist, index nail on the strings
+    this.stAng = ang; this.strumErr = Math.sqrt(e0); err(ang); this.strumOri = [+pn.dot(N).toFixed(2), +fd.dot(fdT).toFixed(2), +wp.distanceTo(wrT).toFixed(3), +kn.distanceTo(knT).toFixed(3)];
+    const k = this.strumW; apply(base.map((b, i) => b + (ang[i] - b) * k)); A.twist = A.hand.rotation.z;
+    const cu = .35; A.fingers.forEach(([f1, f2], i) => { const c = i === 0 ? .2 : cu + i * .08; f1.rotation.x = -c * 1.1; f2.rotation.x = -c * 1.2; }); A.thumb.rotation.x = -.25;   // a loose, open hand: the index finger brushes the strings
   }
   fretIK() {
+    const OW = .01;   // how much the hand's angle matters, next to where it is
     const it = this.ukePlay && ITEMS[this.ukePlay], shape = this.fretShape, A = this.arm[1], s = this.s;
     for (const [f1] of A.fingers) { f1.rotation.y = 0; f1.rotation.z = 0; }
     if (!it) this.fretShape = null;
@@ -2759,17 +2767,23 @@ class Puppet {
     const knT = c.clone().addScaledVector(Gd, -(.022 + (la + lb) * .3)).addScaledVector(N, (la + lb) * .35);
     const wrT = knT.clone().addScaledVector(Gd, -s.palm[2] * .85).addScaledVector(N, -.005);
     // solve the arm: shoulder x/y/z, elbow, wrist
-    const base = [A.sh.rotation.x, A.sh.rotation.y, A.sh.rotation.z, A.el.rotation.x, A.wr.rotation.x];
-    const ang = this.ikAng ? this.ikAng.slice() : base.slice();
-    const apply = a => { A.sh.rotation.set(a[0], a[1], a[2]); A.el.rotation.x = a[3]; A.wr.rotation.x = a[4]; A.wr.updateWorldMatrix(true, false); };
-    const kn = new THREE.Vector3(), wp = new THREE.Vector3();
-    const err = a => { apply(a); wp.setFromMatrixPosition(A.wr.matrixWorld); kn.set(0, 0, -s.palm[2]).applyMatrix4(A.wr.matrixWorld); return wp.distanceToSquared(wrT) + kn.distanceToSquared(knT) * 1.5 + 40 * this.bodyHit(A); };
-    let e0 = err(ang);
-    for (let step = .12; step > .008; step *= .5) for (let i = 0; i < 5; i++) for (const sg of [1, -1]) { ang[i] += sg * step; const e = err(ang); if (e < e0) e0 = e; else ang[i] -= sg * step; }
-    this.ikAng = ang;
-    const k = this.fretK; apply(base.map((b, i) => b + (ang[i] - b) * k));
+    // the palm faces the neck (and the player), the fingers point up past its lower edge and curl over onto the fretboard;
+    // the thumb is behind the neck. The hand rolls on the wrist (a[5]) to get there.
+    const fdT = Gd.clone().multiplyScalar(.8).addScaledVector(N, .6).normalize();
+    const base = [A.sh.rotation.x, A.sh.rotation.y, A.sh.rotation.z, A.el.rotation.x, A.wr.rotation.x, A.hand.rotation.z];
+    let ang = this.ikAng ? this.ikAng.slice() : base.slice();
+    const apply = a => { A.sh.rotation.set(a[0], a[1], a[2]); A.el.rotation.x = a[3]; A.wr.rotation.x = a[4]; A.hand.rotation.z = a[5]; A.hand.updateWorldMatrix(true, false); };
+    const kn = new THREE.Vector3(), wp = new THREE.Vector3(), pn = new THREE.Vector3(), fd = new THREE.Vector3();
+    const err = a => { if (Math.abs(a[5]) > 2.2) return 1e9; apply(a); wp.setFromMatrixPosition(A.wr.matrixWorld); kn.set(0, 0, -s.palm[2]).applyMatrix4(A.hand.matrixWorld);
+      pn.set(0, -1, 0).transformDirection(A.hand.matrixWorld); fd.set(0, 0, -1).transformDirection(A.hand.matrixWorld);
+      return wp.distanceToSquared(wrT) + kn.distanceToSquared(knT) * 1.5 + OW * ((1 + pn.dot(N)) + .7 * (1 - fd.dot(fdT))) + 40 * this.bodyHit(A); };
+    const descend = (a, big) => { let e = err(a); for (let step = big ? .2 : .12; step > .008; step *= .5) for (let it2 = 0; it2 < (big ? 2 : 1); it2++) for (let i = 0; i < 6; i++) for (const sg of [1, -1]) { a[i] += sg * step; const e2 = err(a); if (e2 < e) e = e2; else a[i] -= sg * step; } return e; };
+    let e0 = descend(ang, false);
+    if (!this.ikAng) for (const tw of [1.4, -1.4, 2.0, -2.0]) { const a = ang.slice(); a[5] = tw; const e = descend(a, true); if (e < e0) { e0 = e; ang = a; } }
+    this.ikAng = ang; err(ang); this.fretOri = [+pn.dot(N).toFixed(2), +fd.dot(fdT).toFixed(2), +wp.distanceTo(wrT).toFixed(3), +kn.distanceTo(knT).toFixed(3)];
+    const k = this.fretK; apply(base.map((b, i) => b + (ang[i] - b) * k)); A.twist = A.hand.rotation.z;
     // fingers: pressing ones aim and bend onto their spot; the rest curl gently out of the way
-    const inv = _fk.m.copy(A.wr.matrixWorld).invert(), front = new THREE.Vector3(0, -1, 0);
+    const inv = _fk.m.copy(A.hand.matrixWorld).invert(), front = new THREE.Vector3(0, -1, 0);
     // give each target the nearest finger, so fingers don't cross
     const free = [0, 1, 2, 3], plan = [];
     for (const t of tgts.slice().sort((p, q) => p.f - q.f)) {
@@ -2790,8 +2804,8 @@ class Puppet {
       f2.rotation.x = -(Math.PI - gam) * k + f2.rotation.x * (1 - k);
     }
     // how close the fingertips got (for testing)
-    this.fretErr = 0; A.wr.updateWorldMatrix(true, true);
-    for (const [f, tl] of plan) { const tip = new THREE.Vector3(0, 0, -lb).applyMatrix4(A.fingers[f][1].matrixWorld), tw = tl.clone().applyMatrix4(A.wr.matrixWorld); this.fretErr = Math.max(this.fretErr, tip.distanceTo(tw)); }
+    this.fretErr = 0; A.hand.updateWorldMatrix(true, true);
+    for (const [f, tl] of plan) { const tip = new THREE.Vector3(0, 0, -lb).applyMatrix4(A.fingers[f][1].matrixWorld), tw = tl.clone().applyMatrix4(A.hand.matrixWorld); this.fretErr = Math.max(this.fretErr, tip.distanceTo(tw)); }
     for (const f of free) { const [f1, f2] = A.fingers[f]; f1.rotation.x = -.5; f2.rotation.x = -.6; }
   }
   // carrying
@@ -14982,7 +14996,6 @@ const PUTTER_CHATS = [
   [['Wendell', 'Look out the window. The light is changing.'], ['Gus', 'The sun is going lower!'], ['Wendell', 'In Ottawa it gets dark earlier in winter.'], ['Gus', 'More time for stars, then.'], ['Wendell', 'I suppose that is one way to see it.']],
   [['Gus', 'Wendell, what is your favourite sound?'], ['Wendell', 'A record, just before the music starts. That little crackle.'], ['Gus', 'Mine is the toaster going pop!'], ['Wendell', 'That is a very cheerful sound.'], ['Gus', 'It means toast is ready. Best sound ever.']],
   [['Wendell', 'Do you remember when Sprocket first came to live here?'], ['Gus', 'He was so shiny!'], ['Wendell', 'And so squeaky.'], ['Gus', 'He is still squeaky. That is how I know he is happy.'], ['Wendell', 'A happy squeak. I can live with that.']],
-  [['Gus', 'I want to learn something new this week.'], ['Wendell', 'What would you like to learn?'], ['Gus', 'How to make my bed as flat as yours.'], ['Wendell', 'I can show you. Corners first.'], ['Gus', 'Corners first. Got it.']],
   [['Wendell', 'Mr. Fennimore looks very content today.'], ['Gus', 'He did three loops this morning. I counted.'], ['Wendell', 'Three loops is a good mood, for a fish.'], ['Gus', 'Maybe tomorrow he will do four.']],
   [['Gus', 'What should we name the new plant?'], ['Wendell', 'Something sensible. Like Gerald.'], ['Gus', 'Gerald? How about Captain Leafy?'], ['Wendell', 'Captain Gerald Leafy. A fair compromise.'], ['Gus', 'He looks like a captain already.']],
   [['Wendell', 'I like it when the flat is quiet like this.'], ['Gus', 'I like it when it is noisy.'], ['Wendell', 'Then we take turns.'], ['Gus', 'Quiet now, noisy later?'], ['Wendell', 'Quiet now. Noisy... a little later.']]
