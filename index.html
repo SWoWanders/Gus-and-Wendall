@@ -2492,6 +2492,9 @@ class Puppet {
     // breathing + idle sway
     base.torsoX += Math.sin(t * 1.6 + (this.name === 'Gus' ? 1 : 0)) * .012;
     base.headZ += Math.sin(t * .37) * .05; base.headX += Math.sin(t * .53) * .025;
+    // relaxed (singing on the couch): an easy side-to-side sway, a little lean back, the head bobbing gently with the tune
+    if (this.relax) { const R = this.relax, o = this.name === 'Gus' ? 1.3 : 0; base.torsoY += Math.sin(t * 1.05 + o) * .045 * R; base.torsoX -= .035 * R;
+      base.headZ += Math.sin(t * 1.25 + o) * .06 * R; base.headX += Math.sin(t * 3.14 + o) * .025 * R; base.neckX += Math.sin(t * .8 + o) * .02 * R; }
     // posture
     if (this.posture === 'sit' || this.posture === 'tub') {
       for (const side of [-1, 1]) { base['hipX' + side] = -1.45; base['knX' + side] = this.posture === 'tub' ? 1.0 : 1.4; base['curl' + side] = .3; base['shX' + side] = -.2; base['elX' + side] = -.9; }
@@ -4647,7 +4650,8 @@ async function micInHand(state, cam) {
   await say('Gus', pickR(['Wait! My pocket autotune microphone!', 'Hold on. Singing needs the pocket autotune microphone!']), 'excited');
   GUS.play('reach'); await sleep(350); it.obj.visible = true; GUS.take('pocket_mic', side);
   // held up between their two mouths, a little toward the camera
-  const mouths = () => { const a = WEN.headWorld(), b = GUS.headWorld(), m = a.add(b).multiplyScalar(.5); m.z -= .1;
+  // (while they sing it drifts a little toward whoever is singing: MIC.leanS, -1 Wendell .. +1 Gus, plus a tiny hand wobble)
+  const mouths = () => { const a = WEN.headWorld(), b = GUS.headWorld(), t = performance.now() / 1000, m = a.lerp(b, .5 + .2 * (MIC.leanS || 0)); m.z -= .1 - .008 * Math.sin(t * 1.7) * (MIC.leanS != null ? 1 : 0);
     if (cam) { const d = cam.clone().sub(m).setZ(0); if (d.lengthSq() > 1e-6) m.addScaledVector(d.normalize(), .14); } return m; };
   MIC.stopHold = steerHeld(GUS, 'pocket_mic', V(0, 0, .118), mouths, .5, .55);
   MIC.ring2.material.emissiveIntensity = .2;
@@ -13278,6 +13282,30 @@ FORMAT: one line per row: W: (Wendell sings), G: (Gus sings) or B: (both sing to
   } catch (e) { diag('Recap song: ' + e.message); }
   return templateSong(st);
 }
+// the little things that make a song look alive: never stiff, never staring
+function songLife(cam) {
+  const S = { who: null, on: true, next: { Wendell: 0, Gus: 0 } }; MIC.leanS = 0; let lean = 0;
+  for (const p of [WEN, GUS]) p.relax = 0;
+  const spot = () => V(.8 + Math.random() * 3.2, .4 + Math.random() * 3.2, .8 + Math.random() * .7);     // somewhere round the living room
+  const iv = setInterval(() => {
+    if (!S.on) return; const now = performance.now();
+    for (const p of [WEN, GUS]) p.relax = Math.min(1, (p.relax || 0) + .02);
+    // the mic leans a little toward the singer (Gus moves it, so his arm moves)
+    const want = S.who === 'Wendell' ? -1 : S.who === 'Gus' ? 1 : 0; lean += (want - lean) * .06; MIC.leanS = lean;
+    for (const p of [WEN, GUS]) {
+      if (now < S.next[p.name]) continue;
+      const other = p === WEN ? GUS : WEN, singing = S.who === p.name || S.who === 'Both', otherSings = S.who === other.name, r = Math.random();
+      let look, hold;
+      if (otherSings) { look = r < .45 ? other : r < .8 ? cam.clone() : spot(); hold = 1400 + Math.random() * 2200; }
+      else if (singing) { look = r < .7 ? cam.clone() : r < .85 ? other : spot(); hold = 1800 + Math.random() * 2500; }
+      else { look = r < .5 ? cam.clone() : r < .75 ? other : spot(); hold = 1500 + Math.random() * 2500; }
+      p.look = look; S.next[p.name] = now + hold;
+      if (Math.random() < .45) { p.blink = .15; p.blinkT = 2.5 + Math.random() * 3; }     // eyes often blink as they move
+    }
+  }, 50);
+  return { singer(w) { S.who = w; S.next.Wendell = Math.min(S.next.Wendell, performance.now() + 300); S.next.Gus = Math.min(S.next.Gus, performance.now() + 500); },
+    stop() { S.on = false; clearInterval(iv); MIC.leanS = null; for (const p of [WEN, GUS]) { p.relax = 0; p.look = cam.clone(); } } };
+}
 async function singSong(song) {
   SHOW.singing = true; try { return await singSongInner(...arguments); } finally { SHOW.singing = false; }
 }
@@ -13319,12 +13347,14 @@ async function singSongInner(song) {
   if (micSays === 'spoken') { micPocket(); for (const p of [WEN, GUS]) p.look = cam.clone(); return spokenWord(song, cam, mid); }
   for (const p of [WEN, GUS]) { p.look = cam.clone(); if (p.posture === 'stand' && !p.move) p.faceToward(cam.x, cam.y); }      // back to the front-on two-shot
   if (store.get('cam', 'director') === 'director') { DIRECTOR.set(cam, mid.clone().add(V(0, 0, -.15)), false); SHOW.songCam = true; }
+  // while they sing: relaxed, the mic drifting toward the singer, eyes going to the viewer, to each other, round the room
+  const life = songLife(cam);
   try {
   songBacking(true); await sleep(2500);                          // a short intro on the strum
   let k = 0;
   for (const L of song) {
     if (SHOW.mode !== 'day') break;
-    const both = L.who === 'Both', p = L.who === 'Wendell' ? WEN : L.who === 'Gus' ? GUS : GUS;
+    const both = L.who === 'Both', p = L.who === 'Wendell' ? WEN : L.who === 'Gus' ? GUS : GUS; life.singer(both ? 'Both' : L.who);
     const c = $('#cap'); if (store.get('caps', 'on') === 'on') { const col = both ? '#F6E9A8' : { Wendell: '#E8B8DD', Gus: '#A9DAF7' }[L.who]; c.innerHTML = `<b style="color:${col}">♪ ${both ? 'Wendell & Gus' : L.who}</b>${L.say.replace(/</g, '&lt;')} ♪`; c.classList.add('on'); }
     for (const q of [WEN, GUS]) if (both || q === p) q.play(k % 2 ? 'nod' : (q === GUS ? 'clap' : 'conduct'), 1.4);
     let mirror = null; if (both) { WEN.speaking = true; mirror = setInterval(() => { WEN.jawOpen = GUS.jawOpen; }, 30); }
@@ -13337,7 +13367,8 @@ async function singSongInner(song) {
     if (mirror) { clearInterval(mirror); WEN.speaking = false; WEN.jawOpen = 0; }
     k++; await sleep(260);
   }
-  } finally { micPocket(); }
+    life.singer(null);
+  } finally { life.stop(); micPocket(); }
   await sleep(900); songBacking(false);
   for (const q of [WEN, GUS]) q.play('cheer', 1.6);
   setTimeout(() => $('#cap').classList.remove('on'), 800);
@@ -15492,7 +15523,7 @@ function init() {
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { nextArtwork, ART, ART_DEAD, planRoute, planWalk, clearance, WALKPLAN, stepLadderX: stepLadder, trunkOpen, trunkTake, trunkPut, trunkFeel, buildOccupancy, COLLX: COLL, diagLines, WALKCHECK, OCC, occAt, readingTime, SBR, sbOpen, sbTurn, sbClose, sbPutAway, sbCam, sbGusLean, sbGusPoint, sbAtBook, sbLayout, SB_BOOKS, sbCleanup, sbChair, ITEMS, MIC, WEN, GUS, LAIR, LB, chessHandshake, REC, SFX, spaceDream, FANT, HOWL, MUSIC, WATER, FAMILY, lairTrip, lairPreload, bookcaseTo, shaftRide, lairDark, CHART, chartChange, chartPoint, chartAction, chartSet, tvTime, bathPrivacy, bathDoor, TALK, letterStep, LET, lettersReset, fillCanAtSink, kitchenTap, waterFlowers, stoolUp, stoolDown, fetchStool, returnStool, turnTaps, pourBubbleBath, BATH, BUB, teaStep, TEA, sallyStep, KX, setDown, ITEMS, wbErase, wbWrite, WB, SFX, tuckIn, morningWake, nightLoop, showTitle, hideTitle, titleGag, titleShot, TITLE, KOKO, sprocketNear, performLine, M, KLAB, speak, wrongSleeveSkit, albumNamed, previewDreamOnly, recResetInstant, REC, RC, playRecordCareful, stopRecordCareful, putRecordAway, startAlbumMusic, biscuitRecordSkit, biscuitDream, FANT, HOWL, REAL, fantLoad, noteStandIns, recShot, laserGrab, laserDrop, bedQuilt, touchOn, touchOff, goTo, famNightBit, FAM_NIGHT, fnStatic, fnR, fnTop, fnSallyRoam, fnWalk, fnEnter, fnExit, fnMorning, FN, FAMILY, PLANTER, CTALKS, pickTalk, pressMagicButton, CREAK: CREAK_OGG, SFX, BG, BG_TUNE, JAZZ, bgMusicTick, TVS, parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, freeSpot, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { songLife, nextArtwork, ART, ART_DEAD, planRoute, planWalk, clearance, WALKPLAN, stepLadderX: stepLadder, trunkOpen, trunkTake, trunkPut, trunkFeel, buildOccupancy, COLLX: COLL, diagLines, WALKCHECK, OCC, occAt, readingTime, SBR, sbOpen, sbTurn, sbClose, sbPutAway, sbCam, sbGusLean, sbGusPoint, sbAtBook, sbLayout, SB_BOOKS, sbCleanup, sbChair, ITEMS, MIC, WEN, GUS, LAIR, LB, chessHandshake, REC, SFX, spaceDream, FANT, HOWL, MUSIC, WATER, FAMILY, lairTrip, lairPreload, bookcaseTo, shaftRide, lairDark, CHART, chartChange, chartPoint, chartAction, chartSet, tvTime, bathPrivacy, bathDoor, TALK, letterStep, LET, lettersReset, fillCanAtSink, kitchenTap, waterFlowers, stoolUp, stoolDown, fetchStool, returnStool, turnTaps, pourBubbleBath, BATH, BUB, teaStep, TEA, sallyStep, KX, setDown, ITEMS, wbErase, wbWrite, WB, SFX, tuckIn, morningWake, nightLoop, showTitle, hideTitle, titleGag, titleShot, TITLE, KOKO, sprocketNear, performLine, M, KLAB, speak, wrongSleeveSkit, albumNamed, previewDreamOnly, recResetInstant, REC, RC, playRecordCareful, stopRecordCareful, putRecordAway, startAlbumMusic, biscuitRecordSkit, biscuitDream, FANT, HOWL, REAL, fantLoad, noteStandIns, recShot, laserGrab, laserDrop, bedQuilt, touchOn, touchOff, goTo, famNightBit, FAM_NIGHT, fnStatic, fnR, fnTop, fnSallyRoam, fnWalk, fnEnter, fnExit, fnMorning, FN, FAMILY, PLANTER, CTALKS, pickTalk, pressMagicButton, CREAK: CREAK_OGG, SFX, BG, BG_TUNE, JAZZ, bgMusicTick, TVS, parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, freeSpot, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
