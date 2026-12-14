@@ -2670,7 +2670,7 @@ class Puppet {
       if ((!lockTorso && (a[0] < 0 || a[0] > Math.max(.75, R.lean || 0))) || a[4] > .05 || a[4] < -2.4) return 1e9;   // (a deep bow only when asked for: into the trunk)
       apply(a); p.copy(tip).applyMatrix4(A.wr.matrixWorld); o.setFromMatrixPosition(A.wr.matrixWorld);
       d.copy(p).sub(o).normalize();
-      return p.distanceToSquared(R.target) + (R.wantW || .0006) * (1 - d.dot(want)) + .00008 * a[0] * a[0] + 40 * this.bodyHit(A) + (R.elbowW ?? 1.5) * this.elbowIn(A, R.side, R.elbowOut || 0, R.elbowMax);
+      return p.distanceToSquared(R.target) + (R.wantW || .0006) * (1 - d.dot(want)) + .00008 * a[0] * a[0] + 40 * this.bodyHit(A) + (R.elbowW ?? 0) * this.elbowIn(A, R.side, R.elbowOut || 0, R.elbowMax);
     };
     const descend = (a, big) => { let e0 = err(a); for (let step = big ? .25 : .05; step > .003; step *= .5) for (let it = 0; it < 2; it++) for (let i = 1; i < 6; i++) for (const sg of [1, -1]) { a[i] += sg * step; const e = err(a); if (e < e0) e0 = e; else a[i] -= sg * step; } return e0; };
     let best = ang, e0 = descend(ang, !this[key + 'Ang']);
@@ -7167,7 +7167,9 @@ function steerHeld(p, item, localPt, wantFn, gain = .5, lean = .5) {
   const R = p[key] = { side, on: true, grip: 1, target: RW(tgt), lean };
   (async () => { while (on && it.holder === p && p[key] === R && R.on) {
     it.obj.updateWorldMatrix(true, false); const at = root.worldToLocal(it.obj.localToWorld(localPt.clone())), d = wantFn().clone().sub(at);
-    d.clampLength(0, .04); tgt.addScaledVector(d, gain); p[key].target.copy(RW(tgt)); await sleep(35); } })();
+    d.clampLength(0, .04); tgt.addScaledVector(d, gain);
+    { const w = wantFn(), off = tgt.clone().sub(w); if (off.length() > .07) tgt.copy(w.add(off.setLength(.07))); }      // (never wandering far from where it should be)
+    p[key].target.copy(RW(tgt)); await sleep(35); } })();
   return () => { on = false; if (p[key]) p[key].on = false; };
 }
 async function slideDrawer(p, side, to) {
@@ -7254,10 +7256,10 @@ async function letterStep(p, step) {
       G.hurry = 1; G.play('reach'); await sleep(350); setDown(G, 'letter_paper', LET.table.clone(), 0); SFX.click && SFX.click(); await sleep(200); return;
     }
     case 'write': {       // the pen on the paper, letter by letter
-      writeCam(); const G2 = G, total = NOTE.lines.join('').length, P = LET.table; G2.look = P.clone(); G2.emotion = 'thinking';
+      await faceFirst(G, LET.table.x, LET.table.y); writeCam(); const G2 = G, total = NOTE.lines.join('').length, P = LET.table; G2.look = P.clone(); G2.emotion = 'thinking';
       let n = 0, at = [.12, .2], lift = 0;
-      const want = () => V(P.x + (at[0] - .5) * NOTE.W, P.y + (.5 - at[1]) * NOTE.H, P.z + .002 + lift);
-      const stop = steerHeld(G2, 'pen', V(0, 0, 0), want, .6, .25);
+      const want = () => V(P.x + (at[0] - .5) * NOTE.W, P.y + (.5 - at[1]) * NOTE.H, P.z + .0012 + lift);       // the pen's tip right on the paper, at the end of the writing
+      const stop = steerHeld(G2, 'pen', V(0, 0, 0), want, .6, .4);
       await sleep(700);
       const scr = setInterval(() => { if (Math.random() < .5) SFX.click && SFX.click(); }, 380);
       while (n < total) { n++; at = drawPaper(n); lift = (n % 3 === 0) ? .006 : 0; const ch = NOTE.lines.join('')[n - 1]; await sleep(ch === ' ' ? 60 : 135); if (NOTE.lines.slice(0, -1).reduce((a, l, i) => (a.push((a[i - 1] || 0) + l.length), a), []).includes(n)) { lift = .02; await sleep(260); } }
