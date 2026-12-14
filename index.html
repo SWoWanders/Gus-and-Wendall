@@ -2885,7 +2885,7 @@ function env(k) { return k < .15 ? k / .15 : k > .85 ? (1 - k) / .15 : 1; }
 // NAVIGATION — a small graph of spots around the flat
 // ============================================================================
 const NODES = {
-  hub: [2.6, 3.3], window: [.62, 3.5], windowStool: [.34, 3.5], records: [.85, .55], doorIn: [.6, 1.5], sofa1: [2.05, 1.6], sofa2: [2.05, 2.4],
+  hub: [2.6, 3.3], window: [.92, 3.5], windowStool: [.34, 3.5], records: [.85, .55], doorIn: [.6, 1.5], sofa1: [2.05, 1.6], sofa2: [2.05, 2.4],
   sofaPath: [2.1, 3.1], tvFront: [3.5, 2.0], tvSide: [3.5, 2.6], shelf: [3.82, 1.45], portrait: [3.75, 2.0], stoolsBack: [1.5, 3.4],
   pass: [3.65, 3.9], kIn: [3.6, 4.95], fridge: [3.95, 5.15], stove: [2.95, 5.3], sink: [1.75, 5.3], toaster: [1.05, 5.3], kMid: [2.3, 5.3], penK: [1.6, 5.1],
   lBedDoor: [4.15, 3.12], bBedDoor: [4.9, 3.12], bMid: [5.8, 1.9], bFoot1: [6.1, 1.05], bFoot2: [6.1, 2.75], night: [7.85, 1.9], between: [6.2, 1.9], bNorth: [6.2, 3.55], dresser: [5.4, 1.0],
@@ -12437,17 +12437,7 @@ function freeSpotNear(x, y, avoid, minD = PERSONAL, maxR = .9) {
 function onFloor(p) { return p.posture === 'stand' && p.root.position.z < .05 && !p.hop && !p.scriptedHold; }   // (up on a stool or step doesn't count)
 // the big solid things a standing puppet must never walk into: [x0, x1, y0, y1]
 const SOLIDS = [[3.55, 4.35, 5.72, 6.44], [.06, .52, .12, .98], [.06, 2.95, 4.2, 4.95, .07],   // fridge, record console, kitchen peninsula (Gus's big round head needs a little more room there)
-  // the furniture's own footprints, measured from the 3D models, with nothing added on (so no walkway is narrowed)
-  [.06, 3.3, 5.82, 6.44],        // the kitchen counter with the sink, and the stove beside it
-  [1.06, 1.94, .89, 3.11],       // the sofa
-  [2.27, 2.83, 1.45, 2.55],      // the coffee table
-  [2.95, 3.55, .45, 1.05],       // the lounge chair (it sits at an angle: just its middle, well inside the arms and back)
-  [2.42, 2.78, .16, .52],        // the little round side table (its middle)
-  [3.94, 4.45, 1.53, 2.47],      // the TV console
-  [4.07, 4.47, .13, 1.37],       // the bookcase
-  [4.57, 5.05, .4, 1.6],         // the bedroom dresser
-  [7.33, 8.17, 5.38, 5.85],      // the star trunk
-  [3.25, 3.51, 1.87, 2.13]];     // the round pouffe (its middle): walks past the TV used to go straight through it
+  [.06, 3.3, 5.82, 6.44]];       // the kitchen counter with the sink, and the stove beside it (no-go: nobody walks into a countertop)
 function keepOutOfSolids(p) {
   if (!p || p.posture !== 'stand' || FANT.on || p.root.position.z > .05 || p.scriptedHold) return;     // (up on a stool, or placed by a scene: leave be)
   if (p.root.position.x > W + 1) return;                                                                // (down in the lair)
@@ -12538,6 +12528,7 @@ async function goTo(p, nodeKey) {
   if (!NODES[nodeKey]) return;
   if (typeof BATH !== 'undefined' && BATH.door && !BATH.doorOpen) await bathDoor(true, roomOf(p.pos().x, p.pos().y) === 'bath' ? p : null);   // out of the bathroom (or in): the door opens first
   if (p.posture !== 'stand') p.stand();
+  if (p.root.position.z > .3 && Math.hypot(p.pos().x - NODES.windowStool[0], p.pos().y - NODES.windowStool[1]) < .3) { if (p === GUS) SHOW.planter = false; await stepLadder(p, false); }   // down the stepladder, step by step
   p.root.position.z = 0;
   const from = nearestNode(p.pos().x, p.pos().y), path = route(from, nodeKey).map(k => [...NODES[k]]);
   const end = path[path.length - 1], o = other(p);
@@ -12746,9 +12737,8 @@ async function doAction(p, act) {
     case 'visit': {
       await goTo(p, 'window');
       if (p === WEN && GUS.pos().z > .3) { p.faceToward(0, 3.5); MEM.gags.nearMiss++; saveMem(); return; }
-      await p.walkPath([NODES.windowStool]);
-      if (Math.hypot(p.pos().x - NODES.windowStool[0], p.pos().y - NODES.windowStool[1]) > .35) return;   // never climb the step unless actually at it
-      p.heading = p.headingTarget = -Math.PI / 2; p.root.position.z = .47; await sleep(260); p.root.position.z = .98; p.play('wave');
+      if (Math.hypot(p.pos().x - NODES.window[0], p.pos().y - NODES.window[1]) > .4) return;   // never climb the step unless actually at it
+      await stepLadder(p, true); p.play('wave');
       if (p === GUS) { SHOW.planter = true; used('planter'); }
       else { MEM.gags.nearMiss++; saveMem(); }
       await sleep(500); return;
@@ -12852,8 +12842,7 @@ async function waterFlowers() {
     await L('Gus', pickR(WATER_LINES.sink), 'thinking'); await stoolDown(GUS); await returnStool(GUS); await sleep(300); }
     WATER.full = false;
     // up the stepladder, window up
-    await goTo(GUS, 'window'); await GUS.walkPath([NODES.windowStool]);
-    GUS.heading = GUS.headingTarget = -Math.PI / 2; GUS.root.position.z = .47; await sleep(260); GUS.root.position.z = .98; S.planter = true; if (S.story && S.story.element === 'planter') S.story.usedElement = true;
+    await goTo(GUS, 'window'); await stepLadder(GUS, true); S.planter = true; if (S.story && S.story.element === 'planter') S.story.usedElement = true;
     if (store.get('cam', 'director') === 'director') DIRECTOR.shot('planter');
     GUS.play('reach'); if (REF.sash) REF.sash.target = 1; SFX.creak && SFX.creak(); await sleep(900); WATER.sill = true; GUS.play('reach');
     // pour: the Thimblewhistles pop their umbrellas open
@@ -12963,7 +12952,8 @@ function settleNodes(dryRun) {      // (dry run: just note which spots are insid
 }
 function occAt(x, y) { const i = Math.floor((x - OCC.x0) / OCC.cell), j = Math.floor((y - OCC.y0) / OCC.cell); if (i < 0 || j < 0 || i >= OCC.nx || j >= OCC.ny) return 1; return OCC.g[j * OCC.nx + i]; }
 // is there room for a puppet's body (radius r) here?
-function clearAt(x, y, r = .17) { if (!OCC.g) return true; for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6; if (occAt(x + Math.cos(a) * r, y + Math.sin(a) * r)) return false; } return !occAt(x, y); }
+// (the floor map only feeds the walk check, unless OCC.steer is turned on: steering walks by it made them look stuck)
+function clearAt(x, y, r = .17) { if (!OCC.g || !OCC.steer) return true; for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6; if (occAt(x + Math.cos(a) * r, y + Math.sin(a) * r)) return false; } return !occAt(x, y); }
 // ============================================================================
 // BUSINESS — believable little things to do while waiting (never stall)
 // ============================================================================
@@ -13328,7 +13318,14 @@ function sprocketNear(p) {
 const SPROCKET_SAYS = /\bSprocket(?:'s)?\s+(?:says|said|thinks|agrees|wants|likes|loves|votes|beeps|beeped|squeaks|squeaked|is (?:beeping|squeaking|saying)|told|vote|idea)\b/i;
 // a wound-up Sprocket buzzes in Gus's hand for a moment: small quick jiggles, then still again
 function sprocketWiggle(p, secs) { const it = ITEMS.sprocket; if (it && it.holder === p) it.wiggle = { t0: performance.now(), secs }; }
-async function leavePlanter() { SHOW.planter = false; GUS.root.position.z = 0; await GUS.walkPath([NODES.window]); GUS.look = WEN; }
+async function leavePlanter() { SHOW.planter = false; if (GUS.root.position.z > .3) await stepLadder(GUS, false); else GUS.root.position.z = 0; await GUS.walkPath([NODES.window]); GUS.look = WEN; }
+// the window stepladder: from the floor in front of it, up one step and then the top, facing the window (and back down the same way)
+async function stepLadder(p, up = true) {
+  const R = p.root.position, hop = (x, z, ms) => sbTw(ms, e => { R.x += (x - R.x) * e; R.z += (z - R.z) * e; });
+  p.heading = p.headingTarget = -Math.PI / 2;
+  if (up) { await p.walkPath([NODES.window]); p.heading = p.headingTarget = -Math.PI / 2; R.y = 3.5; await hop(.62, .47, 280); await sleep(150); await hop(.34, .98, 300); }
+  else { await hop(.62, .47, 280); await sleep(120); await hop(.92, 0, 300); }
+}
 // premade replies to the chat box, picked by what kind of message it is (never the same reply twice in a row)
 const CHAT_REPLIES = {
   hello: { Wendell: ['Oh! Hello, {v}. How lovely of you to stop by.', 'Good day to you, {v}. Do make yourself comfortable.', 'Ah, {v}! A visitor. I shall put the kettle on.', 'Hello, {v}. You have caught us at a splendid moment.'],
@@ -15376,7 +15373,7 @@ function init() {
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { trunkOpen, trunkTake, trunkPut, trunkFeel, buildOccupancy, COLLX: COLL, diagLines, WALKCHECK, OCC, occAt, readingTime, SBR, sbOpen, sbTurn, sbClose, sbPutAway, sbCam, sbGusLean, sbGusPoint, sbAtBook, sbLayout, SB_BOOKS, sbCleanup, sbChair, ITEMS, MIC, WEN, GUS, LAIR, LB, chessHandshake, REC, SFX, spaceDream, FANT, HOWL, MUSIC, WATER, FAMILY, lairTrip, lairPreload, bookcaseTo, shaftRide, lairDark, CHART, chartChange, chartPoint, chartAction, chartSet, tvTime, bathPrivacy, bathDoor, TALK, letterStep, LET, lettersReset, fillCanAtSink, kitchenTap, waterFlowers, stoolUp, stoolDown, fetchStool, returnStool, turnTaps, pourBubbleBath, BATH, BUB, teaStep, TEA, sallyStep, KX, setDown, ITEMS, wbErase, wbWrite, WB, SFX, tuckIn, morningWake, nightLoop, showTitle, hideTitle, titleGag, titleShot, TITLE, KOKO, sprocketNear, performLine, M, KLAB, speak, wrongSleeveSkit, albumNamed, previewDreamOnly, recResetInstant, REC, RC, playRecordCareful, stopRecordCareful, putRecordAway, startAlbumMusic, biscuitRecordSkit, biscuitDream, FANT, HOWL, REAL, fantLoad, noteStandIns, recShot, laserGrab, laserDrop, bedQuilt, touchOn, touchOff, goTo, famNightBit, FAM_NIGHT, fnStatic, fnR, fnTop, fnSallyRoam, fnWalk, fnEnter, fnExit, fnMorning, FN, FAMILY, PLANTER, CTALKS, pickTalk, pressMagicButton, CREAK: CREAK_OGG, SFX, BG, BG_TUNE, JAZZ, bgMusicTick, TVS, parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, freeSpot, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { stepLadderX: stepLadder, trunkOpen, trunkTake, trunkPut, trunkFeel, buildOccupancy, COLLX: COLL, diagLines, WALKCHECK, OCC, occAt, readingTime, SBR, sbOpen, sbTurn, sbClose, sbPutAway, sbCam, sbGusLean, sbGusPoint, sbAtBook, sbLayout, SB_BOOKS, sbCleanup, sbChair, ITEMS, MIC, WEN, GUS, LAIR, LB, chessHandshake, REC, SFX, spaceDream, FANT, HOWL, MUSIC, WATER, FAMILY, lairTrip, lairPreload, bookcaseTo, shaftRide, lairDark, CHART, chartChange, chartPoint, chartAction, chartSet, tvTime, bathPrivacy, bathDoor, TALK, letterStep, LET, lettersReset, fillCanAtSink, kitchenTap, waterFlowers, stoolUp, stoolDown, fetchStool, returnStool, turnTaps, pourBubbleBath, BATH, BUB, teaStep, TEA, sallyStep, KX, setDown, ITEMS, wbErase, wbWrite, WB, SFX, tuckIn, morningWake, nightLoop, showTitle, hideTitle, titleGag, titleShot, TITLE, KOKO, sprocketNear, performLine, M, KLAB, speak, wrongSleeveSkit, albumNamed, previewDreamOnly, recResetInstant, REC, RC, playRecordCareful, stopRecordCareful, putRecordAway, startAlbumMusic, biscuitRecordSkit, biscuitDream, FANT, HOWL, REAL, fantLoad, noteStandIns, recShot, laserGrab, laserDrop, bedQuilt, touchOn, touchOff, goTo, famNightBit, FAM_NIGHT, fnStatic, fnR, fnTop, fnSallyRoam, fnWalk, fnEnter, fnExit, fnMorning, FN, FAMILY, PLANTER, CTALKS, pickTalk, pressMagicButton, CREAK: CREAK_OGG, SFX, BG, BG_TUNE, JAZZ, bgMusicTick, TVS, parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, freeSpot, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, putteringTime, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
