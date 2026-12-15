@@ -11454,7 +11454,10 @@ const sbDir = () => store.get('cam', 'director') === 'director';
 // for the close-ups the camera is where Wendell's eyes are, so his head and body step out of the picture (his arms stay)
 function sbPov(on) {
   if (!!SBR.pov === on) return; SBR.pov = on; const keep = new Set([WEN.arm[1].sh, WEN.arm[-1].sh]), sleeves = [1, -1].flatMap(s => [...WEN.arm[s].sh.children, ...WEN.arm[s].el.children].filter(m => m !== WEN.arm[s].el && m !== WEN.arm[s].wr));   // sleeves and elbow patches
-  const parts = [...WEN.torso.children.filter(ch => !keep.has(ch)), WEN.head, ...sleeves, ...WEN.hips.children.filter(ch => ch !== WEN.torso)].filter(Boolean);   // and his knees, under the book      // (his sleeves too: from up here they would cover the words)
+  // only his head and body are hidden (they would block the view); his arms run down to his hands and his lap sits under the book.
+  // (just the tops of his upper arms, right at the camera, are tucked away, so they never cover the words)
+  const upper = [1, -1].flatMap(s => WEN.arm[s].sh.children.filter(m => m !== WEN.arm[s].el && !m.isGroup));
+  const parts = [...WEN.torso.children.filter(ch => !keep.has(ch)), WEN.head, ...(SBR.povUpper ? upper : [])].filter(Boolean);   // and his knees, under the book      // (his sleeves too: from up here they would cover the words)
   if (on) { SBR.povWas = new Map(parts.map(ch => [ch, ch.visible])); for (const ch of parts) ch.visible = false; }      // (remembering what was showing: a smock stays hidden)
   else { for (const [ch, v] of SBR.povWas || []) ch.visible = v; SBR.povWas = null; }
 }
