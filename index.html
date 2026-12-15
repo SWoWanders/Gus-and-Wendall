@@ -3785,7 +3785,10 @@ function speechText(text) {
   t = t.replace(/pâté chinois/gi, 'pah-tay sheen-wah');
   t = t.replace(/\b([Bb])rr+\b/g, '$1urr');
   t = t.replace(/\b([Vv])egetable(s?)\b/g, '$1edgtable$2');
-  t = t.replace(/\b([Hh])ooray\b/g, '$1oo-ray');   // two clear parts: hoo-ray   // "vegetable" spelled so every voice says vej-tuh-bull (the voices read the real spelling as "vejirble")   // "Brrr" (cold!) is said "burr", as in burger
+  t = t.replace(/\b([Hh])ooray\b/g, '$1oo-ray');
+  // "lives" as in "he lives here" (rhymes with gives), not "nine lives" (rhymes with hives): the voices guess wrong after a noun
+  t = t.replace(/\b([Ll])ives(?=\s+(?:in|on|at|here|there|with|inside|under|near|by|up|down|beside|behind|over|deep|far|happily|forever|alone|next|and|where)\b)/g, '$1ivs')
+       .replace(/\b(it|he|she|who|that|which|one|music)\s+([Ll])ives\b/gi, (m, a, l) => a + ' ' + l + 'ivs');   // two clear parts: hoo-ray   // "vegetable" spelled so every voice says vej-tuh-bull (the voices read the real spelling as "vejirble")   // "Brrr" (cold!) is said "burr", as in burger
   t = t.replace(/\bMrs\./g, 'Missus').replace(/\bMr\./g, 'Mister').replace(/\bMs\./g, 'Miz').replace(/\bDr\./g, 'Doctor').replace(/\bSt\.(?=\s+[A-Z])/g, 'Saint')
        .replace(/\bJr\./g, 'Junior').replace(/\bSr\./g, 'Senior').replace(/\bProf\./g, 'Professor').replace(/\be\.g\./gi, 'for example').replace(/\bi\.e\./gi, 'that is')
        .replace(/\bvs\./gi, 'versus').replace(/\betc\./gi, 'et cetera');
