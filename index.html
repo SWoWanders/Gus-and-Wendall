@@ -11701,8 +11701,8 @@ function sbCleanup() {
 // DANCING: a cha-cha made by Stephen with his Mimic app (a video of a real dancer, turned into motion for a rigged
 // copy of each puppet). The motion is stored as the direction of each body part over time (spine, upper arms,
 // forearms, thighs, shins, head), so it can drive the show's own puppets directly: every frame, each joint is
-// turned so its part points the same way the dancer's did. Feet are kept on the floor, and the dancer's turns are
-// softened to small swings so the puppets keep facing us.
+// turned so its part points the same way the dancer's did. Feet are kept on the floor; the dancer's steps and
+// spins are kept as they are.
 // ============================================================================
 const DANCE = { data: null, loading: null };
 function loadDance() {
@@ -11732,8 +11732,8 @@ function applyDance(p) {
   if (Dn.stopAt && ease <= 0) { endDance(p); return; }
   const f = Math.min(D.n - 1, t * D.fps), s = p.s, legL = s.thigh + s.shin;
   const i = Math.min(D.n - 2, Math.floor(f)), u = f - i, sw = k => (D.sway[i * 3 + k] + (D.sway[(i + 1) * 3 + k] - D.sway[i * 3 + k]) * u) / 1000;
-  // hips: a little sway side to side and forward/back, and a small swing of the body
-  p.hips.position.x = sw(0) * legL * .6 * ease; p.hips.position.y = sw(1) * legL * .6 * ease; p.hips.rotation.z = sw(2) * .8 * ease;
+  // hips: everything the dancer did, steps across the floor and full turns included (the travel is scaled to the puppet's legs)
+  p.hips.position.x = sw(0) * legL * ease; p.hips.position.y = sw(1) * legL * ease; p.hips.rotation.z = sw(2) * ease;
   p.root.updateWorldMatrix(true, true); const R = p.root.getWorldQuaternion(new THREE.Quaternion()), H = p.hips.getWorldQuaternion(new THREE.Quaternion());
   const W = v => v.applyQuaternion(H);        // a direction in the dancer's own (hips) frame, to world
   const v = new THREE.Vector3();
@@ -11750,7 +11750,7 @@ function applyDance(p) {
     aimJoint(L.hip, _dz, W(danceVec(D, f, th, v)), ease); aimJoint(L.knee, _dz, W(danceVec(D, f, sh, v)), ease);
     L.ankle.quaternion.identity(); L.ankle.updateWorldMatrix(false, true);
     // keep the foot flat-ish on the floor: undo the shin's tilt at the ankle
-    L.knee.getWorldQuaternion(_dq); _dq.invert().multiply(R); L.ankle.quaternion.slerp(_dq, .8); L.ankle.updateWorldMatrix(false, true);
+    L.knee.getWorldQuaternion(_dq); _dq.invert().multiply(H);   // the feet turn with the hips L.ankle.quaternion.slerp(_dq, .8); L.ankle.updateWorldMatrix(false, true);
   }
   // feet on the floor: lift or lower the whole body so the lower foot just touches it
   const fl = p.root.worldToLocal(p.leg[-1].ankle.getWorldPosition(new THREE.Vector3())).z, fr = p.root.worldToLocal(p.leg[1].ankle.getWorldPosition(new THREE.Vector3())).z;
