@@ -3783,7 +3783,8 @@ function speechText(text) {
   t = t.replace(/\b(1[0-2]|[1-9]):([0-5]\d)\b/g, (m, h, mm) => { const n = +mm; return NUM_ONES[+h] + (n === 0 ? " o'clock" : n < 10 ? ' oh ' + NUM_ONES[n] : ' ' + twoDigits(n)); });
   t = sayNames(t);
   t = t.replace(/pâté chinois/gi, 'pah-tay sheen-wah');
-  t = t.replace(/\b([Bb])rr+\b/g, '$1urr');   // "Brrr" (cold!) is said "burr", as in burger
+  t = t.replace(/\b([Bb])rr+\b/g, '$1urr');
+  t = t.replace(/\b([Vv])egetable(s?)\b/g, '$1edgtable$2');   // "vegetable" spelled so every voice says vej-tuh-bull (the voices read the real spelling as "vejirble")   // "Brrr" (cold!) is said "burr", as in burger
   t = t.replace(/\bMrs\./g, 'Missus').replace(/\bMr\./g, 'Mister').replace(/\bMs\./g, 'Miz').replace(/\bDr\./g, 'Doctor').replace(/\bSt\.(?=\s+[A-Z])/g, 'Saint')
        .replace(/\bJr\./g, 'Junior').replace(/\bSr\./g, 'Senior').replace(/\bProf\./g, 'Professor').replace(/\be\.g\./gi, 'for example').replace(/\bi\.e\./gi, 'that is')
        .replace(/\bvs\./gi, 'versus').replace(/\betc\./gi, 'et cetera');
