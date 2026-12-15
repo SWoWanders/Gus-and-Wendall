@@ -3784,7 +3784,8 @@ function speechText(text) {
   t = sayNames(t);
   t = t.replace(/pâté chinois/gi, 'pah-tay sheen-wah');
   t = t.replace(/\b([Bb])rr+\b/g, '$1urr');
-  t = t.replace(/\b([Vv])egetable(s?)\b/g, '$1edgtable$2');   // "vegetable" spelled so every voice says vej-tuh-bull (the voices read the real spelling as "vejirble")   // "Brrr" (cold!) is said "burr", as in burger
+  t = t.replace(/\b([Vv])egetable(s?)\b/g, '$1edgtable$2');
+  t = t.replace(/\b([Hh])ooray\b/g, '$1oo-ray');   // two clear parts: hoo-ray   // "vegetable" spelled so every voice says vej-tuh-bull (the voices read the real spelling as "vejirble")   // "Brrr" (cold!) is said "burr", as in burger
   t = t.replace(/\bMrs\./g, 'Missus').replace(/\bMr\./g, 'Mister').replace(/\bMs\./g, 'Miz').replace(/\bDr\./g, 'Doctor').replace(/\bSt\.(?=\s+[A-Z])/g, 'Saint')
        .replace(/\bJr\./g, 'Junior').replace(/\bSr\./g, 'Senior').replace(/\bProf\./g, 'Professor').replace(/\be\.g\./gi, 'for example').replace(/\bi\.e\./gi, 'that is')
        .replace(/\bvs\./gi, 'versus').replace(/\betc\./gi, 'et cetera');
@@ -13374,6 +13375,9 @@ function songLife(cam) {
     stop() { S.on = false; clearInterval(iv); MIC.leanS = null; for (const p of [WEN, GUS]) { p.relax = 0; p.look = cam.clone(); } } };
 }
 async function singSong(song) {
+  // the song is always sung seated on the couch, side by side and facing forward: Wendell on the left, Gus on the right
+  if (!(WEN.posture === 'sit' && GUS.posture === 'sit' && WEN.pos().y < GUS.pos().y && Math.abs(WEN.pos().x - 1.62) < .15 && Math.abs(GUS.pos().x - 1.62) < .15)) await emptyHandsToCouch().catch(() => {});
+  if (WEN.posture !== 'sit' || GUS.posture !== 'sit') { couchStand(); WEN.sit(1.62, 1.6, Math.PI / 2, .55); GUS.sit(1.62, 2.4, Math.PI / 2, .55); }
   SHOW.singing = true; try { return await singSongInner(...arguments); } finally { SHOW.singing = false; }
 }
 async function singSongInner(song) {
@@ -14960,10 +14964,13 @@ const isNightTime = () => { const h = ottawaNow().hf; return h >= 21.5 || h < 7;
 const isWakeTime = () => { const h = ottawaNow().hf; return h >= 7 && h < 20.75; };       // the only time the morning routine may run
 
 // ============================================================================
-// EPISODES: every episode is about 22 minutes. It opens on the couch with a chat they make up themselves,
-// plays one storyline or sketch picked at random from the roster (never repeated in the same Ottawa day),
-// grows with improvised beats, and ends back on the couch, ready for the next one (or off to bed).
-// Every 3 episodes comes Puttering Time (chess, ukuleles, the Art Corner), also about 22 minutes.
+// EPISODES: one trip from the couch and back again (the full running order is set out above runEpisode):
+// the title and a short couch chat, story A, one Puttering Time activity, story B, then the end-of-episode song
+// sung seated on the couch (Wendell on the left, Gus on the right). Stories come from the premade pools, picked
+// at random and never repeated in the same Ottawa day; when they run out, that slot becomes another Puttering
+// activity. Mealtime skits (8 am, noon, 5:30 pm) and Television Time (4 pm) slot in between the parts; they
+// never get a song of their own. There are no AI writers now, so an episode lasts as long as its parts take
+// (the 22-minute "grow with improvised beats" code below only ever ran with writers online).
 // ============================================================================
 const EP_MS = 22 * 60e3;
 const ottawaDay = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Toronto' });
@@ -15084,8 +15091,10 @@ async function afterStoryActivity(st) {
 }
 // ============================================================================
 // AN EPISODE (Stephen's running order):
-//  1. seated on the couch   2. a short chat   3. story A   4. Puttering Time (one activity)
-//  5. story B   6. a rhyming song about everything so far (the day's not done!)
+//  1. seated on the couch, with the title   2. a short chat   3. story A   4. Puttering Time (one activity)
+//  5. story B   6. a rhyming song about everything so far, sung seated on the couch (the day's not done!)
+//  Mealtime skits and Television Time slot in between parts when it is their time of day.
+//  The song is the only recap song, and only after a whole episode: a story or a puttering, then the rest.
 //  then: hands emptied (everything back in its place), back to the couch, sit down. The next episode starts from there.
 // Stories are written by the AI writers inside the guardrails; with no writers, the premade scripts play exactly as written.
 // No story or script repeats in the same Ottawa day: when they run out, that slot becomes another Puttering activity.
@@ -15173,7 +15182,7 @@ async function mealIfDue(parts) {
   markDone('meal:' + m.key);
   const pool = SCRIPTS.filter(s => s.meal === m.key), last = (MEM.lastMeal || {})[m.key], pick = pickR(pool.filter(s => s.id !== last).length ? pool.filter(s => s.id !== last) : pool);
   MEM.lastMeal = { ...(MEM.lastMeal || {}), [m.key]: pick.id }; saveMem();
-  const st = scriptPlan(pick.id, true); if (!st) return false; diag(`Mealtime: "${pick.title}"`);
+  const st = scriptPlan(pick.id, true); if (!st) return false; st.noSong = true; st.isMeal = true; diag(`Mealtime: "${pick.title}"`);
   await emptyHandsToCouch().catch(() => {}); couchStand(); await runStoryline(st); if (!st.cut && parts) parts.push({ st }); return true;
 }
 async function runEpisode() {
@@ -15210,7 +15219,8 @@ async function runEpisode() {
     else { const k = await puttering(parts.filter(x => x.act).map(x => x.act)); if (k) parts.push({ act: k }); }
   }
   // 6: the song about all of it, sung from the couch
-  if (SHOW.mode === 'day' && parts.length && store.get('song', 'on') === 'on' && ottawaNow().hf < 20.75) {
+  const main = parts.filter(x => !(x.st && x.st.isMeal)).length;     // story A, Puttering Time, story B (mealtimes don't count)
+  if (SHOW.mode === 'day' && main >= 2 && store.get('song', 'on') === 'on' && ottawaNow().hf < 20.75) {
     const songP = writeDaySong(parts).catch(() => templateDaySong(parts));
     await emptyHandsToCouch();
     try { const song = await waitWithBusiness(songP, 25000); await singSong(song || templateDaySong(parts)); } catch (e) { diag('Song skipped: ' + e.message); }
@@ -15220,7 +15230,7 @@ async function runEpisode() {
   saveMem();
   diag(`Episode finished after ${Math.round((Date.now() - t0) / 60000)} min: ${parts.map(x => x.st ? x.st.title : ACTS[x.act][0]).join(', ')}`);
 }
-// ---- Puttering Time: their own time to potter about, about 22 minutes ----
+// ---- Puttering Time: one activity in the middle of every episode (chess, ukuleles, Art Corner, Map Time, Reading Time...) ----
 function putterCleanup() {
   standsHome(); try { resetBinders(); } catch {}
   // if an art session was cut short: smocks back on their hooks, tools back on the cart
