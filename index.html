@@ -2383,6 +2383,15 @@ class Puppet {
     const jaw = hemiMesh(s.jawR, skin, true); jaw.scale.set(...s.jawScale); jaw.position.y = -backY; this.jawPivot.add(jaw);
     const jplate = meshOf(new THREE.CircleGeometry(s.jawR * .92, 28), M.MouthDark); jplate.scale.set(s.jawScale[0], s.jawScale[1], 1); jplate.position.set(0, -backY, .002); this.jawPivot.add(jplate);
     { const lip = meshOf(new THREE.RingGeometry(s.jawR * .88, s.jawR * 1.025, 48, 1, -Math.PI / 2 - 2.1, 4.2), M.Lip || (M.Lip = new THREE.MeshStandardMaterial({ color: '#C2303A', roughness: .92, side: THREE.DoubleSide }))); lip.scale.set(s.jawScale[0], s.jawScale[1], 1); lip.position.set(0, -backY, .0004); this.jawPivot.add(lip); }
+    // the inside of the mouth: a dark "bag" joining the edge of the roof to the edge of the jaw, so with the mouth open you
+    // see only the dark inside of the mouth from any side, never the body behind (it is reshaped as the jaw moves)
+    { const N = 40, rx = Math.min(s.headR * s.headScale[0], s.jawR * s.jawScale[0]) * .9, ry = Math.min(s.headR * s.headScale[1], s.jawR * s.jawScale[1]) * .9;
+      const pos = new Float32Array(N * 2 * 3), idx = [];
+      for (let i = 0; i < N; i++) { const a = i / N * Math.PI * 2; pos[i * 3] = pos[(N + i) * 3] = Math.cos(a) * rx; pos[i * 3 + 1] = pos[(N + i) * 3 + 1] = Math.sin(a) * ry; }
+      for (let i = 0; i < N; i++) { const j = (i + 1) % N; idx.push(i, j, N + i, j, N + j, N + i); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+      const bag = new THREE.Mesh(g, M.MouthBag || (M.MouthBag = new THREE.MeshBasicMaterial({ color: '#1a0508', side: THREE.DoubleSide })));
+      bag.frustumCulled = false; bag.castShadow = bag.receiveShadow = false; this.head.add(bag); this.mouthBag = { g, N, backY, ry, ang: -1 }; }
     // one smooth, flat oval tongue lying on the floor of the mouth
     const tongue = meshOf(new THREE.CircleGeometry(s.jawR * .45, 40), M.Tongue); tongue.scale.set(1, .85, 1); tongue.position.set(0, -backY - s.jawR * .25, .004); tongue.receiveShadow = tongue.castShadow = false; this.jawPivot.add(tongue);
     // eyes
@@ -2559,6 +2568,9 @@ class Puppet {
     // Gus's jaw stops before the top of his tummy could show inside his mouth: less room when his head is nodded down or tipped sideways
     const jawLim = s.jawMax ? Math.max(.12, s.jawMax - Math.max(0, hx) * 1.15 - Math.abs(C.headY) * .7) : .7;
     this.jawPivot.rotation.x = clamp(C.jaw + talk * .55, 0, jawLim);
+    { const B = this.mouthBag, th = this.jawPivot.rotation.x; if (B && Math.abs(th - B.ang) > .002) { B.ang = th; const P = B.g.attributes.position.array, c = Math.cos(th), sn = Math.sin(th);
+        for (let i = 0; i < B.N; i++) { const k = (B.N + i) * 3, y = P[i * 3 + 1] - B.backY; P[k + 1] = B.backY + y * c; P[k + 2] = y * sn + .001; }
+        B.g.attributes.position.needsUpdate = true; } }
     this.head.rotation.set(hx, C.headY, C.headZ);
     
     for (const side of [-1, 1]) {
