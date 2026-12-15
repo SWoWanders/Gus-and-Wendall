@@ -2696,6 +2696,11 @@ class Puppet {
     const cu = .15 + (R.grip || 0) * .45, ix = R.side === 1 ? 0 : 3;
     // pointing: the index finger straight out, the others and the thumb curled in
     A.fingers.forEach(([f1, f2], i) => { const c = R.point ? (i === ix ? .02 : 1.25) : cu; f1.rotation.x = -c * 1.1; f2.rotation.x = -c * 1.2; }); A.thumb.rotation.x = -(R.point ? 1 : cu) * 1.4;
+    // a palm that should face a certain way (flat on a page, say): the hand rolls on the wrist to face it
+    if (R.palm) { const pn = _hv1, tw0 = A.hand.rotation.z; let best = tw0, bd = -2;
+      for (let i = 0; i < 24; i++) { const tw = -Math.PI + i * Math.PI / 12; A.hand.rotation.z = tw; A.hand.updateWorldMatrix(false, false); pn.set(0, -1, 0).transformDirection(A.hand.matrixWorld); const d = pn.dot(R.palm); if (d > bd) { bd = d; best = tw; } }
+      for (const st of [.13, .06, .03]) for (const sg of [1, -1]) { A.hand.rotation.z = best + sg * st; A.hand.updateWorldMatrix(false, false); pn.set(0, -1, 0).transformDirection(A.hand.matrixWorld); const d = pn.dot(R.palm); if (d > bd) { bd = d; best += sg * st; } }
+      A.hand.rotation.z = tw0 + (best - tw0) * k; A.twist = A.hand.rotation.z; A.hand.updateWorldMatrix(false, true); }
   }
   // the strumming arm: the hand brushes the strings where the neck meets the body, with the elbow out in front and to the side,
   // resting on the top of the ukulele like a real player (never tucked back behind the body)
@@ -11382,7 +11387,9 @@ function sbHands() {
   for (const side of [1, -1]) {
     const h = SBR.hand[side]; if (!h) continue; const k = side === 1 ? 'reach' : 'reach2', pt = typeof h === 'function' ? h() : h;
     const w = SBR.rig.localToWorld(pt.clone()), inward = pt.x > 0 ? -1 : 1, want = SBR.rig.localToWorld(V(inward, .15, -.7).add(V(0, 0, 0))).sub(SBR.rig.localToWorld(V(0, 0, 0))).normalize();
-    if (!WEN[k] || !WEN[k].on) WEN[k] = { side, on: true, grip: .7, target: w, lean: .08, want, wantW: .0015, elbowOut: .02, elbowMax: .055, elbowW: 10 }; else Object.assign(WEN[k], { lean: .08, want, wantW: .0015, elbowOut: .02, elbowMax: .055, elbowW: 10 }), WEN[k].target.copy(w);
+    // on the open pages: palm flat down on the paper, fingers nearly straight (closed, the hands grip the sides as before)
+    const flat = typeof h === 'function', palm = flat ? SBR.rig.localToWorld(V(0, 0, -1)).sub(SBR.rig.localToWorld(V(0, 0, 0))).normalize() : null;
+    if (!WEN[k] || !WEN[k].on) WEN[k] = { side, on: true, grip: flat ? .05 : .7, palm, target: w, lean: .08, want, wantW: .0015, elbowOut: .02, elbowMax: .055, elbowW: 10 }; else Object.assign(WEN[k], { lean: .08, want, wantW: .0015, elbowOut: .02, elbowMax: .055, elbowW: 10, palm, grip: flat ? .05 : .7 }), WEN[k].target.copy(w);
   }
 }
 const sbHoldL = () => V(-SBR.W + .012, -.035, SBR.tl + .005);
