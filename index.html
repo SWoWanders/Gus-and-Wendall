@@ -13487,9 +13487,8 @@ async function runStoryline(st) {
   let extras = 0;
   for (let b = 0; b < st.beats.length; b++) {
     if (SHOW.mode !== 'day') break;
-    // grow the episode toward 22 minutes: before the ending beats, insert related improvised beats while there is time
-    const ending = st.roles ? ['turn', 'resolution', 'button'].includes(st.roles[b]) : b >= st.beats.length - 2;
-    if (ending && st.src !== 'script' && aiReady() && st.epStart && Date.now() - st.epStart < EP_MS * .74 && extras < 30) {
+    // (no growing an episode toward a set length any more: timings come later)
+    if (false) {
       const xb = { ...EXTRA_BEATS[(extras + (st.title || '').length) % EXTRA_BEATS.length], improv: true }; xb.lead = xb.lead || (extras % 2 ? 'Wendell' : 'Gus');
       st.beats.splice(b, 0, xb); if (st.roles) st.roles.splice(b, 0, 'extra'); extras++;
       next = writeBeat(st, b, SHOW.history.slice()).catch(() => null);
@@ -14969,10 +14968,9 @@ const isWakeTime = () => { const h = ottawaNow().hf; return h >= 7 && h < 20.75;
 // sung seated on the couch (Wendell on the left, Gus on the right). Stories come from the premade pools, picked
 // at random and never repeated in the same Ottawa day; when they run out, that slot becomes another Puttering
 // activity. Mealtime skits (8 am, noon, 5:30 pm) and Television Time (4 pm) slot in between the parts; they
-// never get a song of their own. There are no AI writers now, so an episode lasts as long as its parts take
-// (the 22-minute "grow with improvised beats" code below only ever ran with writers online).
+// never get a song of their own. An episode lasts as long as its parts take: there is no set length for now
+// (timings will be worked out later, once the show's other problems are ironed out).
 // ============================================================================
-const EP_MS = 22 * 60e3;
 const ottawaDay = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Toronto' });
 function rosterAll() {
   const scripted = new Set(SCRIPTS.map(s => s.premise).filter(Boolean));
@@ -15052,7 +15050,7 @@ async function openingChat(r) {
   for (const raw of lines.slice(0, 9)) { if (SHOW.mode !== 'day') break; const L = guardLine(raw, null); if (L) await performLine(L); }
   S.couchChat = lines.map(l => `${l.who}: ${l.say}`).slice(0, 8);
 }
-async function closingChat(st, untilMs) {
+async function closingChat(st) {
   const base = [['Wendell', pickR(['Well. That was quite a day.', 'What an adventure, without even leaving the flat.', 'I think we did rather well.'])], ['Gus', pickR(['The best kind of day!', 'Can we do it again tomorrow?', 'I learned something. I think.'])]];
   let lines = null;
   if (aiReady()) { try { lines = parseLines(await ai(MIND.writers, [{ role: 'system', content: `${CONTINUITY}\nWendell and Gus are back on their couch after an episode of their gentle puppet show. They sum up how it went in their own way, warmly and briefly, maybe with a callback.\n${SHEET.Wendell}\n${SHEET.Gus}\n${RULES}\nFORMAT:\nW: ...\nG: ...` }, { role: 'user', content: `The episode was: "${st.title}" (${st.lesson}). Recent lines:\n${SHOW.history.slice(-6).join('\n')}\nWrite 3 to 5 short lines.` }], 160, .9)); } catch (e) { } }
@@ -15063,14 +15061,6 @@ async function closingChat(st, untilMs) {
     lines.forEach(l => l.scripted = true);
   }
   for (const raw of lines.slice(0, 6)) { const L = guardLine(raw, null); if (L) await performLine(L); }
-  // if there is time left, a little more relaxed couch talk (improvised) until the 22 minutes are up
-  let n = 0;
-  while (Date.now() < untilMs - 20000 && SHOW.mode === 'day' && n++ < 6) {
-    const beat = { goal: 'COUCH: a relaxed little couch chat after the episode. Listen and build on the last line; one small, funny observation; keep it calm.', lead: n % 2 ? 'Gus' : 'Wendell', improv: true };
-    const tmp = { ...st, beats: [beat] }; let ls = null; try { ls = await withTimeout(writeBeat(tmp, 0, SHOW.history.slice()), 25000); } catch (e) { ls = null; }
-    if (!ls || !ls.length) { await sleep(Math.min(20000, untilMs - Date.now())); break; }
-    for (const raw of ls.slice(0, 4)) { const L = guardLine(raw, null); if (L) await performLine(L); }
-  }
 }
 // with no writer online, the rest of an episode is a real activity (chess, ukuleles or art) that follows on from the story
 const AFTER_ACT = {
@@ -15186,7 +15176,7 @@ async function mealIfDue(parts) {
   await emptyHandsToCouch().catch(() => {}); couchStand(); await runStoryline(st); if (!st.cut && parts) parts.push({ st }); return true;
 }
 async function runEpisode() {
-  const t0 = Date.now(); SHOW.epStart = t0; SHOW.epEnd = t0 + EP_MS;
+  const t0 = Date.now(); SHOW.epStart = t0;
   const late = () => SHOW.mode !== 'day' || ottawaNow().hf >= 20.6;
   const rA = pickFromRoster();
   diag(`Episode: ${rA ? `"${rA.title}" (${rA.kind})` : 'no fresh stories left today'}, ${MEM.epUsed.ids.length} of ${rosterAll().length} stories used today`);
@@ -15256,7 +15246,7 @@ async function putterChat(beats = 1) {
 }
 async function putteringTime() {
   await settleActs();
-  const t0 = Date.now(), end = t0 + EP_MS; FREE.since = 0; FREE.count = (FREE.count || 0) + 1;
+  FREE.since = 0; FREE.count = (FREE.count || 0) + 1;
   diag('Puttering Time');
   await couchSit();
   await performLine({ who: 'Gus', say: pickR(['Puttering Time!', "It's Puttering Time, Wendell!", 'Ahh. Puttering Time.']), e: 'excited' });
@@ -15268,12 +15258,12 @@ async function putteringTime() {
   const pick = [...fresh, ...rest].slice(0, Math.random() < .45 ? 1 : 2); MEM.lastPutter = pick.map(a => a[0]); saveMem();
   diag('Puttering Time: ' + MEM.lastPutter.join(' and ') + ', with chatting');
   for (let i = 0; i < pick.length; i++) {
-    if (Date.now() > end - 5 * 60e3 || SHOW.mode !== 'day') break;
+    if (SHOW.mode !== 'day') break;
     try { await pick[i][1](); } catch (e) { diag('Puttering: ' + e.message); }
     putterCleanup();
-    if (i < pick.length - 1 && Date.now() < end - 6 * 60e3) await putterChat(2);
+    if (i < pick.length - 1) await putterChat(2);
   }
-  if (SHOW.mode === 'day' && ottawaNow().hf < 20.75) { await couchSit(); await closingChat({ title: 'Puttering Time', lesson: 'enjoying a quiet time together', premise: 'Puttering Time', beats: [] }, end); }
+  if (SHOW.mode === 'day' && ottawaNow().hf < 20.75) { await couchSit(); await closingChat({ title: 'Puttering Time', lesson: 'enjoying a quiet time together', premise: 'Puttering Time', beats: [] }); }
 }
 // WATCHDOG: if nothing happens on screen for a while (no talking, walking or playing), something is waiting on a
 // thing that will never come. First it gives every walk a nudge; if they are still frozen, it drops that episode
