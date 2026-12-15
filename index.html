@@ -2570,7 +2570,7 @@ class Puppet {
       for (const [f1, f2] of A.fingers) { f1.rotation.x = -cu * 1.2; f2.rotation.x = -cu * 1.3; }
       A.thumb.rotation.x = -cu * .8;
       { const busy = this.holding[side] || this.gest || this.ukePlay || this.posture === 'lie' || [this.reach, this.reach2].some(R => R && R.on && (R.side || 1) === side);
-        A.twist += ((busy ? 0 : side * Math.PI / 2) - A.twist) * Math.min(1, dt * 6); A.hand.rotation.z = A.twist; }
+        A.twist += ((busy ? 0 : -side * Math.PI / 2) - A.twist) * Math.min(1, dt * 6); A.hand.rotation.z = A.twist; }
       L.hip.rotation.x = C['hipX' + side]; L.knee.rotation.x = C['knX' + side]; L.ankle.rotation.x = this.posture === 'sit' && this.fit && this.fit.anX !== undefined ? this.fit.anX : -C['hipX' + side] * .3;
     }
     // eyes: blink + brows + pupils toward look
