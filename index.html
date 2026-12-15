@@ -13507,7 +13507,7 @@ async function runStoryline(st) {
     }
     const prevForNext = SHOW.history.concat(lines.map(l => `${l.who}: ${l.say}`));
     if (b + 1 < st.beats.length) next = writeBeat(st, b + 1, prevForNext).catch(() => null);
-    if (b === st.beats.length - 1 && !st.songP && !st.noSong) st.songP = writeSong(st).catch(() => templateSong(st));
+    if (b === st.beats.length - 1 && !st.songP && st.withSong) st.songP = writeSong(st).catch(() => templateSong(st));
     KOKO.prefetch(lines);                     // Kokoro makes the beat's lines ahead, so there is no pause between them
     for (const raw of lines) {
       await handleChat();
@@ -13527,7 +13527,8 @@ async function runStoryline(st) {
     if (SHOW.planter) await leavePlanter();
   }
   if (REF.fridgeTarget) REF.fridgeTarget = 0;
-  if (SHOW.mode === 'day' && !st.cut && !st.noSong && store.get('song', 'on') === 'on') { try { const song = await waitWithBusiness(st.songP || writeSong(st), 20000); await singSong(song || templateSong(st)); } catch (e) { diag('Song skipped: ' + e.message); songBacking(false); } }
+  if (SHOW.mode === 'day' && !st.cut && st.withSong && store.get('song', 'on') === 'on') {   // (stories and skits never end in a song of their own: only a whole episode does)
+     try { const song = await waitWithBusiness(st.songP || writeSong(st), 20000); await singSong(song || templateSong(st)); } catch (e) { diag('Song skipped: ' + e.message); songBacking(false); } }
   if (st.planterUsed || st.element === 'planter') MEM.journal.push({ t: Date.now(), note: `Big Gus visited about "${st.title}".` });
   saveMem();
 }
