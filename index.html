@@ -2575,6 +2575,7 @@ class Puppet {
         A.twist += ((busy ? 0 : -side * Math.PI / 2) - A.twist) * Math.min(1, dt * 6); A.hand.rotation.z = A.twist; }
       L.hip.rotation.x = C['hipX' + side]; L.knee.rotation.x = C['knX' + side]; L.ankle.rotation.x = this.posture === 'sit' && this.fit && this.fit.anX !== undefined ? this.fit.anX : -C['hipX' + side] * .3;
     }
+    if (this.dance) applyDance(this);          // dancing (dance.js): the dance takes over the body
     // eyes: blink + brows + pupils toward look
     this.blinkT -= dt; if (this.blinkT < 0) { this.blink = .15; this.blinkT = 2.5 + Math.random() * 4; }
     if (this.blink > 0) this.blink -= dt;
@@ -11696,6 +11697,101 @@ function sbCleanup() {
   for (const p of [WEN, GUS]) { if (p.reach2 && p.reach2.point) p.reach2.on = false; }
   if (WEN.posture === 'sit' && Math.hypot(WEN.pos().x - SBR.chair.x, WEN.pos().y - SBR.chair.y) < .5) WEN.stand();
 }
+// ============================================================================
+// DANCING: a cha-cha made by Stephen with his Mimic app (a video of a real dancer, turned into motion for a rigged
+// copy of each puppet). The motion is stored as the direction of each body part over time (spine, upper arms,
+// forearms, thighs, shins, head), so it can drive the show's own puppets directly: every frame, each joint is
+// turned so its part points the same way the dancer's did. Feet are kept on the floor, and the dancer's turns are
+// softened to small swings so the puppets keep facing us.
+// ============================================================================
+const DANCE = { data: null, loading: null };
+function loadDance() {
+  if (DANCE.data) return Promise.resolve(DANCE.data);
+  return DANCE.loading || (DANCE.loading = fetch('dance/chacha.json').then(r => r.json()).then(j => {
+    const b = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+    const dirs = new Int8Array(b(j.dirs).buffer), sway = new Int16Array(b(j.sway).buffer);
+    DANCE.data = { fps: j.fps, n: j.n, nd: j.nd, dirs, sway, dur: j.n / j.fps }; return DANCE.data;
+  }));
+}
+const _dv = new THREE.Vector3(), _dq = new THREE.Quaternion(), _dq2 = new THREE.Quaternion(), _dm = new THREE.Matrix4(), _dz = new THREE.Vector3(0, 0, -1), _dzu = new THREE.Vector3(0, 0, 1);
+function danceVec(D, f, k, out) {   // part k's direction at (fractional) frame f, in the puppet's own frame (x right, y forward, z up)
+  const i = Math.min(D.n - 2, Math.max(0, Math.floor(f))), u = Math.min(1, Math.max(0, f - i)), a = i * D.nd + k * 3, b = a + D.nd;
+  out.set(D.dirs[a] + (D.dirs[b] - D.dirs[a]) * u, D.dirs[a + 1] + (D.dirs[b + 1] - D.dirs[a + 1]) * u, D.dirs[a + 2] + (D.dirs[b + 2] - D.dirs[a + 2]) * u);
+  return out.lengthSq() > 1 ? out.normalize() : out.set(0, 0, -1);
+}
+// turn joint J so that its part (lying along `rest` in J's own frame) points along world direction w
+function aimJoint(J, rest, w, k = 1) {
+  J.parent.getWorldQuaternion(_dq); const d = _dv.copy(w).applyQuaternion(_dq.invert());
+  _dq2.setFromUnitVectors(rest, d); if (k < 1) J.quaternion.slerp(_dq2, k); else J.quaternion.copy(_dq2); J.updateWorldMatrix(false, true);
+}
+// called from the puppet's update, after its ordinary pose: while dancing, the dance takes over the body
+function applyDance(p) {
+  const D = DANCE.data, Dn = p.dance; if (!D || !Dn) return;
+  const t = (performance.now() - Dn.t0) / 1000; Dn.t = t;
+  const ease = Math.min(1, t / 1.2) * (Dn.stopAt ? Math.max(0, 1 - (performance.now() - Dn.stopAt) / 900) : 1);      // eases in, and back out at the end
+  if (Dn.stopAt && ease <= 0) { endDance(p); return; }
+  const f = Math.min(D.n - 1, t * D.fps), s = p.s, legL = s.thigh + s.shin;
+  const i = Math.min(D.n - 2, Math.floor(f)), u = f - i, sw = k => (D.sway[i * 3 + k] + (D.sway[(i + 1) * 3 + k] - D.sway[i * 3 + k]) * u) / 1000;
+  // hips: a little sway side to side and forward/back, and a small swing of the body
+  p.hips.position.x = sw(0) * legL * .6 * ease; p.hips.position.y = sw(1) * legL * .6 * ease; p.hips.rotation.z = sw(2) * .8 * ease;
+  p.root.updateWorldMatrix(true, true); const R = p.root.getWorldQuaternion(new THREE.Quaternion()), H = p.hips.getWorldQuaternion(new THREE.Quaternion());
+  const W = v => v.applyQuaternion(H);        // a direction in the dancer's own (hips) frame, to world
+  const v = new THREE.Vector3();
+  aimJoint(p.torso, _dzu, W(danceVec(D, f, 0, v)), ease);
+  // the head: facing where the dancer's head faced, but only partly (big puppet heads look best moving a little)
+  { const fw = W(danceVec(D, f, 9, new THREE.Vector3())), up = W(danceVec(D, f, 10, new THREE.Vector3()));
+    p.head.parent.getWorldQuaternion(_dq); _dq.invert(); fw.applyQuaternion(_dq); up.applyQuaternion(_dq);
+    const x = new THREE.Vector3().crossVectors(fw, up).normalize(), z = new THREE.Vector3().crossVectors(x, fw).normalize();
+    _dm.makeBasis(x, fw, z); _dq2.setFromRotationMatrix(_dm); p.head.quaternion.slerp(_dq2, .45 * ease); }
+  // arms (the dancer's left is the puppet's side -1) and legs
+  for (const [side, up, fo, th, sh] of [[-1, 1, 2, 5, 6], [1, 3, 4, 7, 8]]) {
+    const A = p.arm[side], L = p.leg[side];
+    aimJoint(A.sh, _dz, W(danceVec(D, f, up, v)), ease); aimJoint(A.el, _dz, W(danceVec(D, f, fo, v)), ease);
+    aimJoint(L.hip, _dz, W(danceVec(D, f, th, v)), ease); aimJoint(L.knee, _dz, W(danceVec(D, f, sh, v)), ease);
+    L.ankle.quaternion.identity(); L.ankle.updateWorldMatrix(false, true);
+    // keep the foot flat-ish on the floor: undo the shin's tilt at the ankle
+    L.knee.getWorldQuaternion(_dq); _dq.invert().multiply(R); L.ankle.quaternion.slerp(_dq, .8); L.ankle.updateWorldMatrix(false, true);
+  }
+  // feet on the floor: lift or lower the whole body so the lower foot just touches it
+  const fl = p.root.worldToLocal(p.leg[-1].ankle.getWorldPosition(new THREE.Vector3())).z, fr = p.root.worldToLocal(p.leg[1].ankle.getWorldPosition(new THREE.Vector3())).z;
+  if (Dn.ankle0 == null) Dn.ankle0 = Math.min(fl, fr) - (p.hips.position.z - s.hipH);
+  p.hips.position.z += (Dn.ankle0 - Math.min(fl, fr)) * ease;
+}
+function startDance(p, delay = 0) {
+  return loadDance().then(() => { p.dance = { t0: performance.now() + delay * 1000, stopAt: 0, ankle0: null }; p.look = null; });
+}
+function stopDance(p) { if (p.dance && !p.dance.stopAt) p.dance.stopAt = performance.now(); }
+function endDance(p) {
+  p.dance = null; p.hips.position.x = p.hips.position.y = 0; p.hips.rotation.set(0, 0, 0);
+  for (const side of [-1, 1]) { const A = p.arm[side], L = p.leg[side]; A.sh.rotation.set(0, 0, 0); A.el.rotation.set(0, 0, 0); L.hip.rotation.set(0, 0, 0); L.knee.rotation.set(0, 0, 0); L.ankle.rotation.set(0, 0, 0); }
+  p.torso.rotation.set(0, 0, 0); p.head.rotation.set(0, 0, 0);
+}
+
+// the dance floor: the open boards between the kitchen stools and the TV, near the bedroom door (Stephen marked the spots)
+const DANCE_SPOTS = { Wendell: [2.85, 3.55], Gus: [3.5, 3.0] }, DANCE_CAM = [[2.2, .95, 1.55], [3.2, 3.2, .62]];
+async function danceFloor() {
+  loadDance().catch(() => {});
+  await Promise.all([WEN, GUS].map(async p => { await putAwayHeld(p); if (p.posture !== 'stand') p.stand(); await goTo(p, 'hub'); await p.walkPath([DANCE_SPOTS[p.name]]); }));
+  for (const p of [WEN, GUS]) p.faceToward(DANCE_CAM[0][0], DANCE_CAM[0][1]);
+  if (store.get('cam', 'director') === 'director') { SHOW.camLock = true; DIRECTOR.set(V(...DANCE_CAM[0]), V(...DANCE_CAM[1]), false); }
+  await sleep(700);
+}
+// Wendell starts; Gus watches his feet for a moment and joins in. They stop when the record does.
+async function danceToTheEnd() {
+  try { await loadDance(); } catch { return; }
+  for (const p of [WEN, GUS]) p.faceToward(DANCE_CAM[0][0], DANCE_CAM[0][1]);
+  if (store.get('cam', 'director') === 'director') { SHOW.camLock = true; DIRECTOR.set(V(...DANCE_CAM[0]), V(...DANCE_CAM[1]), false); }
+  startDance(WEN, 0); GUS.look = WEN; setTimeout(() => { if (SHOW.dancing) startDance(GUS, 0); }, 3200);
+  SHOW.dancing = true; const el = REAL.el, t0 = performance.now();
+  // until the music ends (or stops), or the dance runs out, whichever is first
+  while (SHOW.dancing && performance.now() - t0 < DANCE.data.dur * 1000 - 1500) {
+    if (!el || el.paused || el.ended || !(MUSIC.playing && MUSIC.playing.real)) break;
+    await sleep(100);
+  }
+  SHOW.dancing = false; stopDance(WEN); stopDance(GUS);
+  await sleep(1000); for (const p of [WEN, GUS]) { if (p.dance) endDance(p); p.faceToward(DANCE_CAM[0][0], DANCE_CAM[0][1]); }
+  GUS.look = WEN; await sleep(600); SHOW.camLock = false;
+}
 
 // ============================================================================
 // THE SHOW — characters, writers' room, guardrails, director
@@ -12076,8 +12172,10 @@ const SCRIPTS = [
     S('Gus', 'So it plays the same little bit, over and over.', 'thinking'), S('Wendell', 'Exactly. Let us look. Hold it by the edges, never on the shiny part.', 'nod'),
     S('Gus', 'There! A tiny fluffy bit of dust.', 'point', null, 'happy'), S('Wendell', 'A soft brush, round and round, the way the groove goes.', 'nod'),
     S('Gus', 'And now we put it back in its sleeve, so the dust stays out.', 'nod'), S('Wendell', 'You remembered. Let us try again, from the very beginning.', 'conduct', 'play_j3', 'happy'),
-    S('Gus', 'No more bop bop bop. Just bop.', 'nod', null, 'happy'), S('Wendell', 'Smooth as butter.', 'conduct', null, 'happy'),
-    S('Gus', 'Still. I think we should have more toast. Just in case.', 'shrug', null, 'silly'), S('Wendell', 'Fine. Just in case.', 'nod', null, 'happy')] },
+    S('Gus', 'No more bop bop bop. Just bop.', 'nod', null, 'happy'), S('Wendell', 'Smooth as butter. And this is music for dancing. Come along, Gus!', 'wave', null, 'happy'),
+    S('Gus', 'Here? Right in the middle of the living room?', 'double_take', 'dance_floor', 'surprised'), S('Wendell', 'Right here. Watch my feet, and then join in!', 'point', null, 'happy'),
+    S('Gus', 'Phew! That was so much fun!', null, 'dance_go', 'excited'), S('Wendell', 'It certainly was. A little dancing is good for everybody.', 'nod', null, 'happy'),
+    S('Gus', 'Wendell, I did not know you could salsa dance!', 'point', null, 'excited')] },
   { id: 'beanie', title: 'Where Is My Toque?', premise: "Gus's toque goes missing", lesson: 'tidying up together', element: 'fridge', prop: 'cheese', lines: [
     S('Gus', 'Wendell! My toque! It is gone!', 'double_take', 'beanie_off', 'worried'), S('Wendell', 'Your head does look rather chilly.', 'thinking', null, 'surprised'),
     S('Gus', 'I always wear it. Always! Where did it go?', 'shrug', null, 'sad'), S('Wendell', 'Let us think. Where were you last?', 'thinking'),
@@ -12836,6 +12934,10 @@ async function doAction(p, act) {
       await sleep(800); return;
     }
     case 'tv': { const show = ['plinth', 'kaboom', 'news', 'off'].includes(arg) ? arg : 'plinth'; p.play('point'); SFX.click(); if (show !== 'off' && MUSIC.playing && MUSIC.playing.kind === 'jazz') stopMusic(); TVS.show = show; TVS.t0 = clock.elapsedTime; used('tv'); if (show === 'kaboom') setTimeout(SFX.boom, 1500); await sleep(400); return; }
+    case 'dance': {                 // the dance floor (dance.js): "dance_floor" walks them there, "dance_go" dances until the record ends
+      if (arg === 'floor') return danceFloor();
+      return danceToTheEnd();
+    }
     case 'play': {
       // the careful way, every time: from the shelf, out of the sleeves, onto the platter, start, cue, needle down
       await putAwayHeld(p); await goTo(p, 'records'); used('records');
@@ -13287,7 +13389,7 @@ async function performLine(L) {
   SHOW.recentSay = [...(SHOW.recentSay || []).slice(-3), L.say || ''];
   KOKO.prefetch([L]);                 // start making the voice now, while any walking or action before the line happens
   const actor = p || (famIdx >= 0 && L.a ? GUS : null);      // a Thimblewhistle's line can move a prop too (Gus does the walking)
-  if (L.a && actor) { try { await withTimeout(trackAct(doAction(actor, L.a)), /^(holst|lair)_/.test(L.a) ? 900000 : /^(play|stop|sb|tea|bath|letter|chart|map)_/.test(L.a) ? 300000 : 25000); } catch (e) { diag(`Action ${L.a} failed: ${e.message}`); } }
+  if (L.a && actor) { try { await withTimeout(trackAct(doAction(actor, L.a)), /^(holst|lair)_/.test(L.a) ? 900000 : /^(play|stop|sb|tea|bath|letter|chart|map|dance)_/.test(L.a) ? 300000 : 25000); } catch (e) { diag(`Action ${L.a} failed: ${e.message}`); } }
   if (famIdx >= 0 && !SHOW.planter) { SHOW.planter = true; if (GUS.pos().z < .3) await withTimeout(doAction(GUS, 'visit_planter'), 15000); }
   const listener = p ? other(p) : GUS;
   if (p) {
@@ -15644,7 +15746,7 @@ function init() {
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { startAlbumMusic, REC, REAL, micAway, micFold, micFromPocket, micHome, toPocket, micExtendTo, setItemAt, steerHeld, MIC, ITEMS, teaStep, TEA, songLife, nextArtwork, ART, ART_DEAD, planRoute, planWalk, clearance, WALKPLAN, stepLadderX: stepLadder, trunkOpen, trunkTake, trunkPut, trunkFeel, buildOccupancy, COLLX: COLL, diagLines, WALKCHECK, OCC, occAt, readingTime, SBR, sbOpen, sbTurn, sbClose, sbPutAway, sbCam, sbGusLean, sbGusPoint, sbAtBook, sbLayout, SB_BOOKS, sbCleanup, sbChair, ITEMS, MIC, WEN, GUS, LAIR, LB, chessHandshake, REC, SFX, spaceDream, FANT, HOWL, MUSIC, WATER, FAMILY, lairTrip, lairPreload, bookcaseTo, shaftRide, lairDark, CHART, chartChange, chartPoint, chartAction, chartSet, tvTime, bathPrivacy, bathDoor, TALK, letterStep, LET, lettersReset, fillCanAtSink, kitchenTap, waterFlowers, stoolUp, stoolDown, fetchStool, returnStool, turnTaps, pourBubbleBath, BATH, BUB, teaStep, TEA, sallyStep, KX, setDown, ITEMS, wbErase, wbWrite, WB, SFX, tuckIn, morningWake, nightLoop, showTitle, hideTitle, titleGag, titleShot, TITLE, KOKO, sprocketNear, performLine, M, KLAB, speak, wrongSleeveSkit, albumNamed, previewDreamOnly, recResetInstant, REC, RC, playRecordCareful, stopRecordCareful, putRecordAway, startAlbumMusic, biscuitRecordSkit, biscuitDream, FANT, HOWL, REAL, fantLoad, noteStandIns, recShot, laserGrab, laserDrop, bedQuilt, touchOn, touchOff, goTo, famNightBit, FAM_NIGHT, fnStatic, fnR, fnTop, fnSallyRoam, fnWalk, fnEnter, fnExit, fnMorning, FN, FAMILY, PLANTER, CTALKS, pickTalk, pressMagicButton, CREAK: CREAK_OGG, SFX, BG, BG_TUNE, JAZZ, bgMusicTick, TVS, parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, freeSpot, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { startAlbumMusic, REC, REAL, DANCE, loadDance, startDance, stopDance, endDance, danceFloor, danceToTheEnd, micAway, micFold, micFromPocket, micHome, toPocket, micExtendTo, setItemAt, steerHeld, MIC, ITEMS, teaStep, TEA, songLife, nextArtwork, ART, ART_DEAD, planRoute, planWalk, clearance, WALKPLAN, stepLadderX: stepLadder, trunkOpen, trunkTake, trunkPut, trunkFeel, buildOccupancy, COLLX: COLL, diagLines, WALKCHECK, OCC, occAt, readingTime, SBR, sbOpen, sbTurn, sbClose, sbPutAway, sbCam, sbGusLean, sbGusPoint, sbAtBook, sbLayout, SB_BOOKS, sbCleanup, sbChair, ITEMS, MIC, WEN, GUS, LAIR, LB, chessHandshake, REC, SFX, spaceDream, FANT, HOWL, MUSIC, WATER, FAMILY, lairTrip, lairPreload, bookcaseTo, shaftRide, lairDark, CHART, chartChange, chartPoint, chartAction, chartSet, tvTime, bathPrivacy, bathDoor, TALK, letterStep, LET, lettersReset, fillCanAtSink, kitchenTap, waterFlowers, stoolUp, stoolDown, fetchStool, returnStool, turnTaps, pourBubbleBath, BATH, BUB, teaStep, TEA, sallyStep, KX, setDown, ITEMS, wbErase, wbWrite, WB, SFX, tuckIn, morningWake, nightLoop, showTitle, hideTitle, titleGag, titleShot, TITLE, KOKO, sprocketNear, performLine, M, KLAB, speak, wrongSleeveSkit, albumNamed, previewDreamOnly, recResetInstant, REC, RC, playRecordCareful, stopRecordCareful, putRecordAway, startAlbumMusic, biscuitRecordSkit, biscuitDream, FANT, HOWL, REAL, fantLoad, noteStandIns, recShot, laserGrab, laserDrop, bedQuilt, touchOn, touchOff, goTo, famNightBit, FAM_NIGHT, fnStatic, fnR, fnTop, fnSallyRoam, fnWalk, fnEnter, fnExit, fnMorning, FN, FAMILY, PLANTER, CTALKS, pickTalk, pressMagicButton, CREAK: CREAK_OGG, SFX, BG, BG_TUNE, JAZZ, bgMusicTick, TVS, parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, freeSpot, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
