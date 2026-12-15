@@ -2219,7 +2219,7 @@ const SPEC = {
   },
   Gus: {
     skin: 'G_skin', top: 'G_skin', sleeve: 'G_skin', pants: 'G_pants', belly: 'G_pants', shoe: 'ShoeRed',
-    hipH: .36, hipW: .09, thigh: .18, shin: .16, legR: .05, torso: .38, torsoR: .2, torsoScale: [1.1, .95, 1], neck: .11, neckR: .07, jawMax: .55,
+    hipH: .36, hipW: .09, thigh: .18, shin: .16, legR: .05, torso: .38, torsoR: .2, torsoScale: [1.1, .95, 1], neck: .11, neckR: .07, jawMax: .38,
     headR: .24, headScale: [1.15, 1, .78], jawR: .24, jawScale: [1.1, .98, .7], eyeR: .058, eyeSpread: .085, eyeZ: .07, pupil: .026, browGap: .006, browLift: .009, browT: .019, browW: 1.75, browM: 'G_hair',
     upper: .19, fore: .17, armR: .048, palm: [.07, .03, .06], finger: .038, fingerR: .012, walk: .8, voicePitch: 1.35, voiceRate: 1.08
   }
@@ -2557,7 +2557,7 @@ class Puppet {
     this.torso.rotation.x = C.torsoX; this.torso.rotation.y = C.torsoY;
     const hx = C.headX + (this.speaking ? -talk * .12 : 0);
     // Gus's jaw stops before the top of his tummy could show inside his mouth: less room when his head is nodded down or tipped sideways
-    const jawLim = s.jawMax ? Math.max(.12, s.jawMax - Math.max(0, hx) * 1.15 - Math.abs(C.headY) * .7) : .7;
+    const jawLim = s.jawMax ? Math.max(.1, s.jawMax - Math.max(0, hx) * 1.5 - Math.abs(C.headY) * .9) : .7;
     this.jawPivot.rotation.x = clamp(C.jaw + talk * .55, 0, jawLim);
     this.head.rotation.set(hx, C.headY, C.headZ);
     
