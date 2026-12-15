@@ -14966,8 +14966,8 @@ const isWakeTime = () => { const h = ottawaNow().hf; return h >= 7 && h < 20.75;
 // EPISODES: one trip from the couch and back again (the full running order is set out above runEpisode):
 // the title and a short couch chat, story A, one Puttering Time activity, story B, then the end-of-episode song
 // sung seated on the couch (Wendell on the left, Gus on the right). Stories come from the premade pools, picked
-// at random and never repeated in the same Ottawa day; when they run out, that slot becomes another Puttering
-// activity. Mealtime skits (8 am, noon, 5:30 pm) and Television Time (4 pm) slot in between the parts; they
+// at random and never repeated in the same Ottawa day; when they run out, that story slot is skipped
+// (an episode always has exactly one Puttering Time activity). Mealtime skits (8 am, noon, 5:30 pm) and Television Time (4 pm) slot in between the parts; they
 // never get a song of their own. An episode lasts as long as its parts take: there is no set length for now
 // (timings will be worked out later, once the show's other problems are ironed out).
 // ============================================================================
@@ -15087,7 +15087,8 @@ async function afterStoryActivity(st) {
 //  The song is the only recap song, and only after a whole episode: a story or a puttering, then the rest.
 //  then: hands emptied (everything back in its place), back to the couch, sit down. The next episode starts from there.
 // Stories are written by the AI writers inside the guardrails; with no writers, the premade scripts play exactly as written.
-// No story or script repeats in the same Ottawa day: when they run out, that slot becomes another Puttering activity.
+// No story or script repeats in the same Ottawa day: when they run out, that story slot is simply skipped.
+// Every episode has exactly one Puttering Time activity.
 // ============================================================================
 const ACTS = { chess: ['a game of chess', () => playChess()], ukuleles: ['the ukuleles', () => ukuleleTime()], art: ['the Art Corner', () => artTime()], map: ['Map Time at the map of Canada', () => mapTime()], reading: ['Reading Time in the lounge chair', () => readingTime()] };
 // Television Time: at four o'clock, when both favourite shows come on (started like a mealtime, see MEALS)
@@ -15197,16 +15198,14 @@ async function runEpisode() {
   const rB = pickFromRoster(); const planB = rB ? planFromRoster(rB).catch(() => null) : null;
   await mealIfDue(parts);
   if (stA && !late()) { stA.epStart = t0; couchStand(); await runStoryline(stA); if (!stA.cut) parts.push({ st: stA }); }
-  else if (!late()) { const k = await puttering(); if (k) parts.push({ act: k }); }
   // 4: Puttering Time
   await mealIfDue(parts);
-  if (!late()) { const k = await puttering(parts.filter(x => x.act).map(x => x.act)); if (k) parts.push({ act: k }); }
+  if (!late()) { const k = await puttering(); if (k) parts.push({ act: k }); }      // the episode's one Puttering Time activity
   // 5: story B
   await mealIfDue(parts);
   if (!late()) {
     const stB = rB ? await getStory(rB, planB) : null;
     if (stB) { stB.epStart = t0; await runStoryline(stB); if (!stB.cut) parts.push({ st: stB }); }
-    else { const k = await puttering(parts.filter(x => x.act).map(x => x.act)); if (k) parts.push({ act: k }); }
   }
   // 6: the song about all of it, sung from the couch
   const main = parts.filter(x => !(x.st && x.st.isMeal)).length;     // story A, Puttering Time, story B (mealtimes don't count)
@@ -15243,27 +15242,6 @@ async function putterChat(beats = 1) {
     }
     for (const raw of ls.slice(0, 6)) { const L = guardLine(raw, null); if (L) await performLine(L); }
   }
-}
-async function putteringTime() {
-  await settleActs();
-  FREE.since = 0; FREE.count = (FREE.count || 0) + 1;
-  diag('Puttering Time');
-  await couchSit();
-  await performLine({ who: 'Gus', say: pickR(['Puttering Time!', "It's Puttering Time, Wendell!", 'Ahh. Puttering Time.']), e: 'excited' });
-  await performLine({ who: 'Wendell', say: pickR(['My favourite time for puttering about.', 'Time to putter. Splendid.', 'What shall we putter at first?']), e: 'happy' });
-  couchStand();
-  // one or two things to do (not always everything), with relaxed chatting in between and after
-  const acts = [['chess', playChess], ['ukuleles', ukuleleTime], ['art', artTime], ['reading', readingTime]], last = MEM.lastPutter || [];
-  const fresh = acts.filter(a => !last.includes(a[0])).sort(() => Math.random() - .5), rest = acts.filter(a => last.includes(a[0])).sort(() => Math.random() - .5);
-  const pick = [...fresh, ...rest].slice(0, Math.random() < .45 ? 1 : 2); MEM.lastPutter = pick.map(a => a[0]); saveMem();
-  diag('Puttering Time: ' + MEM.lastPutter.join(' and ') + ', with chatting');
-  for (let i = 0; i < pick.length; i++) {
-    if (SHOW.mode !== 'day') break;
-    try { await pick[i][1](); } catch (e) { diag('Puttering: ' + e.message); }
-    putterCleanup();
-    if (i < pick.length - 1) await putterChat(2);
-  }
-  if (SHOW.mode === 'day' && ottawaNow().hf < 20.75) { await couchSit(); await closingChat({ title: 'Puttering Time', lesson: 'enjoying a quiet time together', premise: 'Puttering Time', beats: [] }); }
 }
 // WATCHDOG: if nothing happens on screen for a while (no talking, walking or playing), something is waiting on a
 // thing that will never come. First it gives every walk a nudge; if they are still frozen, it drops that episode
