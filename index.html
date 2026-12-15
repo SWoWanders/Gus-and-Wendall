@@ -2294,6 +2294,8 @@ const UKE_POSE = [-1.0, -.15, -.85, -.3, -.8, -1.0];   // fretting arm reaches a
 const GRIP_AT = { pocket_mic: .35, toothpaste: .6, potato_basket: .97, masher: .88, pointer: .9, kettle: .9, teapot: .62, milk_jug: .62, footstool: .95, tea_cosy: .8, stand_w: .3, stand_g: .22, watering_can: .88, toast: .3, book: .5, toothbrush: .3, carrot: .5, sprocket: .5, leftovers: .5 };   // where on the thing the hand closes (0 bottom, 1 top)
 // where each puppet holds the ukulele against the body: [sideways, out from the tummy, height (share of the torso), tilt, turn, roll]
 const UKE_HOLD = { Wendell: [-.094, .077, .448, .324, -.18, -.15], Gus: [-.184, .011, .323, -.12, -.66, 0] };
+// things held in a closed fist (a microphone): how far the handle sits in front of the palm, and how far the fingers curl round it
+const HELD_FIST = { pocket_mic: { off: .014, curl: 1.2 } };
 const GRIP_YAW = { book: Math.PI / 2, carrot: Math.PI / 2 };
 // ---- sitting properly on the sofa ----
 // The sofa (p3: buildSeating at [1.5, 2.0], turned 90°) has its seat cushions' top at .55 and their front edge at x 1.94; the
@@ -2852,7 +2854,10 @@ class Puppet {
       it.obj.quaternion.setFromAxisAngle(_hz, this.heading + (GRIP_YAW[key] || 0));
       if (it.tilt) it.obj.quaternion.multiply(_hqT.setFromAxisAngle(_hxT, it.tilt));      // tipped forward, for pouring
       const off = _hv3.set(cx, cy, zg).applyQuaternion(it.obj.quaternion);
-      it.obj.position.copy(loc).addScaledVector(n, r * .55 + .01).sub(off);
+      const F = HELD_FIST[key];
+      it.obj.position.copy(loc).addScaledVector(n, F ? F.off : r * .55 + .01).sub(off);
+      if (F) {   // held in a proper fist: every finger curled right round the handle, the thumb wrapped over them
+        const A = this.arm[side]; for (const [f1, f2] of A.fingers) { f1.rotation.x = -F.curl * 1.1; f2.rotation.x = -F.curl * 1.25; } A.thumb.rotation.x = -F.curl * .9; }
       if (it.wiggle) {   // a wound-up toy buzzing in the hand
         const t = (performance.now() - it.wiggle.t0) / 1000, sec = it.wiggle.secs;
         if (t > sec) it.wiggle = null;
@@ -3786,6 +3791,7 @@ function speechText(text) {
   t = t.replace(/\b([Bb])rr+\b/g, '$1urr');
   t = t.replace(/\b([Vv])egetable(s?)\b/g, '$1edgtable$2');
   t = t.replace(/\b([Hh])ooray\b/g, '$1oo-ray');
+  t = t.replace(/\bLOT\b/g, 'lot').replace(/\b([A-Z]{2,})\b/g, (m, w) => /^(TV|OK|CN|DJ|BBQ|USA|UK|ABC|UFO|DNA|VIP)$/.test(w) ? w : w.charAt(0) + w.slice(1).toLowerCase());   // shouted words in capitals ("a LOT") are read as words, not spelled out letter by letter
   // "lives" as in "he lives here" (rhymes with gives), not "nine lives" (rhymes with hives): the voices guess wrong after a noun
   t = t.replace(/\b([Ll])ives(?=\s+(?:in|on|at|here|there|with|inside|under|near|by|up|down|beside|behind|over|deep|far|happily|forever|alone|next|and|where)\b)/g, '$1ivs')
        .replace(/\b(it|he|she|who|that|which|one|music)\s+([Ll])ives\b/gi, (m, a, l) => a + ' ' + l + 'ivs');   // two clear parts: hoo-ray   // "vegetable" spelled so every voice says vej-tuh-bull (the voices read the real spelling as "vejirble")   // "Brrr" (cold!) is said "burr", as in burger
