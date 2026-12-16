@@ -8266,7 +8266,10 @@ function recDust(al, on) {
   al.dust.visible = !!on; al.dusty = !!on;
 }
 // Gus comes over to the record player (in the background, while Wendell explains), and faces it beside Wendell
-const GUS_DUST_SPOT = [1.02, 1.02], DUST_SHOW = [.58, .8, 1.0];
+// Wendell turns from the deck to face the room (+y) and holds the record out in front of him at chest height, tipped up
+// so they can both look down into the grooves; Gus stands beside him, on his left, a step away from it; the camera is in
+// front of them both, down the room.
+const GUS_DUST_SPOT = [1.22, .72], DUST_SHOW = [.96, .96, .8], WEN_SHOW_FACE = [.88, 1.8];
 function recGather() {
   REC.gusWalk = (async () => {
     await putAwayHeld(GUS); if (GUS.posture !== 'stand') GUS.stand();
@@ -8277,8 +8280,15 @@ function recGather() {
 function dustLook(p, fn) { REC.lookAt.set(p, fn); REC.atWork.add(p); REC.faceWork.set(p, p === GUS ? [DUST_SHOW[0], DUST_SHOW[1]] : [.3, p.pos().y]); }
 function dustLookOff() { for (const p of [WEN, GUS]) { REC.lookAt.delete(p); REC.atWork.delete(p); REC.faceWork.delete(p); } }
 // the record, flat, turned so its near edges face whoever stands at the deck (+x); then up in front of him, tipped toward Gus and the camera
+const DUST_CAM = [[.55, 1.6, 1.5], [1.0, .78, .82]];
 const Q_DISC_GRIP = () => qAxes([-.71, .71, 0], [-.71, -.71, 0]);
-function qDiscShow() { const Z = V(.35, .84, .40).normalize(), X = V(-.92, .38, 0); X.addScaledVector(Z, -X.dot(Z)).normalize(); return qAxes(X.toArray(), Z.clone().cross(X).toArray()); }
+// the record's face (+z, the dusty side) up, tipped toward the camera; the two gripped edges (-x and -y, as at
+// the deck) on the side nearest Wendell, one under each hand
+function qDiscShow() {
+  const Z = V(.12, .42, .9).normalize(), m = V(0, -1, -.3); m.addScaledVector(Z, -m.dot(Z)).normalize();
+  const q = Z.clone().cross(m), X = m.clone().sub(q).multiplyScalar(-Math.SQRT1_2), Y = m.clone().add(q).multiplyScalar(-Math.SQRT1_2);
+  return qAxes(X.toArray(), Y.toArray());
+}
 async function recDustLift(p) {
   const al = REC.onPlatter; if (!al || REC.needle) return; const D = al.disc, [cx, cy] = RC.platter, E = DISC_R - .004;
   if (REC.gusWalk) await Promise.race([REC.gusWalk, sleep(9000)]);
@@ -8289,19 +8299,23 @@ async function recDustLift(p) {
   COLL.props.attach(D); D.quaternion.copy(Q_DISC_GRIP()); D.position.set(cx, cy, REC.platterTop + .0011);
   holdOn(p, -1, D, [-E, 0, 0], { want: [1, 0, 0], grip: .6, lean: .4 }); holdOn(p, 1, D, [0, -E, 0], { want: [0, 1, 0], grip: .6, lean: .4 }); await handsReady(D);
   await tweenTo(D, P_([cx, cy, REC.platterTop + .075], Q_DISC_GRIP()), 900); al.state = 'hand'; REC.inHand = al; REC.dustHeld = al;
-  await tweenTo(D, P_(DUST_SHOW, qDiscShow()), 1600, P_([.52, .76, .9], Q_DISC_GRIP()));
-  // a medium shot: Wendell holding it up, Gus beside him
-  if (store.get('cam', 'director') === 'director') { SHOW.camLock = true; DIRECTOR.set(V(.72, 1.48, 1.34), V(.62, .8, .98), true); }
+  // he turns round to Gus with it, bringing it up in front of him
+  p.faceToward(...WEN_SHOW_FACE); REC.faceWork.set(p, WEN_SHOW_FACE);
+  for (const h of REC.hands) if (h.p === p) { h.lean = .1; if (p[h.key]) p[h.key].lean = .1; }    // stands up straighter, arms out
+  await tweenTo(D, P_(DUST_SHOW, qDiscShow()), 1700, P_([.62, .86, .9], Q_DISC_GRIP()));
+  // a two-shot from the room side: Wendell and Gus facing each other, the record between them
+  if (store.get('cam', 'director') === 'director') { SHOW.camLock = true; DIRECTOR.set(V(...DUST_CAM[0]), V(...DUST_CAM[1]), true); }
   await sleep(300);
 }
 // Gus points at the dust; a close-up of the record shows it, right there in the grooves
 async function recDustPoint() {
   const al = REC.dustHeld; if (!al) return; const D = al.disc;
   D.updateMatrixWorld(true);
-  GUS.reach2 = { side: -1, on: true, grip: 0, point: true, target: D.localToWorld(V(.06, .05, .055)), lean: .35 };
+  GUS.reach2 = { side: -1, on: true, grip: 0, point: true, target: D.localToWorld(V(.06, .05, .055)), lean: .08 };
   if (store.get('cam', 'director') === 'director') {
-    const look = root.worldToLocal(D.localToWorld(V(.045, .035, 0))), dir = V(.09, .91, .41).normalize();
-    SHOW.camLock = true; DIRECTOR.set(look.clone().addScaledVector(dir, .32), look, true);
+    // in front of the record and above it, looking down into the grooves at the dust, Gus's pointing hand coming in
+    const look = root.worldToLocal(D.localToWorld(V(.05, .04, 0))), dir = V(.12, .72, .68).normalize();
+    SHOW.camLock = true; DIRECTOR.set(look.clone().addScaledVector(dir, .36), look, true);
   }
   await sleep(500);
 }
@@ -8309,8 +8323,10 @@ async function recDustPoint() {
 async function recDustBrush(p) {
   const al = REC.dustHeld; if (!al) return; const D = al.disc, B = REC.brush, [cx, cy] = RC.platter;
   if (GUS.reach2) { GUS.reach2.on = false; GUS.reach2.point = false; }
-  if (store.get('cam', 'director') === 'director') { SHOW.camLock = true; DIRECTOR.set(V(.62, 1.32, 1.18), V(.36, .72, .72), true); }
   REC.lookAt.set(GUS, () => root.worldToLocal(D.getWorldPosition(V())));
+  p.faceToward(.3, p.pos().y); REC.faceWork.set(p, [.3, p.pos().y]);     // back round to the deck
+  // above the console, looking down at the platter: the brush going round the record, Wendell's hand coming in from the right
+  if (store.get('cam', 'director') === 'director') { SHOW.camLock = true; DIRECTOR.set(V(.5, 1.18, 1.32), V(.36, .74, .7), true); }
   await tweenTo(D, P_([cx, cy, REC.platterTop + .06], Q_DISC_GRIP()), 1500, P_([.5, .78, .88], Q_DISC_GRIP()));
   await tweenTo(D, P_([cx, cy, REC.platterTop + .0011], Q_DISC_GRIP()), 1100, null, true); SFX.thunk();
   letGoAll(p); REF.platter.attach(D); REC.onPlatter = al; al.state = 'platter'; REC.inHand = null; REC.dustHeld = null; await sleep(350);
