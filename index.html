@@ -7705,7 +7705,7 @@ const SWOW_SHELF_STICKER = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2
 // The shelf: the console's front is two open cubbies. Wendell's records stand upright, tight, in alphabetical
 // order by artist (of course). Gus's lean against the divider, a little higher-spirited.
 // ============================================================================
-const REC = { faceWork: new Map(), atWork: new Set(), stall: new Map(), albums: [], byKey: {}, tweens: [], hands: [], pile: [], onPlatter: null, busy: false, spin: 0, spinT: 0, needle: false, progress: 0, autoReturn: 0 };
+const REC = { faceWork: new Map(), atWork: new Set(), stall: new Map(), albums: [], byKey: {}, tweens: [], hands: [], pile: [], lookAt: new Map(), onPlatter: null, busy: false, spin: 0, spinT: 0, needle: false, progress: 0, autoReturn: 0 };
 // layout (root-local, metres, Z up): console x .06-.52, y .12-.98, top at .62
 const RC = {
   top: .62, front: .52, cubbyFloor: .13, cubbyTop: .58, divider: [.54, .56],
@@ -8001,6 +8001,7 @@ function buildRecordCorner() {
   sticker.position.set(.0915, .79, .39); sticker.quaternion.copy(qAxes([0, 1, 0], [0, 0, 1])); sticker.receiveShadow = true; sticker.name = 'SWoW_Sticker'; COLL.living.add(sticker);
   // the records
   for (const A of ALBUM_LIST) { const al = makeAlbum(A); applyPose(al.jacket, shelfPose(al)); }
+  buildRecordBrush();
 }
 // the stylus tip in root-local coordinates, for a given arm yaw and lift
 function stylusAt(yaw, lift = 0) { const L = RC.armLen - .003; return V(RC.pivot[0] + Math.cos(yaw) * L, RC.pivot[1] + Math.sin(yaw) * L, RC.pivot[2] - .027 + lift * .014); }
@@ -8185,7 +8186,7 @@ async function recSwing(p, toYaw, quick) {
 }
 // the whole careful routine: shelf -> sleeves -> platter -> start -> cue -> needle down. Returns when the needle lands.
 // while handling records, he faces the console and keeps his eyes on his hands until the job is done
-function recWorkFocus(p) { const y = p.pos().y; return V(.42, y, .82); }
+function recWorkFocus(p) { const f = REC.lookAt.get(p); if (f) { try { return f(); } catch {} } const y = p.pos().y; return V(.42, y, .82); }
 function recAtWork(p) { const had = REC.atWork.has(p); REC.atWork.add(p); p.look = recWorkFocus(p); REC.faceWork.set(p, [.3, p.pos().y]); return () => { REC.faceWork.delete(p); if (!had) REC.atWork.delete(p); }; }
 async function playRecordCareful(p, key, opts = {}) {
   const al = REC.byKey[key]; if (!al) return false; const q = opts.quick;
@@ -8238,6 +8239,109 @@ async function putRecordAway(p, opts = {}) {
     await recShelve(p, al, q);
   } finally { REC.busy = false; letGoAll(p); off(); }
 }
+// ---- "The Secret Message": the dusty record, held up for a close look, then brushed clean ----
+// a soft black record brush lives on the console top, between the sleeves and the turntable
+const BRUSH_HOME = [.462, .508];
+function buildRecordBrush() {
+  const g = new THREE.Group(); g.name = 'Record_Brush';
+  const pad = new THREE.Mesh(new THREE.BoxGeometry(.09, .026, .008), new THREE.MeshStandardMaterial({ color: '#101010', roughness: 1 })); pad.position.z = .004; g.add(pad);
+  const body = new THREE.Mesh(new RoundedBoxGeometry(.11, .034, .022, 2, .008), new THREE.MeshStandardMaterial({ color: '#1b1b1b', roughness: .55 })); body.position.z = .019; g.add(body);
+  const badge = new THREE.Mesh(new THREE.BoxGeometry(.03, .012, .001), M.Chrome); badge.position.set(0, 0, .0302); g.add(badge);
+  for (const m of [pad, body]) { m.castShadow = true; m.receiveShadow = true; }
+  g.position.set(BRUSH_HOME[0], BRUSH_HOME[1], RC.top + .0005); g.quaternion.copy(qAxes([1, 0, 0], [0, 1, 0]));
+  COLL.props.add(g); REC.brush = g;
+}
+// a tiny fluffy bit of dust in the grooves (on the label side facing up), only while the record is dusty
+function recDust(al, on) {
+  if (!al) return;
+  if (!al.dust) {
+    const g = new THREE.Group(); g.name = 'Dust_' + al.key;
+    const fm = new THREE.MeshStandardMaterial({ color: '#EEE8DC', roughness: 1, emissive: '#4a463e' });
+    const r = mulberry32(67);
+    for (let k = 0; k < 9; k++) { const s = new THREE.Mesh(new THREE.SphereGeometry(.0011 + r() * .0012, 7, 5), fm); s.position.set((r() - .5) * .006, (r() - .5) * .0045, .0004 + r() * .0007); s.scale.z = .6; g.add(s); }
+    for (let k = 0; k < 6; k++) { const f = new THREE.Mesh(new THREE.CylinderGeometry(.00025, .00025, .005 + r() * .006, 4), fm); f.position.set((r() - .5) * .005, (r() - .5) * .005, .0006); f.rotation.set(Math.PI / 2 + (r() - .5) * .5, 0, r() * Math.PI); f.rotation.order = 'ZXY'; g.add(f); }
+    g.position.set(.06, .05, .0009); al.disc.add(g); al.dust = g;
+  }
+  if (on && al.dust.parent !== al.disc) { al.disc.add(al.dust); al.dust.position.set(.06, .05, .0009); al.dust.quaternion.identity(); }
+  al.dust.visible = !!on; al.dusty = !!on;
+}
+// Gus comes over to the record player (in the background, while Wendell explains), and faces it beside Wendell
+const GUS_DUST_SPOT = [1.02, 1.02], DUST_SHOW = [.58, .8, 1.0];
+function recGather() {
+  REC.gusWalk = (async () => {
+    await putAwayHeld(GUS); if (GUS.posture !== 'stand') GUS.stand();
+    if (Math.hypot(GUS.pos().x - GUS_DUST_SPOT[0], GUS.pos().y - GUS_DUST_SPOT[1]) > .3) { await goTo(GUS, 'doorIn'); await GUS.walkPath([GUS_DUST_SPOT]); }
+    GUS.faceToward(DUST_SHOW[0], DUST_SHOW[1]);
+  })().catch(() => {});
+}
+function dustLook(p, fn) { REC.lookAt.set(p, fn); REC.atWork.add(p); REC.faceWork.set(p, p === GUS ? [DUST_SHOW[0], DUST_SHOW[1]] : [.3, p.pos().y]); }
+function dustLookOff() { for (const p of [WEN, GUS]) { REC.lookAt.delete(p); REC.atWork.delete(p); REC.faceWork.delete(p); } }
+// the record, flat, turned so its near edges face whoever stands at the deck (+x); then up in front of him, tipped toward Gus and the camera
+const Q_DISC_GRIP = () => qAxes([-.71, .71, 0], [-.71, -.71, 0]);
+function qDiscShow() { const Z = V(.35, .84, .40).normalize(), X = V(-.92, .38, 0); X.addScaledVector(Z, -X.dot(Z)).normalize(); return qAxes(X.toArray(), Z.clone().cross(X).toArray()); }
+async function recDustLift(p) {
+  const al = REC.onPlatter; if (!al || REC.needle) return; const D = al.disc, [cx, cy] = RC.platter, E = DISC_R - .004;
+  if (REC.gusWalk) await Promise.race([REC.gusWalk, sleep(9000)]);
+  REC.busy = true; REC.spinT = 0;
+  await stepTo(p, RC.gusAt.deck); dustLook(p, () => root.worldToLocal(D.getWorldPosition(V())));
+  dustLook(GUS, () => root.worldToLocal(D.localToWorld(V(.06, .05, 0))));
+  const t0 = performance.now(); while (REC.spin > .12 && performance.now() - t0 < 6000) await sleep(120);
+  COLL.props.attach(D); D.quaternion.copy(Q_DISC_GRIP()); D.position.set(cx, cy, REC.platterTop + .0011);
+  holdOn(p, -1, D, [-E, 0, 0], { want: [1, 0, 0], grip: .6, lean: .4 }); holdOn(p, 1, D, [0, -E, 0], { want: [0, 1, 0], grip: .6, lean: .4 }); await handsReady(D);
+  await tweenTo(D, P_([cx, cy, REC.platterTop + .075], Q_DISC_GRIP()), 900); al.state = 'hand'; REC.inHand = al; REC.dustHeld = al;
+  await tweenTo(D, P_(DUST_SHOW, qDiscShow()), 1600, P_([.52, .76, .9], Q_DISC_GRIP()));
+  // a medium shot: Wendell holding it up, Gus beside him
+  if (store.get('cam', 'director') === 'director') { SHOW.camLock = true; DIRECTOR.set(V(.72, 1.48, 1.34), V(.62, .8, .98), true); }
+  await sleep(300);
+}
+// Gus points at the dust; a close-up of the record shows it, right there in the grooves
+async function recDustPoint() {
+  const al = REC.dustHeld; if (!al) return; const D = al.disc;
+  D.updateMatrixWorld(true);
+  GUS.reach2 = { side: -1, on: true, grip: 0, point: true, target: D.localToWorld(V(.06, .05, .055)), lean: .35 };
+  if (store.get('cam', 'director') === 'director') {
+    const look = root.worldToLocal(D.localToWorld(V(.045, .035, 0))), dir = V(.09, .91, .41).normalize();
+    SHOW.camLock = true; DIRECTOR.set(look.clone().addScaledVector(dir, .32), look, true);
+  }
+  await sleep(500);
+}
+// back down on the platter; the brush from beside the turntable; round and round as the platter turns slowly under it
+async function recDustBrush(p) {
+  const al = REC.dustHeld; if (!al) return; const D = al.disc, B = REC.brush, [cx, cy] = RC.platter;
+  if (GUS.reach2) { GUS.reach2.on = false; GUS.reach2.point = false; }
+  if (store.get('cam', 'director') === 'director') { SHOW.camLock = true; DIRECTOR.set(V(.62, 1.32, 1.18), V(.36, .72, .72), true); }
+  REC.lookAt.set(GUS, () => root.worldToLocal(D.getWorldPosition(V())));
+  await tweenTo(D, P_([cx, cy, REC.platterTop + .06], Q_DISC_GRIP()), 1500, P_([.5, .78, .88], Q_DISC_GRIP()));
+  await tweenTo(D, P_([cx, cy, REC.platterTop + .0011], Q_DISC_GRIP()), 1100, null, true); SFX.thunk();
+  letGoAll(p); REF.platter.attach(D); REC.onPlatter = al; al.state = 'platter'; REC.inHand = null; REC.dustHeld = null; await sleep(350);
+  if (!B) { recDust(al, false); return; }
+  REC.lookAt.set(p, () => root.worldToLocal(B.getWorldPosition(V()))); REC.lookAt.set(GUS, () => V(cx + .09, cy, REC.platterTop));
+  holdOn(p, 1, B, [0, 0, .03], { want: [0, 0, -1], grip: .8, lean: .45 }); await handsReady(B);
+  const qB = qAxes([1, 0, 0], [0, 1, 0]), on = [cx + .095, cy, REC.platterTop + .0019];
+  await tweenTo(B, P_([on[0] + .02, on[1] - .05, on[2] + .09], qB), 1100, P_([BRUSH_HOME[0] + .03, BRUSH_HOME[1] + .06, RC.top + .12], qB));
+  await tweenTo(B, P_(on, qB), 700, null, true);
+  REC.spinT = 1.7;                 // the platter turns, slowly; the record goes round under the soft bristles
+  REC.brushJob = (async () => {
+    const t0 = performance.now(), dw = V(); let picked = !al.dusty;
+    while (performance.now() - t0 < 9000) {
+      const k = (performance.now() - t0) / 1000;
+      B.position.set(on[0] + Math.sin(k * 2.4) * .008, on[1] + Math.sin(k * 1.3) * .004, on[2]);
+      if (!picked && k > 2.5 && al.dust) {
+        al.dust.getWorldPosition(dw); const a = root.worldToLocal(dw), ang = Math.atan2(a.y - cy, a.x - cx);
+        if (Math.abs(ang) < .22) { B.attach(al.dust); al.dusty = false; picked = true; }
+      }
+      if (picked && k > 6.5) break;
+      await sleep(30);
+    }
+    if (!picked) recDust(al, false);
+    REC.spinT = 0; await sleep(400);
+    await tweenTo(B, P_([on[0] + .02, on[1] - .06, on[2] + .1], qB), 900);
+    await tweenTo(B, P_([BRUSH_HOME[0], BRUSH_HOME[1], RC.top + .0005], qB), 1300, P_([BRUSH_HOME[0] + .03, BRUSH_HOME[1] + .06, RC.top + .12], qB), true);
+    letGo(p, 1); if (al.dust) al.dust.visible = false;     // the fluff is in the bristles now
+    const t1 = performance.now(); while (REC.spin > .12 && performance.now() - t1 < 5000) await sleep(120);
+  })().catch(e => diag('Brush: ' + e.message)).finally(() => { REC.busy = false; letGoAll(p); dustLookOff(); SHOW.camLock = false; REC.brushJob = null; });
+}
+async function recDustDone() { if (REC.brushJob) await REC.brushJob; SHOW.camLock = false; }
 // while the record is inside its inner sleeve, it rides along with the sleeve
 function recPost() { if (REC.discIn) applyPose(REC.discIn.d, poseOf(REC.discIn.o)); }
 // which album a line of dialogue is talking about: by composer, band or title (the latest line wins)
@@ -8408,7 +8512,9 @@ function recResetInstant() {
   REC.tweens = []; REC.hands = []; REC.atWork.clear(); REC.faceWork.clear(); letGoAll(WEN); letGoAll(GUS); REC.discIn = null; REC.needle = false; REC.busy = false; REC.manual = false; REC.spinT = 0;
   if (REC.arm) { REC.arm.yaw = 0; REC.arm.lift = 0; REC.arm.cue = 0; }
   for (const al of REC.albums) { if (al.disc.parent !== COLL.props) COLL.props.attach(al.disc); al.inner.visible = al.disc.visible = false; applyPose(al.jacket, shelfPose(al)); al.state = 'shelf'; al.holds = al; al.inner.userData.holds = null; }
-  REC.onPlatter = null; REC.inHand = null; REC.pile = [];
+  REC.onPlatter = null; REC.inHand = null; REC.pile = []; REC.lookAt.clear(); REC.dustHeld = null; REC.gusWalk = null;
+  for (const al of REC.albums) if (al.dust) recDust(al, false);
+  if (REC.brush) { REC.brush.position.set(BRUSH_HOME[0], BRUSH_HOME[1], RC.top + .0005); REC.brush.quaternion.copy(qAxes([1, 0, 0], [0, 1, 0])); }
 }
 async function previewDreamOnly() {
   const al = REC.byKey.r2; recResetInstant();
@@ -12168,13 +12274,14 @@ const SCRIPTS = [
     S('Hazel', 'Another letter! Read it again, Papa! Read it again!'), S('Wendell', 'Pen back in the drawer, please, Gus. Everything in its right place.', 'nod'),
     S('Gus', 'There. Back where it lives!', 'nod', 'letter_tidy', 'happy')] },
   { id: 'skip', title: 'The Secret Message', premise: "Wendell's record skips, and Gus thinks it's a secret message", lesson: 'taking care of your things', element: 'records', prop: 'book', lines: [
-    S('Wendell', 'A little jazz for a quiet afternoon. Bop Bop Bop, by The Be-bop Polyrythms.', 'conduct', 'play_j3skip', 'happy'), S('Gus', 'Ooh, I like this bit. Bop, bop, bop...', 'nod'),
+    S('Wendell', 'A peppy little number. Bop Bop Bop, by The Be-bop Polyrythms.', 'conduct', 'play_j3skip', 'happy'), S('Gus', 'Ooh, I like this bit. Bop, bop, bop...', 'nod'),
     S('Gus', 'Bop, bop, bop... bop, bop, bop... It keeps saying the same thing!', 'double_take', null, 'surprised'), S('Wendell', 'Oh dear. The record is skipping.', 'facepalm', 'stop_music'),
     S('Gus', 'No, Wendell! It is a SECRET MESSAGE. Bop, bop, bop means... MORE TOAST!', 'point', null, 'excited'), S('Wendell', 'I am fairly sure it does not mean more toast.', 'hand_on_hip'),
-    S('Wendell', 'A record has one long groove, going round and round in a spiral, all the way to the middle.', 'thinking', 'go_records'), S('Wendell', 'The needle rides along the groove. If there is a scratch, or a bit of dust, the needle jumps back.', 'point'),
-    S('Gus', 'So it plays the same little bit, over and over.', 'thinking'), S('Wendell', 'Exactly. Let us look. Hold it by the edges, never on the shiny part.', 'nod'),
-    S('Gus', 'There! A tiny fluffy bit of dust.', 'point', null, 'happy'), S('Wendell', 'A soft brush, round and round, the way the groove goes.', 'nod'),
-    S('Gus', 'And now we put it back in its sleeve, so the dust stays out.', 'nod'), S('Wendell', 'You remembered. Let us try again, from the very beginning.', 'conduct', 'play_j3', 'happy'),
+    S('Wendell', 'A record has one long groove, going round and round in a spiral, all the way to the middle.', 'thinking', 'rec_gather'), S('Wendell', 'The needle rides along the groove. If there is a scratch, or a bit of dust, the needle jumps back.', 'point'),
+    S('Gus', 'So it plays the same little bit, over and over.', 'thinking'), S('Wendell', 'Exactly. Let us take it off and have a closer look.', 'nod', 'rec_dustlift'),
+    S('Wendell', 'Hold it by the edges, never on the shiny part.', 'nod'),
+    S('Gus', 'There! A tiny fluffy bit of dust!', 'point', 'rec_dustpoint', 'excited'), S('Wendell', 'A soft brush, round and round, the way the groove goes.', 'nod', 'rec_dustbrush'),
+    S('Gus', 'All gone! Now the needle can ride the groove all the way to the middle.', 'nod', 'rec_dustdone', 'happy'), S('Wendell', 'Let us try again, from the very beginning.', 'conduct', 'play_j3', 'happy'),
     S('Gus', 'No more bop bop bop. Just bop.', 'nod', null, 'happy'), S('Wendell', 'Smooth as butter. And this is music for dancing. Come along, Gus!', 'wave', null, 'happy'),
     S('Gus', 'Here? Right in the middle of the living room?', 'double_take', 'dance_floor', 'surprised'), S('Wendell', 'Right here. Watch my feet, and then join in!', 'point', null, 'happy'),
     S('Gus', 'Phew! That was so much fun!', null, 'dance_go', 'excited'), S('Wendell', 'It certainly was. A little dancing is good for everybody.', 'nod', null, 'happy'),
@@ -12943,11 +13050,13 @@ async function doAction(p, act) {
     }
     case 'play': {
       // the careful way, every time: from the shelf, out of the sleeves, onto the platter, start, cue, needle down
+      if (REC.brushJob) await REC.brushJob;
       await putAwayHeld(p); await goTo(p, 'records'); used('records');
       const skipping = /skip$/.test(arg || ''), ag = skipping ? arg.slice(0, -4) : arg;       // "play_j3skip": that record, with a dusty groove that makes it skip
       const kind = ['rock', 'jazz', 'classical'].includes(ag) ? ag : (REC.byKey[ag] ? REC.byKey[ag].kind : 'classical');
       // the album they actually named ("some Mozart", "my Lightning Biscuit record"), if they named one
       const al = REC.byKey[ag] || albumNamed(SHOW.recentSay, kind) || (kind === 'jazz' ? (Math.random() < .6 ? REC.byKey.j0 : pickR(REC.albums.filter(a => a.kind === 'jazz'))) : pickR(REC.albums.filter(a => a.kind === kind)));
+      recDust(al, skipping && !!al.skipAt);
       await playRecordCareful(p, al.key, { quick: p === WEN ? .55 : .7 }); await sleep(500);
       startAlbumMusic(al, skipping && al.skipAt ? { skip: al.skipAt } : {}); diag(`${p.name} put on "${al.title}" by ${al.artist}`);
       return;
@@ -12955,6 +13064,14 @@ async function doAction(p, act) {
     case 'play_old': {
       await goTo(p, 'records'); p.faceToward(.27, .52); p.play('reach'); await sleep(600); used('records');
       if (arg === 'rock') { const a = playRock(); diag(`Playing "${a.title}" by ${a.band}`); } else if (arg === 'jazz') { const j = playJazz(); SHOW.lastJazz = Date.now(); diag(`Wendell put on "${j.title}" by ${j.band}`); } else { const c = playClassical(); diag(`Playing ${c.composer}: ${c.title}`); }
+      return;
+    }
+    case 'rec': {   // the dusty record in The Secret Message
+      if (arg === 'gather') return recGather();
+      if (arg === 'dustlift') return recDustLift(WEN);
+      if (arg === 'dustpoint') return recDustPoint();
+      if (arg === 'dustbrush') return recDustBrush(WEN);
+      if (arg === 'dustdone') return recDustDone();
       return;
     }
     case 'stop': if (REC.needle) await stopRecordCareful(p, { quick: .6 }); else stopMusic(); p.play('point'); return;
@@ -13392,7 +13509,7 @@ async function performLine(L) {
   SHOW.recentSay = [...(SHOW.recentSay || []).slice(-3), L.say || ''];
   KOKO.prefetch([L]);                 // start making the voice now, while any walking or action before the line happens
   const actor = p || (famIdx >= 0 && L.a ? GUS : null);      // a Thimblewhistle's line can move a prop too (Gus does the walking)
-  if (L.a && actor) { try { await withTimeout(trackAct(doAction(actor, L.a)), /^(holst|lair)_/.test(L.a) ? 900000 : /^(play|stop|sb|tea|bath|letter|chart|map|dance)_/.test(L.a) ? 300000 : 25000); } catch (e) { diag(`Action ${L.a} failed: ${e.message}`); } }
+  if (L.a && actor) { try { await withTimeout(trackAct(doAction(actor, L.a)), /^(holst|lair)_/.test(L.a) ? 900000 : /^(play|stop|rec|sb|tea|bath|letter|chart|map|dance)_/.test(L.a) ? 300000 : 25000); } catch (e) { diag(`Action ${L.a} failed: ${e.message}`); } }
   if (famIdx >= 0 && !SHOW.planter) { SHOW.planter = true; if (GUS.pos().z < .3) await withTimeout(doAction(GUS, 'visit_planter'), 15000); }
   const listener = p ? other(p) : GUS;
   if (p) {
