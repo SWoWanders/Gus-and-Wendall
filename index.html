@@ -12896,7 +12896,8 @@ function onFloor(p) { return p.posture === 'stand' && p.root.position.z < .05 &&
 // the big solid things a standing puppet must never walk into: [x0, x1, y0, y1]
 const SOLIDS = [[3.55, 4.35, 5.72, 6.44], [.06, .52, .12, .98], [.06, 2.95, 4.2, 4.95, .07],   // fridge, record console, kitchen peninsula (Gus's big round head needs a little more room there)
   [.06, 3.3, 5.82, 6.44],        // the kitchen counter with the sink, and the stove beside it (no-go: nobody walks into a countertop)
-  [1.07, 1.92, .9, 3.12],        // the sofa (sitting on it is a different matter: a seated puppet is placed, not walked)
+  [1.07, 1.6, .9, 3.12], [1.07, 1.92, .9, 1.1], [1.07, 1.92, 2.9, 3.12],   // the sofa's back and its two arms (the seats stay open:
+                                 // standing in front of a cushion to sit down must not be pushed away; a seated puppet is placed, not walked)
   [-.5, 8.6, -.5, .085]];        // the low front wall under the big windows
 function keepOutOfSolids(p) {
   if (!p || p.posture !== 'stand' || FANT.on || p.root.position.z > .05 || p.scriptedHold) return;     // (up on a stool, or placed by a scene: leave be)
@@ -15762,8 +15763,8 @@ const DIRECTOR = {
     if (store.get('cam', 'director') !== 'director') return;
     // follow walkers with a wide shot of their room
     const walker = [WEN, GUS].find(p => p.move);
-    if (walker && !SHOW.planter && !SHOW.inLine && !SHOW.camLock) { const room = roomOf(walker.pos().x, walker.pos().y), hw = this.head(walker), A = (ANCH[room] || ANCH.living).map(a => V(...a)).find(X => this.clearView(X, hw)) || V(...(ANCH[room] || ANCH.living)[0]); this.goalPos.copy(A); this.goalLook.copy(this.head(walker)); }
-    if (this.reactTarget && performance.now() > this.reactUntil - 1200 && performance.now() < this.reactUntil && !SHOW.inLine) { const sh = this.single(this.reactTarget); if (sh) { this.set(sh[0], sh[1], true); this.lastCut = performance.now(); } this.reactTarget = null; }
+    if (walker && !SHOW.planter && !SHOW.inLine && !SHOW.camLock && !SHOW.sceneCam) { const room = roomOf(walker.pos().x, walker.pos().y), hw = this.head(walker), A = (ANCH[room] || ANCH.living).map(a => V(...a)).find(X => this.clearView(X, hw)) || V(...(ANCH[room] || ANCH.living)[0]); this.goalPos.copy(A); this.goalLook.copy(this.head(walker)); }
+    if (this.reactTarget && !SHOW.sceneCam && performance.now() > this.reactUntil - 1200 && performance.now() < this.reactUntil && !SHOW.inLine) { const sh = this.single(this.reactTarget); if (sh) { this.set(sh[0], sh[1], true); this.lastCut = performance.now(); } this.reactTarget = null; }
     const k = 1 - Math.exp(-dt * 2.5);
     this.pos.lerp(this.goalPos, k); this.look.lerp(this.goalLook, k);
     this.drift += dt;
