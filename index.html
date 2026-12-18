@@ -118,6 +118,11 @@
   <label for="volL">Laugh track (slide to the left for off)</label><input type="range" id="volL" min="0" max="1" step="0.05">
   <button class="btn" id="lTest" type="button">Test a laugh</button>
   <div style="font-size:11px;opacity:.7;margin-top:4px">Studio laughter by Kinoton (Freesound), CC0 public domain.</div>
+  <h4>Bump check</h4>
+  <label for="bumpOn">Show bumps (a red puff wherever Wendell or Gus passes into furniture or a wall, and a list of each one)</label>
+  <select id="bumpOn"><option value="off">Off</option><option value="on">On</option></select>
+  <div class="row"><button class="btn" id="bumpCopy" type="button">📋 Copy the bump list</button><button class="btn" id="bumpClear" type="button">Clear it</button></div>
+  <div class="note" id="bumpList"></div>
   <h4>Flow monitor</h4>
   <div id="flow"></div>
   <h4>Diagnostics</h4>
@@ -12931,6 +12936,48 @@ function walkCheck(dt) {
     diag(`Walk check: ${e.who} is inside something in the ${e.room} at (${e.x}, ${e.y})${e.walking ? ', walking' : ''}. Last thing logged: ${e.during}`);
   }
 }
+// BUMP CHECK (Settings > Bump check): while it's on, every few moments each standing puppet's head, body, elbows, hands,
+// knees and feet are checked against the floor map (which knows how high each piece of furniture reaches, so a head over
+// a low table is fine). Anything more than 4 cm into something gets a red puff right there, and a line in the bump list:
+// when, who, which part, how deep, where, and what was being said, so it can be found and fixed.
+const BUMP = { log: (() => { try { return JSON.parse(localStorage.getItem('wg_bumps') || '[]'); } catch { return []; } })(), seen: new Map(), t: 0, puffs: [] };
+const _bv = new THREE.Vector3();
+function bumpHit(x, y, z0, z1) { const i = Math.floor((x - OCC.x0) / OCC.cell), j = Math.floor((y - OCC.y0) / OCC.cell); if (i < 0 || j < 0 || i >= OCC.nx || j >= OCC.ny) return false; const k = j * OCC.nx + i; return !!OCC.g[k] && OCC.zlo[k] <= z1 && OCC.zhi[k] >= z0; }
+function bumpParts(p) {
+  const out = [], at = (o, r, n) => { o.getWorldPosition(_bv); const v = root.worldToLocal(_bv.clone()); out.push([v, r, n]); };
+  at(p.head, p.s.headR * (p === GUS ? 1.25 : 1), 'head'); at(p.torso, p === GUS ? .17 : .11, 'body');
+  for (const s of [-1, 1]) { const A = p.arm[s], L = p.leg[s], w = s > 0 ? 'left' : 'right';
+    at(A.el, .035, w + ' elbow'); if (A.hand) at(A.hand, .035, w + ' hand'); at(L.knee, .04, w + ' knee'); at(L.ankle, .04, w + ' foot'); }
+  return out;
+}
+function bumpCheck(dt) {
+  if (store.get('bumpOn', 'off') !== 'on' || !OCC.zlo || FANT.on) { for (const q of BUMP.puffs) q.m.visible = false; return; }
+  for (const q of BUMP.puffs) { q.life -= dt; q.m.visible = q.life > 0; if (q.life > 0) { q.m.material.opacity = Math.min(.7, q.life); q.m.scale.setScalar(1 + (1.2 - q.life) * .4); } }
+  BUMP.t += dt; if (BUMP.t < .15) return; BUMP.t = 0;
+  for (const p of [WEN, GUS]) {
+    if (!p || p.posture !== 'stand' || p.root.position.z > .05 || p.root.position.x > W + .5) continue;
+    for (const [c, r, part] of bumpParts(p)) {
+      if (c.z < .12 - r || c.z > 1.05 + r) continue; const z0 = c.z - r * .6, z1 = c.z + r * .6;
+      let pen = bumpHit(c.x, c.y, z0, z1) ? r + .02 : 0;
+      for (let k = 0; k < 16 && pen < r; k++) { const a = k * Math.PI / 8; for (const f of [.35, .7, 1]) if (bumpHit(c.x + Math.cos(a) * r * f, c.y + Math.sin(a) * r * f, z0, z1)) pen = Math.max(pen, r * (1 - f) + .02); }
+      if (pen < .04) continue;
+      const key = p.name + part + Math.round(c.x * 5) + ',' + Math.round(c.y * 5), now = performance.now();
+      if (now - (BUMP.seen.get(key) || -1e9) < 4000) continue; BUMP.seen.set(key, now);
+      // the red puff
+      let q = BUMP.puffs.find(q => q.life <= 0);
+      if (!q) { const m = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshBasicMaterial({ color: 0xff2020, transparent: true, depthTest: false })); m.renderOrder = 999; root.add(m); q = { m, life: 0 }; BUMP.puffs.push(q); }
+      q.m.position.copy(c); q.m.scale.setScalar(1); q.m.geometry.dispose(); q.m.geometry = new THREE.SphereGeometry(Math.max(.04, r), 12, 8); q.life = 1.2;
+      const L = SHOW.lastLine, e = { t: Date.now(), who: p.name, part, cm: Math.round(pen * 100), at: [+c.x.toFixed(2), +c.y.toFixed(2), +c.z.toFixed(2)], room: roomOf(c.x, c.y),
+        walking: !!p.move, line: L && SHOW.inLine ? `${L.who}: ${String(L.say).slice(0, 70)}` : '', scene: (SHOW.story && SHOW.story.title) || '' };
+      BUMP.log.push(e); if (BUMP.log.length > 300) BUMP.log.shift();
+      try { localStorage.setItem('wg_bumps', JSON.stringify(BUMP.log)); } catch {}
+      bumpShow();
+    }
+  }
+}
+function bumpText(e) { return `${new Date(e.t).toLocaleTimeString()}  ${e.who}'s ${e.part}, ${e.cm} cm in, ${e.room} (${e.at.join(', ')})${e.walking ? ', walking' : ''}${e.scene ? ' | ' + e.scene : ''}${e.line ? ' | ' + e.line : ''}`; }
+function bumpShow() { const el = $('#bumpList'); if (el && !$('#settings').classList.contains('hidden')) el.textContent = BUMP.log.length ? BUMP.log.slice(-40).map(bumpText).join('\n') : 'No bumps noted yet.'; }
+
 // a walk target nudged out of the big solids, so nobody aims for a spot inside the fridge and walks on the spot forever
 
 // things held in a hand must not pass through furniture either: if a held thing would poke into a bed, the puppet eases back
@@ -13393,7 +13440,10 @@ function buildOccupancy() {
   const skip = new Set(Object.values(ITEMS).map(it => it.obj));
   root.updateMatrixWorld(true);       // (first: before this, the house's own turn wasn't counted yet, and nearly nothing landed on the floor map)
   const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), M4 = new THREE.Matrix4(), a = V(), b = V(), d = V(), p = V();
-  const mark = (x, y) => { const i = Math.floor((x - OCC.x0) / c), j = Math.floor((y - OCC.y0) / c); if (i >= 0 && j >= 0 && i < OCC.nx && j < OCC.ny) OCC.g[j * OCC.nx + i] = 1; };
+  // and how high the solid stuff in each square reaches, bottom and top (a coffee table is solid from .41 to .44; a wall
+  // from the floor up): a puppet's head can pass over a low table, his legs can't
+  OCC.zlo = new Float32Array(OCC.nx * OCC.ny).fill(9); OCC.zhi = new Float32Array(OCC.nx * OCC.ny).fill(-9);
+  const mark = (x, y, z) => { const i = Math.floor((x - OCC.x0) / c), j = Math.floor((y - OCC.y0) / c); if (i >= 0 && j >= 0 && i < OCC.nx && j < OCC.ny) { const k = j * OCC.nx + i; OCC.g[k] = 1; if (z < OCC.zlo[k]) OCC.zlo[k] = z; if (z > OCC.zhi[k]) OCC.zhi[k] = z; } };
   for (const k of ['arch', 'living', 'kitchen', 'bedroom', 'bath', 'props']) COLL[k].traverse(o => {
     if (!o.isMesh) return;
     for (let q = o; q; q = q.parent) if (skip.has(q)) return;
@@ -13409,7 +13459,7 @@ function buildOccupancy() {
       const e = Math.max(a.distanceTo(b), b.distanceTo(d), d.distanceTo(a)), n = Math.max(1, Math.ceil(e / (c * .7)));
       for (let i = 0; i <= n; i++) for (let j = 0; j <= n - i; j++) {
         const u = i / n, v = j / n; p.set(0, 0, 0).addScaledVector(a, 1 - u - v).addScaledVector(b, u).addScaledVector(d, v);
-        if (p.z >= .12 && p.z <= 1.05) mark(p.x, p.y);
+        if (p.z >= .12 && p.z <= 1.05) mark(p.x, p.y, p.z);
       }
     }
   });
@@ -13432,19 +13482,33 @@ function settleNodes(dryRun) {      // (dry run: just note which spots are insid
 // a person choosing a way, not a zig-zag). A walk that is already clear is left exactly as it was. The start and the end
 // of a walk may be close to furniture (sitting down, reaching a shelf): only the middle has to keep clear.
 // ============================================================================
-const WALKPLAN = { on: true, r: { Wendell: .13, Gus: .14 } };
-function buildClearance() {
-  const { nx, ny, g, cell } = OCC, d = new Float32Array(nx * ny), INF = 1e9, s2 = cell * Math.SQRT2;
-  for (let i = 0; i < d.length; i++) d[i] = g[i] ? 0 : INF;
+const WALKPLAN = { on: true, r: { Wendell: .13, Gus: .14 } };     // (the old single sizes; BODY above is what planning uses now)
+function distField(solid) {
+  const { nx, ny, cell } = OCC, d = new Float32Array(nx * ny), INF = 1e9, s2 = cell * Math.SQRT2;
+  for (let i = 0; i < d.length; i++) d[i] = solid(i) ? 0 : INF;
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i; let v = d[k];
     if (i > 0) v = Math.min(v, d[k - 1] + cell); if (j > 0) { v = Math.min(v, d[k - nx] + cell); if (i > 0) v = Math.min(v, d[k - nx - 1] + s2); if (i < nx - 1) v = Math.min(v, d[k - nx + 1] + s2); } d[k] = v; }
   for (let j = ny - 1; j >= 0; j--) for (let i = nx - 1; i >= 0; i--) { const k = j * nx + i; let v = d[k];
     if (i < nx - 1) v = Math.min(v, d[k + 1] + cell); if (j < ny - 1) { v = Math.min(v, d[k + nx] + cell); if (i < nx - 1) v = Math.min(v, d[k + nx + 1] + s2); if (i > 0) v = Math.min(v, d[k + nx - 1] + s2); } d[k] = v; }
-  OCC.dist = d;
+  return d;
 }
-function clearance(x, y) { const i = Math.floor((x - OCC.x0) / OCC.cell), j = Math.floor((y - OCC.y0) / OCC.cell); if (i < 0 || j < 0 || i >= OCC.nx || j >= OCC.ny) return 0; return OCC.dist[j * OCC.nx + i]; }
+// BODY SIZES for walking, in height bands: how wide each is down low (legs, Gus's round tummy) and up high (Wendell's
+// swinging arms, Gus's big head and toque), and where those bands are. Each gets a room map of his own: for every square, the
+// room left over in his tightest band. A walk is planned so that stays above zero all the way (lo is the size it's measured in).
+const BODY = { Wendell: { lo: .13, bands: [[0, .6, .13], [.6, 1.05, .2]] }, Gus: { lo: .18, bands: [[0, .62, .18], [.62, 1.15, .26]] } };
+const solidIn = (k, z0, z1) => OCC.g[k] && OCC.zlo[k] <= z1 && OCC.zhi[k] >= z0;
+function buildClearance() {
+  OCC.dist = distField(k => OCC.g[k]); OCC.fit = {};
+  for (const n in BODY) {
+    const b = BODY[n], f = new Float32Array(OCC.dist.length).fill(1e9);
+    for (const [z0, z1, r] of b.bands) { const d = distField(k => solidIn(k, z0, z1)); for (let i = 0; i < f.length; i++) f[i] = Math.min(f[i], d[i] - r + b.lo); }
+    OCC.fit[n] = f;
+  }
+}
+function clearance(x, y) { const i = Math.floor((x - OCC.x0) / OCC.cell), j = Math.floor((y - OCC.y0) / OCC.cell); if (i < 0 || j < 0 || i >= OCC.nx || j >= OCC.ny) return 0; return (OCC.cur || OCC.dist)[j * OCC.nx + i]; }
 // enough room here? (near the two ends of a walk, only "not inside something")
-function roomFor(x, y, r, a, b) { const c = clearance(x, y); if (c >= r) return true; const near = Math.min(Math.hypot(x - a[0], y - a[1]), Math.hypot(x - b[0], y - b[1])); return near < .3 && c >= .03; }
+function rawClear(x, y) { const i = Math.floor((x - OCC.x0) / OCC.cell), j = Math.floor((y - OCC.y0) / OCC.cell); if (i < 0 || j < 0 || i >= OCC.nx || j >= OCC.ny) return 0; return OCC.dist[j * OCC.nx + i]; }
+function roomFor(x, y, r, a, b) { const c = clearance(x, y); if (c >= r) return true; const near = Math.min(Math.hypot(x - a[0], y - a[1]), Math.hypot(x - b[0], y - b[1])); return near < .3 && rawClear(x, y) >= .03; }
 function lineClear(a, b, r, ea = a, eb = b) { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(L / .025)); for (let s = 0; s <= n; s++) { const t = s / n, x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t; if (!roomFor(x, y, r, ea, eb)) return false; } return true; }
 function planRoute(a, b, r) {
   const { nx, ny, cell, x0, y0 } = OCC, ci = x => Math.floor((x - x0) / cell), cj = y => Math.floor((y - y0) / cell), cx = i => x0 + (i + .5) * cell, cy = j => y0 + (j + .5) * cell;
@@ -13477,9 +13541,16 @@ function openNear(q, r) {
 }
 function planWalk(p, pts) {
   if (!WALKPLAN.on || !OCC.dist || p.root.position.z > .05 || p.scriptedHold) return pts;
-  const r = WALKPLAN.r[p.name] || .13, out = []; let cur = [p.pos().x, p.pos().y];
+  // plan in his own room map at his true size; where the flat is simply too tight for that (a gap narrower than Gus),
+  // squeeze: plan again a little smaller, then with the old small size, so he still gets there
+  const fit = OCC.fit && OCC.fit[p.name], b = BODY[p.name];
+  if (fit && b) for (const k of [1, .85, .7]) { OCC.cur = fit; try { const r = planWalkR(p, pts, b.lo * k, k === 1); if (r) return r; } finally { OCC.cur = null; } }
+  return planWalkR(p, pts, WALKPLAN.r[p.name] || .13, false) || pts;
+}
+function planWalkR(p, pts, r, strict) {
+  const out = []; let cur = [p.pos().x, p.pos().y];
   for (let t of pts) {
-    if (t[0] > 0 && t[1] > 0 && t[0] < W && t[1] < D && clearance(t[0], t[1]) < .02) t = openNear(t, .1) || t;     // a spot right inside furniture (the old spot by the TV was inside the pouffe): the nearest floor instead
+    if (t[0] > 0 && t[1] > 0 && t[0] < W && t[1] < D && rawClear(t[0], t[1]) < .02) { const c0 = OCC.cur; OCC.cur = null; t = openNear(t, .1) || t; OCC.cur = c0; }     // a spot right inside furniture (the old spot by the TV was inside the pouffe): the nearest floor instead
     const inHouse = q => q[0] > 0 && q[1] > 0 && q[0] < W && q[1] < D;
     if (!inHouse(cur) || !inHouse(t) || lineClear(cur, t, r)) { out.push(t); cur = t; continue; }
     let route = planRoute(cur, t, r);
@@ -13488,6 +13559,7 @@ function planWalk(p, pts) {
       if (mid) route = [...(a2 === cur ? [] : [a2]), ...mid.slice(0, -1), b2, t];
     }
     if (route) { out.push(...route); if (route.length > 1) diag(`Walk: ${p.name} goes round something (${route.length - 1} turn${route.length > 2 ? 's' : ''})`); }
+    else if (strict !== undefined && r !== (WALKPLAN.r[p.name] || .13)) return null;   // no way through at this size: try smaller
     else out.push(t);
     cur = t;
   }
@@ -15787,7 +15859,7 @@ function sendChat() {
   CHAT.q.push({ to: $('#chatTo').value, text: t, at: Date.now() }); addChat(vname() === 'friend' ? 'You' : vname(), t); $('#chatIn').value = '';
   toast('They heard you, and will answer between lines');
 }
-function togglePanel(id) { for (const p of ['#chat', '#settings']) if (p !== id) $(p).classList.add('hidden'); $(id).classList.toggle('hidden'); if (id === '#settings') { $('#diag').textContent = diagLines.slice(-90).join('\n'); renderFlow(); } }
+function togglePanel(id) { for (const p of ['#chat', '#settings']) if (p !== id) $(p).classList.add('hidden'); $(id).classList.toggle('hidden'); if (id === '#settings') { $('#diag').textContent = diagLines.slice(-90).join('\n'); renderFlow(); bumpShow(); } }
 function renderFlow() {
   const mins = Math.max(1, (Date.now() - FLOW.start) / 60e3), lpm = FLOW.recent.length / Math.min(5, mins);
   $('#flow').textContent = `Lines spoken: ${FLOW.lines} (${lpm.toFixed(1)} a minute lately)\nFrom the AI: ${FLOW.aiLines} · fallback lines/beats: ${FLOW.fallback}\nRepeats and slips blocked: ${FLOW.blocked}\nLongest gap: ${FLOW.maxGap.toFixed(1)} s · gaps over 6 s: ${FLOW.gaps6}\nAI calls today: ${callsToday()} of ${budget()} · errors this session: ${FLOW.errors}\nSmart mode: ${aiReady() ? 'on' : (store.get('wOn', 'on') !== 'on' ? 'off' : !workerUrl() ? 'no Worker address yet' : 'paused')}\nNow: ${SHOW.story ? '"' + SHOW.story.title + '"' : '—'} (${SHOW.mode})`;
@@ -15807,6 +15879,9 @@ function wireUI() {
   $('#volM').value = store.get('volM', .35); $('#volM').oninput = e => { store.set('volM', +e.target.value); if (musicGain) { musicGain.gain.cancelScheduledValues(0); musicGain.gain.value = +e.target.value; } };
   $('#free').value = store.get('free', 'on'); $('#free').onchange = e => store.set('free', e.target.value);
   $('#song').value = store.get('song', 'on'); $('#song').onchange = e => store.set('song', e.target.value);
+  $('#bumpOn').value = store.get('bumpOn', 'off'); $('#bumpOn').onchange = e => { store.set('bumpOn', e.target.value); bumpShow(); };
+  $('#bumpCopy').onclick = () => { const t = BUMP.log.map(bumpText).join('\n') || 'No bumps noted.'; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => { $('#bumpCopy').textContent = '✓ Copied'; setTimeout(() => $('#bumpCopy').textContent = '📋 Copy the bump list', 1500); }).catch(() => prompt('Copy this:', t)); };
+  $('#bumpClear').onclick = () => { BUMP.log = []; BUMP.seen.clear(); try { localStorage.removeItem('wg_bumps'); } catch {} bumpShow(); };
   $('#bgjazz').value = store.get('bgjazz', 'on'); $('#bgjazz').onchange = e => { store.set('bgjazz', e.target.value); bgMusicTick(); };
   $('#volJ').value = store.get('volJ', .5); $('#volJ').oninput = e => { store.set('volJ', +e.target.value); JAZZ.level(+e.target.value); };
   $('#volL').value = store.get('volL', .5); $('#volL').oninput = e => { store.set('volL', +e.target.value); };
@@ -15838,7 +15913,7 @@ function frame() {
   if (GUS.snoreT && performance.now() - GUS.snoreT < 1400) GUS.punch = Math.sin((performance.now() - GUS.snoreT) / 1400 * Math.PI) * .9;
   if (FANT.on || REC.busy || WEN.walking || GUS.walking || TALK.active || WEN.ukePlay || GUS.ukePlay || (WEN.reach && WEN.reach.on) || (GUS.reach && GUS.reach.on) || PEN.key || (MUSIC.playing && MUSIC.playing.kind === 'binder') || SHOW.mode !== 'day' || document.hidden) SHOW.lastAct = performance.now();
   recPre(dt);
-  WEN.update(dt, t); GUS.update(dt, t); keepApart(); keepOutOfSolids(WEN); keepOutOfSolids(GUS); walkCheck(dt); WEN.syncHeld(); GUS.syncHeld(); keepHeldClear(WEN, dt); keepHeldClear(GUS, dt); WEN.fretIK(); GUS.fretIK(); WEN.strumIK(); GUS.strumIK(); WEN.reachIK(); GUS.reachIK(); if (WEN.reachK > .01 || WEN.reach2K > .01) WEN.syncHeld(); if (GUS.reachK > .01 || GUS.reach2K > .01) GUS.syncHeld(); recSnap(); updateWater(dt); updateArt(dt); updateLaptop(dt); updateTalk(dt);   // (a held thing goes where the reaching hand went)
+  WEN.update(dt, t); GUS.update(dt, t); try { bumpCheck(dt); } catch {} keepApart(); keepOutOfSolids(WEN); keepOutOfSolids(GUS); walkCheck(dt); WEN.syncHeld(); GUS.syncHeld(); keepHeldClear(WEN, dt); keepHeldClear(GUS, dt); WEN.fretIK(); GUS.fretIK(); WEN.strumIK(); GUS.strumIK(); WEN.reachIK(); GUS.reachIK(); if (WEN.reachK > .01 || WEN.reach2K > .01) WEN.syncHeld(); if (GUS.reachK > .01 || GUS.reach2K > .01) GUS.syncHeld(); recSnap(); updateWater(dt); updateArt(dt); updateLaptop(dt); updateTalk(dt);   // (a held thing goes where the reaching hand went)
   // seed-folk: idle bob; the moment Wendell looks toward the flower box (or comes near), they dive underground
   const wNear = Math.hypot(WEN.pos().x - NODES.window[0], WEN.pos().y - NODES.window[1]) < 1.5;
   let wLooks = false;
