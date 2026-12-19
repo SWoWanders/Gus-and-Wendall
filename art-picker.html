@@ -152,22 +152,22 @@ SRC.mia = { name: 'Minneapolis Institute of Art', from: 0, async find(q, kind) {
 // Wikimedia Commons: millions of scans; only files whose licence says public domain or CC0 are kept
 SRC.wm = { name: 'Wikimedia Commons', off: 0, async find(q, kind) {
     const s = q + (kind === 'any' ? ' haswbstatement:P6216=Q19652' : ' ("oil on canvas" OR woodblock OR watercolour OR watercolor OR etching OR lithograph)') + ' filetype:bitmap';
-    const j = await getJSON(`https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrnamespace=6&gsrsearch=${encodeURIComponent(s)}&gsrlimit=30&gsroffset=${this.off}&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=843&iiextmetadatafilter=LicenseShortName|Artist|DateTimeOriginal|ImageDescription|ObjectName`); this.off += 30;
+    const j = await getJSON(`https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrnamespace=6&gsrsearch=${encodeURIComponent(s)}&gsrlimit=30&gsroffset=${this.off}&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=960&iiextmetadatafilter=LicenseShortName|Artist|DateTimeOriginal|ImageDescription|ObjectName`); this.off += 30;
     return Object.values((j.query || {}).pages || {}).sort((x, y) => x.index - y.index).filter(p => { const i = (p.imageinfo || [])[0], l = i && i.extmetadata && i.extmetadata.LicenseShortName; return i && i.thumburl && l && /public domain|^cc0|^pdm/i.test(l.value); }).map(p => {
       const i = p.imageinfo[0], m = i.extmetadata, v = k => strip((m[k] || {}).value || ''), t = p.title.replace(/^File:/, '').replace(/\.[a-z]+$/i, '').replace(/_/g, ' ').replace(/\s*-\s*Google Art Project$/i, '');
       return { key: 'wm:' + p.pageid, source: 'Wikimedia Commons', licence: /cc0/i.test(m.LicenseShortName.value) ? 'CC0' : 'Public domain',
-        thumb: i.thumburl.replace(/\/\d+px-/, '/400px-'), url: i.thumburl, title: t.slice(0, 120), artist: v('Artist').replace(/\s*(QS:|label QS|Date of birth|description ).*$/i, '').slice(0, 60) || 'Unknown artist', date: v('DateTimeOriginal').slice(0, 30), medium: '', place: '',
+        thumb: i.thumburl.replace(/\/\d+px-/, '/500px-'), url: i.thumburl, title: t.slice(0, 120), artist: v('Artist').replace(/\s*(QS:|label QS|Date of birth|description ).*$/i, '').slice(0, 60) || 'Unknown artist', date: v('DateTimeOriginal').slice(0, 30), medium: '', place: '',
         about: v('ImageDescription').slice(0, 300), link: i.descriptionurl || '' }; });
   } };
 // browsing Commons without a search word: a random handful at a time from one of its hand-checked collections
 // (deepcategory takes in every sub-category too); only files marked public domain or CC0 are kept
 SRC.wmb = { name: 'Wikimedia Commons (browse)', async find(cat) {
     const s = `deepcategory:"${cat}" filetype:bitmap`;
-    const j = await getJSON(`https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrnamespace=6&gsrsort=random&gsrsearch=${encodeURIComponent(s)}&gsrlimit=40&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=843&iiextmetadatafilter=LicenseShortName|Artist|DateTimeOriginal|ImageDescription|ObjectName`);
+    const j = await getJSON(`https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrnamespace=6&gsrsort=random&gsrsearch=${encodeURIComponent(s)}&gsrlimit=40&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=960&iiextmetadatafilter=LicenseShortName|Artist|DateTimeOriginal|ImageDescription|ObjectName`);
     return Object.values((j.query || {}).pages || {}).filter(p => { const i = (p.imageinfo || [])[0], l = i && i.extmetadata && i.extmetadata.LicenseShortName; return i && i.thumburl && l && /public domain|^cc0|^pdm/i.test(l.value); }).map(p => {
       const i = p.imageinfo[0], m = i.extmetadata, v = k => strip((m[k] || {}).value || ''), t = p.title.replace(/^File:/, '').replace(/\.[a-z]+$/i, '').replace(/_/g, ' ').replace(/\s*-\s*Google (Art Project|Cultural Institute)$/i, '');
       return { key: 'wm:' + p.pageid, source: 'Wikimedia Commons', licence: /cc0/i.test(m.LicenseShortName.value) ? 'CC0' : 'Public domain',
-        thumb: i.thumburl.replace(/\/\d+px-/, '/400px-'), url: i.thumburl, title: t.slice(0, 120), artist: v('Artist').replace(/\s*(QS:|label QS|Date of birth|description ).*$/i, '').slice(0, 60) || 'Unknown artist', date: v('DateTimeOriginal').slice(0, 30), medium: '', place: '',
+        thumb: i.thumburl.replace(/\/\d+px-/, '/500px-'), url: i.thumburl, title: t.slice(0, 120), artist: v('Artist').replace(/\s*(QS:|label QS|Date of birth|description ).*$/i, '').slice(0, 60) || 'Unknown artist', date: v('DateTimeOriginal').slice(0, 30), medium: '', place: '',
         about: v('ImageDescription').slice(0, 300), link: i.descriptionurl || '' }; });
   } };
 // Openverse: one search across many open collections (the Smithsonian, Rijksmuseum, Brooklyn Museum, NYPL, Wellcome,
