@@ -868,6 +868,19 @@
    "place": "France",
    "about": "",
    "link": "https://www.artic.edu/artworks/894"
+  },
+  {
+   "key": "aic:111628",
+   "source": "the Art Institute of Chicago",
+   "licence": "Public domain (Wikimedia Commons)",
+   "file": "nighthawks.jpg",
+   "title": "Nighthawks",
+   "artist": "Edward Hopper",
+   "date": "1942",
+   "medium": "Oil on canvas",
+   "place": "United States",
+   "about": "Edward Hopper said this painting was inspired by a restaurant on a street corner in New York City. It shows four people in a brightly lit diner late at night, seen through a big curved window from the dark, empty street outside.",
+   "link": "https://commons.wikimedia.org/wiki/File:Nighthawks_by_Edward_Hopper.png"
   }
  ],
  "never": [
