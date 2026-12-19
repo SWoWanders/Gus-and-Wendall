@@ -45,6 +45,7 @@
   .note { font-size: 13px; color: var(--dim); margin: 6px 0 12px; }
   .bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
   a { color: var(--gold); }
+.browse{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}.browse select{max-width:100%}
 </style>
 </head>
 <body>
@@ -58,6 +59,8 @@
       <label>Kind <select id="kind"><option value="paint">Paintings &amp; prints</option><option value="any">Anything</option></select></label>
       <label><input type="checkbox" id="fam" checked> Family filter</label>
     </div>
+    <div class="browse"><button class="btn" id="browse" type="button">✨ Browse Wikimedia Commons' finest public-domain paintings</button>
+      <select id="bcat"><option value="Featured_pictures_of_paintings">Featured paintings (the very best)</option><option value="Quality_images_of_paintings">Quality images of paintings</option><option value="Google_Art_Project_paintings">Google Art Project paintings</option><option value="Featured_pictures_of_art">Featured pictures of other art</option></select></div>
     <div class="chips" id="chips"></div>
   </div>
 </header>
@@ -156,6 +159,17 @@ SRC.wm = { name: 'Wikimedia Commons', off: 0, async find(q, kind) {
         thumb: i.thumburl.replace(/\/\d+px-/, '/400px-'), url: i.thumburl, title: t.slice(0, 120), artist: v('Artist').replace(/\s*(QS:|label QS|Date of birth|description ).*$/i, '').slice(0, 60) || 'Unknown artist', date: v('DateTimeOriginal').slice(0, 30), medium: '', place: '',
         about: v('ImageDescription').slice(0, 300), link: i.descriptionurl || '' }; });
   } };
+// browsing Commons without a search word: a random handful at a time from one of its hand-checked collections
+// (deepcategory takes in every sub-category too); only files marked public domain or CC0 are kept
+SRC.wmb = { name: 'Wikimedia Commons (browse)', async find(cat) {
+    const s = `deepcategory:"${cat}" filetype:bitmap`;
+    const j = await getJSON(`https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrnamespace=6&gsrsort=random&gsrsearch=${encodeURIComponent(s)}&gsrlimit=40&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=843&iiextmetadatafilter=LicenseShortName|Artist|DateTimeOriginal|ImageDescription|ObjectName`);
+    return Object.values((j.query || {}).pages || {}).filter(p => { const i = (p.imageinfo || [])[0], l = i && i.extmetadata && i.extmetadata.LicenseShortName; return i && i.thumburl && l && /public domain|^cc0|^pdm/i.test(l.value); }).map(p => {
+      const i = p.imageinfo[0], m = i.extmetadata, v = k => strip((m[k] || {}).value || ''), t = p.title.replace(/^File:/, '').replace(/\.[a-z]+$/i, '').replace(/_/g, ' ').replace(/\s*-\s*Google (Art Project|Cultural Institute)$/i, '');
+      return { key: 'wm:' + p.pageid, source: 'Wikimedia Commons', licence: /cc0/i.test(m.LicenseShortName.value) ? 'CC0' : 'Public domain',
+        thumb: i.thumburl.replace(/\/\d+px-/, '/400px-'), url: i.thumburl, title: t.slice(0, 120), artist: v('Artist').replace(/\s*(QS:|label QS|Date of birth|description ).*$/i, '').slice(0, 60) || 'Unknown artist', date: v('DateTimeOriginal').slice(0, 30), medium: '', place: '',
+        about: v('ImageDescription').slice(0, 300), link: i.descriptionurl || '' }; });
+  } };
 // Openverse: one search across many open collections (the Smithsonian, Rijksmuseum, Brooklyn Museum, NYPL, Wellcome,
 // Flickr Commons…), asked for CC0 and public-domain-marked pictures only
 SRC.ov = { name: 'Openverse', page: 1, async find(q, kind) {
@@ -181,7 +195,10 @@ $('chips').onclick = e => { if (e.target.classList.contains('chip')) { $('q').va
 let cur = { q: '', list: [] }, busy = false;
 $('f').onsubmit = e => { e.preventDefault(); search(); };
 $('more').onclick = () => more();
-$('src').onchange = $('kind').onchange = $('fam').onchange = () => { if (cur.q) search(); };
+$('src').onchange = $('kind').onchange = $('fam').onchange = () => { if (cur.q) search(); else if (cur.browse) browse(); };
+$('browse').onclick = () => browse();
+$('bcat').onchange = () => { if (cur.browse) browse(); };
+function browse() { cur = { q: '', browse: $('bcat').value, list: [] }; $('q').value = ''; $('grid').innerHTML = ''; more(); }
 function search() {
   const q = $('q').value.trim(); if (!q) return;
   cur = { q, list: [] }; SRC.aic.page = 1; SRC.met.ids = null; SRC.met.at = 0; SRC.cma.skip = 0; SRC.nga.list = null; SRC.nga.at = 0; SRC.mia.from = 0; SRC.wm.off = 0; SRC.ov.page = 1; SRC.eu.start = 1;
@@ -189,8 +206,8 @@ function search() {
 }
 async function more() {
   if (busy) return; busy = true; $('more').hidden = true; $('st').textContent = 'Looking in the museums…';
-  const which = $('src').value === 'all' ? ALL : [$('src').value], kind = $('kind').value, fam = $('fam').checked;
-  const res = await Promise.all(which.map(k => SRC[k].find(cur.q, kind).catch(e => { console.warn(k, e); return []; })));
+  const which = cur.browse ? ['wmb'] : $('src').value === 'all' ? ALL : [$('src').value], kind = $('kind').value, fam = $('fam').checked;
+  const res = await Promise.all(which.map(k => SRC[k].find(cur.browse || cur.q, kind).catch(e => { console.warn(k, e); return []; })));
   // take turns between the museums so one doesn't crowd out the others
   const mixed = []; for (let i = 0; i < 40; i++) for (const r of res) if (r[i]) mixed.push(r[i]);
   const shown = new Set(cur.list.map(a => a.key)); let hidden = 0;
