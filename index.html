@@ -952,12 +952,13 @@ function buildKitchen() {
   // food sits just inside the opening
   const fzS = [.55, .85, .11], food = [
     ['milk', fzS[0], fx - .2, p => { p.box([0, 0, .085], [.075, .075, .17], M.MilkLbl); for (const s of [-1, 1]) p.box([0, s * .019, .188], [.075, .056, .004], M.Milk, [s * -42, 0, 0]); p.box([0, 0, .212], [.075, .006, .018], M.Milk); }],
-    ['carrot', fzS[0], fx + .02, p => { p.cyl([0, 0, .02], .02, .17, M.Carrot, { segs: 14, r2: .003, rot: [0, -90, 0] }); for (const [dy, dz] of [[-.012, .01], [0, .016], [.012, .008]]) p.rod([-.085, 0, .02], [-.14, dy * 2.4, .02 + dz * 2], .0035, M.CarrotTop, 6); }],
+    ['carrot', fzS[0], fx + .02, p => { p.cyl([0, 0, .02], .02, .17, M.Carrot, { segs: 14, r2: .003, rot: [0, -90, 0] }); for (const [dy, dz] of [[-.012, .01], [0, .016], [.012, .008]]) p.rod([.085, 0, .02], [.14, dy * 2.4, .02 + dz * 2], .0035, M.CarrotTop, 6); }],
     ['cheese', fzS[1], fx - .15, p => { p.cyl([0, 0, .028], .07, .056, M.Cheese, { segs: 3, rot: [0, 0, 30] }); for (const [x, y, z] of [[-.012, .01, .056], [.02, -.01, .056], [-.03, -.012, .03], [.005, .022, .02]]) p.sphere([x, y, z], .008, M.CheeseHole, { segs: 10, rings: 6 }); }],
     ['apple', fzS[1], fx + .1, p => { p.sphere([0, 0, .04], .042, M.AppleRed, { segs: 22, rings: 14, scale: [1, 1, .9] }); p.rod([0, 0, .07], [.004, 0, .092], .003, M.StemBrown, 6); p.sphere([.014, 0, .086], .013, M.Leaf, { segs: 10, rings: 6, scale: [1, .35, .5], rot: [0, -25, 0] }); }],
     ['leftovers', fzS[2], fx, p => { p.cyl([0, 0, .03], .075, .06, M.CeramicWhite, { segs: 28, r2: .085 }); p.cyl([0, 0, .055], .08, .006, M.LidBlue, { segs: 28 }); p.cyl([0, 0, .059], .072, .004, M.Stew, { segs: 28 }); for (let k = 0; k < 5; k++) p.sphere([Math.cos(k * 1.3) * .035, Math.sin(k * 1.3) * .035, .062], .011, k % 2 ? M.Carrot : M.Leaf, { segs: 8, rings: 5 }); }]
   ];
   for (const [key, z, x, fn] of food) { const prt = new Part('Food_' + key); fn(prt); regItem(key, prt.build('kitchen', { loc: [x, fy - .12, z] })); }
+  ITEMS.milk.obj.visible = false; ITEMS.milk.gone = true;      // no milk carton: Wendell and Gus use Canadian bagged milk, in a jug (kitchenx.js)
   REF.fridgeDoors = [];
   for (const [zc, hgt] of [[1.47, .48], [.65, 1.08]]) {
     const pivot = new THREE.Group(); pivot.position.set(fx + .38, fy - .35, 0); COLL.kitchen.add(pivot);
@@ -2567,6 +2568,8 @@ class Puppet {
       }
       base.hipsZ = Math.abs(Math.cos(this.phase)) * .02;
     }
+    // climbing a step: each leg posed on its own (climbStep in p6.js)
+    if (this.legPose) { for (const side of [-1, 1]) { const lp = this.legPose[side]; if (lp) { base['hipX' + side] = lp[0]; base['knX' + side] = lp[1]; } } base.hipsZ = 0; }
     // emotion -> face and body
     const E = EMO[this.emotion] || EMO.neutral;
     if (this.punch) { base.headX += this.punch * .13; this.punch = Math.max(0, this.punch - dt * 4); }
@@ -7655,7 +7658,8 @@ const boardWords = () => (MEM.board || []).length ? 'the fridge whiteboard says:
 // ============================================================================
 const KX = { yw: D - EXT_T / 2, door: 0, doorTarget: 0 };
 KX.stoolHome = { x: .42, y: 5.62, yaw: Math.PI / 2 };     // tucked against the counter, by the window end of the kitchen
-KX.stoolSink = { x: 1.88, y: 5.6, yaw: 0 };              // in front of the sink, a little toward the tap
+KX.stoolSink = { x: 1.88, y: 5.52, yaw: 0 };             // in front of the sink, a little toward the tap (the top step ends up at y 5.6)
+KX.stoolH = .4;                                           // the top step: high enough that Gus's head clears the counter
 KX.stream = V(1.8, 6.04, 1.085);                          // where the kitchen tap's water comes out
 KX.leverAt = V(2.12, 5.98, 1.03);                         // the tap's lever, on the faucet's column beside the sink
 KX.basket = [4.78, 2.52];  // under the art cart, between its wheels                                 
@@ -7665,12 +7669,14 @@ function buildKitchenExtras() {
   // ---- the kitchen tap's lever: on the side of the faucet column, it swings to turn the water on ----
   { const piv = new THREE.Group(); piv.position.copy(KX.leverAt); COLL.kitchen.add(piv); KX.lever = piv;
     new Part('Tap_Lever', .002).cyl([0, 0, 0], .016, .02, M.Chrome, { segs: 14 }).rod([0, 0, .004], [0, -.075, .012], .0055, M.Chrome, 8).sphere([0, -.077, .012], .0095, M.Chrome, { segs: 10, rings: 8 }).build('kitchen', { parent: piv }); }
-  // ---- Gus's footstool: a little red step stool ----
+  // ---- Gus's step stool: two red steps, so his big head clears the counter at the sink ----
+  // (front of the stool is its -y side: the low step at the front, the top step behind it)
   const fs = new Part('Footstool', .003), red = mat('StoolRed', '#C8473B', .55);
-  fs.box([0, 0, .205], [.34, .22, .03], red);
-  for (const x of [-.14, .14]) for (const y of [-.08, .08]) fs.box([x, y, .1], [.03, .03, .2], M.Teak);
-  for (const y of [-.08, .08]) fs.box([0, y, .07], [.26, .02, .025], M.Teak);
-  fs.box([0, 0, .222], [.07, .03, .004], mat('StoolHole', '#3A1A14', .8));         // the hand-hole on top
+  fs.box([0, -.08, .2], [.36, .14, .025], red).box([0, .085, .4], [.36, .17, .03], red);
+  for (const x of [-.165, .165]) { fs.box([x, -.14, .1], [.03, .03, .2], M.Teak); fs.box([x, -.01, .2], [.03, .03, .4], M.Teak); fs.box([x, .155, .2], [.03, .03, .4], M.Teak);
+    fs.box([x, .005, .07], [.03, .3, .025], M.Teak); }
+  for (const y of [-.14, .155]) fs.box([0, y, .06], [.3, .02, .025], M.Teak);
+  fs.box([0, .12, .417], [.08, .035, .004], mat('StoolHole', '#3A1A14', .8));         // the hand-hole in the top step
   const stool = fs.build('kitchen', { loc: [KX.stoolHome.x, KX.stoolHome.y, 0] }); stool.rotation.z = KX.stoolHome.yaw;
   regItem('footstool', stool, "Gus's footstool"); ITEMS.footstool.home.quat.copy(stool.quaternion);
 
@@ -7683,7 +7689,17 @@ function buildKitchenExtras() {
   // inside: a dark cupboard with a shelf, and the box of foil (only seen while the door is open)
   const ins = new THREE.Group(); COLL.kitchen.add(ins); KX.inside = ins;
   const back = new THREE.Mesh(new THREE.PlaneGeometry(w - .03, top - z0 - .03), mat('CupboardDark', '#22160F', .95)); back.rotation.x = Math.PI / 2; back.position.set(cx, yb - .002, (z0 + top) / 2); ins.add(back);
-  new Part('Cupboard_Shelf', .002).box([cx, yb - .02, .4], [w - .03, .04, .012], M.Walnut).box([cx + .1, yb - .03, .44], [.12, .05, .07], mat('Cereal', '#E3B341', .7)).build('kitchen', { parent: ins });
+  // beside the foil: a box of wax paper (for wrapping sandwiches), and under the shelf, the blue recycling bin
+  const waxLbl = labelMat(128, 96, (c, W, H) => { c.fillStyle = '#E3B341'; c.fillRect(0, 0, W, H); c.fillStyle = '#F4EBD3'; c.fillRect(0, H * .6, W, H * .4); txt(c, 'WAX', W / 2, H * .2, 26, '#7A3E12'); txt(c, 'PAPER', W / 2, H * .44, 22, '#7A3E12'); txt(c, 'papier ciré', W / 2, H * .8, 15, '#7A3E12', 600); });
+  new Part('Cupboard_Shelf', .002).box([cx, yb - .02, .4], [w - .03, .04, .012], M.Walnut).box([cx + .1, yb - .03, .44], [.12, .05, .07], waxLbl).build('kitchen', { parent: ins });
+  const blue = mat('RecycleBlue', '#1F5FB8', .55), binLbl = labelMat(128, 96, (c, W, H) => { c.fillStyle = '#1F5FB8'; c.fillRect(0, 0, W, H); c.strokeStyle = '#FFFFFF'; c.lineWidth = 7; c.lineJoin = 'round';
+    for (let k = 0; k < 3; k++) { const a = -Math.PI / 2 + k * 2.094, a2 = a + 1.6, r = 28, x0 = W / 2, y0 = H / 2 + 4; c.beginPath(); c.moveTo(x0 + Math.cos(a) * r, y0 + Math.sin(a) * r); c.lineTo(x0 + Math.cos(a2) * r, y0 + Math.sin(a2) * r); c.stroke();
+      const tx = x0 + Math.cos(a2) * r, ty = y0 + Math.sin(a2) * r, d = a2 + 2.6; c.beginPath(); c.moveTo(tx, ty); c.lineTo(tx + Math.cos(d) * 12, ty + Math.sin(d) * 12); c.stroke(); } });
+  const bin = new Part('Recycle_Bin', .004); bin.box([cx, yb - .068, .12], [.34, .12, .2], blue).box([cx, yb - .068, .225], [.35, .125, .012], blue);
+  for (const sx of [-1, 1]) bin.box([cx + sx * .17, yb - .068, .225], [.012, .13, .02], blue);
+  bin.box([cx, yb - .1285, .12], [.16, .002, .12], binLbl);
+  bin.box([cx - .06, yb - .06, .25], [.06, .05, .05], mat('TinCan', '#B9C0C7', .3, .8)).box([cx + .07, yb - .07, .26], [.05, .04, .08], mat('Bottle', '#7FB89A', .15, 0, { transparent: true, opacity: .8 }));
+  bin.build('kitchen', { parent: ins });
   const foilLbl = labelMat(256, 64, (c, W, H) => { c.fillStyle = '#2F5DA8'; c.fillRect(0, 0, W, H); c.fillStyle = '#D9DEE5'; c.fillRect(0, H * .62, W, H * .38); txt(c, 'TIN FOIL', W * .42, H * .32, 30, '#fff'); txt(c, 'papier d\'aluminium', W * .42, H * .8, 14, '#2F5DA8', 700); });
   const foil = new Part('Foil_Box', .002).box([0, 0, .025], [.3, .05, .05], foilLbl).cyl([0, 0, .026], .02, .28, mat('Foil', '#D7DCE2', .25, .9), { segs: 12, rot: [0, 90, 0] }).build('kitchen', { loc: [cx - .06, yb - .03, .407] });
   regItem('foil', foil, 'the box of tin foil'); KX.foilHome = foil.position.clone();
@@ -7745,13 +7761,14 @@ function ensureOldBowl() {
 function sinkCam() { if (store.get('cam', 'director') === 'director') { DIRECTOR.set(V(2.85, 5.05, 1.45), V(1.8, 5.95, .9), false); SHOW.camLock = true; KX.cam = true; } }
 function camFree() { if (KX.cam) { SHOW.camLock = false; KX.cam = false; } }
 async function stoolUp(p) {
-  const s = KX.stoolSink; sinkCam(); await goTo(p, 'sink'); await p.walkPath([[s.x, s.y - .3]]); p.faceToward(s.x, 6.2); await sleep(200);
-  p.root.position.z = .11; p.root.position.y = s.y - .15; await sleep(220); p.root.position.z = KX.stoolH || .22; p.root.position.y = s.y - .04; p.scriptedHold = true; await sleep(300);
+  const s = KX.stoolSink; sinkCam(); await goTo(p, 'sink'); await p.walkPath([[s.x, s.y - .42]]); p.faceToward(s.x, 6.2); await sleep(200);
+  await climbStep(p, [s.x, s.y - .07, .2], true, 1); await sleep(120); await climbStep(p, [s.x, s.y + .08, KX.stoolH], true, -1);
+  p.scriptedHold = true; await sleep(200);
 }
-async function stoolDown(p) { const s = KX.stoolSink; sinkCam(); p.root.position.z = .11; p.root.position.y = s.y - .18; await sleep(220); p.root.position.z = 0; p.root.position.y = s.y - .32; p.scriptedHold = false; await sleep(250); }
+async function stoolDown(p) { const s = KX.stoolSink; sinkCam(); await climbStep(p, [s.x, s.y - .07, .2], false, 1); await sleep(120); await climbStep(p, [s.x, s.y - .38, 0], false, -1); p.scriptedHold = false; await sleep(200); }
 async function fetchStool(p) {
   sinkCam(); const h = KX.stoolHome; await p.walkPath([[h.x + .38, h.y - .2]]); p.faceToward(h.x, h.y); p.play('reach'); await sleep(450); p.take('footstool', 1); SFX.click();
-  const s = KX.stoolSink; await p.walkPath([[s.x, s.y - .42]]); p.faceToward(s.x, s.y); p.play('reach'); await sleep(350);
+  const s = KX.stoolSink; await p.walkPath([[s.x, s.y - .5]]); p.faceToward(s.x, s.y); p.play('reach'); await sleep(350);
   setDown(p, 'footstool', V(s.x, s.y, 0), s.yaw); SFX.click(); await sleep(250);
 }
 async function returnStool(p) {
@@ -14043,7 +14060,7 @@ async function sitDown(p) {
 }
 function itemNode(key) {
   const it = ITEMS[key]; if (!it) return null;
-  if (['milk', 'carrot', 'cheese', 'apple', 'leftovers', 'jam', 'milk_bag'].includes(key)) return 'fridge';
+  if (['milk', 'milk_jug', 'carrot', 'cheese', 'apple', 'leftovers', 'jam', 'milk_bag'].includes(key)) return 'fridge';
   const v = V(); it.obj.getWorldPosition(v); const a = root.worldToLocal(v); return nearestNode(a.x, a.y);
 }
 const EDIBLE = { toast: 4, apple: 2, carrot: 2, cheese: 2, leftovers: 2, cookie: 99, milk: 99 };
@@ -14085,7 +14102,8 @@ async function doAction(p, act) {
     case 'close': if (arg === 'laptop') { await goTo(p, 'stoolsBack'); p.faceToward(LAPTOP.x, LAPTOP.y); p.play('reach'); await sleep(400); closeLaptop(); await sleep(400); return; }
       if (arg === 'fridge') { REF.fridgeAt = 0; await goTo(p, 'fridge'); p.faceToward(3.95, 6.0); await fridgeDoor(p, false); } return;
     case 'take': {
-      const key = ITEM_LIST.includes(arg) ? arg : arg === 'flakes' ? 'fish_flakes' : arg === 'cookies' ? 'cookie' : null; if (!key) return;
+      const key0 = ITEM_LIST.includes(arg) ? arg : arg === 'flakes' ? 'fish_flakes' : arg === 'cookies' ? 'cookie' : null; if (!key0) return;
+      const key = key0 === 'milk' && ITEMS.milk_jug ? 'milk_jug' : key0;      // (the milk is bagged milk, in its jug: there is no carton)
       const it = ITEMS[key]; if (!it || it.gone) return;
       if (it.holder === p) return;
       if (it.holder) { await goTo(p, nearestNode(it.holder.pos().x, it.holder.pos().y)); it.holder.giveTo(p, key); usedProp(key); return; }
@@ -14950,11 +14968,31 @@ const SPROCKET_SAYS = /\bSprocket(?:'s)?\s+(?:says|said|thinks|agrees|wants|like
 function sprocketWiggle(p, secs) { const it = ITEMS.sprocket; if (it && it.holder === p) it.wiggle = { t0: performance.now(), secs }; }
 async function leavePlanter() { SHOW.planter = false; if (GUS.root.position.z > .3) await stepLadder(GUS, false); else GUS.root.position.z = 0; await GUS.walkPath([NODES.window]); GUS.look = WEN; }
 // the window stepladder: from the floor in front of it, up one step and then the top, facing the window (and back down the same way)
+// ONE STEP UP OR DOWN, one leg at a time: the leading leg lifts and goes onto the step, the body rises over it as that leg
+// straightens, and the other leg comes up after it. Going down, the leading leg reaches down while the standing knee
+// bends, then takes the weight, and the other leg follows. to: [x, y, z] where the feet end up.
+async function climbStep(p, to, up = true, lead = 1, speed = 1) {
+  const R = p.root.position, from = R.clone(), T = V(...to), held = p.scriptedHold; p.scriptedHold = true;
+  const pose = (a, b) => { p.legPose = { [lead]: a, [-lead]: b }; };
+  if (up) {
+    const mid = from.clone().lerp(T, .3); mid.z = from.z;
+    pose([-1.15, 1.55], [0, 0]); await sbTw(340 / speed, e => R.copy(from.clone().lerp(mid, e)));
+    pose([-.05, .05], [-.95, 1.5]); await sbTw(460 / speed, e => R.copy(mid.clone().lerp(T, e)));
+    pose([0, 0], [-.3, .5]); await sleep(160 / speed);
+  } else {
+    const mid = from.clone().lerp(T, .45); mid.z = from.z - Math.min(.08, (from.z - T.z) * .3);
+    pose([-.55, .25], [-.55, 1.05]); await sbTw(360 / speed, e => R.copy(from.clone().lerp(mid, e)));
+    pose([-.05, .05], [-.9, 1.45]); await sbTw(420 / speed, e => R.copy(mid.clone().lerp(T, e)));
+    pose([0, 0], [-.3, .5]); await sleep(160 / speed);
+  }
+  p.legPose = null; await sleep(120 / speed); p.scriptedHold = held;
+}
+// up the stepladder under the window (two steps) to see the Thimblewhistles, and back down: one foot at a time
 async function stepLadder(p, up = true) {
-  const R = p.root.position, hop = (x, z, ms) => sbTw(ms, e => { R.x += (x - R.x) * e; R.z += (z - R.z) * e; });
   p.heading = p.headingTarget = -Math.PI / 2;
-  if (up) { await p.walkPath([NODES.window]); p.heading = p.headingTarget = -Math.PI / 2; R.y = 3.5; await hop(.62, .47, 280); await sleep(150); await hop(.34, .98, 300); }
-  else { await hop(.62, .47, 280); await sleep(120); await hop(.92, 0, 300); }
+  if (up) { await p.walkPath([NODES.window]); p.heading = p.headingTarget = -Math.PI / 2; p.root.position.y = 3.5;
+    await climbStep(p, [.62, 3.5, .47], true, 1); await sleep(150); await climbStep(p, [.34, 3.5, .98], true, -1); p.scriptedHold = false; }
+  else { await climbStep(p, [.62, 3.5, .47], false, 1); await sleep(120); await climbStep(p, [.92, 3.5, 0], false, -1); p.scriptedHold = false; }
 }
 // premade replies to the chat box, picked by what kind of message it is (never the same reply twice in a row)
 const CHAT_REPLIES = {
@@ -15186,8 +15224,7 @@ const CHESS_CHAT = {
 };
 // a capture: who took what. {mine} is the capturing piece, {theirs} the piece taken
 const CAPTURE = {
-  Gus: ["Ha! My {mine} takes your {theirs}!", "Gotcha, {theirs}!", "Boop! Your {theirs} goes off the board!", "Sorry, {theirs}! Off you hop!", "Yes! I got your {theirs}!", "My {mine} was very hungry for a {theirs}.",
-    "Bye-bye, {theirs}! Thanks for playing!", "Ooh, I'll take that {theirs}, thank you very much!", "Whoosh! Your {theirs} is mine now!", "Did you forget about my {mine}? I didn't!", "My {mine} sneaks up and... got it!",
+  Gus: ["Ha! My {mine} takes your {theirs}!", "Gotcha, {theirs}!", "Boop! Your {theirs} goes off the board!", "Sorry, {theirs}! Off you hop!", "Yes! I got your {theirs}!", "Bye-bye, {theirs}! Thanks for playing!", "Ooh, I'll take that {theirs}, thank you very much!", "Whoosh! Your {theirs} is mine now!", "My {mine} sneaks up and... got it!",
     "I'm adding your {theirs} to my collection!"],
   Wendell: ["My {mine} takes your {theirs}. Sorry.", "I'll take that {theirs}, thank you.", "Pardon me. Your {theirs}, please.", "Ah. The {theirs} comes off the board.", "My {mine} captures your {theirs}.",
     "I'm afraid your {theirs} was left unguarded.", "One {theirs}, off the board it goes.", "Forgive me, Gus. That {theirs} was too tempting.", "And the {theirs} leaves the game.", "A quiet capture. Your {theirs}."]
@@ -16509,7 +16546,7 @@ async function nightLoop() {
 async function morningWake() {
   fnMorning();      // the Thimblewhistles back in their places, Sally back in her hole
   SHOW.ritual = true; REF.alarmRing = 3; SFX.alarm();
-  for (const k of ['milk', 'carrot', 'cheese', 'apple', 'leftovers']) { const it = ITEMS[k]; it.gone = false; it.obj.visible = true; it.obj.scale.set(1, 1, 1); if (it.holder) it.holder.dropRef(k); it.holder = null; it.home.parent.add(it.obj); it.obj.position.copy(it.home.pos); it.obj.quaternion.copy(it.home.quat); }
+  for (const k of ['carrot', 'cheese', 'apple', 'leftovers']) { const it = ITEMS[k]; it.gone = false; it.obj.visible = true; it.obj.scale.set(1, 1, 1); if (it.holder) it.holder.dropRef(k); it.holder = null; it.home.parent.add(it.obj); it.obj.position.copy(it.home.pos); it.obj.quaternion.copy(it.home.quat); }
   for (const k in bites) bites[k] = 0;
   const tm = ITEMS.toast.obj.children.find(m => m.material === M.Toast); if (tm) { tm.visible = true; tm.scale.setScalar(1); }
   try {
@@ -17209,7 +17246,9 @@ function frame() {
   }
   // fridge doors, toaster, platter, tub, alarm, portrait, clock
   REF.fridgeOpen += ((REF.fridgeTarget || 0) - REF.fridgeOpen) * (1 - Math.exp(-dt * 4));
-  REF.fridgeDoors.forEach((d, i) => d.rotation.z = REF.fridgeOpen * (1.7 - i * .1));
+  REF.freezerOpen = (REF.freezerOpen || 0) + ((REF.freezerTarget || 0) - (REF.freezerOpen || 0)) * (1 - Math.exp(-dt * 4));
+  // the bottom door is the fridge; the top door is the freezer, opened only for something that lives in the freezer
+  REF.fridgeDoors.forEach((d, i) => d.rotation.z = (i === 0 ? REF.freezerOpen * 1.7 : REF.fridgeOpen * 1.6));
   if (REF.toastPop > 0) { REF.toastPop = Math.max(0, REF.toastPop - dt * 1.5); REF.toastSlices.position.z = REF.toastZ + Math.sin((1 - REF.toastPop) * Math.PI) * .1 + (1 - REF.toastPop) * .02; }
   if (REF.flowers) { if (REF.flowerWobble > 0) { REF.flowerWobble -= dt; REF.flowers.position.y = Math.sin(t * 28) * .012 * Math.min(1, REF.flowerWobble); REF.flowers.position.z = Math.abs(Math.sin(t * 19)) * .008 * Math.min(1, REF.flowerWobble); } else REF.flowers.position.set(0, 0, 0); }
   bathTick(dt, t);                 // the tub: water, the tap stream, foam and floating bubbles (bath.js)
