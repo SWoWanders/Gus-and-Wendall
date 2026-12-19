@@ -3803,6 +3803,7 @@ function speechText(text) {
   t = sayNames(t);
   t = t.replace(/pâté chinois/gi, 'pah-tay sheen-wah');
   t = t.replace(/\b([Bb])rr+\b/g, '$1urr');
+  t = t.replace(/\bclock\.\.\. ?work\.\.\. ?dino-mo\?/gi, 'clock... work, dye-no-mo?');   // Gus's try at "clockwork dynamo": a plain pause after "work", so it isn't heard as "works"
   t = t.replace(/\b([Vv])egetable(s?)\b/g, '$1edgtable$2');
   t = t.replace(/\b([Hh])ooray\b/g, '$1oo-ray');
   t = t.replace(/\bPolyrythms\b/g, 'Polyrhythms').replace(/\bBe-bop\b/g, 'Bee-bop');   // the band's name, said right
@@ -4743,7 +4744,7 @@ function buildPocketMic(tx, ty) {
 // `state()` says how the singing is coming along: 'pending' (still being made: keep chatting, the light stays off),
 // 'ready' (every line made: the light comes on) or 'failed' (the pitch-shifted singing could not be made).
 // resolves 'ready' or 'spoken' (the batteries are dead: a spoken-word version instead)
-const MIC_CHATTER = [['Gus', 'Testing, testing. One, two, three!', 'excited'], ['Wendell', 'Is it switched on?', 'thinking'], ['Gus', 'It is warming up. Autotune microphones are very fussy.', 'happy'],
+const MIC_CHATTER = [['Gus', 'Testing, testing. One, two, three!', 'excited'], ['Wendell', 'Is it switched on?', 'thinking'], ['Gus', 'It is warming up. Our autotune microphone is very fussy.', 'happy'],
   ['Wendell', 'A fussy microphone. Just what we needed.', 'prim'], ['Gus', 'The little light is still thinking about it.', 'happy'], ['Gus', 'Ahem. Me me me me meee!', 'silly'],
   ['Wendell', 'Do microphones need a cup of tea to get going? I know I do.', 'prim'], ['Gus', 'Maybe it needs a pep talk. You can do it, microphone!', 'excited'],
   ['Wendell', 'While we wait: a good song needs a good breath. In through the nose.', 'happy'], ['Gus', 'And out through the... ears?', 'silly'], ['Wendell', 'The mouth, Gus. The mouth.', 'prim'],
@@ -5607,6 +5608,7 @@ async function artTime() {
   const wideCam = () => cam([6.75, 2.95, 1.6], [4.85, 1.4, 1.05]), frameCam = () => cam([5.75, 1.55, 1.42], [4.57, 1.0, 1.5]), easelCam = () => { const [ex, ey] = ART.easel; cam([5.65, 1.1, 1.3], [ex, ey, 1.0]); };
   const walkTo = async (p, xy) => { await goTo(p, 'bMid'); await p.walkPath([xy]); };
   diag('Puttering Time: the Art Corner');
+  SHOW.putterNote = { frame: false };                 // filled in as things really happen, for the song at the end
   await say('Gus', pickR(['Puttering at the Art Corner? Please?', "Wendell! I want to make something. Art Corner?", 'Let\'s make some art!']), { e: 'excited' });
   await say('Wendell', pickR(['Splendid. Aprons on, imaginations ready.', 'The Art Corner is open.', 'Yes. I love a quiet afternoon of art.']), { e: 'happy' });
   // everything in its right place before any art begins
@@ -5622,7 +5624,7 @@ async function artTime() {
     else { await say('Gus', 'Is our painting dry yet?', { e: 'thinking' }); await say('Wendell', pickR(ART_TIPS.dry), { e: 'prim' }); }
   }
   // sometimes they look back through the binder together first
-  if ((MEM.gallery || []).filter(g => g.img).length >= 2 && Math.random() < .35) await browseBinder(say, walkTo, cam);
+  if ((MEM.gallery || []).filter(g => g.img).length >= 2 && Math.random() < .35) { SHOW.putterNote.binder = true; await browseBinder(say, walkTo, cam); }
   // 2) the Magic Frame
   await walkTo(GUS, [5.25, 1.25]); frameCam();
   await say('Gus', pickR(["Can I press the red button? Please please please?", 'Magic Frame time! I get the button!', 'What will the Magic Frame show us today?']), { e: 'excited' });
@@ -5631,6 +5633,7 @@ async function artTime() {
     await say('Gus', 'Huh. Nothing happened.', { e: 'confused' }); await say('Wendell', 'The Magic Frame must be having a little nap. We will try it again another day.', { e: 'happy' });
   }
   if (a) {
+  SHOW.putterNote.frame = true;
   for (const p of [WEN, GUS]) p.look = V(...ART.frame);
   await say('Gus', pickR(['Ooooh!', 'Whoa. Look at that!', "It's a real painting!"]), { e: 'surprised' });
   await say('Wendell', `It says: ${a.title}${a.artist && a.artist !== 'the Magic Frame' ? `, by ${a.artist.split(/[,(]/)[0].trim()}` : ''}${a.date ? `, from ${a.date}` : ''}.`, { e: 'happy', g: 'read' });
@@ -5661,7 +5664,7 @@ async function artTime() {
   const frameSig = a ? 'frame|' + (a.title || '').toLowerCase() : '', gen = (!stretch && painter === GUS && a && a.look && Math.random() < .25 && !artSeen().sigs.has(frameSig)) ? null : newArtPiece(painter, stretch);
   let sk = gen ? gen.key : (a && a.look && !artSeen().sigs.has(frameSig)) ? 'frame' : pickR((stretch ? theirK : mineK).filter(k => subjects[k] && k !== (MEM.lastArt || '')));
   const subj = gen ? { name: gen.name, make: () => gen.make() } : subjects[sk], style = gen ? gen.style : ART_STYLE[sk] || 'picture', medium = (style === 'splatter' || Math.random() < .55) ? 'paint' : 'marker';
-  MEM.lastArt = sk; SHOW.putterNote = { who: painter === WEN ? 'Wendell' : 'Gus', subj: gen ? gen.short : subj.name, frame: !!a };
+  MEM.lastArt = sk; Object.assign(SHOW.putterNote, { who: painter === WEN ? 'Wendell' : 'Gus', subj: gen ? gen.short : subj.name, frame: !!a });
   const hn0 = helper === WEN ? 'Wendell' : 'Gus';
   if (stretch) {                                                          // out of their comfort zone, on purpose
     if (painter === GUS) { await say('Gus', pickR(["Today I'm going to try a Wendell kind of picture. A real thing, looking like itself!", "I want to try something new. A classical picture, like Wendell paints."]), { e: 'excited' });
@@ -7590,7 +7593,7 @@ async function sallyStep(p, step) {
 // TEA: a stovetop kettle, a teapot and its knitted cosy, a box of tea bags, two cups, a teaspoon,
 // scissors in the utensil crock, and Canadian bagged milk: a jug with a pouch in it, and the big outer bag in the fridge.
 // ============================================================================
-const TEA = { station: V(.62, 6.0, .92), cups: [V(.4, 5.93, .92), V(.84, 5.93, .92)], stoolAt: { x: .62, y: 5.6 }, burner: V(2.78, 6.01, .93), crock: V(1.33, 6.22, .92), wenAt: [.22, 5.52] };
+const TEA = { gusSeat: [1.0, 3.95], gusPlate: V(.98, 4.4, .80), station: V(.62, 6.0, .92), cups: [V(.4, 5.93, .92), V(.84, 5.93, .92)], stoolAt: { x: .62, y: 5.6 }, burner: V(2.78, 6.01, .93), crock: V(1.33, 6.22, .92), wenAt: [.22, 5.52] };
 function buildTea() {
   const yw = KX.yw, fx = 3.95, fy = yw - .37;
   // the kettle: round, cream enamel, black handle, a whistle on the spout (spout toward -y)
@@ -7647,7 +7650,7 @@ function buildTea() {
 function resetTea() {
   for (const k of ['kettle', 'teapot', 'tea_cosy', 'tea_box', 'teaspoon', 'scissors', 'milk_jug']) { const it = ITEMS[k]; if (!it) continue; if (it.holder) it.holder.putBack(k); else { it.home.parent.add(it.obj); it.obj.position.copy(it.home.pos); it.obj.quaternion.copy(it.home.quat); } it.tilt = 0; }
   if (TEA.cupObj) TEA.cupObj[0].visible = false;      // only one cup of tea: Wendell's
-  if (TEA.biscuit) { TEA.biscuit.visible = false; TEA.bis.scale.set(1, 1, 1); TEA.bis.position.set(0, 0, 0); }
+  if (TEA.biscuit) { TEA.biscuit.visible = false; TEA.bis.scale.set(1, 1, 1); TEA.bis.position.set(0, 0, 0); TEA.biscuit.position.copy(TEA.gusPlate); }
   TEA.tag.visible = false; TEA.cut.visible = false; for (const t of TEA.cupTea) { t.visible = false; t.material.color.set('#7A3E12'); } TEA.burnerOn = false; if (TEA.glow) TEA.glow.visible = false;
 }
 // a little stream from a spout, and steam
@@ -7669,18 +7672,16 @@ const teaSFX = {
   pour(secs = 1.5) { noise(secs, .08, 0, 900, 'bandpass'); }
 };
 function spoutOf(key, out = .15) { const v = V(0, -out, .12); ITEMS[key].obj.updateWorldMatrix(true, false); return root.worldToLocal(ITEMS[key].obj.localToWorld(v)); }
-function teaCam() { if (store.get('cam', 'director') === 'director') { DIRECTOR.set(V(2.25, 4.98, 1.78), V(.55, 5.85, .9), false); SHOW.camLock = true; KX.cam = true; } }
+function teaCam() { if (store.get('cam', 'director') === 'director') { const ph = camera.aspect < 1; DIRECTOR.set(ph ? V(3.05, 5.95, 2.0) : V(2.45, 5.6, 1.78), V(.72, 4.95, .85), false); SHOW.camLock = true; KX.cam = true; } }
 async function teaStep(p, step) {
   const G = GUS, W = WEN, S = TEA;
   switch (step) {
-    case 'start': {   // Gus brings his footstool to the counter and climbs up beside the teapot
+    case 'start': {   // safety first: Gus sits on the bar stool across the peninsula, facing Wendell, well away from the stove and the hot water
       resetTea(); await putAwayHeld(G); await putAwayHeld(W);
-      TEA.kettleP = teaStep(W, 'kettle_do').catch(() => {});       // Wendell sees to the kettle while Gus fetches his stool
-      const h = KX.stoolHome; await goTo(G, 'toaster'); await G.walkPath([[h.x + .38, h.y - .25]]); G.faceToward(h.x, h.y); G.play('reach'); await sleep(400); G.take('footstool', 1); SFX.click();
-      await G.walkPath([[S.stoolAt.x + .3, S.stoolAt.y - .35]]); G.faceToward(S.stoolAt.x, S.stoolAt.y); G.play('reach'); await sleep(300); setDown(G, 'footstool', V(S.stoolAt.x, S.stoolAt.y, 0), 0); SFX.click();
-      teaCam(); await G.walkPath([[S.stoolAt.x, S.stoolAt.y - .3]]); G.faceToward(S.stoolAt.x, 6.2);
-      G.root.position.z = .11; G.root.position.y = S.stoolAt.y - .15; await sleep(220); G.root.position.z = .22; G.root.position.y = S.stoolAt.y - .03; G.scriptedHold = true; await sleep(250); return;
+      const sp = TEA.gusSeat; await goTo(G, 'stoolsBack'); await G.walkPath([[sp[0], sp[1] - .45]]); G.faceToward(sp[0], 5); await sleep(300); G.sit(sp[0], sp[1], Math.PI, .53, [sp[0], sp[1] - .45]);
+      await goTo(W, 'toaster'); await W.walkPath([S.wenAt]); W.faceToward(G.pos().x, G.pos().y); teaCam(); return;
     }
+    case 'seated': G.look = S.station.clone(); W.faceToward(S.station.x, S.station.y); TEA.kettleP = null; return;
     case 'kettle': await (TEA.kettleP || teaStep(p, 'kettle_do')); TEA.kettleP = null; return;
     case 'kettle_do': {  // Wendell fills the kettle at the sink and puts it on the stove
       await goTo(W, 'stove'); W.faceToward(S.burner.x, S.burner.y); W.play('reach'); await sleep(450); W.take('kettle', 1); SFX.click();
@@ -7695,9 +7696,12 @@ async function teaStep(p, step) {
       S.tag.visible = true; W.reach.on = false; return;
     }
     case 'biscuit': { // a tea biscuit for Gus, set out where his cup would go
-      W.look = S.cups[0].clone(); W.reach = { side: 1, on: true, grip: 1, target: RW(V(.2, 6.12, 1.05)), lean: .35 }; await sleep(600);
-      W.reach.target.copy(RW(S.cups[0].clone().add(V(-.03, -.02, .12)))); await sleep(650); S.biscuit.visible = true; SFX.click(); await sleep(250); W.reach.on = false;
-      G.look = S.cups[0].clone(); G.play('cheer', 1); return;
+      // from the tin by the stove side, round to the peninsula, and onto a little plate in front of Gus (no hot things go near him)
+      W.look = V(.2, 6.12, 1.05); W.reach = { side: 1, on: true, grip: 1, target: RW(V(.2, 6.12, 1.05)), lean: .35 }; await sleep(600); W.reach.on = false;
+      await W.walkPath([[S.gusPlate.x, 5.15]]); W.faceToward(S.gusPlate.x, 4.0); W.look = S.gusPlate.clone();
+      W.reach = { side: 1, on: true, grip: 1, target: RW(S.gusPlate.clone().add(V(0, 0, .12))), lean: .45 }; await sleep(700);
+      S.biscuit.position.copy(S.gusPlate); S.biscuit.visible = true; SFX.click(); await sleep(250); W.reach.on = false;
+      G.look = S.gusPlate.clone(); G.play('cheer', 1); await sleep(400); await W.walkPath([S.wenAt]); W.faceToward(S.station.x, S.station.y); return;
     }
     case 'whistle': { // the kettle sings; Wendell turns it off and pours, carefully
       await sleep(1200); teaSFX.whistle(); steamPuff(spoutOf('kettle', .16), 14); await sleep(1600); return;
@@ -7758,7 +7762,7 @@ async function teaStep(p, step) {
     }
     case 'sip': {     // Wendell sips his tea; Gus nibbles his biscuit
       W.reach = { side: 1, on: true, grip: 1, target: RW(S.cups[1].clone().add(V(0, -.06, .25))), lean: .3 };
-      G.reach = { side: 1, on: true, grip: 1, target: RW(S.cups[0].clone().add(V(-.03, -.04, .1))), lean: .3 }; G.look = S.cups[0].clone();
+      G.reach = { side: 1, on: true, grip: 1, target: RW(S.gusPlate.clone().add(V(0, 0, .08))), lean: .3 }; G.look = S.gusPlate.clone();
       await sleep(900); W.play('nod'); G.play('nod');
       if (S.bis) { S.bis.scale.set(.82, .82, .9); S.bis.position.x = .006; }      // a bite gone
       await sleep(900); if (S.bis) { S.bis.scale.set(.62, .7, .85); S.bis.position.x = .012; }
@@ -7767,11 +7771,9 @@ async function teaStep(p, step) {
     case 'tidy': {    // milk back in the fridge; Gus down off his stool and the stool put away
       await W.walkPath([S.wenAt]); W.reach = { side: 1, on: true, grip: 1, target: RW(ITEMS.milk_jug.obj.position.clone().add(V(0, 0, .12))), lean: .3 }; await sleep(500); W.take('milk_jug', 1); W.reach.on = false;
       const ws = (async () => { await goTo(W, 'fridge'); W.faceToward(3.95, 6.0); await fridgeDoor(W, true); W.play('reach'); await sleep(400); W.putBack('milk_jug'); await sleep(250); await fridgeDoor(W, false); })();
-      G.root.position.z = .11; G.root.position.y = S.stoolAt.y - .18; await sleep(220); G.root.position.z = 0; G.root.position.y = S.stoolAt.y - .32; G.scriptedHold = false; await sleep(250);
       if (S.biscuit) S.biscuit.visible = false;      // (every crumb eaten)
       if (S.cupObj) S.cupObj[0].visible = true;
-      G.faceToward(S.stoolAt.x, S.stoolAt.y); G.play('reach'); await sleep(350); G.take('footstool', 1);
-      const h = KX.stoolHome; await G.walkPath([[h.x + .38, h.y - .2]]); G.faceToward(h.x, h.y); G.play('reach'); await sleep(350); G.putBack('footstool'); SFX.click(); camFree(); await ws; return;
+      await sleep(400); if (G.posture === 'sit') G.stand(); camFree(); await ws; return;
     }
   }
 }
@@ -13059,10 +13061,14 @@ const SCRIPTS = [
     S('Wendell', 'And the jam? It cannot sit out on the counter with no lid.', 'point'), S('Gus', 'Tin foil! Snug as a bug. And back in the fridge it goes.', 'nod', 'sb_foil', 'happy'),
     S('Wendell', 'Waste not, want not. Well done, Gus.', 'nod', null, 'happy')] },
   { id: 'tea', title: 'Wendell Makes a Cup of Tea', premise: 'Gus watches Wendell make his perfect cup of tea, step by step, and gets a tea biscuit of his own', lesson: 'how a grown-up makes a cup of tea, safely', element: 'fridge', prop: 'milk', lines: [
-    S('Gus', 'Wendell, can I watch you make your tea? I want to see how you do it!', 'point', 'go_kitchen', 'excited'), S('Wendell', 'Of course. A perfect cup of tea, step by step. Come up where you can see.', 'nod', 'go_kitchen', 'happy'),
-    S('Gus', 'Footstool, here I come! Now I can see the whole counter.', 'cheer', 'tea_start', 'happy'),
-    S('Wendell', 'Step one. Fresh, cold water in the kettle, and onto the stove it goes.', 'adjust_glasses', 'tea_kettle'),
-    S('Wendell', 'Remember, Gus. The stove and the kettle are for grown-ups. Very hot work.', 'point'),
+    S('Gus', 'Wendell, can I watch you make your tea? I want to see how you do it!', 'point', 'go_kitchen', 'excited'), S('Wendell', 'Of course. A perfect cup of tea, step by step.', 'nod', 'go_kitchen', 'happy'),
+    S('Wendell', 'But first, a safe seat. Sit on the stool, Gus, facing me, across the counter. Nice and far from the stove.', 'point', 'tea_start', 'prim'),
+    S('Gus', 'Why can\'t I stand right next to you?', 'thinking', null, 'thinking'),
+    S('Wendell', 'Because I will be working with very hot water. Boiling water can burn you, badly, even just a splash.', 'adjust_glasses', null, 'worried'),
+    S('Wendell', 'And our kitchen is small. If I tripped over you while I was carrying the kettle, we could both get hurt.', 'nod', null, 'prim'),
+    S('Gus', 'So the stool is the safe seat. And I can still see everything from here!', 'cheer', 'tea_seated', 'happy'),
+    S('Wendell', 'Exactly. Step one. Fresh, cold water in the kettle, and onto the stove it goes.', 'adjust_glasses', 'tea_kettle'),
+    S('Wendell', 'Remember, Gus. The stove and the kettle are for grown-ups only. Very hot work.', 'point'),
     S('Wendell', 'Step two. Tea bags in the pot. One for me...', 'nod', 'tea_bags', 'happy'), S('Wendell', '...and one for the pot.', 'nod', null, 'happy'),
     S('Gus', 'One for the pot? Does the pot drink tea too?', 'thinking', null, 'surprised'), S('Wendell', 'Ha. No. It is an old rule, for a good, strong pot.', 'nod', null, 'happy'),
     S('Gus', 'Is it boiling yet? Is it boiling now?', 'thinking'), S('Wendell', 'A watched pot never boils. Or so they say.', 'thinking'),
@@ -13084,7 +13090,7 @@ const SCRIPTS = [
     S('Wendell', 'And now a splash of milk. Not too much.', 'nod', 'tea_addmilk', 'happy'), S('Wendell', 'Stir, stir.', 'nod', 'tea_stir', 'happy'), S('Gus', 'Tink, tink!', 'cheer', null, 'excited'),
     S('Wendell', 'There. A perfect cup of tea for me, and a perfect tea biscuit for you. Cheers, little brother.', 'nod', 'tea_sip', 'happy'),
     S('Gus', 'Cheers! Mmm. Crumbly and buttery!', 'cheer', null, 'happy'),
-    S('Wendell', 'And now we tidy up. Milk back in the fridge, and your stool back in its place.', 'nod', 'tea_tidy'),
+    S('Wendell', 'And now we tidy up. Milk back in the fridge, and you can hop down off your stool.', 'nod', 'tea_tidy'),
     S('Gus', 'Making tea is a grown-up job. But you can always help set out the biscuits!', 'turn_to_camera', null, 'happy')] },
   // ---- mealtime skits: one of these plays in whichever episode is on at 8 am, noon and 5:30 pm (Ottawa time) ----
   { id: 'meal_toastsoldiers', meal: 'breakfast', title: 'Breakfast Time: Toast Soldiers', premise: 'Breakfast time: Wendell shows Gus how to make toast soldiers', lesson: 'a good breakfast', element: 'toaster', prop: 'toast', lines: [
@@ -15470,7 +15476,11 @@ async function ukuleleTime() {
   }
   // hands free first: whatever they are holding gets set down somewhere sensible
   if (WEN.held() || GUS.held()) {
-    await say('Wendell', 'Hands free first. Let\'s put these down somewhere sensible.', { e: 'prim' });
+    // "this" or "these", and only about things really in someone's hands
+    const inHand = p => [p.holding[1], p.holding[-1]].filter(k => k && (!ITEMS[k] || !ITEMS[k].obj || ITEMS[k].obj.visible !== false)), wn = inHand(WEN).length, gn = inHand(GUS).length;
+    if (wn + gn >= 2) await say('Wendell', wn && gn ? 'Hands free first. Let\'s put these down somewhere sensible.' : wn ? 'Hands free first. Let me put these down somewhere sensible.' : 'Hands free first, Gus. Put those down somewhere sensible.', { e: 'prim' });
+    else if (wn) await say('Wendell', 'Hands free first. Let me put this down somewhere sensible.', { e: 'prim' });
+    else if (gn) await say('Wendell', 'Hands free first, Gus. Put that down somewhere sensible.', { e: 'prim' });
     await Promise.all([setDownHeld(WEN), sleep(500).then(() => setDownHeld(GUS))]);
   }
   // to the closet: open the lid, take the ukuleles and books
@@ -16312,7 +16322,9 @@ const ACT_RECAP = {
   reading: n => n && n.book ? [`At Reading Time, Wendell read from ${n.book},`, 'and Gus snuggled close to have a look!']
     : ['At Reading Time, Wendell read us a book,', 'and Gus snuggled close to have a look!'],
   art: n => n && n.subj ? [`At the Art Corner, ${n.who} made ${/painting|picture|version|drawing|collage|print|still life|portrait|pop art|study/.test(n.subj) ? n.subj : 'a picture of ' + n.subj},`, n.frame ? 'after the Magic Frame showed us a painting, how rare!' : 'and we filed it in our binder with care!']
-    : ['At the Art Corner, we painted something new,', 'and filed it in our binder, me and you!']
+    : n && n.frame ? ['At the Art Corner, the Magic Frame showed us art,', 'and we looked very closely at every little part!']
+    : n && n.binder ? ['We looked through our art binder, page after page,', 'every picture we made, like a show on a stage!']
+    : ['We puttered at the Art Corner, just me and you,', 'with paper and colours, and lots to look through!']
 };
 // (a few lessons, as written in the scripts, said more simply for singing)
 const LESSON_SUNG = { 'how a grown-up makes a cup of tea, safely': 'making tea safely', 'where shepherd\'s pie gets its name': "shepherd's pie", 'Canadian celebrations': 'Canada Day' };
