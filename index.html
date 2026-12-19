@@ -3978,17 +3978,19 @@ let fixPutter = false;
 // "toque" (sent as "tuke") said /tuːk/, rhyming with kook: the British voices would say "tyook", so its sounds are set by hand too
 let fixToque = false;
 let fixVeg = false;
+let fixOnt = false;
 // "one.", "turn.", "then." at the end of a sentence came out as "ones", "turnd", "thend": the voice made a little extra sound as it
 // stopped on the n. Ending those on a comma (a softer stop) instead.
 const END_N = /(wˈ?ʌn|tˈ?(?:ɜː|ɜɹ|ɝ)n|ðˈ?ɛn) *[.!?]/g;
 // and any other word that ends on an n at a full stop ("string.", "again.", "down."): the same soft comma stop, so no "d" creeps in
 const END_N2 = /n *[.](?= |$)/g;
 const VEG_PS = /vˈ?ɛ(?:dʒ|ʤ)[^ ]*?b(?:ə|ᵊ|ɐ)?l/g;   // "vegetable": however it came out ("vej-i-tuh-bull", "vedge-ee-table"), it is vej-tuh-bull
+const ONT_PS = /[ˈˌ]?[ɑɒaɔ]ː?n[ˈˌ]?t[ˈˌ]?[ɑɛeæaɔɜ]ː?(?:ɹ|r|ɚ)?[ɪi]?[əɪi]?oʊ/g;   // "Ontario": On-tare-ee-oh, whatever vowel it chose for the middle
 const TOQUE_PS = /tˈ?j?ˈ?(?:uː|u|ʊ|ju)k/g;
 const PUTTER_PS = /ˈ?pˈ?(?:ʌ|ʊ|uː|u)[tɾ](?:əɹ|ɚ|ə|ɜː?|ɐ)/g;   // whatever the voice made of it, the cup vowel or the 'foot' one ("pooter"), stress mark before or after the p
 function patchPutter() {
   const t0 = tts.tokenizer; if (typeof t0 !== 'function' || t0.__putter) return;
-  const px = new Proxy(t0, { apply(target, self, args) { if (typeof args[0] === 'string') { if (fixPutter) args[0] = args[0].replace(PUTTER_PS, 'pˈʌɾəɹ'); if (fixToque) args[0] = args[0].replace(TOQUE_PS, 'tˈuk'); if (fixVeg) args[0] = args[0].replace(VEG_PS, 'vˈɛʤ tʌbʊl'); args[0] = args[0].replace(END_N, '$1,').replace(END_N2, 'n,'); } return Reflect.apply(target, self, args); } });
+  const px = new Proxy(t0, { apply(target, self, args) { if (typeof args[0] === 'string') { if (fixPutter) args[0] = args[0].replace(PUTTER_PS, 'pˈʌɾəɹ'); if (fixToque) args[0] = args[0].replace(TOQUE_PS, 'tˈuk'); if (fixVeg) args[0] = args[0].replace(VEG_PS, 'vˈɛʤ tʌbʊl'); if (fixOnt) args[0] = args[0].replace(ONT_PS, 'ɑntˈɛɹioʊ'); args[0] = args[0].replace(END_N, '$1,').replace(END_N2, 'n,'); } return Reflect.apply(target, self, args); } });
   px.__putter = true; tts.tokenizer = px;
 }
 function patch() {
@@ -4032,8 +4034,8 @@ async function handle(m) {
     } else if (m.type === 'say') {
       const parts = m.parts.filter(p => p.w > 0), main = parts.slice().sort((a, b) => b.w - a.w)[0].id;
       current = parts.length > 1 ? await blend(parts) : null;
-      fixPutter = /putter/i.test(m.text); fixToque = /\btukes?\b/i.test(m.text); fixVeg = /vegetable/i.test(m.text);
-      const a = await tts.generate(m.text, { voice: main, speed: m.speed }); fixPutter = fixToque = fixVeg = false;
+      fixPutter = /putter/i.test(m.text); fixToque = /\btukes?\b/i.test(m.text); fixVeg = /vegetable/i.test(m.text); fixOnt = /ontario/i.test(m.text);
+      const a = await tts.generate(m.text, { voice: main, speed: m.speed }); fixPutter = fixToque = fixVeg = fixOnt = false;
       current = null;
       const data = new Float32Array(a.audio);
       postMessage({ type: 'audio', id: m.id, data, sr: a.sampling_rate || 24000, blended: parts.length > 1 ? blendWorks : null }, [data.buffer]);
@@ -4449,10 +4451,14 @@ function singify(x, sr, notes, opt = {}) {
     else { marks.push({ t: Math.round(t), P: hop }); t += hop; }
   }
   const stretch = Math.max(.5, Math.min(opt.hz ? 8 : 2.2, opt.stretch || 1.25)), N = Math.ceil(x.length * stretch) + sr * .1, y = new Float32Array(N), w = new Float32Array(N);
-  let ts = 0, mi = 0, vib = 0;
+  let ts = 0, mi = 0, vib = 0, rs = 12345;
+  const rnd = () => (rs = (rs * 16807) % 2147483647) / 2147483647;
   while (ts < N - 1) {
     const ta = ts / stretch; while (mi < marks.length - 1 && Math.abs(marks[mi + 1].t - ta) <= Math.abs(marks[mi].t - ta)) mi++;
-    const m = marks[mi], [f, ft] = fAt(m.t);
+    let m = marks[mi]; const [f, ft] = fAt(m.t);
+    // the breathy and hissy parts (s, sh, f, h), when made longer, were the same little grain of noise laid down again and
+    // again every 5 ms: a buzz, heard as crackle. Each one now comes from a slightly different nearby spot, so it stays a hiss.
+    if (!(f > 0)) { const j = Math.round((rnd() * 2 - 1) * 4); m = marks[Math.max(0, Math.min(marks.length - 1, mi + j))]; if (fAt(m.t)[0] > 0) m = marks[mi]; }
     const voicedHere = f > 0, P = voicedHere ? m.P : m.P;
     let Pout = P;
     if (voicedHere && ft) { vib += 1; const v = 1 + .012 * Math.sin(ts / sr * 2 * Math.PI * 5.5) * Math.min(1, vib / 40); Pout = sr / (ft * v); } else vib = 0;
@@ -4545,7 +4551,9 @@ async function renderSung(who, lyric, slots, eighth, { timeout = 240000 } = {}) 
         for (let i = 0; i < n && at + i < len; i++) { const g = Math.min(1, i / fade, (n - i) / fade); buf[at + i] += y[i] * g; }
       }
     }
-    let pk = 0; for (const v of buf) pk = Math.max(pk, Math.abs(v)); if (pk > .95) for (let i = 0; i < len; i++) buf[i] *= .95 / pk;
+    // every line to the same comfortable level, well under full scale: with the band playing underneath, a louder voice ran the
+    // two together past the top, which crackles
+    let pk = 0; for (const v of buf) pk = Math.max(pk, Math.abs(v)); if (pk > 0) { const g = Math.min(1.6, .7 / pk); for (let i = 0; i < len; i++) buf[i] *= g; }
     out.push({ t: tLine, text: line.map(w => w.syl.join('')).join(' '), data: buf });
   }
   diag(`Singing ready (${((performance.now() - t0) / 1000).toFixed(1)} s): ${who}, ${words.length} words`);
@@ -6460,11 +6468,11 @@ function buildChart() {
 }
 // draw the sheet as it is: how far down it is, and which picture
 function chartApply() {
-  const f = clamp(CHART.frac, .02, 1.08), h = MAPW.h, top = chartTop(), t = CHART.tex[CHART.key];
+  const f = clamp(CHART.frac, 0, 1.08), h = MAPW.h, top = chartTop(), t = CHART.tex[CHART.key];
   if (CHART.mat.map !== t) { CHART.mat.map = t; CHART.mat.needsUpdate = true; }
   // the picture is printed on the material: only its lower part is out of the roller
   t.repeat.set(1, Math.min(1, f)); t.offset.set(0, 0); t.needsUpdate = t.needsUpdate || false;
-  CHART.sheet.scale.y = f * h; CHART.sheet.position.z = top - f * h / 2;
+  CHART.sheet.scale.y = Math.max(f * h, 1e-4); CHART.sheet.position.z = top - f * h / 2; CHART.sheet.visible = f > .004;   // all the way up: nothing of the picture shows
   CHART.dowel.position.set(MAPW.x - .03, MAPW.y, top - f * h - .006);
   if (REF.ottawaPin) REF.ottawaPin.visible = CHART.key === 'canada' && f > .97;
 }
@@ -6526,13 +6534,13 @@ async function chartChange(p, key, force = false) {
     const reachTop = 1.4, t0 = performance.now(); let let_go = false;
     const f0 = CHART.frac;
     while (CHART.frac > .03) {
-      const k = Math.min(1, (performance.now() - t0) / 1500); CHART.frac = f0 + (.03 - f0) * (1 - Math.pow(1 - k, 2)); chartApply();
+      const k = Math.min(1, (performance.now() - t0) / 1500); CHART.frac = f0 + (.02 - f0) * (1 - Math.pow(1 - k, 2)); chartApply();
       if (!let_go && root.worldToLocal(chartRing()).z > reachTop) { let_go = true; letGo(p, -1); }
       p.look = chartRing(); if (k >= 1) break; await sleep(16);
     }
     if (!let_go) letGo(p, -1);
-    // the last little bounce into the roller
-    await chartTo(.06, 120, false); await chartTo(.03, 160);
+    // the last little bounce, and all the way into the roller: none of the picture left showing, so the change of chart can't be seen
+    await chartTo(.05, 120, false); await chartTo(0, 200);
     await sleep(300);
   }
   // the new picture, rolled up inside
