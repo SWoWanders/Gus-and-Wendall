@@ -3801,7 +3801,7 @@ async function tvTime() {
   await doAction(WEN, 'tv_off');
 }
 async function puttering(avoid = []) {
-  if (store.get('free', 'on') !== 'on') return null;
+  if (store.get('free', 'on') !== 'on' && !treeDue()) return null;          // (the Christmas tree goes up, and comes down, either way)
   await settleActs();
   const last = MEM.lastPutter || [], keys = Object.keys(ACTS).filter(k => !avoid.includes(k) && !SEASONAL_ACTS.includes(k));
   const fresh = keys.filter(k => !last.includes(k)), due = treeDue(), k = due === 'build' ? 'tree' : due === 'pack' ? 'treedown' : pickR(fresh.length ? fresh : keys);
@@ -3955,7 +3955,7 @@ async function runEpisode() {
   SHOW.titleHold = false; SHOW.camLock = false;
   const parts = [];
   // Christmas morning: before anything else, Wendell opens Gus's present (tree.js)
-  if (xmasGiftDue() && !late()) { try { couchStand(); await vcrPart('Christmas Morning', () => xmasGiftSkit()); parts.push({ st: { title: 'Christmas Morning', script: 'xmasgift', lesson: 'giving', isGift: true } }); } catch (e) { diag('Christmas morning: ' + e.message); } }
+  if (xmasGiftDue() && !late()) { try { await vcrPart('Christmas Morning', () => xmasGiftSkit()); parts.push({ st: { title: 'Christmas Morning', script: 'xmasgift', lesson: 'giving', isGift: true } }); } catch (e) { diag('Christmas morning: ' + e.message); } }
   // 3: story A (and story B gets planned while A plays)
   const stA = rA ? await getStory(rA, planA) : null;
   const rB = pickFromRoster(); const planB = rB ? planFromRoster(rB).catch(() => null) : null;

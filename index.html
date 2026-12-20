@@ -10053,7 +10053,7 @@ function trCam(P, T, cut = false) {
 }
 const TR_SHOTS = {
   counter: [[2.45, 5.85, 1.75], [2.32, 3.95, .72]], counterClose: [[2.4, 5.7, 1.55], [2.35, 4.1, .8]],
-  build: [[2.6, 1.3, 1.5], [2.6, 3.55, .5]], buildClose: [[2.62, 2.2, 1.25], [2.6, 3.5, .5]], buildW: [[3.45, 1.95, 1.2], [2.55, 3.5, .45]],
+  build: [[2.6, 1.3, 1.5], [2.6, 3.55, .5]], buildClose: [[2.62, 1.95, 1.3], [2.6, 3.5, .5]], buildW: [[3.45, 1.95, 1.2], [2.55, 3.5, .45]],
   window: [[.82, 1.35, 1.3], [.36, 3.0, .45]], gift: [[.86, 2.0, .95], [.38, 2.98, .32]], carry: [[2.2, 2.0, 1.5], [1.1, 3.25, .5]]
 };
 // the turn of the tree in its stand (Wendell turns it, a little at a time, so the next hole faces Gus)
@@ -10165,7 +10165,7 @@ async function treeSkit() {
     holdOn(G, -1, TREE.stand, [.09, 0, .008]); holdOn(G, 1, TREE.stand, [-.09, 0, .008]); letGoAll(W);
     await tweenTo(TREE.stand, trP([2.3, 3.78, .55], trQ(0, 0, 0)), trMs(700));
     trCam(...TR_SHOTS.build);
-    carry(TREE.stand, G, .3, .45); await G.walkPath([[TREE.build[0] - .32, TREE.build[1] + .05]]); G.faceToward(...TREE.build); await sleep(300); uncarry(TREE.stand);
+    await carryTo(TREE.stand, G, .3, .45, {}, 500); await G.walkPath([[TREE.build[0] - .32, TREE.build[1] + .05]]); G.faceToward(...TREE.build); await sleep(300); uncarry(TREE.stand);
     twoHands(G, TREE.stand, .09, 0, .008, { lean: 1 });
     await tweenTo(TREE.stand, trP([TREE.build[0], TREE.build[1], .06], trQ(0, 0, 0)), trMs(800)); await tweenTo(TREE.stand, trP([TREE.build[0], TREE.build[1], 0], trQ(0, 0, 0)), trMs(400), null, true);
     await trSay('Gus', 'It\'s flat. Is it broken?', 'worried');
@@ -10178,7 +10178,7 @@ async function treeSkit() {
     await W.walkPath([[2.38, 4.0]]); W.faceToward(2.3, 5);
     holdOn(W, 1, TREE.poleA, [0, 0, .3]); await handsReady(TREE.poleA);
     await tweenTo(TREE.poleA, trP([2.4, 4.12, .9], trQ(0, 0, 0)), trMs(700));
-    carry(TREE.poleA, W, .3, .3, { left: .1 }); await W.walkPath([TREE.marks.Wendell]); W.faceToward(...TREE.build); await sleep(300); uncarry(TREE.poleA);
+    await carryTo(TREE.poleA, W, .3, .3, { left: .1 }, 500); await W.walkPath([TREE.marks.Wendell]); W.faceToward(...TREE.build); await sleep(300); uncarry(TREE.poleA);
     await G.walkPath([TREE.marks.Gus]); G.faceToward(...TREE.build);
     const PA = { p: V(0, 0, TR_SEAT), q: trQ(0, 0, 0) };
     await tweenTo(TREE.poleA, treeToFlat({ p: V(0, 0, .12), q: trQ(0, 0, -Math.PI / 2) }), trMs(800));
@@ -10189,7 +10189,7 @@ async function treeSkit() {
     await W.walkPath([[2.38, 4.0]]); W.faceToward(2.3, 5);
     holdOn(W, 1, TREE.poleB, [0, 0, .28]); await handsReady(TREE.poleB);
     await tweenTo(TREE.poleB, trP([2.4, 4.12, .9], trQ(0, 0, 0)), trMs(700));
-    carry(TREE.poleB, W, .3, .45, { left: .1 }); await W.walkPath([TREE.marks.Wendell]); W.faceToward(...TREE.build); await sleep(300); uncarry(TREE.poleB);
+    await carryTo(TREE.poleB, W, .3, .45, { left: .1 }, 500); await W.walkPath([TREE.marks.Wendell]); W.faceToward(...TREE.build); await sleep(300); uncarry(TREE.poleB);
     await tweenTo(TREE.poleB, treeToFlat({ p: V(0, 0, TR_JOIN + .06), q: trQ(0, 0, 0) }), trMs(800));
     await trSay('Wendell', 'And the top half slides into the brass sleeve on the bottom half.', 'thinking');
     await tweenTo(TREE.poleB, treeToFlat({ p: V(0, 0, TR_JOIN), q: trQ(0, 0, 0) }), trMs(700), null, true); SFX.click(); TREE.g.attach(TREE.poleB); letGo(W, 1);
@@ -10259,7 +10259,7 @@ async function treeSkit() {
     await trSay('Wendell', 'And last of all, the spike on top.', 'happy');
     await W.walkPath([[2.38, 4.0]]); W.faceToward(2.3, 5);
     holdOn(W, 1, TREE.spike, [0, 0, .02]); await handsReady(TREE.spike); await tweenTo(TREE.spike, trP([2.4, 4.12, .95], trQ(0, 0, 0)), trMs(600));
-    carry(TREE.spike, W, .28, .7, { left: .12 }); await W.walkPath([TREE.marks.Wendell]); W.faceToward(...TREE.build); await sleep(300); uncarry(TREE.spike);
+    await carryTo(TREE.spike, W, .28, .7, { left: .12 }, 400); await W.walkPath([TREE.marks.Wendell]); W.faceToward(...TREE.build); await sleep(300); uncarry(TREE.spike);
     await tweenTo(TREE.spike, trP([TREE.build[0] + .08, TREE.build[1] - .14, .74], trQ(0, 0, 0)), trMs(600));
     await trSay('Gus', 'Can I? Can I?', 'excited'); await trSay('Wendell', 'Of course. You\'re the builder.', 'happy');
     holdOn(G, -1, TREE.spike, [0, 0, .0], { lean: .2 }); await handsReady(TREE.spike); letGo(W, 1);
@@ -10409,6 +10409,8 @@ async function treePackSkit() {
   try {
     if (!TREE.stand.visible || TREE.stand.parent !== TREE.g) treeStanding();
     for (const p of [W, G]) { await putAwayHeld(p).catch(() => {}); letGoAll(p); if (p.posture !== 'stand') p.stand(); }
+    let layer = 0;
+    if (TREE.startAt !== 'poles') {
     await trLines([['Wendell', 'Twelfth Night has come and gone, Gus. It\'s time to pack the tree away.', 'sad'], ['Gus', 'Already? It went so fast.', 'sad'],
       ['Wendell', 'It\'ll be back next December. That\'s what makes it special.', 'happy']]);
     // Gus brings the box from the closet, onto the peninsula
@@ -10438,7 +10440,7 @@ async function treePackSkit() {
     holdOn(G, -1, TREE.spike, [0, 0, .02], { lean: .2 }); await handsReady(TREE.spike); TREE.g0.attach(TREE.spike);
     await tweenTo(TREE.spike, treeToFlat({ p: V(0, 0, TR_TOP + .06), q: trQ(0, 0, 0) }), trMs(600));
     await tweenTo(TREE.spike, trP([TREE.build[0] + .05, TREE.build[1] - .2, .6], trQ(0, 0, 0)), trMs(600));
-    holdOn(W, 1, TREE.spike, [0, 0, .02]); await handsReady(TREE.spike); letGo(G, -1); carry(TREE.spike, W, .25, .7, { left: .12 }); letGo(W, 1);
+    holdOn(W, 1, TREE.spike, [0, 0, .02]); await handsReady(TREE.spike); letGo(G, -1); await carryTo(TREE.spike, W, .2, .75, { left: .12 }, 400); uncarry(TREE.spike); TREE.spike.visible = false; letGo(W, 1);      // (into his cardigan pocket)
     const PACK_TALK = [
       [['Gus', 'Then the white ones. The baby branches.', 'happy'], ['Wendell', 'Pull each one straight out, along the slant of its hole. No yanking.', 'thinking']],
       [['Gus', 'Wendell, what was your favourite part of Christmas?', 'thinking'], ['Wendell', 'Christmas morning. Your face when I opened your present.', 'happy'], ['Gus', 'Mine too!', 'excited']],
@@ -10448,7 +10450,6 @@ async function treePackSkit() {
     ];
     // row by row, from the top: Gus pulls each branch out and passes it back; Wendell bundles the row, then lays it in the box
     // (white first, so the black ones end up on top)
-    let layer = 0;
     for (let ri = TR_ROWS.length - 1; ri >= 0; ri--) {
       const row = TREE.branches.filter(b => b.userData.ri === ri), R = TR_ROWS[ri];
       const bundle = new THREE.Group(); TREE.g0.add(bundle); carry(bundle, W, .2, .62, { left: -.14, q: trQ(0, -1.25, 0) }); treeTick(0);
@@ -10464,13 +10465,19 @@ async function treePackSkit() {
       }
       await talk;
       // into the box
-      await W.walkPath([TREE.wenCounter]); W.faceToward(TREE.wenCounter[0], 5); await sleep(200);
+      trCam(...TR_SHOTS.counter); await W.walkPath([TREE.wenCounter]); W.faceToward(TREE.wenCounter[0], 5); await sleep(200);
       uncarry(bundle); holdOn(W, -1, bundle, [0, .012, .02], { lean: .3 }); await handsReady(bundle);
       const B = boxToFlat({ p: V(.0, 0, .014 + layer * .012), q: trQ(0, 0, 0) });
       await tweenTo(bundle, trP([TREE.box[0] + .1, 4.25, .95], trQ(0, 0, Math.PI)), trMs(650)); await tweenTo(bundle, { p: B.p.clone().add(V(.05, 0, 0)), q: trQ(0, 0, Math.PI) }, trMs(650), null, true);
       letGo(W, -1); layer += ri === 0 ? 0 : 1; SFX.click();
-      if (ri > 0) { await W.walkPath([TREE.marks.Wendell]); W.faceToward(...TREE.build); }
+      if (ri > 0) { await W.walkPath([TREE.marks.Wendell]); W.faceToward(...TREE.build); trCam(...(ri % 2 ? TR_SHOTS.buildW : TR_SHOTS.buildClose)); }
       // (bundles stay as they are, in the box)
+    }
+    } else {        // (testing only: start with the branches already bundled in the box)
+      treeIntoBox(TREE.box); treeStanding(TREE.build, 0); treeSolid(null); for (const o of [TREE.boxG, TREE.tissue]) o.visible = true; TREE.tissue.visible = true; poseIn(TREE.tissue, trP([1.55, 4.72, .815], trQ(0, 0, .2))); TREE.lid.visible = true; poseIn(TREE.lid, lidLeanPose());
+      for (const br of TREE.branches) { TREE.g0.attach(br); poseIn(br, boxToFlat(boxLocalPose(br, br.userData.ri * 5 + br.userData.k))); br.visible = true; }
+      TREE.g0.attach(TREE.spike); TREE.spike.visible = false; W.setPlace(...TREE.marks.Wendell, -Math.PI / 2); G.setPlace(...TREE.marks.Gus, Math.PI / 2);
+      layer = 5;
     }
     // the top half of the pole, the bottom half (a quarter turn back), the stand folded flat
     trCam(...TR_SHOTS.buildClose);
@@ -10478,23 +10485,23 @@ async function treePackSkit() {
     await trSay('Wendell', 'Now the top half of the pole, out of its sleeve.', 'thinking');
     holdOn(W, 1, TREE.poleB, [0, 0, .28]); await handsReady(TREE.poleB); TREE.g0.attach(TREE.poleB);
     await tweenTo(TREE.poleB, treeToFlat({ p: V(0, 0, TR_JOIN + .07), q: trQ(0, 0, 0) }), trMs(700));
-    carry(TREE.poleB, W, .28, .45, { left: .1 }); await W.walkPath([TREE.wenCounter]); W.faceToward(TREE.wenCounter[0], 5); uncarry(TREE.poleB);
+    await carryTo(TREE.poleB, W, .28, .45, { left: .1 }, 500); trCam(...TR_SHOTS.counter); await W.walkPath([TREE.wenCounter]); W.faceToward(TREE.wenCounter[0], 5); uncarry(TREE.poleB);
     await tweenTo(TREE.poleB, boxToFlat({ p: V(-.19, .0, .04 + layer * .012), q: trQ(0, Math.PI / 2, 0, 'XYZ') }), trMs(900), null, true); letGo(W, 1);
-    await W.walkPath([TREE.marks.Wendell]); W.faceToward(...TREE.build);
+    await W.walkPath([TREE.marks.Wendell]); W.faceToward(...TREE.build); trCam(...TR_SHOTS.buildClose);
     await trSay('Wendell', 'A quarter turn back, and the bottom half lifts out.', 'thinking');
     holdOn(W, 1, TREE.poleA, [0, 0, .3]); await handsReady(TREE.poleA); TREE.g0.attach(TREE.poleA);
     await tweenTo(TREE.poleA, treeToFlat({ p: V(0, 0, .12), q: trQ(0, 0, -Math.PI / 2) }), trMs(900));
-    carry(TREE.poleA, W, .28, .3, { left: .1 }); await W.walkPath([TREE.wenCounter]); W.faceToward(TREE.wenCounter[0], 5); uncarry(TREE.poleA);
+    await carryTo(TREE.poleA, W, .28, .3, { left: .1 }, 500); trCam(...TR_SHOTS.counter); await W.walkPath([TREE.wenCounter]); W.faceToward(TREE.wenCounter[0], 5); uncarry(TREE.poleA);
     await tweenTo(TREE.poleA, boxToFlat({ p: V(-.2, -.035, .04 + layer * .012), q: trQ(0, Math.PI / 2, 0, 'XYZ') }), trMs(900), null, true); letGo(W, 1);
     // Wendell had the spike in his pocket all this time: in it goes
-    uncarry(TREE.spike); holdOn(W, 1, TREE.spike, [0, 0, .02]); await tweenTo(TREE.spike, boxToFlat({ p: V(.17, .05, .05 + layer * .012), q: trQ(0, Math.PI / 2, 0, 'XYZ') }), trMs(800), null, true); letGo(W, 1);
+    poseIn(TREE.spike, carryPose(W, .2, .75, { left: .12 })); TREE.spike.visible = true; holdOn(W, 1, TREE.spike, [0, 0, .02]); await tweenTo(TREE.spike, boxToFlat({ p: V(.17, .05, .05 + layer * .012), q: trQ(0, Math.PI / 2, 0, 'XYZ') }), trMs(800), null, true); letGo(W, 1);
     // the stand: Gus folds it and brings it over
     await G.walkPath([[TREE.build[0] - .3, TREE.build[1]]]); G.faceToward(...TREE.build); TREE.g0.attach(TREE.stand);
     await trSay('Gus', 'I\'ll fold the stand. Swing the bar round... flat!', 'happy');
     holdOn(G, -1, TREE.stand.userData.fold, [.12, 0, .01], { lean: .5 }); await tween(trMs(1000), e => standFold(TREE.stand, 1 - e)); SFX.creak();
     holdOn(G, -1, TREE.stand, [.09, 0, .008], { lean: .5 }); holdOn(G, 1, TREE.stand, [-.09, 0, .008], { lean: .5 }); await handsReady(TREE.stand);
     await tweenTo(TREE.stand, trP([TREE.build[0] - .05, TREE.build[1], .45], trQ(0, 0, 0)), trMs(800));
-    carry(TREE.stand, G, .3, .45); await G.walkPath([[2.12, 3.62]]); G.faceToward(2.0, 5); uncarry(TREE.stand);
+    await carryTo(TREE.stand, G, .3, .45, {}, 500); trCam(...TR_SHOTS.counter); await G.walkPath([[2.12, 3.62]]); G.faceToward(2.0, 5); uncarry(TREE.stand);
     holdOn(W, -1, TREE.stand, [.11, 0, .008]); holdOn(W, 1, TREE.stand, [-.11, 0, .008]); await W.walkPath([[2.38, 4.0]]); W.faceToward(2.3, 5); await handsReady(TREE.stand); letGoAll(G);
     await tweenTo(TREE.stand, boxToFlat({ p: V(-.08, .03, .06 + layer * .012), q: trQ(0, 0, 0) }), trMs(900), null, true); letGoAll(W);
     // the tissue over the top, and the lid
@@ -10506,7 +10513,7 @@ async function treePackSkit() {
     await trLines([['Gus', 'Goodnight, tree. See you next Christmas.', 'sad'], ['Wendell', 'Next December. It\'ll come round sooner than you think.', 'happy']]);
     // back in the closet
     await G.walkPath([[2.12, 3.98]]); G.faceToward(2.0, 5);
-    for (const o of [TREE.lid, TREE.tissue, ...TREE.g0.children.filter(o => o.isGroup && o.children.some(c => c.name && c.name.startsWith('Branch')))]) TREE.boxG.attach(o);
+    for (const o of [TREE.lid, TREE.tissue, TREE.stand, TREE.poleA, TREE.poleB, TREE.spike, ...TREE.g0.children.filter(o => o.isGroup && o.children.some(c => c.name && c.name.startsWith('Branch')))]) TREE.boxG.attach(o);
     holdOn(G, 1, TREE.boxG, [0, -.22, .05]); holdOn(G, -1, TREE.boxG, [0, .22, .05]); await handsReady(TREE.boxG);
     carry(TREE.boxG, G, .3, .42, { yaw: Math.PI / 2 }); SHOW.camLock = false;
     await goTo(G, 'bBedDoor'); await goTo(G, 'closetIn'); await goTo(G, 'closet'); G.faceToward(7.75, 5.2); await sleep(trMs(500));
@@ -17892,7 +17899,7 @@ async function tvTime() {
   await doAction(WEN, 'tv_off');
 }
 async function puttering(avoid = []) {
-  if (store.get('free', 'on') !== 'on') return null;
+  if (store.get('free', 'on') !== 'on' && !treeDue()) return null;          // (the Christmas tree goes up, and comes down, either way)
   await settleActs();
   const last = MEM.lastPutter || [], keys = Object.keys(ACTS).filter(k => !avoid.includes(k) && !SEASONAL_ACTS.includes(k));
   const fresh = keys.filter(k => !last.includes(k)), due = treeDue(), k = due === 'build' ? 'tree' : due === 'pack' ? 'treedown' : pickR(fresh.length ? fresh : keys);
@@ -18046,7 +18053,7 @@ async function runEpisode() {
   SHOW.titleHold = false; SHOW.camLock = false;
   const parts = [];
   // Christmas morning: before anything else, Wendell opens Gus's present (tree.js)
-  if (xmasGiftDue() && !late()) { try { couchStand(); await vcrPart('Christmas Morning', () => xmasGiftSkit()); parts.push({ st: { title: 'Christmas Morning', script: 'xmasgift', lesson: 'giving', isGift: true } }); } catch (e) { diag('Christmas morning: ' + e.message); } }
+  if (xmasGiftDue() && !late()) { try { await vcrPart('Christmas Morning', () => xmasGiftSkit()); parts.push({ st: { title: 'Christmas Morning', script: 'xmasgift', lesson: 'giving', isGift: true } }); } catch (e) { diag('Christmas morning: ' + e.message); } }
   // 3: story A (and story B gets planned while A plays)
   const stA = rA ? await getStory(rA, planA) : null;
   const rB = pickFromRoster(); const planB = rB ? planFromRoster(rB).catch(() => null) : null;
