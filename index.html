@@ -9587,15 +9587,18 @@ const XM_TRACKS = [
 ];
 XM_TRACKS.forEach((t, i) => t.side = i < 4 ? 'A' : 'B');
 
+const xmLiveAC = () => AC;          // the show's own audio context (p5.js)
 const XMAS = (() => {
+  let AC = null, DEST = null;            // (the show's audio, or an offline one when a track is rendered to a file)
+  const live = () => { AC = xmLiveAC(); DEST = musicGain; };
   const X = { on: false, out: null, bus: null, timer: null, ev: [], at: 0, t0: 0, track: 0, gap: null, album: null };
   const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
   function bus() {
-    if (X.out || !AC) return;
+    if (X.out && X.outCtx === AC) return; if (!AC) return; X.outCtx = AC;
     X.out = AC.createGain(); X.out.gain.value = 0;
     const hp = AC.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 70;
     const lp = AC.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 5200;      // off a record, across the room
-    X.bus = AC.createGain(); X.bus.connect(hp); hp.connect(lp); lp.connect(X.out); X.out.connect(musicGain);
+    X.bus = AC.createGain(); X.bus.connect(hp); hp.connect(lp); lp.connect(X.out); X.out.connect(DEST);
     // a little room around it all: a short echo, low in the mix
     const dl = AC.createDelay(1), fb = AC.createGain(), wet = AC.createGain(); dl.delayTime.value = .19; fb.gain.value = .28; wet.gain.value = .16;
     X.bus.connect(dl); dl.connect(fb); fb.connect(dl); dl.connect(wet); wet.connect(lp);
@@ -9705,13 +9708,22 @@ const XMAS = (() => {
     if (X.at >= X.ev.length && now > X.endT) X.gap = now + (X.track === 3 ? 7 : 3.2);      // a short pause between tracks (longer while the record is turned over)
   }
   function start(fromTrack = 0) {
-    if (!AC) return; bus(); stop(true); X.on = true;
+    live(); if (!AC) return; bus(); stop(true); X.on = true;
     X.out.gain.cancelScheduledValues(AC.currentTime); X.out.gain.setTargetAtTime(+store.get('volJ', .5) * .9, AC.currentTime, .6);
     crackle(AC.currentTime, 6); startTrack(fromTrack); X.timer = setInterval(tick, 100);
   }
-  function stop(quick) { X.on = false; X.gap = null; clearInterval(X.timer); X.timer = null; if (X.out && AC) { X.out.gain.cancelScheduledValues(AC.currentTime); X.out.gain.setTargetAtTime(0, AC.currentTime, quick ? .05 : .3); } }
+  function stop(quick) { if (!AC) live(); X.on = false; X.gap = null; clearInterval(X.timer); X.timer = null; if (X.out && AC) { X.out.gain.cancelScheduledValues(AC.currentTime); X.out.gain.setTargetAtTime(0, AC.currentTime, quick ? .05 : .3); } }
   function level(v) { if (X.out && AC && X.on) X.out.gain.setTargetAtTime(v * .9, AC.currentTime, .3); }
-  return { start, stop, level, get on() { return X.on; }, get track() { return XM_TRACKS[X.track]; }, build };
+  // render one track to an AudioBuffer, faster than real time (for making a preview file)
+  async function render(i, sr = 44100) {
+    const T = XM_TRACKS[i]; T.spb = 60 / T.bpm; const L = build(T, 12345 + i), secs = L.beats * T.spb + 6;
+    const off = new OfflineAudioContext(2, Math.ceil(secs * sr), sr), saved = [AC, DEST, X.out, X.outCtx];
+    AC = off; DEST = off.destination; X.out = null; bus(); X.out.gain.value = .9;
+    for (const [b, f] of L.ev) { try { f(.3 + b * T.spb); } catch (e) {} }
+    for (let t = .2; t < secs; t += .3) if (Math.random() < .12) crackle(t, 1);
+    const buf = await off.startRendering(); [AC, DEST, X.out, X.outCtx] = saved; return buf;
+  }
+  return { start, stop, level, render, get on() { return X.on; }, get track() { return XM_TRACKS[X.track]; }, build };
 })();
 const XMAS_ALBUM = { title: 'A Teaspoon Christmas', band: 'The Teaspoon Trio' };
 function playXmas(from = 0) { stopMusic(); SHOW.lastJazz = Date.now(); MUSIC.playing = { kind: 'jazz', piece: XMAS_ALBUM }; XMAS.start(from); return XMAS_ALBUM; }

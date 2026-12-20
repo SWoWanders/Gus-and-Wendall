@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Wendell &amp; Gus</title>
+<style>
+  :root { --ink:#2b2118; --paper:#f4ecd8; --plum:#7a3e6e; --sky:#6fb7e8; --mustard:#d9a23a; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; height:100%; overflow:hidden; background:#111; font-family:"Trebuchet MS","Avenir Next",system-ui,sans-serif; color:var(--ink); }
+  #c { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; }
+  #cap { position:fixed; left:50%; bottom:calc(16px + env(safe-area-inset-bottom)); transform:translateX(-50%); max-width:min(92vw,720px);
+         background:rgba(20,16,12,.72); color:#fff; padding:8px 14px; border-radius:12px; font-size:clamp(15px,2.3vw,20px); line-height:1.3;
+         text-align:center; opacity:0; transition:opacity .25s; pointer-events:none; z-index:4; }
+  #cap.on { opacity:1; } #cap b { margin-right:6px; }
+  body.rec #hud, body.rec #toast, body.rec #diag, body.rec .panel { display:none !important; }
+  #recHint { position:fixed; left:50%; top:calc(14px + env(safe-area-inset-top)); transform:translateX(-50%); background:rgba(0,0,0,.6); color:#fff; font:15px system-ui,sans-serif; padding:8px 14px; border-radius:18px; z-index:9; opacity:0; pointer-events:none; transition:opacity .5s; max-width:88vw; text-align:center; }
+  #recHint.on { opacity:1; }
+  #hud { position:fixed; top:calc(10px + env(safe-area-inset-top)); right:10px; display:flex; gap:6px; z-index:5; }
+  .hb { font:inherit; font-size:18px; width:44px; height:44px; border-radius:50%; border:2px solid var(--ink); background:rgba(244,236,216,.9);
+        box-shadow:2px 2px 0 var(--ink); cursor:pointer; padding:0; }
+  .hb:active { transform:translate(2px,2px); box-shadow:none; }
+  .panel { position:fixed; right:10px; top:calc(62px + env(safe-area-inset-top)); width:min(390px,calc(100vw - 20px)); max-height:calc(100vh - 90px);
+           overflow:auto; background:rgba(244,236,216,.97); border:2px solid var(--ink); border-radius:14px; box-shadow:4px 4px 0 var(--ink);
+           padding:12px; z-index:6; font-size:14px; }
+  .panel h3 { margin:.2em 0 .5em; font-size:16px; }
+  .panel h4 { margin:1em 0 .3em; font-size:13px; text-transform:uppercase; letter-spacing:.6px; }
+  .panel label { display:block; margin:.5em 0 .2em; font-weight:bold; font-size:12px; }
+  .panel input[type=text], .panel input[type=number], .panel select { width:100%; font:inherit; padding:7px 9px; border:2px solid var(--ink); border-radius:9px; background:#fffaf0; }
+  .panel input[type=range] { width:100%; }
+  .row { display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin:.4em 0; }
+  .btn { font:inherit; font-size:13px; border:2px solid var(--ink); border-radius:999px; padding:6px 12px; background:#fff8e8; cursor:pointer; box-shadow:2px 2px 0 var(--ink); color:var(--ink); }
+  .btn.pri { background:var(--plum); color:#fff; }
+  .note { font-size:12px; opacity:.8; margin:.3em 0; }
+  .hidden { display:none !important; }
+  #chatLog { max-height:38vh; overflow:auto; background:#fffaf0; border:1px solid #cbb; border-radius:9px; padding:6px; margin-bottom:6px; font-size:13px; }
+  #chatLog div { margin:3px 0; }
+  #diag, #flow { font-family:ui-monospace,Menlo,monospace; font-size:11px; white-space:pre-wrap; background:#fffaf0; border:1px solid #cbb; border-radius:8px; padding:6px; max-height:28vh; overflow:auto; }
+  #start { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:16px; background:radial-gradient(#3a2a40,#120c14);
+           color:#f4ecd8; z-index:10; text-align:center; padding:20px; }
+  #start h1 { margin:0; font-size:clamp(32px,8vw,60px); letter-spacing:1px; }
+  #start p { margin:0; opacity:.85; max-width:520px; }
+  #startBtn { font:inherit; font-size:20px; padding:12px 30px; border-radius:999px; border:3px solid #f4ecd8; background:var(--mustard); color:var(--ink); cursor:pointer; }
+  #startMsg { font-size:13px; opacity:.7; min-height:1.2em; }
+  #toast { position:fixed; left:50%; top:calc(14px + env(safe-area-inset-top)); transform:translateX(-50%); background:var(--paper); border:2px solid var(--ink);
+           border-radius:10px; padding:6px 12px; font-size:14px; opacity:0; transition:opacity .3s; z-index:20; pointer-events:none; max-width:90vw; }
+  #toast.on { opacity:1; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="cap"></div>
+<div id="toast"></div>
+
+<button id="voiceFix" class="hidden" type="button" style="position:fixed;left:50%;top:14%;transform:translateX(-50%);z-index:30;padding:14px 20px;border-radius:999px;border:2px solid #fff;background:#D9A23A;color:#2a1a10;font:700 17px system-ui,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.4)">🔊 Tap to turn the voices back on</button>
+<div id="start">
+  <h1>Wendell &amp; Gus</h1>
+  <p>Live from a little garden-level flat in Ottawa.</p>
+  <button id="startBtn">Tune in</button>
+  <div id="startMsg">Loading the flat…</div>
+</div>
+
+<div id="hud" class="hidden">
+  <button class="hb" id="bChat" title="Talk to them">💬</button>
+  <button class="hb" id="bSet" title="Settings">⚙</button>
+  <button class="hb" id="bRec" title="Hide buttons for recording">🎬</button>
+</div>
+<div id="recHint">Buttons hidden for recording. Double-tap (or press H) to bring them back.</div>
+
+<div class="panel hidden" id="chat">
+  <h3>Talk to Wendell &amp; Gus</h3>
+  <div id="chatLog"></div>
+  <div class="row">
+    <select id="chatTo" style="width:auto"><option value="both">Both</option><option value="Wendell">Wendell</option><option value="Gus">Gus</option></select>
+    <input type="text" id="chatIn" placeholder="Say something, or suggest a story…" style="flex:1;min-width:150px" maxlength="300">
+    <button class="btn pri" id="chatSend">Send</button>
+  </div>
+  <div class="note">They answer between lines, and stay in character. Suggestions get folded into the story.</div>
+</div>
+
+<div class="panel hidden" id="settings">
+  <h3>Settings</h3>
+  <h4>The Magic Frame's art</h4>
+  <div class="note">The frame only shows art you have chosen. Every piece comes from a museum that releases it as CC0 (free for any use, commercial too).</div>
+  <div class="row"><a class="btn pri" href="art-picker.html" target="_blank" rel="noopener">🖼 Open the Art Picker</a></div>
+  <h4>Watching</h4>
+  <label for="camMode">Camera</label>
+  <select id="camMode"><option value="director">Director (TV style)</option><option value="free">Free (drag to look around)</option></select>
+  <label for="caps">Captions</label>
+  <select id="caps"><option value="on">On</option><option value="off">Off</option></select>
+  <label for="free">Puttering Time (chess, ukuleles, art) after every 3 episodes</label>
+  <select id="free"><option value="on">On</option><option value="off">Off</option></select>
+  <label for="song">Song at the end of each episode</label>
+  <select id="song"><option value="on">On</option><option value="off">Off</option></select>
+  <label for="bgjazz">Soft background jazz when the flat is quiet</label>
+  <select id="bgjazz"><option value="on">On</option><option value="off">Off</option></select>
+  <label for="viewer">Your name (what they call you)</label>
+  <input type="text" id="viewer" maxlength="30" placeholder="friend">
+  <h4>Sound</h4>
+  <label for="ttsEng">Voices</label>
+  <select id="ttsEng"><option value="phone">Phone voices (built into this phone)</option><option value="kokoro">Kokoro (free, open voices that run in this browser)</option><option value="local">Kokoro on this computer (the Kokoro helper; quickest on a laptop)</option></select>
+  <div id="kBox">
+  <label for="kSize">Kokoro download</label>
+  <select id="kSize"><option value="auto">Automatic: best quality that sounds right on this phone</option><option value="small">Small downloads only (about 90 MB)</option></select>
+  <div class="row"><button class="btn" id="kStartB" type="button">Download and start Kokoro</button><button class="btn pri" id="kLabB" type="button">🎛 Voice Lab</button><button class="btn" id="kRecheck" type="button">Re-check sound</button></div>
+  <label for="kFast">Use all of this device's processor cores for Kokoro (much quicker; the page reloads once)</label>
+  <select id="kFast"><option value="true">On</option><option value="false">Off</option></select>
+  <label for="kRate">Kokoro talking speed in the show <span id="kRateV"></span></label><input type="range" id="kRate" min="0.8" max="1.5" step="0.05">
+  <div class="note" id="kState">Kokoro is not started. Until it is ready, the phone voices are used.</div>
+  <div class="note" id="kNowSet"></div>
+  </div>
+  <button class="btn" id="vTest" type="button">🔊 Test the voices</button>
+  <label for="vW">Wendell's phone voice</label><select id="vW"></select>
+  <label for="vG">Gus's phone voice</label><select id="vG"></select>
+  <label for="volM">Music volume</label><input type="range" id="volM" min="0" max="1" step="0.05">
+  <label for="volS">Sound effects volume</label><input type="range" id="volS" min="0" max="1" step="0.05">
+  <label for="volJ">Background jazz volume</label><input type="range" id="volJ" min="0" max="1" step="0.05">
+  <label for="volL">Laugh track (slide to the left for off)</label><input type="range" id="volL" min="0" max="1" step="0.05">
+  <button class="btn" id="lTest" type="button">Test a laugh</button>
+  <div style="font-size:11px;opacity:.7;margin-top:4px">Studio laughter by Kinoton (Freesound), CC0 public domain.</div>
+  <h4>Bump check</h4>
+  <label for="bumpOn">Show bumps (a red puff wherever Wendell or Gus passes into furniture or a wall, and a list of each one)</label>
+  <select id="bumpOn"><option value="off">Off</option><option value="on">On</option></select>
+  <div class="row"><button class="btn" id="bumpCopy" type="button">📋 Copy the bump list</button><button class="btn" id="bumpClear" type="button">Clear it</button></div>
+  <div class="note" id="bumpList"></div>
+  <h4>Flow monitor</h4>
+  <div id="flow"></div>
+  <h4>Diagnostics</h4>
+  <div id="diag"></div>
+  <h4>Memory</h4>
+  <div class="row"><button class="btn" id="mExport">Export</button><button class="btn" id="mImport">Import</button><button class="btn" id="mReset">Forget everything</button></div>
+  <input type="file" id="mFile" accept="application/json" class="hidden">
+</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+<script>
+  // Kokoro voices run several times faster with more than one processor core, which needs a small service worker (coi-sw.js)
+  (function () {
+    try {
+      var want = JSON.parse(localStorage.getItem('wg_ttsEng') || '"phone"') === 'kokoro' && JSON.parse(localStorage.getItem('wg_kFast') || 'true') !== false;
+      if (!want || !('serviceWorker' in navigator) || !window.isSecureContext || window.crossOriginIsolated) return;
+      navigator.serviceWorker.register('coi-sw.js').then(function (reg) {
+        // the first time, the page reloads once so the worker can switch the faster mode on
+        if (!navigator.serviceWorker.controller && !sessionStorage.getItem('wg_coiReload')) {
+          sessionStorage.setItem('wg_coiReload', '1');
+          var go = function () { location.reload(); };
+          if (reg.active) go(); else navigator.serviceWorker.addEventListener('controllerchange', go);
+        }
+      }).catch(function () {});
+    } catch (e) {}
+  })();
+  // if the 3D library can't load, say so instead of a blank screen
+  setTimeout(function () { if (!window.__wgReady) { var m = document.getElementById('startMsg'); if (m) m.textContent = 'The 3D library did not load. Check your internet connection and reload.'; } }, 20000);
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+// ============================================================================
+// BASICS
+// ============================================================================
+const $ = s => document.querySelector(s);
+// while the watchdog is stopping a stuck segment, every pause in it ends the segment, so two segments never run at once
+const ABORT = { on: false };
+const sleep = ms => new Promise((r, j) => setTimeout(() => ABORT.on ? j(new Error('stopped by the watchdog')) : r(), ms));
+const rawSleep = ms => new Promise(r => setTimeout(r, ms));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const DEG = Math.PI / 180;
+const pickR = a => a[Math.floor(Math.random() * a.length)];
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('wg_' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('wg_' + k, JSON.stringify(v)); } catch {} }
+};
+// Pip and Moss keeps its Worker address on the same site; reuse it if this app has none yet
+function legacyWorker() { try { const v = localStorage.getItem('tmor_cloudUrl'); return v ? JSON.parse(v) : ''; } catch { return ''; } }
+let toastT;
+function toast(m, ms = 3200) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), ms); }
+const diagLines = [];
+function diag(m) {
+  diagLines.push(new Date().toLocaleTimeString() + '  ' + m);
+  if (diagLines.length > 250) diagLines.shift();
+  if (!$('#settings').classList.contains('hidden')) $('#diag').textContent = diagLines.slice(-90).join('\n');
+}
+function ottawaNow() {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto', hour: 'numeric', minute: 'numeric', weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', hourCycle: 'h23' }).formatToParts(new Date());
+  const g = t => (parts.find(x => x.type === t) || {}).value;
+  const h = (+g('hour')) % 24, m = +g('minute');
+  return { h, m, hf: h + m / 60, wd: g('weekday'), month: g('month'), day: +g('day'), date: `${g('year')}-${g('month')}-${g('day')}` };
+}
+const todayKey = () => ottawaNow().date;
+function timeWords(o = ottawaNow()) {
+  const h12 = ((o.h + 11) % 12) + 1, ap = o.h < 12 ? 'in the morning' : o.h < 17 ? 'in the afternoon' : o.h < 21 ? 'in the evening' : 'at night';
+  return `${h12}:${String(o.m).padStart(2, '0')} ${ap}, ${o.wd}, ${o.month} ${o.day}`;
+}
+
+// ============================================================================
+// RENDERER / SCENE  (everything is authored Z-up inside `root`)
+// ============================================================================
+const canvas = $('#c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#d9e6ee');
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.55;
+const camera = new THREE.PerspectiveCamera(45, 1, 0.05, 200);
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true; controls.enabled = false;
+controls.maxPolarAngle = Math.PI * 0.495; controls.minDistance = 0.6; controls.maxDistance = 30;
+const root = new THREE.Group(); root.rotation.x = -Math.PI / 2; scene.add(root);
+const RW = v => root.localToWorld(v.clone());     // a point in the house (z up) as a world point, for hand targets
+const toW = (x, y, z) => new THREE.Vector3(x, z, -y);          // authoring (Z-up) -> three (Y-up)
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const COLL = {};
+for (const k of ['arch', 'ext', 'living', 'kitchen', 'bedroom', 'bath', 'props', 'light', 'cast']) { const g = new THREE.Group(); g.name = k; root.add(g); COLL[k] = g; }
+
+let rand = Math.random;
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const uni = (a, b) => a + (b - a) * rand();
+const pick = arr => arr[Math.floor(rand() * arr.length)];
