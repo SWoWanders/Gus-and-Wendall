@@ -65,7 +65,7 @@ const xmLiveAC = () => AC;          // the show's own audio context (p5.js)
 const XMAS = (() => {
   let AC = null, DEST = null;            // (the show's audio, or an offline one when a track is rendered to a file)
   const live = () => { AC = xmLiveAC(); DEST = musicGain; };
-  const X = { on: false, out: null, bus: null, timer: null, ev: [], at: 0, t0: 0, track: 0, gap: null, album: null };
+  const X = { on: false, out: null, bus: null, timer: null, ev: [], at: 0, t0: 0, track: 0, gap: null, album: null, tracks: XM_TRACKS, to: XM_TRACKS.length, onEnd: null, name: 'A Teaspoon Christmas', runout: false, sideT0: 0, sideLen: 1, click: 0 };
   const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
   function bus() {
     if (X.out && X.outCtx === AC) return; if (!AC) return; X.outCtx = AC;
@@ -169,35 +169,58 @@ const XMAS = (() => {
   }
   function crackle(t, n = 3) { for (let k = 0; k < n; k++) noise(t + Math.random() * .3, 'highpass', 2500 + Math.random() * 3000, .006, .02 + Math.random() * .03); }
   function startTrack(i) {
-    const T = XM_TRACKS[i]; if (!T) { stop(); MUSIC.playing = null; diag('A Teaspoon Christmas: the record is finished'); return; }
+    const T = X.tracks[i];
+    if (!T || i >= X.to) {
+      // the end of what was asked for: a side played on its own keeps turning, the needle ticking round the run-out groove,
+      // until someone lifts the arm (onEnd says so); otherwise the record simply stops
+      if (X.onEnd) { const f = X.onEnd; X.onEnd = null; X.runout = true; X.click = 0; diag(`${X.name}: the end of side ${(X.tracks[i - 1] || {}).side}`); try { f(); } catch (e) {} return; }
+      stop(); MUSIC.playing = null; diag(`${X.name}: the record is finished`); return;
+    }
     T.spb = 60 / T.bpm; const L = build(T, (Math.random() * 1e9) | 0); X.track = i; X.ev = L.ev; X.at = 0; X.t0 = AC.currentTime + .2; X.endT = X.t0 + L.beats * T.spb; X.T = T;
-    diag(`A Teaspoon Christmas, side ${T.side}, track ${i % 4 + 1}: "${T.title}"`);
+    diag(`${X.name}, side ${T.side}, track ${X.tracks.filter((t, k) => k <= i && t.side === T.side).length}: "${T.title}"`);
   }
+  // how long a run of tracks lasts (for the tone arm's slow creep across the record)
+  function runLength(from, to) { let s = 0; for (let i = from; i < to; i++) { const T = X.tracks[i]; s += build(T, 1).beats * 60 / T.bpm + 3.4; } return s; }
   function tick() {
     if (!X.on || !AC) return;
     const now = AC.currentTime, T = X.T;
+    if (X.runout) { if (now >= X.click) { X.click = now + 1.8; noise(now + .02, 'highpass', 1800, .02, .05); crackle(now + .05, 2); } return; }      // tick... tick... round the run-out groove
     if (X.gap) { if (now >= X.gap) { X.gap = null; startTrack(X.track + 1); } else if (Math.random() < .3) crackle(now + .1, 1); return; }
     while (X.at < X.ev.length && X.t0 + X.ev[X.at][0] * T.spb < now + .6) { const [b, f] = X.ev[X.at++]; const t = Math.max(now + .02, X.t0 + b * T.spb); try { f(t); } catch (e) {} }
     if (Math.random() < .12) crackle(now + .2, 1);
-    if (X.at >= X.ev.length && now > X.endT) X.gap = now + (X.track === 3 ? 7 : 3.2);      // a short pause between tracks (longer while the record is turned over)
+    if (X.at >= X.ev.length && now > X.endT) { const nx = X.tracks[X.track + 1]; X.gap = now + (X.track + 1 >= X.to ? 2.2 : nx && nx.side !== T.side ? 7 : 3.2); }      // a short pause between tracks (longer while the record is turned over)
   }
-  function start(fromTrack = 0) {
-    live(); if (!AC) return; bus(); stop(true); X.on = true;
+  function start(fromTrack = 0, opts = {}) {
+    live(); if (!AC) return; bus(); stop(true); X.on = true; X.runout = false;
+    X.tracks = opts.tracks || XM_TRACKS; X.to = Math.min(opts.to ?? X.tracks.length, X.tracks.length); X.onEnd = opts.onEnd || null; X.name = opts.name || 'A Teaspoon Christmas';
+    X.sideT0 = AC.currentTime; X.sideLen = runLength(fromTrack, X.to);
     X.out.gain.cancelScheduledValues(AC.currentTime); X.out.gain.setTargetAtTime(+store.get('volJ', .5) * .9, AC.currentTime, .6);
     crackle(AC.currentTime, 6); startTrack(fromTrack); X.timer = setInterval(tick, 100);
   }
-  function stop(quick) { if (!AC) live(); X.on = false; X.gap = null; clearInterval(X.timer); X.timer = null; if (X.out && AC) { X.out.gain.cancelScheduledValues(AC.currentTime); X.out.gain.setTargetAtTime(0, AC.currentTime, quick ? .05 : .3); } }
+  function stop(quick) { if (!AC) live(); X.on = false; X.gap = null; X.runout = false; X.onEnd = null; clearInterval(X.timer); X.timer = null; if (X.out && AC) { X.out.gain.cancelScheduledValues(AC.currentTime); X.out.gain.setTargetAtTime(0, AC.currentTime, quick ? .05 : .3); } }
   function level(v) { if (X.out && AC && X.on) X.out.gain.setTargetAtTime(v * .9, AC.currentTime, .3); }
   // render one track to an AudioBuffer, faster than real time (for making a preview file)
-  async function render(i, sr = 44100) {
-    const T = XM_TRACKS[i]; T.spb = 60 / T.bpm; const L = build(T, 12345 + i), secs = L.beats * T.spb + 6;
+  async function render(i, sr = 44100, tracks = XM_TRACKS) {
+    const T = tracks[i]; T.spb = 60 / T.bpm; const L = build(T, 12345 + i), secs = L.beats * T.spb + 6;
     const off = new OfflineAudioContext(2, Math.ceil(secs * sr), sr), saved = [AC, DEST, X.out, X.outCtx];
     AC = off; DEST = off.destination; X.out = null; bus(); X.out.gain.value = .9;
     for (const [b, f] of L.ev) { try { f(.3 + b * T.spb); } catch (e) {} }
     for (let t = .2; t < secs; t += .3) if (Math.random() < .12) crackle(t, 1);
     const buf = await off.startRendering(); [AC, DEST, X.out, X.outCtx] = saved; return buf;
   }
-  return { start, stop, level, render, get on() { return X.on; }, get track() { return XM_TRACKS[X.track]; }, build };
+  // how far through the side the needle is (0 to 1; 1 once it's in the run-out groove)
+  function progress() { if (X.runout) return 1; if (!AC || !X.on) return 0; return Math.min(.97, (AC.currentTime - X.sideT0) / Math.max(1, X.sideLen)); }
+  return { start, stop, level, render, progress, get on() { return X.on; }, get runout() { return X.runout; }, get track() { return X.tracks[X.track]; }, build };
 })();
 const XMAS_ALBUM = { title: 'A Teaspoon Christmas', band: 'The Teaspoon Trio' };
-function playXmas(from = 0) { stopMusic(); SHOW.lastJazz = Date.now(); MUSIC.playing = { kind: 'jazz', piece: XMAS_ALBUM }; XMAS.start(from); return XMAS_ALBUM; }
+function playXmas(from = 0) { stopMusic(); SHOW.lastJazz = Date.now(); MUSIC.playing = { kind: 'jazz', piece: XMAS_ALBUM, prog: () => XMAS.progress() }; XMAS.start(from); return XMAS_ALBUM; }
+// the Teaspoon Trio's Christmas records, by album: the tracks the engine plays for each
+const XM_SETS = { j7: XM_TRACKS };
+function xmSide(tracks, side) { const a = tracks.findIndex(t => t.side === side); let b = a; while (b < tracks.length && tracks[b].side === side) b++; return [a, b]; }
+// play one of them: the whole record (both sides, a pause between to turn it over), or just one side (opts.side), which
+// ends in the run-out groove and calls opts.onEnd
+function playXmasAlbum(al, opts = {}) {
+  const tracks = XM_SETS[al.key] || XM_TRACKS, [a, b] = opts.side ? xmSide(tracks, opts.side) : [0, tracks.length], piece = { title: al.title, band: al.artist };
+  stopMusic(); SHOW.lastJazz = Date.now(); MUSIC.playing = { kind: 'jazz', piece, prog: () => XMAS.progress() };
+  XMAS.start(a, { tracks, to: b, onEnd: opts.onEnd, name: al.title }); return piece;
+}

@@ -43,6 +43,9 @@ const ALBUM_LIST = [
     tracks: [['Cardigan Swing', '4:30'], ['Elbow Patches', '3:52'], ['Library Hours', '5:05'], ['Slippers On', '4:18'], ['Teatime Bossa', '3:40'], ['Last Bus Home', '5:22']] },
   { key: 'j7', kind: 'jazz', i: 0, xmas: true, owner: 'W', artist: 'The Teaspoon Trio', title: 'A Teaspoon Christmas', look: 'xmas', pal: ['#1E4B3A', '#F4ECD8', '#C8473B', '#2F6B50'],
     tracks: [['Jingle Bells', '2:37'], ['Frost on the Window', '3:09'], ['Silent Night', '2:55'], ['Byward Sleigh Ride', '1:58'], ['Deck the Hall', '2:16'], ['Tinsel and Tea', '2:26'], ['O Christmas Tree', '1:42'], ['Candle in the Window', '3:56']] },
+  { key: 'j8', kind: 'jazz', i: 0, seasonal: true, owner: 'W', artist: 'The Teaspoon Trio', title: 'Evergreen & Earl Grey', look: 'evergreen', pal: ['#7E2A2A', '#F4ECD8', '#2F6B50', '#E2B33C'],
+    tracks: [['God Rest Ye Merry, Gentlemen', '2:31'], ['The Knock-Down Tree', '2:09'], ["Lo, How a Rose E'er Blooming", '3:43'], ["Rideau Skaters' Waltz", '1:27'], ['Good King Wenceslas', '2:48'],
+      ['Snowfall on Sparks Street', '2:26'], ['We Wish You a Merry Christmas', '1:35'], ['Hot Chocolate Hop', '1:20'], ['Joy to the World', '2:06'], ['Lamplight on Christmas Eve', '3:27']] },
   { key: 'j0', kind: 'jazz', i: 0, owner: 'W', artist: 'The Teaspoon Trio', title: 'Rainy Typewriter', look: 'typewriter', pal: ['#2F5D7C', '#F08A3C', '#F3E6C8', '#3C6E8F'],
     tracks: [['Rainy Typewriter', '9:02'], ['Carriage Return', '4:15'], ['Ink Ribbon Blues', '5:40'], ['Margin Notes', '3:58'], ['Lowercase Waltz', '4:44'], ['Ding!', '1:30']] },
   // Gus's: leaning on the divider, the favourite on the outside where he can grab it
@@ -88,6 +91,23 @@ function drawCover(c, S, A) {
     c.strokeStyle = acc; c.lineWidth = S * .006; for (let k = 0; k < 14; k++) { const x = r() * S; c.beginPath(); c.moveTo(x, S * .62); c.lineTo(x - S * .04, S * .7); c.stroke(); }
     c.fillStyle = acc; c.textAlign = 'left'; c.font = `bold ${S * .085}px ${sans}`; c.fillText('rainy typewriter', S * .06, S * .82);
     c.font = `${S * .036}px ${sans}`; c.fillText(A.artist.toUpperCase(), S * .06, S * .92);
+  } else if (A.look === 'evergreen') {      // a little knock-down tree, its five rows dotted black, blue, yellow, red and white, a teapot steaming beside it
+    const R = mulberry32(11); c.fillStyle = '#F4ECD8'; for (let k = 0; k < 34; k++) { c.globalAlpha = .25 + R() * .45; c.beginPath(); c.arc(R() * S, R() * S * .62, S * (.003 + R() * .007), 0, Math.PI * 2); c.fill(); } c.globalAlpha = 1;
+    c.fillStyle = soft; c.beginPath(); c.arc(S * .5, S * .36, S * .3, 0, Math.PI * 2); c.globalAlpha = .18; c.fill(); c.globalAlpha = 1;
+    const tx = S * .42, rows = [['#151515', .26, .56], ['#2D5DB8', .21, .47], ['#E9C234', .16, .38], ['#C4302A', .115, .3], ['#F4F0E4', .075, .22]];
+    c.fillStyle = '#C99E6A'; c.fillRect(tx - S * .008, S * .14, S * .016, S * .5);
+    for (const [col, w, y] of rows) { c.fillStyle = acc; c.beginPath(); c.moveTo(tx, S * (y - .07)); c.lineTo(tx - S * w, S * (y + .035)); c.lineTo(tx + S * w, S * (y + .035)); c.fill();
+      c.fillStyle = col; for (const sx of [-1, 1]) { c.beginPath(); c.arc(tx + sx * S * w * .72, S * (y + .02), S * .014, 0, Math.PI * 2); c.fill(); } }
+    c.fillStyle = soft; c.beginPath(); for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, r = k % 2 ? S * .018 : S * .042; c.lineTo(tx + Math.cos(a) * r, S * .11 + Math.sin(a) * r); } c.fill();
+    c.fillStyle = '#B23A2E'; c.fillRect(tx - S * .09, S * .6, S * .18, S * .015); c.fillRect(tx - S * .012, S * .57, S * .024, S * .04);
+    // the teapot
+    c.fillStyle = ink; c.beginPath(); c.ellipse(S * .76, S * .54, S * .1, S * .075, 0, 0, Math.PI * 2); c.fill(); c.fillRect(S * .69, S * .6, S * .14, S * .015);
+    c.beginPath(); c.moveTo(S * .84, S * .53); c.quadraticCurveTo(S * .92, S * .5, S * .93, S * .43); c.lineTo(S * .91, S * .43); c.quadraticCurveTo(S * .89, S * .49, S * .83, S * .56); c.fill();
+    c.strokeStyle = ink; c.lineWidth = S * .016; c.beginPath(); c.arc(S * .66, S * .54, S * .04, Math.PI * .5, Math.PI * 1.5); c.stroke();
+    c.fillStyle = ink; c.beginPath(); c.ellipse(S * .76, S * .465, S * .045, S * .014, 0, 0, Math.PI * 2); c.fill(); c.beginPath(); c.arc(S * .76, S * .44, S * .014, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = ink; c.lineWidth = S * .007; c.beginPath(); c.moveTo(S * .93, S * .41); c.bezierCurveTo(S * .97, S * .35, S * .88, S * .32, S * .93, S * .24); c.stroke();
+    c.fillStyle = ink; c.textAlign = 'left'; c.font = `bold ${S * .085}px ${serif}`; c.fillText('Evergreen', S * .07, S * .76); c.font = `italic ${S * .06}px ${serif}`; c.fillText('& Earl Grey', S * .07, S * .845);
+    c.fillStyle = soft; c.font = `${S * .032}px ${sans}`; c.fillText(A.artist.toUpperCase() + '  ·  CHRISTMAS', S * .07, S * .93);
   } else if (A.look === 'xmas') {           // a teacup whose steam curls up into a star, three teaspoons, and falling snow
     const R = mulberry32(7); c.fillStyle = ink; for (let k = 0; k < 40; k++) { c.globalAlpha = .35 + R() * .5; c.beginPath(); c.arc(R() * S, R() * S * .7, S * (.004 + R() * .008), 0, Math.PI * 2); c.fill(); } c.globalAlpha = 1;
     c.fillStyle = ink; c.beginPath(); c.moveTo(S * .3, S * .42); c.lineTo(S * .62, S * .42); c.quadraticCurveTo(S * .6, S * .62, S * .46, S * .63); c.quadraticCurveTo(S * .32, S * .62, S * .3, S * .42); c.fill();
@@ -146,7 +166,7 @@ function drawBack(c, S, A) {
   c.globalAlpha = 1; c.fillStyle = acc; c.fillRect(S * .08, S * .86, S * .84, S * .004);
   c.fillStyle = txtC; c.font = `bold ${S * .03}px Arial, sans-serif`; c.fillText('BYTOWN RECORDS', S * .08, S * .91); c.textAlign = 'right'; c.font = `${S * .028}px Arial, sans-serif`; c.fillText(`BR-${100 + ALBUM_LIST.indexOf(A) * 7}  ·  33⅓ RPM  ·  STEREO`, S * .92, S * .91);
 }
-function drawLabel(c, S, A) {
+function drawLabel(c, S, A, side = 'A') {
   const [bg, ink, acc] = A.pal, col = A.img ? A.pal[1] : A.look === 'image' ? '#F2A23A' : A.kind === 'rock' ? acc : ink;
   c.clearRect(0, 0, S, S); c.fillStyle = col; c.beginPath(); c.arc(S / 2, S / 2, S / 2, 0, Math.PI * 2); c.fill();
   c.strokeStyle = 'rgba(0,0,0,.25)'; c.lineWidth = S * .01; c.beginPath(); c.arc(S / 2, S / 2, S * .46, 0, Math.PI * 2); c.stroke();
@@ -155,7 +175,7 @@ function drawLabel(c, S, A) {
   c.font = `bold ${S * .075}px Arial, sans-serif`; c.fillText('BYTOWN RECORDS', S / 2, S * .2);
   c.font = `bold ${S * .085}px Georgia, serif`; wrapText(c, A.title, S / 2, S * .67, S * .7, S * .09);
   c.font = `${S * .065}px Georgia, serif`; c.fillText(A.artist.length > 22 ? A.artist.slice(0, 20) + '…' : A.artist, S / 2, S * .85);
-  c.font = `bold ${S * .06}px Arial, sans-serif`; c.fillText('SIDE A', S * .26, S * .44); c.fillText('33⅓', S * .74, S * .44);
+  c.font = `bold ${S * .06}px Arial, sans-serif`; c.fillText('SIDE ' + side, S * .26, S * .44); c.fillText('33⅓', S * .74, S * .44);
   c.fillStyle = '#222'; c.beginPath(); c.arc(S / 2, S / 2, S * .03, 0, Math.PI * 2); c.fill();
 }
 let GROOVE_TEX = null, SLEEVE_TEX = null;
@@ -182,7 +202,7 @@ function makeAlbum(A) {
   const front = canvasTex(512, 512), back = A.holst ? canvasTex(1024, 1024) : canvasTex(512, 512), label = canvasTex(256, 256);
   if (A.look === 'image') { const im = new Image(); im.onload = () => { front.ctx.drawImage(im, 0, 0, 512, 512); front.tex.needsUpdate = true; }; im.src = A.img || LB_COVER; front.ctx.fillStyle = A.pal[0]; front.ctx.fillRect(0, 0, 512, 512); }
   else drawCover(front.ctx, 512, A);
-  drawBack(back.ctx, A.holst ? 1024 : 512, A); drawLabel(label.ctx, 256, A);
+  drawBack(back.ctx, A.holst ? 1024 : 512, A); drawLabel(label.ctx, 256, A); const labelB = canvasTex(256, 256); drawLabel(labelB.ctx, 256, A, 'B'); labelB.tex.anisotropy = 4; labelB.tex.needsUpdate = true;
   for (const t of [front.tex, back.tex, label.tex]) { t.anisotropy = 4; t.needsUpdate = true; }
   const card = new THREE.MeshStandardMaterial({ color: new THREE.Color(A.pal[0]).lerp(new THREE.Color('#d8c8a8'), .35), roughness: .85 });
   const jm = [card, card, card, card, new THREE.MeshStandardMaterial({ map: front.tex, roughness: .6 }), new THREE.MeshStandardMaterial({ map: back.tex, roughness: .75 })];
@@ -196,8 +216,9 @@ function makeAlbum(A) {
   const vm = new THREE.MeshStandardMaterial({ map: grooveTex(), roughness: .32, metalness: .15, color: '#ffffff' }), edge = new THREE.MeshStandardMaterial({ color: '#0b0b0b', roughness: .4 });
   const dg = new THREE.CylinderGeometry(DISC_R, DISC_R, .0018, 64); dg.rotateX(Math.PI / 2);
   const dm = new THREE.Mesh(dg, [edge, vm, vm]); dm.castShadow = true; disc.add(dm);
-  const lm = new THREE.MeshStandardMaterial({ map: label.tex, transparent: true, roughness: .6 });
-  for (const s of [1, -1]) { const l = new THREE.Mesh(new THREE.CircleGeometry(.046, 40), lm); l.position.z = s * .00095; if (s < 0) l.rotation.y = Math.PI; disc.add(l); }
+  const lm = new THREE.MeshStandardMaterial({ map: label.tex, transparent: true, roughness: .6 }), lmB = new THREE.MeshStandardMaterial({ map: labelB.tex, transparent: true, roughness: .6 });
+  for (const s of [1, -1]) { const l = new THREE.Mesh(new THREE.CircleGeometry(.046, 40), s > 0 ? lm : lmB);      // side A on top, side B underneath
+    l.position.z = s * .00095; if (s < 0) l.rotation.y = Math.PI; disc.add(l); }
   for (const o of [jacket, inner, disc]) { o.matrixAutoUpdate = true; COLL.props.add(o); }
   inner.visible = disc.visible = false;
   jacket.userData.thick = JACKET[2]; inner.userData.thick = .0048; disc.userData.thick = .0019;
@@ -372,7 +393,7 @@ function turntableTick(dt) {
   A.yawG.rotation.z = A.curYaw; A.liftG.rotation.y = -A.curLift * .06; A.cueG.rotation.y = -A.curCue * .6;
   A.btnPress = Math.max(0, A.btnPress - dt * 4); A.btn.position.z = RC.top + .078 - A.btnPress * .003;
 }
-function recProgress() { const P = MUSIC.playing; if (!P) return 0; if (P.real && REAL.el && REAL.el.duration) return Math.min(1, REAL.el.currentTime / REAL.el.duration); P.t0 = P.t0 || performance.now(); return Math.min(.95, (performance.now() - P.t0) / 240000); }
+function recProgress() { const P = MUSIC.playing; if (!P) return 0; if (P.prog) return P.prog(); if (P.real && REAL.el && REAL.el.duration) return Math.min(1, REAL.el.currentTime / REAL.el.duration); P.t0 = P.t0 || performance.now(); return Math.min(.95, (performance.now() - P.t0) / 240000); }
 // ---- handling, the careful way (as Wendell taught Gus) ----
 // p stands at the console; quick < 1 speeds everything up (Wendell, who has done this a thousand times)
 const ms = (n, quick) => n * (quick || 1);
@@ -461,7 +482,7 @@ async function recOntoPlatter(p, owner, quick) {
   await Promise.all([stepTo(p, RC.gusAt.deck), tweenTo(D, P_([.6, .74, .8], FLAT_DISC()), ms(1300, quick))]);
   await tweenTo(D, P_([cx, cy, REC.platterTop + .06], FLAT_DISC()), ms(1400, quick));
   await tweenTo(D, P_([cx, cy, REC.platterTop + .0011], FLAT_DISC()), ms(1500, quick), null, true); SFX.thunk();
-  letGoAll(p); REF.platter.attach(D); REC.onPlatter = owner; REC.inHand = null; owner.state = 'platter'; await sleep(ms(500, quick));
+  letGoAll(p); REF.platter.attach(D); REC.onPlatter = owner; REC.inHand = null; owner.state = 'platter'; owner.sideUp = 'A'; await sleep(ms(500, quick));
 }
 // set a record (held by the edges) down flat on the console top for a moment
 async function recDiscDown(p, owner, quick) {
@@ -557,6 +578,30 @@ async function stopRecordCareful(p, opts = {}) {
     await recCue(p, true, q); REC.needle = false; stopMusic(); REC.spinT = 3.5;
     await recSwing(p, 0, q); await recCue(p, false, q);
     await recPress(p, q); REC.spinT = 0;
+  } finally { REC.busy = false; letGoAll(p); off(); }
+}
+// turn the record over, to play its other side: hands on opposite edges, lifted off the spindle and toward him, turned over
+// between the hands (about the line joining them, so the hands stay where they are), and lowered back on. Platter still.
+async function recFlip(p, quick) {
+  const al = REC.onPlatter; if (!al) return; const D = al.disc, [cx, cy] = RC.platter;
+  REC.busy = true; const off = recAtWork(p);
+  try {
+    await stepTo(p, RC.gusAt.deck); while (REC.spin > .15) await sleep(150);
+    COLL.props.attach(D);
+    const e1 = edgeToward(D, p, -Math.PI / 2), e2 = edgeToward(D, p, Math.PI / 2);
+    holdOn(p, 1, D, e1, { grip: .6 }); holdOn(p, -1, D, e2, { grip: .6 }); await handsReady(D); genDisc(1.2);
+    const q0 = D.quaternion.clone(), to = V(p.pos().x - cx, p.pos().y - cy, 0).normalize();
+    await tweenTo(D, P_([cx, cy, REC.platterTop + .07], q0), ms(900, quick));
+    await tweenTo(D, P_([cx + to.x * .14, cy + to.y * .14, REC.platterTop + .14], q0), ms(900, quick));
+    // the turn: about the line between the two hands (a diameter, so it turns over in place)
+    D.updateMatrixWorld(true); const h1 = COLL.props.worldToLocal(D.localToWorld(V(...e1))), h2 = COLL.props.worldToLocal(D.localToWorld(V(...e2)));
+    const axL = h2.clone().sub(h1).normalize(), cL = D.position.clone();
+    const turned = a => P_(cL, new THREE.Quaternion().setFromAxisAngle(axL, a).multiply(q0));
+    await tweenTo(D, turned(Math.PI), ms(1600, quick), turned(Math.PI / 2));
+    const q1 = D.quaternion.clone();
+    await tweenTo(D, P_([cx, cy, REC.platterTop + .05], q1), ms(1100, quick));
+    await tweenTo(D, P_([cx, cy, REC.platterTop + .0011], q1), ms(1100, quick), null, true); SFX.thunk();
+    letGoAll(p); REF.platter.attach(D); al.sideUp = al.sideUp === 'B' ? 'A' : 'B'; await sleep(ms(400, quick));
   } finally { REC.busy = false; letGoAll(p); off(); }
 }
 // take the record off (edges and label) into its own inner sleeve; the sleeve into its own jacket with its opening facing up; back on the shelf
@@ -720,7 +765,7 @@ async function recDustDone() { if (REC.brushJob) await REC.brushJob; WEN.faceTow
 function recPost() { if (REC.discIn) applyPose(REC.discIn.d, poseOf(REC.discIn.o)); }
 // which album a line of dialogue is talking about: by composer, band or title (the latest line wins)
 const ALBUM_WORDS = { c0: ['ode to joy'], c1: ['elise'], c2: ['night music', 'nachtmusik', 'mozart'], c4: ['twelve variations', 'variations', 'mozart'], c3: ['petzold', 'minuet'],
-  j0: ['teaspoon', 'typewriter'], j1: ['quiet corner', 'cardigan'], j2: ['nocturne', 'moonlit'], j7: ['christmas', 'teaspoon christmas'], j4: ['bossa', 'canal skates'], j5: ['library cats', 'quiet, please'], j6: ['maple leaf five', 'sugar shack'], r0: ['gravel', 'rumble road'], r1: ['dynamo', 'sparkplug', 'spark it up'], r2: ['lightning biscuit', 'crumbs of thunder', 'biscuit'], c5: ['holst', 'the planets record'], beet: ['beethoven'] };
+  j0: ['teaspoon', 'typewriter'], j1: ['quiet corner', 'cardigan'], j2: ['nocturne', 'moonlit'], j7: ['christmas', 'teaspoon christmas'], j8: ['evergreen', 'earl grey'], j4: ['bossa', 'canal skates'], j5: ['library cats', 'quiet, please'], j6: ['maple leaf five', 'sugar shack'], r0: ['gravel', 'rumble road'], r1: ['dynamo', 'sparkplug', 'spark it up'], r2: ['lightning biscuit', 'crumbs of thunder', 'biscuit'], c5: ['holst', 'the planets record'], beet: ['beethoven'] };
 function albumNamed(lines, kind) {
   for (const raw of [...(lines || [])].reverse()) {
     const t = String(raw || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); if (!t) continue;
@@ -737,7 +782,7 @@ function startAlbumMusic(al, opts = {}) {
   if (!al) return null;
   if (al.holst) return playHolst('mars');
   if (al.src) { stopMusic(); SHOW.lastJazz = Date.now(); REAL.play({ src: al.src, title: al.title, onFail: () => playJazz(0) }, opts.skip ? opts.skip[0] - 4.5 : 0); if (opts.skip) REAL.skip(opts.skip[0], opts.skip[1]); MUSIC.playing = { kind: 'jazz', piece: al, real: true, at: () => [REAL.el ? REAL.el.currentTime : 0] }; return al; }
-  if (al.xmas) return playXmas(0);
+  if (typeof XM_SETS !== 'undefined' && XM_SETS[al.key]) return playXmasAlbum(al);      // the Teaspoon Trio's Christmas records (xmas.js)
   if (al.kind === 'classical') return playClassical(al.i); if (al.kind === 'jazz') { SHOW.lastJazz = Date.now(); return playJazz(al.i); }
   return playRock(al.i);
 }

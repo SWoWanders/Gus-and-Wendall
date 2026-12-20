@@ -1212,7 +1212,7 @@ async function doAction(p, act) {
       const skipping = /skip$/.test(arg || ''), ag = skipping ? arg.slice(0, -4) : arg;       // "play_j3skip": that record, with a dusty groove that makes it skip
       const kind = ['rock', 'jazz', 'classical'].includes(ag) ? ag : (REC.byKey[ag] ? REC.byKey[ag].kind : 'classical');
       // the album they actually named ("some Mozart", "my Lightning Biscuit record"), if they named one
-      let al = REC.byKey[ag] || albumNamed(SHOW.recentSay, kind) || (kind === 'jazz' ? (Math.random() < .4 ? REC.byKey.j0 : pickR(REC.albums.filter(a => a.kind === 'jazz' && !a.src && (!a.xmas || (ottawaNow().month === 'December' && xmasAlbumOwned()))))) : pickR(REC.albums.filter(a => a.kind === kind)));
+      let al = REC.byKey[ag] || albumNamed(SHOW.recentSay, kind) || (kind === 'jazz' ? (Math.random() < .4 ? REC.byKey.j0 : pickR(REC.albums.filter(a => a.kind === 'jazz' && !a.src && (!a.xmas || (ottawaNow().month === 'December' && xmasAlbumOwned())) && (!a.seasonal || ottawaNow().month === 'December')))) : pickR(REC.albums.filter(a => a.kind === kind)));
       if (al.xmas && !xmasAlbumOwned()) al = REC.byKey.j0;         // (Gus's present: not his to play until Christmas morning)
       recDust(al, skipping && !!al.skipAt);
       await playRecordCareful(p, al.key, { quick: p === WEN ? .55 : .7 }); await sleep(500);
@@ -1757,7 +1757,7 @@ async function maybeJazz() {
   if (SHOW.mode !== 'day' || MUSIC.playing || TVS.show !== 'off' || hf < 8 || hf >= 20.5) return;
   if (Date.now() - (SHOW.lastJazz || 0) < 6 * 60e3 || Math.random() > .55) return;
   SHOW.lastJazz = Date.now();
-  const lines = [...JAZZ_LINES, ...(ottawaNow().month === 'December' && xmasAlbumOwned() ? JAZZ_XMAS : [])];
+  const lines = [...JAZZ_LINES, ...(ottawaNow().month === 'December' && xmasAlbumOwned() ? JAZZ_XMAS : []), ...(ottawaNow().month === 'December' ? ['Some Evergreen and Earl Grey, I think. Just the thing for December.'] : [])];
   const said = MEM.said.Wendell || [], fresh = lines.filter(s => timesSaid(s, said) < 1);
   const say = Math.random() < .6 ? pickR(fresh.length ? fresh : lines) : null;
   try {
@@ -3811,7 +3811,7 @@ async function puttering(avoid = []) {
     await performLine({ who: 'Gus', say: pickR(['Puttering Time!', "It's Puttering Time, Wendell!", 'Ahh. Puttering Time.']), e: 'excited' });
     await performLine({ who: 'Wendell', say: pickR(['My favourite time for puttering about.', 'Time to putter. Splendid.', 'What shall we putter at?']), e: 'happy' });
   }
-  couchStand();
+  if (k !== 'tree') couchStand();          // (putting up the tree starts on the couch: Wendell gets up to put a record on)
   try { await ACTS[k][1](); } catch (e) { diag('Puttering: ' + e.message); }
   putterCleanup();
   if (SHOW.mode === 'day') await putterChat(1);

@@ -314,7 +314,96 @@ function twoHands(p, o, half, y = 0, z = 0, opt = {}) {
 // which hand is on the side of a point (1: his left, at his local +x)
 function sideOf(p, x, y) { const h = p.heading, c = p.root.position; return ((x - c.x) * Math.cos(h) + (y - c.y) * Math.sin(h)) >= 0 ? 1 : -1; }
 const trMs = m => m * (TREE.fast || 1);
-const trSay = (who, say, e, g) => (SHOW.mode === 'day' || TREE.preview) ? performLine({ who, say, e, g, scripted: true }) : Promise.resolve();
+const trSay = async (who, say, e, g) => { await tmWait(); if (SHOW.mode === 'day' || TREE.preview) await performLine({ who, say, e, g, scripted: true }); };
+
+// ============================================================================
+// THE RECORD THAT PLAYS WHILE THEY PUT UP THE TREE: "Evergreen & Earl Grey" (xmas2.js), one side at a time.
+// Wendell puts it on from the couch before they start. When a side ends (the needle ticking round the run-out groove),
+// at the next moment it can be done (tmCheck, placed at the natural pauses in the work) Wendell finishes what he is
+// saying, puts down whatever is in his hands (on the peninsula), goes to the record player, lifts the arm, turns the
+// record over, starts the other side, and comes back and picks up where he left off. Side B is followed by side A again.
+// At the end he stops it, if it is still playing, and puts it away properly.
+// ============================================================================
+const TM = { on: false, al: null, side: 'A', want: false, job: null };
+const TM_LINES = {
+  toB: ['That\'s the end of side one. I\'ll turn the record over.', 'Hear that? Tick, tick, tick. Side one is finished. Back in a jiffy.', 'Side one is done. Excuse me a moment, Gus.'],
+  toA: ['That\'s side two finished. Back to side one, I think.', 'The record\'s over. Shall we hear side one again?', 'Side two is done. Once more from the beginning.'],
+  gus: ['I\'ll keep an eye on things!', 'Hurry back!', 'I\'ll wait right here.', 'Okay! I\'ll be right here.'],
+  back: { A: ['Side one, once more.', 'There. From the top.'], B: ['Side two.', 'There we are. The other side.'] }
+};
+function tmSide(side) {
+  TM.side = side; TM.want = false;
+  playXmasAlbum(TM.al, { side, onEnd: () => { if (TM.on) TM.want = true; else stopMusic(); } });
+}
+// (a talking line waits while the record is being turned over)
+async function tmWait() { while (TM.job) await TM.job.catch(() => {}); }
+// a natural pause in the work: if the side has ended, see to the record now
+async function tmCheck() {
+  if (TM.job) return tmWait();
+  if (!TM.on || !TM.want) return;
+  TM.job = tmFlip().catch(e => diag('Turning the record over: ' + e.message)).finally(() => { TM.job = null; });
+  return tmWait();
+}
+// Wendell, at the start (from the couch): the record out, onto the turntable, side one
+async function tmStart(line) {
+  TM.al = REC.byKey.j8; TM.on = false; TM.want = false; if (!TM.al) return; const W = WEN;
+  await performLine({ who: 'Wendell', say: line, e: 'happy', scripted: true });
+  SHOW.camLock = false; W.stand();
+  await goTo(W, 'records'); cornerCam('Wendell');
+  await playRecordCareful(W, TM.al.key, { quick: .8 });
+  TM.on = true; tmSide('A'); SHOW.sceneCam = null;
+}
+// put down what he's holding (on the peninsula, out of the way), and remember how he held it
+const TM_DOWN = [[2.87, 4.3, .805], [2.88, 4.45, .83]];
+function tmLayQ(o) { return [TREE.poleA, TREE.poleB, TREE.spike].includes(o) ? trQ(Math.PI / 2, 0, 0, 'XYZ') : trQ(0, 0, Math.PI / 2); }
+async function tmPutDown(W) {
+  for (const h of REC.hands.filter(h => h.p === W && h.o === TREE.g)) letGo(W, h.side);          // (a hand steadying the tree just lets go)
+  const carried = TREE.follow.filter(F => F.p === W && F.o !== TREE.g).map(F => F.o);
+  const things = [...new Set([...carried, ...REC.hands.filter(h => h.p === W).map(h => h.o)])];
+  const stash = things.map(o => { const F = TREE.follow.find(F => F.o === o && F.p === W);
+    return { o, F: F ? { fwd: F.fwd, z: F.z, left: F.left, yaw: F.yaw, q: F.q } : null, pose: { p: o.position.clone(), q: o.quaternion.clone() },
+      hands: REC.hands.filter(h => h.p === W && h.o === o).map(h => ({ side: h.side, local: h.local.toArray(), want: h.want ? h.want.toArray() : undefined, lean: h.lean })) }; });
+  if (!stash.length) return stash;
+  await W.walkPath([TREE.wenCounter]); W.faceToward(TREE.wenCounter[0], 5); await sleep(250);
+  for (const [k, st] of stash.entries()) { uncarry(st.o); await tweenTo(st.o, trP(TM_DOWN[k % TM_DOWN.length], tmLayQ(st.o)), trMs(900), null, true); for (const h of st.hands) letGo(W, h.side); }
+  letGoAll(W); return stash;
+}
+async function tmPickUp(W, stash, back, face) {
+  if (stash.length) {
+    await W.walkPath([TREE.wenCounter]); W.faceToward(TREE.wenCounter[0], 5); await sleep(250);
+    for (const st of stash) {
+      for (const h of st.hands) holdOn(W, h.side, st.o, h.local, { want: h.want, lean: h.lean }); await handsReady(st.o);
+      if (st.F) await carryTo(st.o, W, st.F.fwd, st.F.z, { left: st.F.left, yaw: st.F.yaw, q: st.F.q }, 800); else await tweenTo(st.o, st.pose, trMs(800));
+    }
+  }
+  await W.walkPath([back]); W.headingTarget = face; await sleep(300);
+}
+async function tmFlip() {
+  const W = WEN;
+  while (SHOW.inLine) await sleep(120);               // he finishes what he's saying first
+  await sleep(400);
+  const back = [W.pos().x, W.pos().y], face = W.heading, cam = { lock: SHOW.camLock, P: DIRECTOR.goalPos.clone(), T: DIRECTOR.goalLook.clone() };
+  const next = TM.side === 'A' ? 'B' : 'A';
+  await performLine({ who: 'Wendell', say: pickR(next === 'B' ? TM_LINES.toB : TM_LINES.toA), e: 'happy', scripted: true });
+  if (Math.random() < .6) await performLine({ who: 'Gus', say: pickR(TM_LINES.gus), e: 'happy', scripted: true });
+  const stash = await tmPutDown(W);
+  SHOW.camLock = false;
+  await goTo(W, 'records'); cornerCam('Wendell');
+  await stopRecordCareful(W, { quick: .7 });
+  await recFlip(W, .7);
+  await playRecordCareful(W, TM.al.key, { quick: .7 });
+  tmSide(next); SHOW.sceneCam = null;
+  diag(`Wendell turned the record over: ${TM.al.title}, side ${next === 'A' ? 'one' : 'two'}`);
+  const said = performLine({ who: 'Wendell', say: pickR(TM_LINES.back[next]), e: 'happy', scripted: true });
+  await tmPickUp(W, stash, back, face); await said;
+  if (cam.lock) { SHOW.camLock = true; DIRECTOR.set(cam.P, cam.T, false); }
+}
+// the end: the record stopped (if it's still going) and put away, the proper way
+async function tmFinish() {
+  const W = WEN; TM.on = false; await tmWait(); if (!TM.al || REC.onPlatter !== TM.al) return;
+  SHOW.camLock = false; await goTo(W, 'records'); cornerCam('Wendell');
+  await putRecordAway(W, { quick: .8 }); SHOW.sceneCam = null;
+}
 async function trLines(list) { for (const L of list) await trSay(...L); }
 function trCam(P, T, cut = false) {
   if (store.get('cam', 'director') !== 'director') return; SHOW.camLock = true;
@@ -349,7 +438,13 @@ async function treeSkit() {
       if (TREE.startAt === 'reveal') { treeStanding(TREE.build, 0); for (const o of [TREE.boxG, TREE.lid, TREE.tissue]) o.visible = true; treeSolid(null); W.setPlace(...TREE.marks.Wendell, -Math.PI / 2); G.setPlace(...TREE.marks.Gus, Math.PI / 2); }
     }
     if (!TREE.startAt) {
-    await trLines([['Gus', 'Wendell! It\'s December! Can we put up the tree?', 'excited'], ['Wendell', 'I was hoping you would ask. It\'s in the bedroom closet, in its long box.', 'happy']]);
+    // it begins on the couch; Wendell puts a Christmas record on first
+    if (W.posture !== 'sit' || G.posture !== 'sit') await couchSit();
+    trCam([3.55, 2.0, 1.35], [1.62, 2.0, .86], true);
+    await trSay('Gus', 'Wendell! It\'s December! Can we put up the tree?', 'excited');
+    await tmStart('I was hoping you would ask. But first, some music for putting up a tree.');
+    await trLines([['Wendell', 'Evergreen and Earl Grey. The Teaspoon Trio\'s Christmas record for decorating.', 'happy'], ['Gus', 'Ooh. Jazzy and Christmassy!', 'excited'],
+      ['Wendell', 'Now. The tree is in the bedroom closet, in its long box.', 'happy']]);
     // Gus fetches the box from the bedroom closet
     const order = treeIntoBox(TREE.box); for (const o of TREE.g0.children) if (o !== TREE.g) o.visible = false;
     const inBox = [TREE.lid, TREE.tissue, TREE.stand, TREE.poleA, TREE.poleB, TREE.spike, ...TREE.branches];
@@ -398,6 +493,7 @@ async function treeSkit() {
       white: [['Wendell', 'And white. The littlest ones, right at the top.'], ['Gus', 'Teeny!', 'excited']]
     };
     const sortOne = async (br, quick) => {
+      await tmCheck();
       const R = br.userData.R, ri = br.userData.ri, d = quick ? .6 : 1;
       holdOn(G, -1, br, [.012, 0, 0], { lean: .25 }); await handsReady(br);
       await tweenTo(br, trP([2.16, 4.24, 1.0], trQ(0, -1.1, Math.PI * .85)), trMs(650 * d));                    // up out of the box
@@ -427,6 +523,7 @@ async function treeSkit() {
     }
     if (!TREE.startAt || TREE.startAt === 'assemble') {
     // THE STAND AND THE POLE, out on the open floor
+    await tmCheck();
     trCam(...TR_SHOTS.counter);
     await Promise.all([(async () => { G.stand(); await sleep(300); })(), (async () => { await W.walkPath([[2.38, 4.0]]); W.faceToward(2.3, 5); })()]);
     holdOn(W, -1, TREE.stand, [.11, 0, .008]); holdOn(W, 1, TREE.stand, [-.11, 0, .008]); await handsReady(TREE.stand);
@@ -443,7 +540,7 @@ async function treeSkit() {
     holdOn(G, -1, TREE.stand.userData.fold, [.12, 0, .01], { lean: 1 }); await sleep(trMs(500)); SFX.creak();
     await tween(trMs(1100), e => standFold(TREE.stand, e)); letGoAll(G); SFX.click();
     TREE.g.attach(TREE.stand);
-    await trSay('Gus', 'An X! X marks the spot!', 'excited');
+    await trSay('Gus', 'An X! X marks the spot!', 'excited'); await tmCheck();
     // the bottom half of the pole: Wendell brings it, sets it in the socket, a little quarter-turn to seat it
     await W.walkPath([[2.38, 4.0]]); W.faceToward(2.3, 5);
     holdOn(W, 1, TREE.poleA, [0, 0, .3]); await handsReady(TREE.poleA);
@@ -463,7 +560,7 @@ async function treeSkit() {
     await tweenTo(TREE.poleB, treeToFlat({ p: V(0, 0, TR_JOIN + .06), q: trQ(0, 0, 0) }), trMs(800));
     await trSay('Wendell', 'And the top half slides into the brass sleeve on the bottom half.', 'thinking');
     await tweenTo(TREE.poleB, treeToFlat({ p: V(0, 0, TR_JOIN), q: trQ(0, 0, 0) }), trMs(700), null, true); SFX.click(); TREE.g.attach(TREE.poleB); letGo(W, 1);
-    await trLines([['Gus', 'Now it\'s a stick. A very green stick.', 'silly'], ['Wendell', 'Not for long.', 'happy']]);
+    await trLines([['Gus', 'Now it\'s a stick. A very green stick.', 'silly'], ['Wendell', 'Not for long.', 'happy']]); await tmCheck();
     // ROW BY ROW, from the bottom: Wendell fetches each pile, turns the tree so the next hole faces Gus, and passes the
     // branches across the front of the pole, stem first; Gus pushes each one in along the hole's upward slant
     const ROW_TALK = [
@@ -499,6 +596,7 @@ async function treeSkit() {
       trCam(...(ri % 2 ? TR_SHOTS.buildW : TR_SHOTS.buildClose));
       const talk = (async () => { for (const L of ROW_TALK[ri]) await trSay(L[0], L[1] === '{sleeps}' ? sleepsLine() : L[1], L[2]); })();
       for (const br of row) {
+        await tmCheck();
         const k = br.userData.k;
         // turn the tree so the hole faces Gus
         holdOn(W, 1, TREE.g, [0, 0, .56], { lean: .2 }); await handsReady(TREE.g);
@@ -526,6 +624,7 @@ async function treeSkit() {
       W.reach.on = false; G.reach.on = false; await sleep(trMs(300));
     }
     // the spike, last of all
+    await tmCheck();
     await trSay('Wendell', 'And last of all, the spike on top.', 'happy');
     await W.walkPath([[2.38, 4.0]]); W.faceToward(2.3, 5);
     holdOn(W, 1, TREE.spike, [0, 0, .02]); await handsReady(TREE.spike); await tweenTo(TREE.spike, trP([2.4, 4.12, .95], trQ(0, 0, 0)), trMs(600));
@@ -544,7 +643,7 @@ async function treeSkit() {
     W.faceToward(...TREE.build); G.faceToward(...TREE.build); W.look = V(TREE.build[0], TREE.build[1], .5); G.look = V(TREE.build[0], TREE.build[1], .5);
     await sleep(trMs(1200));
     await trLines([['Gus', 'Wendell... it\'s beautiful.', 'happy'], ['Wendell', 'It\'s a bit gappy. You can see the pole.', 'thinking'], ['Gus', 'That\'s how you know we made it ourselves!', 'proud'], ['Wendell', 'Quite right.', 'happy']]);
-    W.play('cheer'); await sleep(250); G.play('cheer'); SFX.ding(); await sleep(trMs(1800));
+    W.play('cheer'); await sleep(250); G.play('cheer'); SFX.ding(); await sleep(trMs(1800)); await tmCheck();
     // to the window
     await trLines([['Wendell', 'Now. Where shall it live?', 'thinking'], ['Gus', 'By the window! So the Thimblewhistles can see it from the flower box!', 'excited'], ['Wendell', 'Perfect. I\'ll carry it. You tell me if I\'m about to bump into anything.', 'happy']]);
     await W.walkPath([[TREE.build[0] + .45, TREE.build[1]]]); W.faceToward(...TREE.build); await sleep(300);
@@ -557,12 +656,12 @@ async function treeSkit() {
     // (snap it neatly onto its spot)
     { const g = TREE.g, x0 = g.position.x, y0 = g.position.y; await tween(trMs(400), e => { g.position.x = x0 + (TREE.spot[0] - x0) * e; g.position.y = y0 + (TREE.spot[1] - y0) * e; }); g.position.z = 0; }
     treeSolid(TREE.spot);
-    await guide; await trLines([['Gus', 'There!', 'excited'], ['Wendell', 'Just right.', 'happy']]);
+    await guide; await trLines([['Gus', 'There!', 'excited'], ['Wendell', 'Just right.', 'happy']]); await tmCheck();
     if (!TREE.preview) { MEM.tree = { sy: trNow().sy, up: true }; saveMem(); }
     // Gus's present (only if the album isn't already Wendell's)
     if (!xmasAlbumOwned() || TREE.preview === 'tree') await giftUnderTree();
     // the empty box back to the closet
-    trCam(...TR_SHOTS.counter);
+    await tmCheck(); trCam(...TR_SHOTS.counter);
     await trSay('Gus', 'I\'ll put the box back in the closet. Safe for January.', 'happy');
     const lidBack = (async () => { await W.walkPath([[2.55, 3.98]]); W.faceToward(2.55, 5); holdOn(W, 1, TREE.lid, [.23, 0, .03]); await handsReady(TREE.lid);
       await tweenTo(TREE.lid, trP([2.3, 4.4, .95], trQ(0, 0, 0)), trMs(800)); await tweenTo(TREE.lid, boxToFlat({ p: V(0, 0, .065), q: trQ(0, 0, 0) }), trMs(800), null, true); letGo(W, 1); TREE.tissue.visible = false; })();
@@ -573,8 +672,15 @@ async function treeSkit() {
     carry(TREE.boxG, G, .3, .42, { yaw: Math.PI / 2 }); SHOW.camLock = false;
     await goTo(G, 'bBedDoor'); await goTo(G, 'closetIn'); await goTo(G, 'closet'); G.faceToward(7.75, 5.2); await sleep(trMs(500));
     uncarry(TREE.boxG); letGoAll(G); TREE.boxG.visible = false; TREE.lid.visible = false; SFX.creak();
+    // the record off and put away; back to the couch
+    const away = tmFinish();
+    await G.walkPath([[3.0, 3.3]]); await trSay('Gus', 'That was a nice record, Wendell.', 'happy'); await away;
+    await trSay('Wendell', 'Back on the shelf until next year\'s tree.', 'happy');
+    await couchSit(); trCam([3.55, 2.0, 1.35], [1.62, 2.0, .86]);
+    await trLines([['Gus', 'Look at it, Wendell. Our tree.', 'happy'], ['Wendell', 'Our tree. Merry almost-Christmas, Gus.', 'happy']]);
     diag('Puttering Time: the Christmas tree is up');
   } finally {
+    TM.on = false; if (XMAS.runout) stopMusic();
     TREE.busy = false; TREE.follow = []; letGoAll(W); letGoAll(G); SHOW.camLock = false;
     if (TREE.preview !== 'tree' && (treeIsUp() || TREE.preview)) {}
     if (!TREE.preview) { MEM.tree = { sy: trNow().sy, up: true }; saveMem(); }       // even if it was cut short, it's up (the rest happened off camera)
