@@ -3,6 +3,7 @@
 // PUPPETS — rigged felt characters with hinged jaws, fingers and springy limbs
 // local frame: Z up, face looks toward -Y
 // ============================================================================
+const _crV = new THREE.Vector3();
 const SPEC = {
   Wendell: {
     skin: 'W_skin', top: 'W_card', sleeve: 'W_card', pants: 'W_pants', shoe: 'Shoe',
@@ -316,6 +317,25 @@ class Puppet {
     }
     // climbing a step: each leg posed on its own (climbStep in p6.js)
     if (this.legPose) { for (const side of [-1, 1]) { const lp = this.legPose[side]; if (lp) { base['hipX' + side] = lp[0]; base['knX' + side] = lp[1]; } } base.hipsZ = 0; }
+    // bending the knees: crouching down for something low (asked for with this.crouch, in metres, or by itself when a
+    // reaching hand's target is down near the floor). The feet stay flat and planted under the hips; the knees go forward.
+    if (this.posture === 'stand' && !this.walking && !this.legPose && !this.dance) {
+      let d = this.crouch || 0;
+      for (const R of [this.reach, this.reach2]) if (R && R.on && R.target && !R.noCrouch) {
+        const tz = _crV.copy(R.target); this.root.parent.worldToLocal(tz); const rel = tz.z - this.root.position.z;
+        d = Math.max(d, (s.hipH * .85 - rel) * .85);
+      }
+      d = clamp(d, 0, (s.thigh + s.shin) * .55);
+      if (d > .004) {
+        const a = s.thigh, b = s.shin, H = a + b - d; let al = 0;
+        let lo = 0, hi = Math.min(1.5, Math.asin(Math.min(1, b / a)));
+        for (let i = 0; i < 16; i++) { al = (lo + hi) / 2; const be = Math.asin(clamp(a * Math.sin(al) / b, -1, 1)); if (a * Math.cos(al) + b * Math.cos(be) > H) lo = al; else hi = al; }
+        const be = Math.asin(clamp(a * Math.sin(al) / b, -1, 1));
+        for (const side of [-1, 1]) { base['hipX' + side] = -al; base['knX' + side] = al + be; base['anX' + side] = -(-al + al + be) + -al * .3; }
+        base.hipsZ = -d; base.torsoX += d * .9;
+      }
+      this.crouchNow = d;
+    }
     // emotion -> face and body
     const E = EMO[this.emotion] || EMO.neutral;
     if (this.punch) { base.headX += this.punch * .13; this.punch = Math.max(0, this.punch - dt * 4); }
@@ -368,7 +388,7 @@ class Puppet {
       A.thumb.rotation.x = -cu * .8;
       { const busy = this.holding[side] || this.gest || this.ukePlay || this.posture === 'lie' || [this.reach, this.reach2].some(R => R && R.on && (R.side || 1) === side);
         A.twist += ((busy ? 0 : -side * Math.PI / 2) - A.twist) * Math.min(1, dt * 6); A.hand.rotation.z = A.twist; }
-      L.hip.rotation.x = C['hipX' + side]; L.knee.rotation.x = C['knX' + side]; L.ankle.rotation.x = this.posture === 'sit' && this.fit && this.fit.anX !== undefined ? this.fit.anX : -C['hipX' + side] * .3;
+      L.hip.rotation.x = C['hipX' + side]; L.knee.rotation.x = C['knX' + side]; L.ankle.rotation.x = this.posture === 'sit' && this.fit && this.fit.anX !== undefined ? this.fit.anX : -C['hipX' + side] * .3 + (C['anX' + side] || 0);
     }
     if (this.dance) applyDance(this);          // dancing (dance.js): the dance takes over the body
     // eyes: blink + brows + pupils toward look

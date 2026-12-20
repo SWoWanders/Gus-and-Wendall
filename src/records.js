@@ -248,7 +248,7 @@ REC.Q_UP = Q_UPRIGHT_FACING; REC.hold = (...a) => holdOn(...a); REC.qAxes = qAxe
 // ---- tweens: props move, and hands follow the spots they are holding ----
 const easeIO = k => k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
 // a prop never moves until the hands holding it have actually arrived on it (no telekinesis)
-function engaged(h) { const k = h.p[h.key + 'K'] || 0, e = h.p[h.key + 'Err']; return k > .93 && e != null && e < .03; }
+function engaged(h) { const k = h.p[h.key + 'K'] || 0, e = h.p[h.key + 'Err']; return k > .93 && e != null && e < (h.p === GUS ? .045 : .03); }
 async function handsReady(o) { const t0 = performance.now(); while (performance.now() - t0 < 3500) { const hs = REC.hands.filter(h => h.o === o); if (!hs.length || hs.every(engaged)) return; await sleep(40); } }
 // place: the move ends by setting the thing down exactly where it belongs (the fingers follow it rather than it them)
 async function tweenTo(o, B, ms, via, place) {
