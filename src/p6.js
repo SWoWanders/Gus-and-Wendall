@@ -1212,7 +1212,8 @@ async function doAction(p, act) {
       const skipping = /skip$/.test(arg || ''), ag = skipping ? arg.slice(0, -4) : arg;       // "play_j3skip": that record, with a dusty groove that makes it skip
       const kind = ['rock', 'jazz', 'classical'].includes(ag) ? ag : (REC.byKey[ag] ? REC.byKey[ag].kind : 'classical');
       // the album they actually named ("some Mozart", "my Lightning Biscuit record"), if they named one
-      const al = REC.byKey[ag] || albumNamed(SHOW.recentSay, kind) || (kind === 'jazz' ? (Math.random() < .4 ? REC.byKey.j0 : pickR(REC.albums.filter(a => a.kind === 'jazz' && !a.src && (!a.xmas || new Date().getMonth() === 11)))) : pickR(REC.albums.filter(a => a.kind === kind)));
+      let al = REC.byKey[ag] || albumNamed(SHOW.recentSay, kind) || (kind === 'jazz' ? (Math.random() < .4 ? REC.byKey.j0 : pickR(REC.albums.filter(a => a.kind === 'jazz' && !a.src && (!a.xmas || (ottawaNow().month === 'December' && xmasAlbumOwned()))))) : pickR(REC.albums.filter(a => a.kind === kind)));
+      if (al.xmas && !xmasAlbumOwned()) al = REC.byKey.j0;         // (Gus's present: not his to play until Christmas morning)
       recDust(al, skipping && !!al.skipAt);
       await playRecordCareful(p, al.key, { quick: p === WEN ? .55 : .7 }); await sleep(500);
       startAlbumMusic(al, skipping && al.skipAt ? { skip: al.skipAt } : {}); diag(`${p.name} put on "${al.title}" by ${al.artist}`);
@@ -1749,14 +1750,16 @@ function doTake(r, speaker) {
 SHOW.history = [];
 let nextPlan = null;
 // Wendell often puts his favourite jazz record on, softly, in the background
-const JAZZ_LINES = ["A little Teaspoon Trio, I think.", ...(new Date().getMonth() === 11 ? ["It is December. Time for A Teaspoon Christmas.", "The Teaspoon Trio's Christmas record, I think."] : []), "Some Library Cats. Nice and quiet.", "A little bossa nova. Canal Skates, I think.", "The Maple Leaf Five. Something cheerful.", "Some quiet jazz. Just right for a sensible afternoon.", "Rainy Typewriter. My very favourite record.", "Ah. A bit of jazz makes everything tidier.", "Just something soft in the background.", "Every room needs a little jazz, Gus."];
+const JAZZ_XMAS = ["It is December. Time for A Teaspoon Christmas.", "The Teaspoon Trio's Christmas record, I think."];      // (only once Gus's present is opened)
+const JAZZ_LINES = ["A little Teaspoon Trio, I think.", "Some Library Cats. Nice and quiet.", "A little bossa nova. Canal Skates, I think.", "The Maple Leaf Five. Something cheerful.", "Some quiet jazz. Just right for a sensible afternoon.", "Rainy Typewriter. My very favourite record.", "Ah. A bit of jazz makes everything tidier.", "Just something soft in the background.", "Every room needs a little jazz, Gus."];
 async function maybeJazz() {
   const hf = ottawaNow().hf;
   if (SHOW.mode !== 'day' || MUSIC.playing || TVS.show !== 'off' || hf < 8 || hf >= 20.5) return;
   if (Date.now() - (SHOW.lastJazz || 0) < 6 * 60e3 || Math.random() > .55) return;
   SHOW.lastJazz = Date.now();
-  const said = MEM.said.Wendell || [], fresh = JAZZ_LINES.filter(s => timesSaid(s, said) < 1);
-  const say = Math.random() < .6 ? pickR(fresh.length ? fresh : JAZZ_LINES) : null;
+  const lines = [...JAZZ_LINES, ...(ottawaNow().month === 'December' && xmasAlbumOwned() ? JAZZ_XMAS : [])];
+  const said = MEM.said.Wendell || [], fresh = lines.filter(s => timesSaid(s, said) < 1);
+  const say = Math.random() < .6 ? pickR(fresh.length ? fresh : lines) : null;
   try {
     if (say) await performLine({ who: 'Wendell', say, a: 'play_jazz', e: 'happy' });
     else await withTimeout(trackAct(doAction(WEN, 'play_jazz')), 300000);
@@ -3789,7 +3792,8 @@ async function afterStoryActivity(st) {
 // No story or script repeats in the same Ottawa day: when they run out, that story slot is simply skipped.
 // Every episode has exactly one Puttering Time activity.
 // ============================================================================
-const ACTS = { chess: ['a game of chess', () => playChess()], ukuleles: ['the ukuleles', () => ukuleleTime()], art: ['the Art Corner', () => artTime()], map: ['Map Time at the map of Canada', () => mapTime()], reading: ['Reading Time in the lounge chair', () => readingTime()] };
+const SEASONAL_ACTS = ['tree', 'treedown'];       // only when their day comes (tree.js), never picked at random
+const ACTS = { tree: ['putting up the Christmas tree', () => treeSkit()], treedown: ['packing away the Christmas tree', () => treePackSkit()], chess: ['a game of chess', () => playChess()], ukuleles: ['the ukuleles', () => ukuleleTime()], art: ['the Art Corner', () => artTime()], map: ['Map Time at the map of Canada', () => mapTime()], reading: ['Reading Time in the lounge chair', () => readingTime()] };
 // Television Time: at four o'clock, when both favourite shows come on (started like a mealtime, see MEALS)
 async function tvTime() {
   const s = SCRIPTS.find(x => x.id === 'swap'); if (!s) return;
@@ -3799,9 +3803,9 @@ async function tvTime() {
 async function puttering(avoid = []) {
   if (store.get('free', 'on') !== 'on') return null;
   await settleActs();
-  const last = MEM.lastPutter || [], keys = Object.keys(ACTS).filter(k => !avoid.includes(k));
-  const fresh = keys.filter(k => !last.includes(k)), k = pickR(fresh.length ? fresh : keys);
-  MEM.lastPutter = [k, ...last.filter(x => x !== k)].slice(0, 2); saveMem();
+  const last = MEM.lastPutter || [], keys = Object.keys(ACTS).filter(k => !avoid.includes(k) && !SEASONAL_ACTS.includes(k));
+  const fresh = keys.filter(k => !last.includes(k)), due = treeDue(), k = due === 'build' ? 'tree' : due === 'pack' ? 'treedown' : pickR(fresh.length ? fresh : keys);
+  if (!due) { MEM.lastPutter = [k, ...last.filter(x => x !== k)].slice(0, 2); saveMem(); }
   diag('Puttering Time: ' + ACTS[k][0]);
   if (k !== 'reading') {          // Reading Time has its own lead-in (Wendell suggests a story), so it isn't announced
     await performLine({ who: 'Gus', say: pickR(['Puttering Time!', "It's Puttering Time, Wendell!", 'Ahh. Puttering Time.']), e: 'excited' });
@@ -3857,10 +3861,13 @@ const RECAP = {
   meal_picnic: [["For lunch, an indoor picnic, right there on the floor,", "we shared cheese and an apple, who could ask for more?"]],
   meal_carrots: [["At supper, crunchy carrots, crunch, crunch, crunch,", "we told the best part of our day, a happy bunch!"]],
   meal_potatoes: [["For supper, shepherd's pie, but the basket was bare,", "so down to the cellar for potatoes, there!"]],
+  xmasgift: [["On Christmas morning, Gus gave Wendell a present from under the tree:", "A Teaspoon Christmas, with a bow for Gus, as happy as can be!"]],
   meal_cheesetoast: [["For supper, cheese on toast, all melty and new,", "Gus fetched the cheese, a very good helper too!"]]
 };
 // Puttering Time: filled in from what happened (SHOW.putterNote, set by each activity)
 const ACT_RECAP = {
+  tree: () => ['We built our little Christmas tree, row by row, with care,', 'black, blue, yellow, red, then white, and the spike up there!'],
+  treedown: () => ['We packed away our Christmas tree, the white ones first, just so,', 'then black on top, the lid on tight, till next December\'s snow!'],
   chess: n => n && (n.chess === 'Gus' || n.chess === 'Wendell') ? [`We played a game of chess, and ${n.chess} won the game,`, 'then we shook hands and said "good game" just the same!']
     : [['We played a game of chess, a long and careful one,', 'and called it a draw when the game was done!']][0],
   ukuleles: n => n && n.own ? ['We took out our ukuleles and made up our own song,', 'with strums and hums and a tune to sing along!']
@@ -3927,10 +3934,10 @@ async function mealIfDue(parts) {
   const pool = SCRIPTS.filter(s => s.meal === m.key), last = (MEM.lastMeal || {})[m.key], pick = pickR(pool.filter(s => s.id !== last).length ? pool.filter(s => s.id !== last) : pool);
   MEM.lastMeal = { ...(MEM.lastMeal || {}), [m.key]: pick.id }; saveMem();
   const st = scriptPlan(pick.id, true); if (!st) return false; st.noSong = true; st.isMeal = true; diag(`Mealtime: "${pick.title}"`);
-  await emptyHandsToCouch().catch(() => {}); couchStand(); await runStoryline(st); if (!st.cut && parts) parts.push({ st }); return true;
+  await emptyHandsToCouch().catch(() => {}); couchStand(); await vcrPart(st.title, () => runStoryline(st)); if (!st.cut && parts) parts.push({ st }); return true;
 }
 async function runEpisode() {
-  const t0 = Date.now(); SHOW.epStart = t0;
+  const t0 = Date.now(); SHOW.epStart = t0; treeSync();
   const late = () => SHOW.mode !== 'day' || ottawaNow().hf >= 20.6;
   const rA = pickFromRoster();
   diag(`Episode: ${rA ? `"${rA.title}" (${rA.kind})` : 'no fresh stories left today'}, ${MEM.epUsed.ids.length} of ${rosterAll().length} stories used today`);
@@ -3938,6 +3945,7 @@ async function runEpisode() {
   // 1, 2: on the couch, a short chat, with the episode's title hanging in the air at the bottom of the opening shot
   await couchSit();
   const epTitle = await episodeTitle(rA, planA);
+  vcrAutoStart('episode', epTitle);
   titleShot(); showTitle(epTitle); SHOW.titleHold = true;
   if (rA && rA.id === 's:dynamo') { await sleep(2500); await titleGag(); }      // in this one, Gus notices the letters
   else {
@@ -3946,19 +3954,21 @@ async function runEpisode() {
   }
   SHOW.titleHold = false; SHOW.camLock = false;
   const parts = [];
+  // Christmas morning: before anything else, Wendell opens Gus's present (tree.js)
+  if (xmasGiftDue() && !late()) { try { couchStand(); await vcrPart('Christmas Morning', () => xmasGiftSkit()); parts.push({ st: { title: 'Christmas Morning', script: 'xmasgift', lesson: 'giving', isGift: true } }); } catch (e) { diag('Christmas morning: ' + e.message); } }
   // 3: story A (and story B gets planned while A plays)
   const stA = rA ? await getStory(rA, planA) : null;
   const rB = pickFromRoster(); const planB = rB ? planFromRoster(rB).catch(() => null) : null;
   await mealIfDue(parts);
-  if (stA && !late()) { stA.epStart = t0; couchStand(); await runStoryline(stA); if (!stA.cut) parts.push({ st: stA }); }
+  if (stA && !late()) { stA.epStart = t0; couchStand(); await vcrPart(stA.title, () => runStoryline(stA)); if (!stA.cut) parts.push({ st: stA }); }
   // 4: Puttering Time
   await mealIfDue(parts);
-  if (!late()) { SHOW.putterNote = null; const k = await puttering(); if (k) parts.push({ act: k, note: SHOW.putterNote }); }      // the episode's one Puttering Time activity
+  if (!late()) { SHOW.putterNote = null; const k = await vcrPart(treeDue() === 'build' ? 'Putting Up the Christmas Tree' : treeDue() === 'pack' ? 'Packing Away the Christmas Tree' : 'Puttering Time', () => puttering()); if (k) parts.push({ act: k, note: SHOW.putterNote }); }      // the episode's one Puttering Time activity
   // 5: story B
   await mealIfDue(parts);
   if (!late()) {
     const stB = rB ? await getStory(rB, planB) : null;
-    if (stB) { stB.epStart = t0; await runStoryline(stB); if (!stB.cut) parts.push({ st: stB }); }
+    if (stB) { stB.epStart = t0; await vcrPart(stB.title, () => runStoryline(stB)); if (!stB.cut) parts.push({ st: stB }); }
   }
   // 6: the song about all of it, sung from the couch
   const main = parts.filter(x => !(x.st && x.st.isMeal)).length;     // story A, Puttering Time, story B (mealtimes don't count)
@@ -3969,7 +3979,7 @@ async function runEpisode() {
   }
   // the end: hands empty, everything in its place, back on the couch
   if (SHOW.mode === 'day' && ottawaNow().hf < 20.75) await emptyHandsToCouch();
-  saveMem();
+  saveMem(); vcrAutoStop('episode');
   diag(`Episode finished after ${Math.round((Date.now() - t0) / 60000)} min: ${parts.map(x => x.st ? x.st.title : ACTS[x.act][0]).join(', ')}`);
 }
 // ---- Puttering Time: one activity in the middle of every episode (chess, ukuleles, Art Corner, Map Time, Reading Time...) ----
@@ -4254,6 +4264,7 @@ function frame() {
   if (REF.sky) { const sk = REF.sky; sk.k += (sk.target - sk.k) * (1 - Math.exp(-dt * 1.2)); sk.mat.opacity = sk.k * (.85 + Math.sin(t * .4) * .08); for (const m of sk.meshes) m.visible = sk.k > .01; SKY.update(dt, t, sk.k); }
   if (GUS.snoreT && performance.now() - GUS.snoreT < 1400) GUS.punch = Math.sin((performance.now() - GUS.snoreT) / 1400 * Math.PI) * .9;
   if (FANT.on || REC.busy || WEN.walking || GUS.walking || TALK.active || WEN.ukePlay || GUS.ukePlay || (WEN.reach && WEN.reach.on) || (GUS.reach && GUS.reach.on) || PEN.key || (MUSIC.playing && MUSIC.playing.kind === 'binder') || SHOW.mode !== 'day' || document.hidden) SHOW.lastAct = performance.now();
+  try { treeTick(dt); } catch {}
   recPre(dt);
   WEN.update(dt, t); GUS.update(dt, t); try { bumpCheck(dt); } catch {} keepApart(); keepOutOfSolids(WEN); keepOutOfSolids(GUS); walkCheck(dt); WEN.syncHeld(); GUS.syncHeld(); keepHeldClear(WEN, dt); keepHeldClear(GUS, dt); WEN.fretIK(); GUS.fretIK(); WEN.strumIK(); GUS.strumIK(); WEN.reachIK(); GUS.reachIK(); if (WEN.reachK > .01 || WEN.reach2K > .01) WEN.syncHeld(); if (GUS.reachK > .01 || GUS.reach2K > .01) GUS.syncHeld(); recSnap(); updateWater(dt); updateArt(dt); updateLaptop(dt); updateTalk(dt);   // (a held thing goes where the reaching hand went)
   // seed-folk: idle bob; the moment Wendell looks toward the flower box (or comes near), they dive underground
@@ -4312,6 +4323,7 @@ function frame() {
   updatePrecip(dt);
   if (FANT.on && FANT.tick) FANT.tick(dt); else if (store.get('cam', 'director') === 'director') DIRECTOR.update(dt); else controls.update();
   if (!stageRender()) renderer.render(scene, camera);
+  if (VCR.on) VCR.frame();
   if (HOWL.eng && (HOWL.k > .01 || HOWL.kT > 0)) howlTick(dt);
 }
 
@@ -4338,10 +4350,12 @@ function init() {
   try { restoreDrying(); } catch {}
   placeStart(); resize(); wireUI(); setCamMode(); applyLight();
   { const t0 = performance.now(); try { buildOccupancy(); buildClearance(); settleNodes(true); } catch (e) { OCC.g = null; diag('Floor map failed: ' + e.message); } diag(`Floor map built in ${Math.round(performance.now() - t0)} ms`); }
+  try { treeSync(); setInterval(() => { if (!TREE.busy) treeSync(); }, 5 * 60e3); } catch (e) { diag('Tree: ' + e.message); }      // the Christmas tree, if it's up (tree.js)
+  try { vcrUI(); } catch (e) { diag('Recorder: ' + e.message); }
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { drawCover, paintPortrait, XMAS, playXmas, XM_TRACKS, REC, rockStep, refOpen, refTurnTo, refClose, artBookLayout, sbCam, SBR, analyseDeep, artTalk, bookEntry, guessGenres, newArtPiece, artSeen, dedupeOldBinders, startAlbumMusic, REC, REAL, DANCE, loadDance, startDance, stopDance, endDance, danceFloor, danceToTheEnd, micAway, micFold, micFromPocket, micHome, toPocket, micExtendTo, setItemAt, steerHeld, MIC, ITEMS, teaStep, TEA, songLife, nextArtwork, ART, ART_DEAD, planRoute, planWalk, clearance, WALKPLAN, stepLadderX: stepLadder, trunkOpen, trunkTake, trunkPut, trunkFeel, buildOccupancy, COLLX: COLL, diagLines, WALKCHECK, OCC, occAt, readingTime, SBR, sbOpen, sbTurn, sbClose, sbPutAway, sbCam, sbGusLean, sbGusPoint, sbAtBook, sbLayout, SB_BOOKS, sbCleanup, sbChair, ITEMS, MIC, WEN, GUS, LAIR, LB, chessHandshake, REC, SFX, spaceDream, FANT, HOWL, MUSIC, WATER, FAMILY, lairTrip, lairPreload, bookcaseTo, shaftRide, lairDark, CHART, chartChange, chartPoint, chartAction, chartSet, tvTime, bathPrivacy, bathDoor, TALK, letterStep, LET, lettersReset, fillCanAtSink, kitchenTap, waterFlowers, stoolUp, stoolDown, fetchStool, returnStool, turnTaps, pourBubbleBath, BATH, BUB, teaStep, TEA, sallyStep, KX, setDown, ITEMS, wbErase, wbWrite, WB, SFX, tuckIn, morningWake, nightLoop, showTitle, hideTitle, titleGag, titleShot, TITLE, KOKO, sprocketNear, performLine, M, KLAB, speak, wrongSleeveSkit, albumNamed, previewDreamOnly, recResetInstant, REC, RC, playRecordCareful, stopRecordCareful, putRecordAway, startAlbumMusic, biscuitRecordSkit, biscuitDream, FANT, HOWL, REAL, fantLoad, noteStandIns, recShot, laserGrab, laserDrop, bedQuilt, touchOn, touchOff, goTo, famNightBit, FAM_NIGHT, fnStatic, fnR, fnTop, fnSallyRoam, fnWalk, fnEnter, fnExit, fnMorning, FN, FAMILY, PLANTER, CTALKS, pickTalk, pressMagicButton, CREAK: CREAK_OGG, SFX, BG, BG_TUNE, JAZZ, bgMusicTick, TVS, parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, freeSpot, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { TREE, treeSkit, treePackSkit, xmasGiftSkit, treeSync, treeStanding, treeIntoBox, VCR, ev: x => eval(x), drawCover, paintPortrait, paintPhotoStrip, XMAS, playXmas, XM_TRACKS, REC, rockStep, refOpen, refTurnTo, refClose, artBookLayout, sbCam, SBR, analyseDeep, artTalk, bookEntry, guessGenres, newArtPiece, artSeen, dedupeOldBinders, startAlbumMusic, REC, REAL, DANCE, loadDance, startDance, stopDance, endDance, danceFloor, danceToTheEnd, micAway, micFold, micFromPocket, micHome, toPocket, micExtendTo, setItemAt, steerHeld, MIC, ITEMS, teaStep, TEA, songLife, nextArtwork, ART, ART_DEAD, planRoute, planWalk, clearance, WALKPLAN, stepLadderX: stepLadder, trunkOpen, trunkTake, trunkPut, trunkFeel, buildOccupancy, COLLX: COLL, diagLines, WALKCHECK, OCC, occAt, readingTime, SBR, sbOpen, sbTurn, sbClose, sbPutAway, sbCam, sbGusLean, sbGusPoint, sbAtBook, sbLayout, SB_BOOKS, sbCleanup, sbChair, ITEMS, MIC, WEN, GUS, LAIR, LB, chessHandshake, REC, SFX, spaceDream, FANT, HOWL, MUSIC, WATER, FAMILY, lairTrip, lairPreload, bookcaseTo, shaftRide, lairDark, CHART, chartChange, chartPoint, chartAction, chartSet, tvTime, bathPrivacy, bathDoor, TALK, letterStep, LET, lettersReset, fillCanAtSink, kitchenTap, waterFlowers, stoolUp, stoolDown, fetchStool, returnStool, turnTaps, pourBubbleBath, BATH, BUB, teaStep, TEA, sallyStep, KX, setDown, ITEMS, wbErase, wbWrite, WB, SFX, tuckIn, morningWake, nightLoop, showTitle, hideTitle, titleGag, titleShot, TITLE, KOKO, sprocketNear, performLine, M, KLAB, speak, wrongSleeveSkit, albumNamed, previewDreamOnly, recResetInstant, REC, RC, playRecordCareful, stopRecordCareful, putRecordAway, startAlbumMusic, biscuitRecordSkit, biscuitDream, FANT, HOWL, REAL, fantLoad, noteStandIns, recShot, laserGrab, laserDrop, bedQuilt, touchOn, touchOff, goTo, famNightBit, FAM_NIGHT, fnStatic, fnR, fnTop, fnSallyRoam, fnWalk, fnEnter, fnExit, fnMorning, FN, FAMILY, PLANTER, CTALKS, pickTalk, pressMagicButton, CREAK: CREAK_OGG, SFX, BG, BG_TUNE, JAZZ, bgMusicTick, TVS, parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, freeSpot, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
