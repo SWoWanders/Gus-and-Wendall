@@ -10553,8 +10553,8 @@ async function wenDown(W) {
 // ---- the box ----
 const TR_QV = qBasis([0, 0, 1], [0, 1, 0], [-1, 0, 0]);          // carried standing on its end, hugged in front of him (the lid against him)
 const TR_QT = qBasis([1, 0, 0], [0, 0, 1], [0, -1, 0]);          // turned on its side, long way across, its lid toward him (label the right way up)
-const TR_BOXCARRY = { fwd: .42, z: .64, opt: { yaw: -Math.PI / 2, q: TR_QV } };
-const boxHands = (W, mid = true) => { if (mid) { holdOn(W, 1, TREE.boxG, [0, .16, .1], { lean: .25 }); holdOn(W, -1, TREE.boxG, [0, -.16, .1], { lean: .25 }); } else { holdOn(W, 1, TREE.boxG, [-.22, -.16, .12], { lean: .3 }); holdOn(W, -1, TREE.boxG, [.22, -.16, .12], { lean: .3 }); } };
+const TR_BOXCARRY = { fwd: .46, z: .58, opt: { yaw: -Math.PI / 2, q: TR_QV } };
+const boxHands = (W, mid = true) => { if (mid) { holdOn(W, 1, TREE.boxG, [0, .16, .1], { lean: .1 }); holdOn(W, -1, TREE.boxG, [0, -.16, .1], { lean: .1 }); } else { holdOn(W, 1, TREE.boxG, [-.22, -.16, .12], { lean: .15 }); holdOn(W, -1, TREE.boxG, [.22, -.16, .12], { lean: .15 }); } };
 // out of the closet (it stands on its end in there), along to the peninsula, and onto the counter
 async function boxFetch(W) {
   SHOW.camLock = false; await goTo(W, 'bBedDoor'); await goTo(W, 'closetIn'); await goTo(W, 'closet'); W.faceToward(7.75, 5.2); await sleep(trMs(400));
@@ -10565,15 +10565,15 @@ async function boxFetch(W) {
   W.faceToward(7.75, 3.4); await sleep(trMs(300));
   await goTo(W, 'closetIn'); await goTo(W, 'bBedDoor'); await goTo(W, 'lBedDoor');
   trCam(...TR_SHOTS.counter);
-  await W.walkPath([[TREE.box[0], 3.5]]); W.faceToward(TREE.box[0], 5); await sleep(trMs(300));
+  await W.walkPath([[TREE.box[0], 3.36]]); W.faceToward(TREE.box[0], 5); await sleep(trMs(300));
   // turned on its side (long way across), then laid flat, then slid onto the counter
   uncarry(box); const x = TREE.box[0];
-  await tweenTo(box, trP([x, 3.91, .78], TR_QT), trMs(800));
-  await tweenTo(box, trP([x, 3.83, .87], new THREE.Quaternion()), trMs(800));
-  letGo(W, 1); holdOn(W, 1, box, [-.22, -.16, .12], { lean: .3 }); await sleep(trMs(200)); letGo(W, -1); holdOn(W, -1, box, [.22, -.16, .12], { lean: .3 }); await handsReady(box);
-  await Promise.all([tweenTo(box, trP([x, 4.1, .87], new THREE.Quaternion()), trMs(700)), sleep(trMs(250)).then(() => W.walkPath([[x, 3.72]]))]);
+  await tweenTo(box, trP([x, 3.84, .74], TR_QT), trMs(800));
+  await tweenTo(box, trP([x, 3.78, .84], new THREE.Quaternion()), trMs(800));
+  letGo(W, 1); holdOn(W, 1, box, [-.22, -.16, .12], { lean: .15 }); await sleep(trMs(200)); letGo(W, -1); holdOn(W, -1, box, [.22, -.16, .12], { lean: .15 }); await handsReady(box);
+  await Promise.all([tweenTo(box, trP([x, 4.1, .84], new THREE.Quaternion()), trMs(700)), sleep(trMs(250)).then(() => W.walkPath([[x, 3.62]]))]);
   W.faceToward(x, 5);
-  await tweenTo(box, trP([x, TREE.box[1], TREE.box[2] + .012], new THREE.Quaternion()), trMs(700)); await tweenTo(box, trP(TREE.box, new THREE.Quaternion()), trMs(250), null, true); SFX.click();
+  await W.walkPath([[x, 3.72]]); W.faceToward(x, 5); await tweenTo(box, trP([x, TREE.box[1], TREE.box[2] + .012], new THREE.Quaternion()), trMs(700)); await tweenTo(box, trP(TREE.box, new THREE.Quaternion()), trMs(250), null, true); SFX.click();
   letGoAll(W); boxPack(false);
 }
 // the lid off (leaned against the front of the peninsula), and the tissue out (folded, on the other bar stool)
@@ -10620,10 +10620,10 @@ async function boxAway(W) {
   const box = TREE.boxG, x = TREE.box[0]; boxPack(true);
   await W.walkPath([[x, 3.72]]); W.faceToward(x, 5); boxHands(W, false); await handsReady(box);
   await tweenTo(box, trP([x, TREE.box[1], TREE.box[2] + .02], new THREE.Quaternion()), trMs(300));
-  await Promise.all([tweenTo(box, trP([x, 4.1, .87], new THREE.Quaternion()), trMs(700)), W.walkPath([[x, 3.5]])]); W.faceToward(x, 5);
-  await tweenTo(box, trP([x, 3.83, .87], new THREE.Quaternion()), trMs(500));
-  letGo(W, 1); holdOn(W, 1, box, [0, .16, .1], { lean: .25 }); await sleep(trMs(200)); letGo(W, -1); holdOn(W, -1, box, [0, -.16, .1], { lean: .25 }); await handsReady(box);
-  await tweenTo(box, trP([x, 3.91, .78], TR_QT), trMs(800));
+  await Promise.all([tweenTo(box, trP([x, 4.1, .84], new THREE.Quaternion()), trMs(700)), W.walkPath([[x, 3.36]])]); W.faceToward(x, 5);
+  await tweenTo(box, trP([x, 3.78, .84], new THREE.Quaternion()), trMs(500));
+  letGo(W, 1); holdOn(W, 1, box, [0, .16, .1], { lean: .1 }); await sleep(trMs(200)); letGo(W, -1); holdOn(W, -1, box, [0, -.16, .1], { lean: .1 }); await handsReady(box);
+  await tweenTo(box, trP([x, 3.84, .74], TR_QT), trMs(800));
   await tweenTo(box, carryPose(W, TR_BOXCARRY.fwd, TR_BOXCARRY.z, TR_BOXCARRY.opt), trMs(800)); carry(box, W, TR_BOXCARRY.fwd, TR_BOXCARRY.z, TR_BOXCARRY.opt);
   SHOW.camLock = false;
   await goTo(W, 'bBedDoor'); await goTo(W, 'closetIn'); await goTo(W, 'closet'); W.faceToward(7.75, 5.2); await sleep(trMs(300));
