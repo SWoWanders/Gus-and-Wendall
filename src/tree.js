@@ -37,7 +37,7 @@ const TREE = {
   // where it lives (and is put together): in the living room by the partition wall, between the bedroom doorway and the
   // kitchen. (By the west window a tree this big would block the only way through to the record corner.)
   spot: [3.99, 3.93],
-  box: [2.52, 4.355, .80],              // the box, opened on the east end of the peninsula
+  box: [2.52, 4.362, .80],              // the box, opened on the east end of the peninsula
   gusStool: [2.0, 3.95],                // Gus's bar stool (he stacks the piles from it)
   wenCounter: [2.92, 3.92],             // where Wendell stands at the box
   closet: [7.75, 4.6], solid: null, occBase: null
@@ -137,8 +137,8 @@ function trBranchTwigs(R, fl, seed) {
   // a real branch of this kind: a main stem and a couple of side stems coming off it (hinged, folded flat in the box,
   // spread when fluffed), each one a spray of needled twigs
   const sprays = [{ o: V(.03, 0, 0), yaw: 0, pitch: fl ? .05 : 0, L: L - .03 }];
-  if (L > .12) for (const side of [-1, 1]) { const t = .04 + L * .22 + (side > 0 ? .02 : 0); sprays.push({ o: V(t, 0, 0), yaw: side * (fl ? .62 + rnd() * .15 : .1), pitch: fl ? (side > 0 ? .22 : -.1) : 0, L: (L - t) * .78 }); }
-  if (L > .25) for (const side of [-1, 1]) { const t = .04 + L * .5; sprays.push({ o: V(t, 0, 0), yaw: side * (fl ? .5 : .08), pitch: fl ? (side > 0 ? -.15 : .28) : 0, L: (L - t) * .72 }); }
+  if (L > .12) for (const side of [-1, 1]) { const t = .04 + L * .22 + (side > 0 ? .02 : 0); sprays.push({ o: V(t, 0, 0), yaw: side * (fl ? .62 + rnd() * .15 : .04), pitch: fl ? (side > 0 ? .22 : -.1) : 0, L: (L - t) * .78 }); }
+  if (L > .25) for (const side of [-1, 1]) { const t = .04 + L * .5; sprays.push({ o: V(t, 0, 0), yaw: side * (fl ? .5 : .03), pitch: fl ? (side > 0 ? -.15 : .28) : 0, L: (L - t) * .72 }); }
   for (const sp of sprays) {
     const q = trQ(0, -sp.pitch, sp.yaw), at = (x, y, z) => V(x, y, z).applyQuaternion(q).add(sp.o), dir = (x, y, z) => V(x, y, z).applyQuaternion(q).normalize();
     out.push({ a: at(.0, 0, 0), d: dir(1, 0, fl ? .05 : 0), L: sp.L, w: .042, w2: .03 });           // the stem's own twig
@@ -236,7 +236,7 @@ function makeSpike() {
   return g;
 }
 // the box (open, origin at the middle of its floor, long side along x) and its lid; the tissue lies on top of everything
-const TR_BOX = [.92, .30, .20];
+const TR_BOX = [.96, .31, .22];
 function makeBox() {
   const g = new THREE.Group(); g.name = 'Tree_Box'; const [L, W, H] = TR_BOX, t = .005;
   g.add(trMesh(new THREE.BoxGeometry(L, W, t), TRM.cardIn, [0, 0, t / 2]));
@@ -251,7 +251,7 @@ function makeLid() {
   return g;        // (origin at the bottom of its rim)
 }
 function makeTissue() {
-  const geo = new THREE.PlaneGeometry(.88, .27, 22, 7), p = geo.attributes.position;
+  const geo = new THREE.PlaneGeometry(TR_BOX[0] - .04, TR_BOX[1] - .03, 22, 7), p = geo.attributes.position;
   for (let i = 0; i < p.count; i++) p.setZ(i, (Math.random() - .5) * .008 + Math.sin(p.getX(i) * 40) * .003);
   geo.computeVertexNormals(); const m = trMesh(geo, TRM.tissue); m.name = 'Tree_Tissue'; const g = new THREE.Group(); g.add(m); return g;
 }
@@ -306,7 +306,7 @@ function poseIn(o, P) { o.position.copy(P.p); o.quaternion.copy(P.q); }
 function boxLocalPose(br, i) {
   const r = (n => { const x = Math.sin(n * 91.7 + 3.1) * 43758.5; return x - Math.floor(x); });
   const R = br.userData.R, x0 = TR_BOX[0] / 2 - .03 - r(i) * .06;
-  return { p: V(x0, -.095 + r(i + 7) * .19, .06 + (i / TREE.branches.length) * .1 + r(i + 3) * .006), q: trQ(0, 0, Math.PI + (r(i + 11) - .5) * .3) };
+  return { p: V(x0, -.08 + r(i + 7) * .16, .05 + (i / TREE.branches.length) * .09 + r(i + 3) * .006), q: trQ(0, 0, Math.PI + (r(i + 11) - .5) * .3) };
 }
 function boxToFlat(P) { const b = TREE.boxG; b.updateMatrixWorld(true); return { p: P.p.clone().applyQuaternion(b.quaternion).add(b.position), q: b.quaternion.clone().multiply(P.q) }; }
 const TR_LIDZ = TR_BOX[2] - TR_LID.H + .006;              // the lid, on: its rim over the top of the box
@@ -332,7 +332,7 @@ function treeIntoBox(at) {
   poseIn(TREE.spike, boxToFlat({ p: V(.3, .085, .02), q: trQ(0, Math.PI / 2, 0, 'XYZ') })); TREE.spike.visible = true;
   const order = TREE.branches.map((b, i) => [b, (Math.sin(i * 12.9898) * 43758.5) % 1]).sort((a, c) => a[1] - c[1]).map(x => x[0]);
   order.forEach((br, i) => { poseIn(br, boxToFlat(boxLocalPose(br, i))); treeFluff(br, .4); br.visible = true; br.userData.boxOrder = i; });
-  TREE.tissue.visible = true; TREE.tissue.scale.set(1, 1, 1); poseIn(TREE.tissue, boxToFlat({ p: V(0, 0, .178), q: trQ(0, 0, 0) }));
+  TREE.tissue.visible = true; TREE.tissue.scale.set(1, 1, 1); poseIn(TREE.tissue, boxToFlat({ p: V(0, 0, TR_BOX[2] - .022), q: trQ(0, 0, 0) }));
   TREE.lid.visible = true; poseIn(TREE.lid, boxToFlat({ p: V(0, 0, TR_LIDZ), q: trQ(0, 0, 0) }));
   return order;
 }
@@ -655,13 +655,13 @@ async function wenDown(W) {
 // ---- the box ----
 const TR_QV = qBasis([0, 0, 1], [0, 1, 0], [-1, 0, 0]);          // carried standing on its end, hugged in front of him (the lid against him)
 const TR_QT = qBasis([1, 0, 0], [0, 0, 1], [0, -1, 0]);          // turned on its side, long way across, its lid toward him (label the right way up)
-const TR_BOXCARRY = { fwd: .4, z: .62, opt: { yaw: -Math.PI / 2, q: TR_QV } };
-const boxHands = (W, mid = true) => { if (mid) { holdOn(W, 1, TREE.boxG, [0, .155, .1], { lean: .25 }); holdOn(W, -1, TREE.boxG, [0, -.155, .1], { lean: .25 }); } else { holdOn(W, 1, TREE.boxG, [-.22, -.155, .12], { lean: .3 }); holdOn(W, -1, TREE.boxG, [.22, -.155, .12], { lean: .3 }); } };
+const TR_BOXCARRY = { fwd: .42, z: .64, opt: { yaw: -Math.PI / 2, q: TR_QV } };
+const boxHands = (W, mid = true) => { if (mid) { holdOn(W, 1, TREE.boxG, [0, .16, .1], { lean: .25 }); holdOn(W, -1, TREE.boxG, [0, -.16, .1], { lean: .25 }); } else { holdOn(W, 1, TREE.boxG, [-.22, -.16, .12], { lean: .3 }); holdOn(W, -1, TREE.boxG, [.22, -.16, .12], { lean: .3 }); } };
 // out of the closet (it stands on its end in there), along to the peninsula, and onto the counter
 async function boxFetch(W) {
   SHOW.camLock = false; await goTo(W, 'bBedDoor'); await goTo(W, 'closetIn'); await goTo(W, 'closet'); W.faceToward(7.75, 5.2); await sleep(trMs(400));
   const box = TREE.boxG; boxPack(true); box.visible = true; for (const o of box.children) if (o.isGroup) o.visible = true;
-  { const P = carryPose(W, .58, .46, TR_BOXCARRY.opt); poseIn(box, P); } SFX.creak();          // (there it is, on its end)
+  { const P = carryPose(W, .6, .48, TR_BOXCARRY.opt); poseIn(box, P); } SFX.creak();          // (there it is, on its end)
   boxHands(W); await handsReady(box);
   await tweenTo(box, carryPose(W, TR_BOXCARRY.fwd, TR_BOXCARRY.z, TR_BOXCARRY.opt), trMs(800)); carry(box, W, TR_BOXCARRY.fwd, TR_BOXCARRY.z, TR_BOXCARRY.opt);
   W.faceToward(7.75, 3.4); await sleep(trMs(300));
@@ -670,9 +670,9 @@ async function boxFetch(W) {
   await W.walkPath([[TREE.box[0], 3.5]]); W.faceToward(TREE.box[0], 5); await sleep(trMs(300));
   // turned on its side (long way across), then laid flat, then slid onto the counter
   uncarry(box); const x = TREE.box[0];
-  await tweenTo(box, trP([x, 3.89, .76], TR_QT), trMs(800));
+  await tweenTo(box, trP([x, 3.91, .78], TR_QT), trMs(800));
   await tweenTo(box, trP([x, 3.83, .87], new THREE.Quaternion()), trMs(800));
-  letGo(W, 1); holdOn(W, 1, box, [-.22, -.155, .12], { lean: .3 }); await sleep(trMs(200)); letGo(W, -1); holdOn(W, -1, box, [.22, -.155, .12], { lean: .3 }); await handsReady(box);
+  letGo(W, 1); holdOn(W, 1, box, [-.22, -.16, .12], { lean: .3 }); await sleep(trMs(200)); letGo(W, -1); holdOn(W, -1, box, [.22, -.16, .12], { lean: .3 }); await handsReady(box);
   await Promise.all([tweenTo(box, trP([x, 4.1, .87], new THREE.Quaternion()), trMs(700)), sleep(trMs(250)).then(() => W.walkPath([[x, 3.72]]))]);
   W.faceToward(x, 5);
   await tweenTo(box, trP([x, TREE.box[1], TREE.box[2] + .012], new THREE.Quaternion()), trMs(700)); await tweenTo(box, trP(TREE.box, new THREE.Quaternion()), trMs(250), null, true); SFX.click();
@@ -708,7 +708,7 @@ async function boxClose(W) {
   await W.walkPath([[x, 3.86]]); W.faceToward(x, 5); uncarry(tis); trCam(...TR_SHOTS.counterClose);
   await tweenTo(tis, trP([x, 4.15, 1.12], trQ(.7, 0, 0, 'XYZ')), trMs(500));
   noise(.4, .1, 0, 5000, 'highpass'); await tween(trMs(450), e => tis.scale.set(.5, .5 + .5 * e, 1)); await tween(trMs(450), e => tis.scale.set(.5 + .5 * e, 1, 1));
-  await tweenTo(tis, boxToFlat({ p: V(0, 0, .178), q: trQ(0, 0, 0) }), trMs(800), null, true); letGoAll(W);
+  await tweenTo(tis, boxToFlat({ p: V(0, 0, TR_BOX[2] - .022), q: trQ(0, 0, 0) }), trMs(800), null, true); letGoAll(W);
   await W.walkPath([[TR_LIDX, 3.72]]); W.faceToward(TR_LIDX, 5); trCam(...TR_SHOTS.lid);
   holdOn(W, 1, lid, [-TR_LID.L / 2, 0, .02], { lean: .45 }); holdOn(W, -1, lid, [TR_LID.L / 2, 0, .02], { lean: .45 }); await handsReady(lid);
   await tweenTo(lid, trP([TR_LIDX, 4.08, .6], trQ(.9, 0, 0, 'XYZ')), trMs(800));
@@ -724,12 +724,12 @@ async function boxAway(W) {
   await tweenTo(box, trP([x, TREE.box[1], TREE.box[2] + .02], new THREE.Quaternion()), trMs(300));
   await Promise.all([tweenTo(box, trP([x, 4.1, .87], new THREE.Quaternion()), trMs(700)), W.walkPath([[x, 3.5]])]); W.faceToward(x, 5);
   await tweenTo(box, trP([x, 3.83, .87], new THREE.Quaternion()), trMs(500));
-  letGo(W, 1); holdOn(W, 1, box, [0, .155, .1], { lean: .25 }); await sleep(trMs(200)); letGo(W, -1); holdOn(W, -1, box, [0, -.155, .1], { lean: .25 }); await handsReady(box);
-  await tweenTo(box, trP([x, 3.89, .76], TR_QT), trMs(800));
+  letGo(W, 1); holdOn(W, 1, box, [0, .16, .1], { lean: .25 }); await sleep(trMs(200)); letGo(W, -1); holdOn(W, -1, box, [0, -.16, .1], { lean: .25 }); await handsReady(box);
+  await tweenTo(box, trP([x, 3.91, .78], TR_QT), trMs(800));
   await tweenTo(box, carryPose(W, TR_BOXCARRY.fwd, TR_BOXCARRY.z, TR_BOXCARRY.opt), trMs(800)); carry(box, W, TR_BOXCARRY.fwd, TR_BOXCARRY.z, TR_BOXCARRY.opt);
   SHOW.camLock = false;
   await goTo(W, 'bBedDoor'); await goTo(W, 'closetIn'); await goTo(W, 'closet'); W.faceToward(7.75, 5.2); await sleep(trMs(300));
-  uncarry(box); await tweenTo(box, carryPose(W, .58, .46, TR_BOXCARRY.opt), trMs(800), null, true); letGoAll(W); SFX.creak();
+  uncarry(box); await tweenTo(box, carryPose(W, .6, .48, TR_BOXCARRY.opt), trMs(800), null, true); letGoAll(W); SFX.creak();
   await sleep(trMs(300)); box.visible = false; for (const o of box.children) if (o.isGroup) o.visible = false;
   boxPack(false);
 }
@@ -851,7 +851,26 @@ async function treeSkit() {
         ['Gus', 'When did the first Christmas tree come to Canada?', 'thinking'],
         ['Wendell', 'People say the first one was in Sorel, in Quebec, on Christmas Eve in 1781. A family from Germany lit it with candles.', 'happy'],
         ['Gus', 'Candles? On a tree? That\'s a lot of fire!', 'surprised'],
-        ['Wendell', 'It was. That\'s why people use little electric lights now. Much safer.', 'prim']]);
+        ['Wendell', 'It was. That\'s why people use little electric lights now. Much safer.', 'prim'],
+        ['Gus', 'The piles are getting so tall! Like little green haystacks.', 'excited'], ['Wendell', 'Tidy haystacks. Keep them neat, the stems all one way.', 'happy'],
+        ['Gus', 'Wendell, what did you do at Christmas when you were little? In England?', 'thinking'],
+        ['Wendell', 'We pulled Christmas crackers at dinner. Two people pull, it goes snap, and out falls a paper crown, a tiny toy, and a very bad joke.', 'happy'],
+        ['Gus', 'A paper crown! Did you wear it?', 'excited'], ['Wendell', 'Everybody wears the crown. That\'s the rule. Even Grandad.', 'proud'],
+        ['Gus', 'What was the very bad joke?', 'silly'], ['Wendell', 'What do you call a snowman in July? A puddle.', 'prim'], ['Gus', 'Ha! A puddle!', 'silly'],
+        ['Gus', 'Is it true Ottawa is one of the coldest capital cities in the whole world?', 'thinking'],
+        ['Wendell', 'People do say so. Colder than Moscow, some winters. That\'s why we have such good mittens.', 'happy'],
+        ['Gus', 'And the canal turns into a giant skating rink!', 'excited'],
+        ['Wendell', 'The Rideau Canal Skateway. It usually opens in January, once the ice is thick enough. You can skate right through the middle of the city.', 'happy'],
+        ['Gus', 'With a BeaverTail at the end. With cinnamon sugar.', 'happy'], ['Wendell', 'Naturally.', 'happy'],
+        ['Gus', 'The little white ones are my favourite. They\'re so tiny I almost miss them.', 'thinking'], ['Wendell', 'Good eyes, all the same.', 'proud'],
+        ['Gus', 'Do you know where tinsel comes from?', 'thinking'],
+        ['Wendell', 'Hundreds of years ago, in Germany, tinsel was made of real silver, pulled into thin strands. It went dark and tarnished from the candle smoke.', 'thinking'],
+        ['Gus', 'Real silver! On a tree! Fancy.', 'surprised'],
+        ['Wendell', 'Shall we make shortbread this week? My Mum\'s recipe. Butter, sugar and flour, that\'s all.', 'happy'],
+        ['Gus', 'Yes! Can I press the fork marks in the top?', 'excited'], ['Wendell', 'You\'re in charge of the fork marks.', 'happy'],
+        ['Gus', 'And paper snowflakes for the window. Fold, fold, snip, snip.', 'happy'],
+        ['Wendell', 'Every one comes out different. Just like real snowflakes.', 'happy'],
+        ['Gus', 'I\'m humming along to this song. Do you hear me humming?', 'silly'], ['Wendell', 'Loud and clear. Hum away.', 'happy']]);
       await sorting;
       await trLines([['Gus', 'That\'s the last one!', 'excited'], ['Wendell', 'Five tidy piles. Now, the stand.', 'proud']]);
     }

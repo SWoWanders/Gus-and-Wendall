@@ -275,6 +275,7 @@ function handTargets() {
   }
 }
 function recPre(dt) {
+  recSnapUndo();
   for (const T of REC.tweens) {
     if (T.o.userData.lastSnap) T.o.userData.lastSnap = null;
     // no telekinesis: while a hand on it has slipped off, the move waits for the hand (never more than 2.5 s)
@@ -283,27 +284,35 @@ function recPre(dt) {
     T.t += dt; const k = Math.min(1, T.t / T.dur), e = easeIO(k);
     if (T.via) { const m = T.via, u = 1 - e; T.o.position.set(0, 0, 0).addScaledVector(T.A.p, u * u).addScaledVector(m.p, 2 * u * e).addScaledVector(T.B.p, e * e); T.o.quaternion.copy(e < .5 ? T.A.q.clone().slerp(m.q, e * 2) : m.q.clone().slerp(T.B.q, e * 2 - 1)); }
     else { T.o.position.lerpVectors(T.A.p, T.B.p, e); T.o.quaternion.slerpQuaternions(T.A.q, T.B.q, e); }
-    if (k >= 1) { T.done = true; T.res(); }
+    if (k >= 1) { T.done = true; T.o.userData.lifted = !T.place; T.res(); }
   }
   REC.tweens = REC.tweens.filter(t => !t.done);
   recPost();
   handTargets();
   turntableTick(dt);
 }
-// after the arms are solved: whatever is being carried sits against the real fingertips that carry it
+// after the arms are solved: whatever is being carried sits against the real fingertips that carry it. That goes for a
+// thing being moved (a tween), a thing being carried along (TREE.follow), and a thing simply held up in the air between
+// moves: there the nudge is only for this frame (it's undone at the start of the next, so nothing creeps).
 const _tipL = new THREE.Vector3();
+REC.snapB = new Map();
+function recSnapUndo() { for (const [o, b] of REC.snapB) o.position.copy(b); REC.snapB.clear(); }
 function recSnap() {
-  const acc = new Map();
+  const acc = new Map(), carried = o => typeof TREE !== 'undefined' && TREE.follow && TREE.follow.some(F => F.o === o);
   for (const h of REC.hands) {
-    const T = REC.tweens.find(t => t.o === h.o); if (!T || !engaged(h)) continue;      // only while it is being moved
-    const w = T.place ? 1 - Math.pow(Math.min(1, T.t / T.dur), 3) : 1; if (w < .02) continue;
-    const p = h.p, A = p.arm[h.side]; A.wr.updateMatrixWorld(true);
+    const o = h.o; if (o.userData.noSnap || (typeof TREE !== 'undefined' && o === TREE.g)) continue;
+    const p = h.p, K = p[h.key + 'K'] || 0; if (K < .5) continue;
+    const T = REC.tweens.find(t => t.o === o), fol = !T && carried(o), held = !T && !fol && o.userData.lifted;
+    if (!T && !fol && !held) continue;
+    const w = (T && T.place ? 1 - Math.pow(Math.min(1, T.t / T.dur), 3) : 1) * Math.min(1, (K - .5) * 2.5); if (w < .02) continue;
+    const A = p.arm[h.side]; A.wr.updateMatrixWorld(true);
     const tip = _tipL.set(0, 0, -p.s.palm[2] - p.s.finger * .75).applyMatrix4(A.wr.matrixWorld).clone();
-    h.o.updateMatrixWorld(true); const d = tip.sub(h.o.localToWorld(h.local.clone()));
-    if (d.length() > .08) continue;
-    const e = acc.get(h.o) || { d: V(), n: 0, w }; e.d.add(d); e.n++; acc.set(h.o, e);
+    o.updateMatrixWorld(true); const d = tip.sub(o.localToWorld(h.local.clone()));
+    if (d.length() > .14) continue;
+    const e = acc.get(o) || { d: V(), n: 0, w, held }; e.d.add(d); e.n++; acc.set(o, e);
   }
   for (const [o, e] of acc) {
+    if (e.held && !REC.snapB.has(o)) REC.snapB.set(o, o.position.clone());
     const wp = o.getWorldPosition(V()), a = o.parent.worldToLocal(wp.clone()), b = o.parent.worldToLocal(wp.add(e.d.multiplyScalar(e.w / e.n)));
     o.position.add(b.sub(a)); o.updateMatrixWorld(true);
   }
