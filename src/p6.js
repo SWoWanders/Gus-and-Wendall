@@ -1698,7 +1698,7 @@ async function performLine(L) {
   if (p) {
     p.emotion = L.e || emoFor(L.say);
     const atWork = typeof REC !== 'undefined' && (REC.atWork.has(p) || REC.hands.some(h => h.p === p) || (p.reach && p.reach.on) || (p.reach2 && p.reach2.on));   // hands busy with a prop: keep facing the work
-    if (!atWork && !p.move && p.posture === 'stand' && !L.a && p.root.position.z < .3) {
+    if (!atWork && !p.move && p.posture === 'stand' && !L.a && p.root.position.z < .3 && !(typeof TREE !== 'undefined' && TREE.busy)) {      // (not while they're busy with the tree: they stay facing their work)
       const tgt = roomOf(listener.pos().x, listener.pos().y) === roomOf(p.pos().x, p.pos().y) && listener !== p ? listener.pos() : V(...(ANCH[roomOf(p.pos().x, p.pos().y)] || ANCH.living)[0]);
       const A = V(...(ANCH[roomOf(p.pos().x, p.pos().y)] || ANCH.living)[0]), tx = tgt.x * .7 + A.x * .3, ty = tgt.y * .7 + A.y * .3;
       if (Math.hypot(tx - p.pos().x, ty - p.pos().y) > .2) p.faceToward(tx, ty);

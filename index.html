@@ -8762,6 +8762,15 @@ function holdOn(p, side, o, local, opt = {}) {
   REC.hands.push({ p, side, key, o, local: V(...local), want: opt.want ? V(...opt.want) : null, lean: opt.lean });
   p[key] = { side, on: true, grip: opt.grip ?? .85, target: V(), want: null, lean: opt.lean };
   handTargets();
+  // nobody reaches behind himself: if what he's taking hold of is round behind him, he turns to face it first
+  // (not for something he's carrying along with him, which stays at his side)
+  try {
+    const own = typeof TREE !== 'undefined' && TREE.follow && TREE.follow.some(F => F.o === o && F.p === p);
+    if (!own && p.posture === 'stand' && !p.walking) {
+      const t = root.worldToLocal(o.localToWorld(V(...local))), c = p.root.position, dx = t.x - c.x, dy = t.y - c.y;
+      if (Math.hypot(dx, dy) > .12) { let d = Math.atan2(dx, -dy) - p.heading; d = Math.atan2(Math.sin(d), Math.cos(d)); if (Math.abs(d) > 1.75) p.faceToward(t.x, t.y); }
+    }
+  } catch (e) {}
 }
 function letGo(p, side) { const key = side === 1 ? 'reach' : 'reach2'; REC.hands = REC.hands.filter(h => !(h.p === p && h.side === side)); if (p[key]) p[key].on = false; }
 function letGoAll(p) { letGo(p, -1); letGo(p, 1); }
@@ -10736,6 +10745,7 @@ async function treeSkit() {
       const sortOne = async (br, quick) => {
         await tmCheck();
         const R = br.userData.R, ri = br.userData.ri, d = quick ? .55 : 1;
+        W.faceToward(TREE.wenCounter[0] - .05, 5);                    // (facing the box he's working at)
         holdOn(W, 1, br, [.012, 0, 0], { lean: .4 }); await handsReady(br);
         const up = qDir(-.35, .2, .9);
         await tweenTo(br, trP([2.8, 4.2, 1.06], up), trMs(650 * d));                                              // up out of the box by its stem
@@ -10841,7 +10851,7 @@ async function treeSkit() {
         trCam(...TR_SHOTS.treeLow);
         const talk = trTalk(ri);
         for (const br of TREE.branches.filter(b => b.userData.ri === ri)) {
-          await tmCheck();
+          await tmCheck(); faceS(W); faceS(G);
           const k = br.userData.k, T = trTurnFor(ri, k, G);
           await trTurn(W, -1, .8, T.r1, .3);
           await trPluck(W, -1, br, .3);
@@ -10866,7 +10876,7 @@ async function treeSkit() {
       await W.walkPath([TRK.wen()]); faceS(W); trCam(...TR_SHOTS.treeMid);
       const talk2 = trTalk(2);
       for (const br of TREE.branches.filter(b => b.userData.ri === 2)) {
-        await tmCheck();
+        await tmCheck(); faceS(W); G.faceToward(TRK.help[0] + .2, TRK.help[1] + .5);
         const k = br.userData.k, T = trTurnFor(2, k, W);
         await trTurn(W, -1, .8, T.r1, .3);
         await trPluck(G, 1, br, .2);
@@ -10899,6 +10909,7 @@ async function treeSkit() {
       for (const ri of [3, 4]) {
         const talk = trTalk(ri);
         for (const br of TREE.branches.filter(b => b.userData.ri === ri)) {
+          W.faceToward(TREE.spot[0], stoolPt(0)[1]); G.faceToward(TRK.help[0] + .2, TRK.help[1] + .5);
           const k = br.userData.k, T = trTurnFor(ri, k, W);
           await trTurn(W, 1, 1.06, T.r1, .45);
           await trPluck(G, 1, br, .2);
@@ -16463,7 +16474,7 @@ async function performLine(L) {
   if (p) {
     p.emotion = L.e || emoFor(L.say);
     const atWork = typeof REC !== 'undefined' && (REC.atWork.has(p) || REC.hands.some(h => h.p === p) || (p.reach && p.reach.on) || (p.reach2 && p.reach2.on));   // hands busy with a prop: keep facing the work
-    if (!atWork && !p.move && p.posture === 'stand' && !L.a && p.root.position.z < .3) {
+    if (!atWork && !p.move && p.posture === 'stand' && !L.a && p.root.position.z < .3 && !(typeof TREE !== 'undefined' && TREE.busy)) {      // (not while they're busy with the tree: they stay facing their work)
       const tgt = roomOf(listener.pos().x, listener.pos().y) === roomOf(p.pos().x, p.pos().y) && listener !== p ? listener.pos() : V(...(ANCH[roomOf(p.pos().x, p.pos().y)] || ANCH.living)[0]);
       const A = V(...(ANCH[roomOf(p.pos().x, p.pos().y)] || ANCH.living)[0]), tx = tgt.x * .7 + A.x * .3, ty = tgt.y * .7 + A.y * .3;
       if (Math.hypot(tx - p.pos().x, ty - p.pos().y) > .2) p.faceToward(tx, ty);

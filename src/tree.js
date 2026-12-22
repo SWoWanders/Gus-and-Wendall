@@ -838,6 +838,7 @@ async function treeSkit() {
       const sortOne = async (br, quick) => {
         await tmCheck();
         const R = br.userData.R, ri = br.userData.ri, d = quick ? .55 : 1;
+        W.faceToward(TREE.wenCounter[0] - .05, 5);                    // (facing the box he's working at)
         holdOn(W, 1, br, [.012, 0, 0], { lean: .4 }); await handsReady(br);
         const up = qDir(-.35, .2, .9);
         await tweenTo(br, trP([2.8, 4.2, 1.06], up), trMs(650 * d));                                              // up out of the box by its stem
@@ -943,7 +944,7 @@ async function treeSkit() {
         trCam(...TR_SHOTS.treeLow);
         const talk = trTalk(ri);
         for (const br of TREE.branches.filter(b => b.userData.ri === ri)) {
-          await tmCheck();
+          await tmCheck(); faceS(W); faceS(G);
           const k = br.userData.k, T = trTurnFor(ri, k, G);
           await trTurn(W, -1, .8, T.r1, .3);
           await trPluck(W, -1, br, .3);
@@ -968,7 +969,7 @@ async function treeSkit() {
       await W.walkPath([TRK.wen()]); faceS(W); trCam(...TR_SHOTS.treeMid);
       const talk2 = trTalk(2);
       for (const br of TREE.branches.filter(b => b.userData.ri === 2)) {
-        await tmCheck();
+        await tmCheck(); faceS(W); G.faceToward(TRK.help[0] + .2, TRK.help[1] + .5);
         const k = br.userData.k, T = trTurnFor(2, k, W);
         await trTurn(W, -1, .8, T.r1, .3);
         await trPluck(G, 1, br, .2);
@@ -1001,6 +1002,7 @@ async function treeSkit() {
       for (const ri of [3, 4]) {
         const talk = trTalk(ri);
         for (const br of TREE.branches.filter(b => b.userData.ri === ri)) {
+          W.faceToward(TREE.spot[0], stoolPt(0)[1]); G.faceToward(TRK.help[0] + .2, TRK.help[1] + .5);
           const k = br.userData.k, T = trTurnFor(ri, k, W);
           await trTurn(W, 1, 1.06, T.r1, .45);
           await trPluck(G, 1, br, .2);

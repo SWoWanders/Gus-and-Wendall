@@ -262,6 +262,15 @@ function holdOn(p, side, o, local, opt = {}) {
   REC.hands.push({ p, side, key, o, local: V(...local), want: opt.want ? V(...opt.want) : null, lean: opt.lean });
   p[key] = { side, on: true, grip: opt.grip ?? .85, target: V(), want: null, lean: opt.lean };
   handTargets();
+  // nobody reaches behind himself: if what he's taking hold of is round behind him, he turns to face it first
+  // (not for something he's carrying along with him, which stays at his side)
+  try {
+    const own = typeof TREE !== 'undefined' && TREE.follow && TREE.follow.some(F => F.o === o && F.p === p);
+    if (!own && p.posture === 'stand' && !p.walking) {
+      const t = root.worldToLocal(o.localToWorld(V(...local))), c = p.root.position, dx = t.x - c.x, dy = t.y - c.y;
+      if (Math.hypot(dx, dy) > .12) { let d = Math.atan2(dx, -dy) - p.heading; d = Math.atan2(Math.sin(d), Math.cos(d)); if (Math.abs(d) > 1.75) p.faceToward(t.x, t.y); }
+    }
+  } catch (e) {}
 }
 function letGo(p, side) { const key = side === 1 ? 'reach' : 'reach2'; REC.hands = REC.hands.filter(h => !(h.p === p && h.side === side)); if (p[key]) p[key].on = false; }
 function letGoAll(p) { letGo(p, -1); letGo(p, 1); }
