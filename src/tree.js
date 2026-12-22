@@ -45,6 +45,7 @@ const TREE = {
 const TR_PILE_X = [1.715, 1.78, 1.845, 1.91, 1.975];      // the five piles, just west of the box, in front of Gus's stool
 const TR_ROT = -2.25 + Math.PI / 4;                        // how the finished tree stands (the X stand's feet clear of the present)
 const TR_GIFT_A = -2.25;                                   // the present goes on this side (toward the room)
+const TR_GIFTSTAND = () => atS(-1.4, .6);                // where Gus crouches to put it there (beside it, not in front of the camera)
 
 // ---- the date ----
 function trNow() { const o = ottawaNow(), y = +String(o.date).slice(0, 4), m = TR_MONTHS.indexOf(o.month); return { o, y, m, d: o.day, sy: m === 11 ? y : y - 1 }; }
@@ -97,7 +98,7 @@ function treeMaterials() {
   TRM.brass = new THREE.MeshStandardMaterial({ color: '#C9A64A', roughness: .35, metalness: .6 });
   TRM.wire = new THREE.MeshStandardMaterial({ color: '#4E5A48', roughness: .5, metalness: .4 });
   const nt = trNeedleTex();
-  TRM.needles = new THREE.MeshStandardMaterial({ map: nt, alphaTest: .42, side: THREE.DoubleSide, vertexColors: true, roughness: .82, alphaToCoverage: true });
+  TRM.needles = new THREE.MeshStandardMaterial({ map: nt, alphaTest: .42, side: THREE.DoubleSide, vertexColors: true, roughness: .82 });
   TRM.needleDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: nt, alphaTest: .42 });
   TRM.needleDist = new THREE.MeshDistanceMaterial({ map: nt, alphaTest: .42 });
   TRM.card = new THREE.MeshStandardMaterial({ color: '#C8A570', roughness: .9 });
@@ -130,7 +131,7 @@ function treeMaterials() {
 }
 // ---- a branch: a wire stem (its end dipped in the row's colour) carrying a spray of needled twigs ----
 // The twigs are laid out twice, squashed flat (as they come out of the box) and fluffed right out, with the same twigs in
-// the same order; the fluffed layout is a morph target, so fluffing a branch just slides between the two.
+// the same order; fluffing a branch slides its twigs from the one layout to the other.
 function trRand(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 function trBranchTwigs(R, fl, seed) {
   const rnd = trRand(seed), out = [], L = R.len;
@@ -185,7 +186,7 @@ function trBranchGeo(R, seed) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setIndex(idx);
-  g.morphAttributes.position = [new THREE.BufferAttribute(pos2, 3)];
+  g.userData.pos0 = pos.slice(); g.userData.pos1 = pos2;          // (squashed, and fluffed out: each branch slides between the two)
   g.computeBoundingSphere(); g.boundingSphere.radius += .06;
   return g;
 }
@@ -195,13 +196,21 @@ function makeBranch(R, k) {
   const key = R.key + (k % 3); if (!TR_GEO[key]) TR_GEO[key] = trBranchGeo(R, TR_ROWS.indexOf(R) * 31 + (k % 3) * 7 + 1);     // (three slightly different branches per row)
   g.add(trMesh(new THREE.CylinderGeometry(.0026, .0026, .07, 6), TRM.wire, [.02, 0, 0], [0, 0, Math.PI / 2]));          // the wire stem (its end goes in the hole)
   g.add(trMesh(new THREE.CylinderGeometry(.0042, .0042, .02, 8), TRM.dab[R.key], [.013, 0, 0], [0, 0, Math.PI / 2]));   // the dipped end, in the row's colour
-  const nd = new THREE.Mesh(TR_GEO[key], TRM.needles); nd.castShadow = true; nd.receiveShadow = true; nd.customDepthMaterial = TRM.needleDepth; nd.customDistanceMaterial = TRM.needleDist;
-  nd.morphTargetInfluences = [0]; g.add(nd);
+  const G0 = TR_GEO[key], geo = new THREE.BufferGeometry();          // (its own positions, so it can be fluffed by itself; the rest is shared)
+  for (const a of ['uv', 'color', 'normal']) geo.setAttribute(a, G0.attributes[a]); geo.setIndex(G0.index);
+  geo.setAttribute('position', new THREE.BufferAttribute(G0.userData.pos0.slice(), 3)); geo.boundingSphere = G0.boundingSphere.clone(); geo.userData = G0.userData;
+  const nd = new THREE.Mesh(geo, TRM.needles); nd.castShadow = true; nd.receiveShadow = true; nd.customDepthMaterial = TRM.needleDepth; nd.customDistanceMaterial = TRM.needleDist;
+  nd.userData.t = 0; g.add(nd);
   g.userData = { R, needles: nd, fl: .4 };
   return g;
 }
 // fluff: 0.4 is squashed flat (as they come out of the box), 1 is spread right out
-function treeFluff(br, k) { br.userData.fl = k; br.userData.needles.morphTargetInfluences[0] = Math.max(0, Math.min(1, (k - .4) / .6)); }
+function treeFluff(br, k) {
+  br.userData.fl = k; const nd = br.userData.needles, t = Math.max(0, Math.min(1, (k - .4) / .6)); if (Math.abs(nd.userData.t - t) < 1e-4) return;
+  nd.userData.t = t; const a = nd.geometry.userData.pos0, b = nd.geometry.userData.pos1, P = nd.geometry.attributes.position, out = P.array;
+  for (let i = 0; i < out.length; i++) out[i] = a[i] + (b[i] - a[i]) * t;
+  P.needsUpdate = true;
+}
 // the X stand: two flat bars (one folds round to make the X), rubber feet, and a socket with two thumbscrews
 function makeStand() {
   const g = new THREE.Group(); g.name = 'Tree_Stand';
@@ -516,7 +525,7 @@ const TR_SHOTS = {
   lid: [[2.6, 3.0, 1.1], [1.45, 4.25, .3]], handStand: [[3.75, 2.85, 1.65], [2.45, 3.75, .7]],
   wide: [[2.35, 1.55, 1.75], [3.05, 3.85, .8]],
   tree: [[2.3, 2.35, 2.05], [3.9, 3.8, .9]], treeLow: [[2.5, 2.35, 1.85], [3.9, 3.8, .45]], treeMid: [[3.1, 2.2, 1.7], [3.85, 3.85, .95]], treeHigh: [[3.3, 5.45, 2.1], [3.8, 3.85, 1.15]],
-  stand: [[3.0, 3.3, 1.9], [3.98, 3.8, .2]], gift: [[3.0, 2.75, .95], [3.85, 3.7, .3]]
+  stand: [[3.0, 3.3, 1.9], [3.98, 3.8, .2]], gift: [[2.5, 3.3, .8], [3.85, 3.72, .25]]
 };
 // ---- the people round the tree ----
 const TRK = {
@@ -803,7 +812,7 @@ async function treeSkit() {
       // Wendell fetches the box (Gus goes along as far as the bedroom door, and runs back ahead)
       const order = treeIntoBox(TREE.box); TREE.boxG.visible = false; for (const o of TREE.g0.children) if (o !== TREE.g) o.visible = false;
       const gus = (async () => { G.stand(); await sleep(900); await goTo(G, 'lBedDoor'); await goTo(G, 'bBedDoor'); G.faceToward(7.75, 3.4); await sleep(trMs(2500));
-        await trSay('Gus', 'It\'s nearly as tall as me!', 'surprised'); await goTo(G, 'lBedDoor'); await G.walkPath([[2.15, 3.25]]); G.faceToward(2.4, 4.2); })();
+        await trSay('Gus', 'It\'s nearly as tall as me!', 'surprised'); await goTo(G, 'lBedDoor'); await G.walkPath([[1.7, 3.25]]); G.faceToward(2.3, 3.9); })();
       await boxFetch(W);
       await gus;
       await trLines([['Gus', 'It\'s long and skinny. Like a tree in a sleeping bag!', 'silly'], ['Wendell', 'That\'s exactly what it is. A six-foot tree, in a sleeping bag.', 'happy']]);
@@ -834,8 +843,9 @@ async function treeSkit() {
         await tweenTo(br, trP([2.8, 4.2, 1.06], up), trMs(650 * d));                                              // up out of the box by its stem
         await tweenTo(br, trP([2.72, 4.1, 1.05], up.clone().multiply(trQ(Math.PI, 0, 0, 'XYZ'))), trMs(450 * d));  // a turn of the wrist: there's the colour
         if (!seen.has(R.key)) { seen.add(R.key); await trLines(NAMES[R.key]); }
-        await tweenTo(br, trP([2.36, 4.1, .98], qDir(0, .5, .85)), trMs(550 * d));                                // across to Gus, stem first
-        holdOn(G, -1, br, [.035, 0, 0], { lean: .15 }); await handsReady(br); letGo(W, 1);
+        holdOn(W, 1, br, [.012, 0, 0], { lean: .12 });                                                          // (standing up straight again to pass it)
+        await tweenTo(br, trP([2.44, 4.12, 1.0], qDir(0, .5, .85)), trMs(550 * d));                                // across to Gus, stem first
+        holdOn(G, -1, br, [.035, 0, 0], { lean: .08 }); await handsReady(br); letGo(W, 1);
         await tweenTo(br, pilePose(ri, piles[ri]), trMs(650 * d), null, true); piles[ri]++; letGo(G, -1); SFX.click();
       };
       // the first of each colour, named; the rest go quickly while they chat
@@ -1049,7 +1059,7 @@ async function treeSkit() {
 async function giftUnderTree() {
   const W = WEN, G = GUS, gift = TREE.gift;
   await trLines([['Gus', 'Wendell, can you close your eyes for a minute? And turn around. No peeking!', 'excited'], ['Wendell', 'Eyes closed. No peeking.', 'happy']]);
-  W.faceToward(-1, W.pos().y + .6); await sleep(trMs(500)); W.emotion = 'sleepy';
+  await W.walkPath([[3.05, 2.55]]); W.faceToward(1.5, 2.6); await sleep(trMs(500)); W.emotion = 'sleepy';
   const hd = () => W.headWorld(), fw = () => V(Math.sin(W.heading), -Math.cos(W.heading), 0);
   const covering = setInterval(() => { const h = hd().add(fw().multiplyScalar(.13)); h.z += .02; const lw = V(Math.cos(W.heading), Math.sin(W.heading), 0);
     W.reach = { side: 1, on: true, grip: .1, target: root.localToWorld(h.clone().addScaledVector(lw, .05)), lean: 0 }; W.reach2 = { side: -1, on: true, grip: .1, target: root.localToWorld(h.clone().addScaledVector(lw, -.05)), lean: 0 }; }, 100);
@@ -1058,9 +1068,9 @@ async function giftUnderTree() {
     await goTo(G, 'bBedDoor'); await G.walkPath([[6.2, 2.35]]); G.faceToward(6.5, 2.75); await sleep(trMs(700));
     giftShow(true); carry(gift, G, .26, .5, { q: GIFT_Q }); treeTick(0); twoHands(G, gift, .15, 0, 0); SFX.crunch();
     await G.walkPath([[4.9, 3.12], [4.15, 3.12]]); trCam(...TR_SHOTS.gift);
-    await G.walkPath([atS(TR_GIFT_A, .62)]); G.faceToward(...TREE.spot); await sleep(trMs(300));
+    await G.walkPath([TR_GIFTSTAND()]); G.faceToward(...giftPose().p.toArray().slice(0, 2)); await sleep(trMs(300));
     uncarry(gift); { const P = giftPose(); await tweenTo(gift, trP(P.p.clone().add(V(0, 0, .08)), P.q), trMs(800)); await tweenTo(gift, P, trMs(400), null, true); } letGoAll(G); SFX.click();
-    await G.walkPath([atS(TR_GIFT_A, .95)]);
+    await G.walkPath([atS(-1.3, .95)]);
   } finally { clearInterval(covering); W.reach && (W.reach.on = false); W.reach2 && (W.reach2.on = false); W.emotion = 'happy'; }
   await trSay('Gus', 'Okay! You can look!', 'excited');
   W.faceToward(...TREE.spot); W.look = giftPose().p; await sleep(trMs(600));
@@ -1085,7 +1095,7 @@ async function xmasGiftSkit() {
     await trLines([['Gus', 'Wendell! Wendell! It\'s Christmas morning!', 'excited'], ['Wendell', 'Merry Christmas, Gus.', 'happy'], ['Gus', 'Merry Christmas! Wait right there. Don\'t move!', 'excited']]);
     // Gus fetches his present from under the tree
     G.stand(); trCam(...TR_SHOTS.gift);
-    await G.walkPath([atS(TR_GIFT_A, .62)]); G.faceToward(...giftPose().p.toArray().slice(0, 2)); await sleep(trMs(300));
+    await G.walkPath([TR_GIFTSTAND()]); G.faceToward(...giftPose().p.toArray().slice(0, 2)); await sleep(trMs(300));
     twoHands(G, gift, .15, 0, 0, { lean: 1 }); await handsReady(gift); SFX.crunch();
     await carryTo(gift, G, .28, .5, { q: GIFT_Q }, 900);
     await G.walkPath([[2.1, 2.55]]); G.faceToward(1.62, 1.6);
