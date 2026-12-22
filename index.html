@@ -14693,9 +14693,10 @@ async function vcrStart(name) {
   initAudio(); if (AC.state === 'suspended') try { await AC.resume(); } catch {}
   VCR.mime = mime; VCR.ext = /mp4/.test(mime) ? 'mp4' : 'webm'; VCR.name = vcrSlug(name);
   // the picture: the 3D view copied onto a flat canvas each frame (with the caption drawn on), at most 1280 on its long side
-  const src = renderer.domElement, k = Math.min(1, 1280 / Math.max(src.width, src.height)), w = Math.round(src.width * k / 2) * 2, h = Math.round(src.height * k / 2) * 2;
+  VCR.wide = store.get('vcrShape', 'wide') === 'wide';
+  const src = renderer.domElement, k = Math.min(1, 1280 / Math.max(src.width, src.height)), w = VCR.wide ? 1280 : Math.round(src.width * k / 2) * 2, h = VCR.wide ? 720 : Math.round(src.height * k / 2) * 2;
   VCR.cv = VCR.cv || document.createElement('canvas'); VCR.cv.width = w; VCR.cv.height = h; VCR.ctx = VCR.cv.getContext('2d');
-  VCR.frame(); const vs = VCR.cv.captureStream(30);
+  if (!VCR.wide) VCR.frame(); else { VCR.ctx.fillStyle = '#000'; VCR.ctx.fillRect(0, 0, w, h); } const vs = VCR.cv.captureStream(30);
   // the sound: everything the show plays goes through its limiter; a copy of that goes to the recorder
   VCR.dest = VCR.dest || AC.createMediaStreamDestination(); try { masterLim.connect(VCR.dest); } catch {}
   const stream = new MediaStream([...vs.getVideoTracks(), ...VCR.dest.stream.getAudioTracks()]);
@@ -14723,11 +14724,11 @@ async function vcrStop(save = true) {
   toast(`Saved: ${a.download}`, 4000);
 }
 // each frame, right after the 3D picture is drawn: copy it, and draw the caption the way it looks on screen
-VCR.frame = function () {
+VCR.frame = function (sr) {
   const c = VCR.ctx, cv = VCR.cv; if (!c) return; const W = cv.width, H = cv.height;
-  c.drawImage(renderer.domElement, 0, 0, W, H);
+  if (sr) c.drawImage(renderer.domElement, sr[0], sr[1], sr[2], sr[3], 0, 0, W, H); else c.drawImage(renderer.domElement, 0, 0, W, H);
   const cap = $('#cap'); if (!cap || !cap.classList.contains('on') || !cap.textContent.trim()) return;
-  const s = H / Math.max(1, innerHeight), fs = Math.round(Math.max(15, Math.min(20, innerWidth * .023)) * s), pad = 10 * s, maxW = Math.min(W * .92, 720 * s) - pad * 2;
+  const s = sr ? H / 620 : H / Math.max(1, innerHeight), fs = Math.round((sr ? 19 : Math.max(15, Math.min(20, innerWidth * .023))) * s), pad = 10 * s, maxW = Math.min(W * .92, 720 * s) - pad * 2;
   const b = cap.querySelector('b'), who = b ? b.textContent.trim() : '', said = cap.textContent.slice(who.length).trim();
   c.font = `${fs}px system-ui, sans-serif`; const words = said.split(/\s+/), lines = []; let line = '';
   const whoW = who ? (c.font = `700 ${fs}px system-ui, sans-serif`, c.measureText(who + ' ').width) : 0; c.font = `${fs}px system-ui, sans-serif`;
@@ -14740,7 +14741,24 @@ VCR.frame = function () {
   lines.forEach((l, i) => { let lx = x + pad + (bw - pad * 2 - c.measureText(l).width - (i ? 0 : whoW)) / 2; const ly = y + pad * .8 + i * lh;
     if (!i && who) { c.font = `700 ${fs}px system-ui, sans-serif`; c.fillText(who, lx, ly); lx += whoW; c.font = `${fs}px system-ui, sans-serif`; } c.fillText(l, lx, ly); });
 };
+// a wide (16:9) recording: each frame, before the screen's own picture, the same scene is drawn once more as a landscape
+// shot into a strip of the canvas, copied off to the recording, and then drawn over by the normal picture (so the
+// screen never shows it). The phone works a little harder while it records.
+VCR.wideShot = function () {
+  const cv = renderer.domElement, pr = renderer.getPixelRatio();
+  let vw = cv.width, vh = Math.round(vw * 9 / 16); if (vh > cv.height) { vh = cv.height; vw = Math.round(vh * 16 / 9); }
+  const fa = camera.aspect, ff = camera.fov;
+  camera.aspect = 16 / 9; camera.fov = 45; camera.updateProjectionMatrix();
+  renderer.setScissorTest(true); renderer.setViewport(0, 0, vw / pr, vh / pr); renderer.setScissor(0, 0, vw / pr, vh / pr);
+  renderer.render(scene, camera);
+  VCR.frame([0, cv.height - vh, vw, vh]);
+  renderer.setScissorTest(false); renderer.setViewport(0, 0, innerWidth, innerHeight); renderer.setScissor(0, 0, innerWidth, innerHeight);
+  camera.aspect = fa; camera.fov = ff; camera.updateProjectionMatrix();
+};
+// while recording, the buttons get out of the way; a tap anywhere brings them back for a few seconds (to stop it)
+function vcrPeek() { if (!VCR.on) return; document.body.classList.add('vcrPeek'); clearTimeout(VCR.peekT); VCR.peekT = setTimeout(() => document.body.classList.remove('vcrPeek'), 3500); }
 function vcrShow() {
+  document.body.classList.toggle('vcrRecording', VCR.on); if (!VCR.on) document.body.classList.remove('vcrPeek');
   const b = $('#bVcr'), r = $('#vcrRec'); if (!b) return;
   b.textContent = VCR.on ? '⏹' : '⏺'; b.title = VCR.on ? 'Stop recording (saves the video)' : 'Record a video';
   b.classList.toggle('vcrOn', VCR.on);
@@ -14757,7 +14775,9 @@ async function vcrPart(name, fn) {
 function vcrUI() {
   const css = document.createElement('style');
   css.textContent = `#vcrRec{position:fixed;top:calc(12px + env(safe-area-inset-top));left:12px;z-index:6;color:#fff;background:rgba(160,20,20,.85);font:700 13px system-ui;padding:4px 9px;border-radius:999px;display:none;pointer-events:none}
-  #vcrRec.on{display:block;animation:vcrBlink 1.6s infinite} @keyframes vcrBlink{50%{opacity:.55}} .hb.vcrOn{background:#C8342C;color:#fff}`;
+  #vcrRec.on{display:block;animation:vcrBlink 1.6s infinite} @keyframes vcrBlink{50%{opacity:.55}} .hb.vcrOn{background:#C8342C;color:#fff}
+  #hud,#vcrRec{transition:opacity .4s} body.vcrRecording:not(.vcrPeek) #hud, body.vcrRecording:not(.vcrPeek) #vcrRec{opacity:0;pointer-events:none}`;
+  document.addEventListener('pointerdown', vcrPeek, true);
   document.head.append(css);
   const r = document.createElement('div'); r.id = 'vcrRec'; document.body.append(r);
   const b = document.createElement('button'); b.className = 'hb'; b.id = 'bVcr'; b.type = 'button';
@@ -14770,7 +14790,10 @@ function vcrUI() {
     sel.value = store.get('vcrAuto', 'off'); sel.onchange = e => store.set('vcrAuto', e.target.value);
     const note = document.createElement('div'); note.className = 'note';
     note.textContent = vcrMime() ? `Videos save to your Downloads as ${/mp4/.test(vcrMime()) ? 'MP4' : 'WebM'} files, named after the episode or skit. The show itself keeps playing all day as usual. Voices are only recorded with the Kokoro voices (the phone's own voices can't be).` : 'This browser can\'t record video (Chrome on a computer or an Android phone can).';
-    after.after(lab, sel, note);
+    const lab2 = document.createElement('label'); lab2.htmlFor = 'vcrShape'; lab2.textContent = 'Video shape';
+    const sel2 = document.createElement('select'); sel2.id = 'vcrShape'; sel2.innerHTML = '<option value="wide">Wide, 16:9 (1280×720), whichever way the phone is held</option><option value="screen">The same shape as the screen</option>';
+    sel2.value = store.get('vcrShape', 'wide'); sel2.onchange = e => store.set('vcrShape', e.target.value);
+    after.after(lab, sel, lab2, sel2, note);
   }
   vcrShow(); vcrTidy();
 }
@@ -19098,8 +19121,9 @@ function frame() {
   lightT += dt; if (lightT > 2) { lightT = 0; applyLight(); updateCalendar(); }
   updatePrecip(dt);
   if (FANT.on && FANT.tick) FANT.tick(dt); else if (store.get('cam', 'director') === 'director') DIRECTOR.update(dt); else controls.update();
+  if (VCR.on && VCR.wide && !STAGE_ON) VCR.wideShot();
   if (!stageRender()) renderer.render(scene, camera);
-  if (VCR.on) VCR.frame();
+  if (VCR.on && (!VCR.wide || STAGE_ON)) VCR.frame();
   if (HOWL.eng && (HOWL.k > .01 || HOWL.kT > 0)) howlTick(dt);
 }
 

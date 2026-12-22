@@ -4322,8 +4322,9 @@ function frame() {
   lightT += dt; if (lightT > 2) { lightT = 0; applyLight(); updateCalendar(); }
   updatePrecip(dt);
   if (FANT.on && FANT.tick) FANT.tick(dt); else if (store.get('cam', 'director') === 'director') DIRECTOR.update(dt); else controls.update();
+  if (VCR.on && VCR.wide && !STAGE_ON) VCR.wideShot();
   if (!stageRender()) renderer.render(scene, camera);
-  if (VCR.on) VCR.frame();
+  if (VCR.on && (!VCR.wide || STAGE_ON)) VCR.frame();
   if (HOWL.eng && (HOWL.k > .01 || HOWL.kT > 0)) howlTick(dt);
 }
 
