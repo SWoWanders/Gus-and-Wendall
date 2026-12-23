@@ -10233,7 +10233,7 @@ function lidLeanPose() { const th = Math.PI / 2 - .25, hw = TR_LID.W / 2; return
 // the tissue, folded in four, on the seat of the other bar stool
 function tissueFoldedPose() { return trP([1.0, 3.95, .536], trQ(0, 0, .3)); }
 // the five piles: in front of Gus's stool, stems toward the edge, each branch lying north
-function pilePose(ri, n) { const j = (n * 37 % 7) / 7 - .5; return trP([TR_PILE_X[ri] + j * .008, 4.235 + (n % 2) * .006, TREE.box[2] + .008 + n * .011], trQ(0, 0, Math.PI / 2 + j * .06)); }
+function pilePose(ri, n) { const j = (n * 37 % 7) / 7 - .5; return trP([TR_PILE_X[ri] + j * .008, 4.235 + (n % 2) * .006, TREE.box[2] + .028 + n * .011], trQ(0, 0, Math.PI / 2 + j * .06)); }
 // put everything back in the box (the start of putting it up, and the end of packing it away)
 function treeIntoBox(at) {
   treeBuild(); TREE.follow = [];
@@ -10242,7 +10242,7 @@ function treeIntoBox(at) {
   for (const o of [TREE.stand, TREE.poleA, TREE.poleB, TREE.spike, TREE.lid, TREE.tissue, TREE.gift, ...TREE.branches]) TREE.g0.attach(o);
   treeHideAll();
   const b = TREE.boxG; b.visible = true; b.position.set(...(at || TREE.box)); b.quaternion.set(0, 0, 0, 1); b.scale.set(1, 1, 1);
-  poseIn(TREE.stand, boxToFlat({ p: V(0, -.075, .006), q: trQ(0, 0, 0) })); standFold(TREE.stand, 0); TREE.stand.visible = true;
+  poseIn(TREE.stand, boxToFlat({ p: V(0, -.075, .014), q: trQ(0, 0, 0) })); standFold(TREE.stand, 0); TREE.stand.visible = true;
   poseIn(TREE.poleA, boxToFlat({ p: V(-.43, .035, .027), q: trQ(0, Math.PI / 2, 0, 'XYZ') })); TREE.poleA.visible = true;
   poseIn(TREE.poleB, boxToFlat({ p: V(-.43, .09, .027), q: trQ(0, Math.PI / 2, 0, 'XYZ') })); TREE.poleB.visible = true;
   poseIn(TREE.spike, boxToFlat({ p: V(.3, .085, .02), q: trQ(0, Math.PI / 2, 0, 'XYZ') })); TREE.spike.visible = true;
@@ -10379,19 +10379,19 @@ async function tmPutDown(W) {
     return { o, F: F ? { fwd: F.fwd, z: F.z, left: F.left, yaw: F.yaw, q: F.q } : null, pose: { p: o.position.clone(), q: o.quaternion.clone() },
       hands: REC.hands.filter(h => h.p === W && h.o === o).map(h => ({ side: h.side, local: h.local.toArray(), want: h.want ? h.want.toArray() : undefined, lean: h.lean })) }; });
   if (!stash.length) return stash;
-  await W.walkPath([TR_BOXSTAND]); W.faceToward(TR_BOXSTAND[0], 5); await sleep(250);
+  await trWalk(W, [TR_BOXSTAND]); W.faceToward(TR_BOXSTAND[0], 5); await sleep(250);
   for (const [k, st] of stash.entries()) { uncarry(st.o); await tweenTo(st.o, tmLayPose(st.o, k), trMs(900), null, true); for (const h of st.hands) letGo(W, h.side); }
   letGoAll(W); return stash;
 }
 async function tmPickUp(W, stash, back, face) {
   if (stash.length) {
-    await W.walkPath([TR_BOXSTAND]); W.faceToward(TR_BOXSTAND[0], 5); await sleep(250);
+    await trWalk(W, [TR_BOXSTAND]); W.faceToward(TR_BOXSTAND[0], 5); await sleep(250);
     for (const st of stash) {
       for (const h of st.hands) holdOn(W, h.side, st.o, h.local, { want: h.want, lean: h.lean }); await handsReady(st.o);
       if (st.F) await carryTo(st.o, W, st.F.fwd, st.F.z, { left: st.F.left, yaw: st.F.yaw, q: st.F.q }, 800); else await tweenTo(st.o, st.pose, trMs(800));
     }
   }
-  await W.walkPath([back]); W.headingTarget = face; await sleep(300);
+  await trWalk(W, [back]); W.headingTarget = face; await sleep(300);
 }
 async function tmFlip() {
   const W = WEN;
@@ -10444,6 +10444,20 @@ const TRK = {
   handoff: [3.15, 3.0]                   // where Wendell hands Gus a bundle (Gus at his helping place, on Wendell's left)
 };
 const faceS = p => p.faceToward(...TREE.spot);
+// walking during the tree skits: if the way passes through the other one, it bends round him (a step clear of his body)
+function trWalk(p, pts) {
+  const o = p === WEN ? GUS : WEN, op = o.pos(), out = []; let cur = [p.pos().x, p.pos().y];
+  for (const t of pts) {
+    const dx = t[0] - cur[0], dy = t[1] - cur[1], L2 = dx * dx + dy * dy, u = L2 > 1e-6 ? Math.max(0, Math.min(1, ((op.x - cur[0]) * dx + (op.y - cur[1]) * dy) / L2)) : 0;
+    const cx = cur[0] + dx * u, cy = cur[1] + dy * u, d = Math.hypot(cx - op.x, cy - op.y);
+    if (d < .5 && u > .02 && u < .98 && Math.hypot(t[0] - op.x, t[1] - op.y) > .4) {
+      let nx = cx - op.x, ny = cy - op.y; if (Math.hypot(nx, ny) < 1e-3) { nx = -dy; ny = dx; } const nl = Math.hypot(nx, ny);
+      out.push([op.x + nx / nl * .58, op.y + ny / nl * .58]);
+    }
+    out.push(t); cur = t;
+  }
+  return p.walkPath(out);
+}
 const TR_BOXSTAND = [2.52, 3.95];          // where Wendell stands to reach right into the box
 // ---- keeping branches out of people ----
 // where the puppets are, as upright cylinders (Gus's big head makes him wider)
@@ -10499,7 +10513,7 @@ async function trInsert(p, side, br, ri, k) {
   letGo(p, side); TREE.g.attach(br); poseIn(br, holeLocal(ri, k));
 }
 // a branch drawn out of a bundle into the other hand
-async function trPluck(p, side, br, lean = .2) { holdOn(p, side, br, [.06, 0, 0], { lean }); await handsReady(br); TREE.g0.attach(br); }
+async function trPluck(p, side, br, lean = .2, at = .06) { holdOn(p, side, br, [at, 0, 0], { lean }); await handsReady(br); TREE.g0.attach(br); }
 // a pile gathered up as a bundle (held by the stems)
 function trBundle(ris) {
   const B = new THREE.Group(); TREE.g0.add(B); const P = pilePose(ris[0], 0); B.position.copy(P.p); B.quaternion.copy(P.q);
@@ -10512,14 +10526,16 @@ async function trGather(B, ri) {
   const from = mv.map(b => b.position.clone()), to = mv.map((b, i) => V(0, 0, (n0 + i) * .011));
   await tween(trMs(500), e => mv.forEach((b, i) => b.position.lerpVectors(from[i], to[i], e)));
 }
-const TR_WB = { fwd: .06, z: .8, opt: { left: .25, q: qDir(.42, .3, .86) } };       // Wendell, a bundle in his left hand: stems in his fist, branches up and out
+const TR_WB = { fwd: .3, z: .78, opt: { left: .2, q: qDir(.42, -.15, .86), rel: true } };       // Wendell, a bundle in his left hand: stems in his fist, branches up and out
 const TR_GB = { fwd: .1, z: .5, opt: { left: -.27, q: qDir(-.45, .25, .86) } };     // Gus, a bundle in his right
 // Wendell picks a pile (or two) up off the peninsula
 async function trFetchPiles(W, ris, msg) {
-  await W.walkPath([TRK.pileStand]); W.faceToward(TRK.pileStand[0] + .2, 5); await sleep(trMs(200));
+  await trWalk(W, [TRK.pileStand]); W.faceToward(TRK.pileStand[0] + .2, 5); await sleep(trMs(200));
   const B = trBundle(ris); holdOn(W, 1, B, [.015, 0, .01], { lean: .5 }); await handsReady(B);
   for (const ri of ris.slice(1)) await trGather(B, ri);
   await tweenTo(B, trP([TRK.pileStand[0] + .2, 4.12, .98], qDir(.1, .6, .8)), trMs(600));
+  holdOn(W, 1, B, [.015, 0, .01], { lean: .15 });
+  await tweenTo(B, trP([TRK.pileStand[0] - .22, 4.0, .95], qDir(-.3, .4, .85)), trMs(500));          // (round to his left side, out in front of him, not through him)
   await carryTo(B, W, TR_WB.fwd, TR_WB.z, TR_WB.opt, 600);
   return B;
 }
@@ -10534,33 +10550,33 @@ async function trFluffRow(ri, who) {
   for (const J of jobs) J.p[J.side === 1 ? 'reach' : 'reach2'].on = false; await sleep(trMs(250));
 }
 // ---- the footstool (Gus's, from the kitchen), for Wendell to stand on for the top of the tree ----
-const TR_STOOLCARRY = [.36, .04, { q: trQ(0, 0, Math.PI) }];
-const stoolGrip = (G, st) => { holdOn(G, 1, st, [-.17, 0, .41], { lean: .35 }); holdOn(G, -1, st, [.17, 0, .41], { lean: .35 }); };
+const TR_STOOLCARRY = [.42, .04, { q: trQ(0, 0, Math.PI) }];
+const stoolGrip = (G, st, lean = .35, ny = 0) => { holdOn(G, 1, st, [-.15, ny, .41], { lean }); holdOn(G, -1, st, [.15, ny, .41], { lean }); };
 function trStool() { return ITEMS.footstool && ITEMS.footstool.obj; }
 const TR_STOOL_YAW = -Math.PI / 2;            // its top step toward the tree (local +y pointing east)
 const stoolPt = ly => { const [x, y] = TRK.stoolAt(); return [x + ly, y]; };           // a point along the stool, toward the tree
 async function trStoolFetch(G) {
   const st = trStool(), it = ITEMS.footstool; if (!st) return; if (it.holder) it.holder.dropRef('footstool'); it.holder = null;
-  await goTo(G, 'kIn'); const h = KX.stoolHome; await G.walkPath([[h.x + .5, h.y - .1]]); G.faceToward(h.x, h.y); await sleep(trMs(200));
+  await goTo(G, 'kIn'); const h = KX.stoolHome; await trWalk(G, [[h.x + .5, h.y - .1]]); G.faceToward(h.x, h.y); await sleep(trMs(200));
   stoolGrip(G, st); await handsReady(st);
   root.attach(st); await tweenTo(st, trP([h.x + .1, h.y, .12], st.quaternion), trMs(500)); await tweenTo(st, carryPose(G, ...TR_STOOLCARRY), trMs(700));
   carry(st, G, ...TR_STOOLCARRY);          // (held out in front by the top step, the top step away from him)
-  await goTo(G, 'kIn'); const [sx, sy] = TRK.stoolAt(); await G.walkPath([[sx - .5, sy - .3]]); G.faceToward(sx, sy); await sleep(trMs(200));
-  uncarry(st); await tweenTo(st, trP([sx, sy, .06], trQ(0, 0, TR_STOOL_YAW)), trMs(700)); await tweenTo(st, trP([sx, sy, 0], trQ(0, 0, TR_STOOL_YAW)), trMs(350), null, true); SFX.click();
+  await goTo(G, 'kIn'); const [sx, sy] = TRK.stoolAt(); await trWalk(G, [[sx - .41, sy]]); G.faceToward(sx, sy); await sleep(trMs(200));
+  uncarry(st); stoolGrip(G, st, .75, -.17); await tweenTo(st, trP([sx, sy, .06], trQ(0, 0, TR_STOOL_YAW)), trMs(700)); await tweenTo(st, trP([sx, sy, 0], trQ(0, 0, TR_STOOL_YAW)), trMs(350), null, true); SFX.click();
   letGoAll(G); await sleep(trMs(200));
 }
 async function trStoolBack(G) {
   const st = trStool(), it = ITEMS.footstool; if (!st) return; const [sx, sy] = TRK.stoolAt();
-  await G.walkPath([[sx - .5, sy - .3]]); G.faceToward(sx, sy); await sleep(trMs(200));
-  stoolGrip(G, st); await handsReady(st);
-  await tweenTo(st, trP([sx, sy, .1], st.quaternion), trMs(400)); await carryTo(st, G, ...TR_STOOLCARRY, 700);
-  await goTo(G, 'kIn'); const h = KX.stoolHome; await G.walkPath([[h.x + .5, h.y - .1]]); G.faceToward(h.x, h.y); await sleep(trMs(200));
+  await trWalk(G, [[sx - .41, sy]]); G.faceToward(sx, sy); await sleep(trMs(200));
+  stoolGrip(G, st, .75, -.17); await handsReady(st);
+  await tweenTo(st, trP([sx, sy, .1], st.quaternion), trMs(400)); stoolGrip(G, st); await carryTo(st, G, ...TR_STOOLCARRY, 700);
+  await goTo(G, 'kIn'); const h = KX.stoolHome; await trWalk(G, [[h.x + .5, h.y - .1]]); G.faceToward(h.x, h.y); await sleep(trMs(200));
   uncarry(st); await tweenTo(st, trP([h.x, h.y, 0], it.home.quat), trMs(700), null, true); letGoAll(G);
   it.home.parent.attach(st); st.position.copy(it.home.pos); st.quaternion.copy(it.home.quat); SFX.click();
 }
 function trStoolHome() { const st = trStool(), it = ITEMS.footstool; if (!st || it.holder) return; uncarry(st); it.home.parent.attach(st); st.position.copy(it.home.pos); st.quaternion.copy(it.home.quat); }
 async function wenUp(W) {
-  const z = .415; await W.walkPath([stoolPt(-.42)]); W.faceToward(TREE.spot[0], stoolPt(0)[1]); await sleep(trMs(250));
+  const z = .415; await trWalk(W, [stoolPt(-.42)]); W.faceToward(TREE.spot[0], stoolPt(0)[1]); await sleep(trMs(250));
   await climbStep(W, [...stoolPt(-.07), .2], true, 1); await sleep(trMs(120)); await climbStep(W, [...stoolPt(.08), z], true, -1);
   W.scriptedHold = true; await sleep(trMs(200));
 }
@@ -10583,28 +10599,28 @@ async function boxFetch(W) {
   W.faceToward(7.75, 3.4); await sleep(trMs(300));
   await goTo(W, 'closetIn'); await goTo(W, 'bBedDoor'); await goTo(W, 'lBedDoor');
   trCam(...TR_SHOTS.counter);
-  await W.walkPath([[TREE.box[0], 3.36]]); W.faceToward(TREE.box[0], 5); await sleep(trMs(300));
+  await trWalk(W, [[TREE.box[0], 3.36]]); W.faceToward(TREE.box[0], 5); await sleep(trMs(300));
   // turned on its side (long way across), then laid flat, then slid onto the counter
   uncarry(box); const x = TREE.box[0];
   await tweenTo(box, trP([x, 3.84, .74], TR_QT), trMs(800));
   await tweenTo(box, trP([x, 3.78, .84], new THREE.Quaternion()), trMs(800));
   letGo(W, 1); holdOn(W, 1, box, [-.22, -.16, .12], { lean: .15 }); await sleep(trMs(200)); letGo(W, -1); holdOn(W, -1, box, [.22, -.16, .12], { lean: .15 }); await handsReady(box);
-  await Promise.all([tweenTo(box, trP([x, 4.1, .84], new THREE.Quaternion()), trMs(700)), sleep(trMs(250)).then(() => W.walkPath([[x, 3.62]]))]);
+  await Promise.all([tweenTo(box, trP([x, 4.1, .84], new THREE.Quaternion()), trMs(700)), sleep(trMs(250)).then(() => trWalk(W, [[x, 3.62]]))]);
   W.faceToward(x, 5);
-  await W.walkPath([[x, 3.72]]); W.faceToward(x, 5); await tweenTo(box, trP([x, TREE.box[1], TREE.box[2] + .012], new THREE.Quaternion()), trMs(700)); await tweenTo(box, trP(TREE.box, new THREE.Quaternion()), trMs(250), null, true); SFX.click();
+  await trWalk(W, [[x, 3.72]]); W.faceToward(x, 5); await tweenTo(box, trP([x, TREE.box[1], TREE.box[2] + .012], new THREE.Quaternion()), trMs(700)); await tweenTo(box, trP(TREE.box, new THREE.Quaternion()), trMs(250), null, true); SFX.click();
   letGoAll(W); boxPack(false);
 }
 // the lid off (leaned against the front of the peninsula), and the tissue out (folded, on the other bar stool)
 async function boxOpen(W, said) {
   const lid = TREE.lid, tis = TREE.tissue, x = TREE.box[0];
-  await W.walkPath([[x, 3.86]]); W.faceToward(x, 5); trCam(...TR_SHOTS.counter);
-  holdOn(W, 1, lid, [-TR_LID.L / 2, 0, .02], { lean: .45 }); holdOn(W, -1, lid, [TR_LID.L / 2, 0, .02], { lean: .45 }); await handsReady(lid); SFX.creak();
-  await tweenTo(lid, trP([x, 4.32, 1.12], new THREE.Quaternion()), trMs(600));
-  await carryTo(lid, W, .34, .95, { q: trQ(0, 0, Math.PI) }, 600);
-  await W.walkPath([[TR_LIDX, 3.72]]); W.faceToward(TR_LIDX, 5); await sleep(trMs(200)); uncarry(lid); trCam(...TR_SHOTS.lid);
+  await trWalk(W, [[x, 3.86]]); W.faceToward(x, 5); trCam(...TR_SHOTS.counter);
+  holdOn(W, 1, lid, [-TR_LID.L / 2, 0, .02], { lean: .3 }); holdOn(W, -1, lid, [TR_LID.L / 2, 0, .02], { lean: .3 }); await handsReady(lid); SFX.creak();
+  await tweenTo(lid, trP([x, 4.36, 1.05], new THREE.Quaternion()), trMs(600));
+  await carryTo(lid, W, .46, .95, { q: trQ(0, 0, Math.PI) }, 600);
+  await trWalk(W, [[TR_LIDX, 3.72]]); W.faceToward(TR_LIDX, 5); await sleep(trMs(200)); uncarry(lid); trCam(...TR_SHOTS.lid);
   await tweenTo(lid, trP([TR_LIDX, 4.08, .6], trQ(.9, 0, 0, 'XYZ')), trMs(800));
   await tweenTo(lid, lidLeanPose(), trMs(900), null, true); letGoAll(W); SFX.click(); await sleep(trMs(300));
-  await W.walkPath([[x, 3.86]]); W.faceToward(x, 5);
+  await trWalk(W, [[x, 3.86]]); W.faceToward(x, 5);
   trCam(...TR_SHOTS.counterClose);
   const talk = said ? trLines(said) : Promise.resolve();
   holdOn(W, 1, tis, [-.3, -.09, 0], { lean: .4 }); holdOn(W, -1, tis, [.3, -.09, 0], { lean: .4 }); await handsReady(tis); noise(.5, .1, 0, 5000, 'highpass');
@@ -10612,33 +10628,33 @@ async function boxOpen(W, said) {
   noise(.4, .1, 0, 5000, 'highpass'); await tween(trMs(500), e => tis.scale.set(1 - .5 * e, 1, 1)); await tween(trMs(500), e => tis.scale.set(.5, 1 - .5 * e, 1));
   await talk;
   await carryTo(tis, W, .3, .95, { q: trQ(0, 0, Math.PI).multiply(trQ(.6, 0, 0, 'XYZ')) }, 500);
-  await W.walkPath([[1.3, 3.62]]); W.faceToward(1.0, 3.95); await sleep(trMs(200)); uncarry(tis);
+  await trWalk(W, [[1.3, 3.62]]); W.faceToward(1.0, 3.95); await sleep(trMs(200)); uncarry(tis);
   await tweenTo(tis, tissueFoldedPose(), trMs(700), null, true); letGoAll(W);
 }
 // and the reverse: the tissue back in (unfolded) and the lid back on
 async function boxClose(W) {
   const lid = TREE.lid, tis = TREE.tissue, x = TREE.box[0];
-  await W.walkPath([[1.3, 3.62]]); W.faceToward(1.0, 3.95); await sleep(trMs(200));
+  await trWalk(W, [[1.3, 3.62]]); W.faceToward(1.0, 3.95); await sleep(trMs(200));
   holdOn(W, 1, tis, [-.3, -.09, 0], { lean: .3 }); holdOn(W, -1, tis, [.3, -.09, 0], { lean: .3 }); await handsReady(tis);
   await carryTo(tis, W, .3, .95, { q: trQ(0, 0, Math.PI).multiply(trQ(.6, 0, 0, 'XYZ')) }, 600);
-  await W.walkPath([[x, 3.86]]); W.faceToward(x, 5); uncarry(tis); trCam(...TR_SHOTS.counterClose);
+  await trWalk(W, [[x, 3.86]]); W.faceToward(x, 5); uncarry(tis); trCam(...TR_SHOTS.counterClose);
   await tweenTo(tis, trP([x, 4.15, 1.12], trQ(.7, 0, 0, 'XYZ')), trMs(500));
   noise(.4, .1, 0, 5000, 'highpass'); await tween(trMs(450), e => tis.scale.set(.5, .5 + .5 * e, 1)); await tween(trMs(450), e => tis.scale.set(.5 + .5 * e, 1, 1));
   await tweenTo(tis, boxToFlat({ p: V(0, 0, TR_BOX[2] - .022), q: trQ(0, 0, 0) }), trMs(800), null, true); letGoAll(W);
-  await W.walkPath([[TR_LIDX, 3.72]]); W.faceToward(TR_LIDX, 5); trCam(...TR_SHOTS.lid);
-  holdOn(W, 1, lid, [-TR_LID.L / 2, 0, .02], { lean: .45 }); holdOn(W, -1, lid, [TR_LID.L / 2, 0, .02], { lean: .45 }); await handsReady(lid);
+  await trWalk(W, [[TR_LIDX, 3.72]]); W.faceToward(TR_LIDX, 5); trCam(...TR_SHOTS.lid);
+  holdOn(W, 1, lid, [-TR_LID.L / 2, 0, .02], { lean: .3 }); holdOn(W, -1, lid, [TR_LID.L / 2, 0, .02], { lean: .3 }); await handsReady(lid);
   await tweenTo(lid, trP([TR_LIDX, 4.08, .6], trQ(.9, 0, 0, 'XYZ')), trMs(800));
-  await carryTo(lid, W, .34, .95, { q: trQ(0, 0, Math.PI) }, 700);
-  await W.walkPath([[x, 3.86]]); W.faceToward(x, 5); uncarry(lid); trCam(...TR_SHOTS.counter);
-  await tweenTo(lid, trP([x, 4.32, 1.12], new THREE.Quaternion()), trMs(700));
+  await carryTo(lid, W, .46, .95, { q: trQ(0, 0, Math.PI) }, 700);
+  await trWalk(W, [[x, 3.86]]); W.faceToward(x, 5); uncarry(lid); trCam(...TR_SHOTS.counter);
+  await tweenTo(lid, trP([x, 4.36, 1.05], new THREE.Quaternion()), trMs(700));
   await tweenTo(lid, boxToFlat({ p: V(0, 0, TR_LIDZ), q: trQ(0, 0, 0) }), trMs(700), null, true); letGoAll(W); SFX.creak();
 }
 // off the counter, up on its end, and back to the closet
 async function boxAway(W) {
   const box = TREE.boxG, x = TREE.box[0]; boxPack(true);
-  await W.walkPath([[x, 3.72]]); W.faceToward(x, 5); boxHands(W, false); await handsReady(box);
+  await trWalk(W, [[x, 3.72]]); W.faceToward(x, 5); boxHands(W, false); await handsReady(box);
   await tweenTo(box, trP([x, TREE.box[1], TREE.box[2] + .02], new THREE.Quaternion()), trMs(300));
-  await Promise.all([tweenTo(box, trP([x, 4.1, .84], new THREE.Quaternion()), trMs(700)), W.walkPath([[x, 3.36]])]); W.faceToward(x, 5);
+  await Promise.all([tweenTo(box, trP([x, 4.1, .84], new THREE.Quaternion()), trMs(700)), trWalk(W, [[x, 3.36]])]); W.faceToward(x, 5);
   await tweenTo(box, trP([x, 3.78, .84], new THREE.Quaternion()), trMs(500));
   letGo(W, 1); holdOn(W, 1, box, [0, .16, .1], { lean: .1 }); await sleep(trMs(200)); letGo(W, -1); holdOn(W, -1, box, [0, -.16, .1], { lean: .1 }); await handsReady(box);
   await tweenTo(box, trP([x, 3.84, .74], TR_QT), trMs(800));
@@ -10700,6 +10716,17 @@ function trTestSetup(at) {
   }
 }
 async function treeSkit() {
+  const wenRow = async (ri, zh, lean) => {
+    for (const br of TREE.branches.filter(b => b.userData.ri === ri)) {
+      if (W.root.position.z < .1) await tmCheck();
+      faceS(W); G.faceToward(TREE.spot[0] - .3, TREE.spot[1]);
+      const k = br.userData.k, T = trTurnFor(ri, k, W);
+      await trTurn(W, -1, zh, T.r1, lean);
+      await trPluck(W, -1, br, .25, .16);
+      { const P = carryPose(W, .38, .95 + W.root.position.z, { q: qDir(.2, 0, 1) }); await tweenTo(br, P, trMs(400)); }      // (up in front of him first)
+      holdOn(W, -1, br, [.06, 0, 0], { lean }); await trInsert(W, -1, br, ri, k);
+    }
+  };
   treeBuild(); TREE.busy = true; SHOW.putterNote = { tree: true };
   const W = WEN, G = GUS, S = TREE.spot;
   { const c = TR_SHOTS.tree[0]; TREE.camA = Math.atan2(c[1] - S[1], c[0] - S[0]); }
@@ -10719,7 +10746,7 @@ async function treeSkit() {
       // Wendell fetches the box (Gus goes along as far as the bedroom door, and runs back ahead)
       const order = treeIntoBox(TREE.box); TREE.boxG.visible = false; for (const o of TREE.g0.children) if (o !== TREE.g) o.visible = false;
       const gus = (async () => { G.stand(); await sleep(900); await goTo(G, 'lBedDoor'); await goTo(G, 'bBedDoor'); G.faceToward(7.75, 3.4); await sleep(trMs(2500));
-        await trSay('Gus', 'It\'s nearly as tall as me!', 'surprised'); await goTo(G, 'lBedDoor'); await G.walkPath([[1.7, 3.25]]); G.faceToward(2.3, 3.9); })();
+        await trSay('Gus', 'It\'s nearly as tall as me!', 'surprised'); await goTo(G, 'lBedDoor'); await trWalk(G, [[1.9, 2.95]]); G.faceToward(2.3, 3.9); })();
       await boxFetch(W);
       await gus;
       await trLines([['Gus', 'It\'s long and skinny. Like a tree in a sleeping bag!', 'silly'], ['Wendell', 'That\'s exactly what it is. A six-foot tree, in a sleeping bag.', 'happy']]);
@@ -10730,8 +10757,8 @@ async function treeSkit() {
         ['Gus', 'Like a puzzle! A big, pokey, green puzzle.', 'excited']]);
       // SORTING: Wendell lifts each branch out, turns it to see the dab of paint on its stem, and hands it across to Gus,
       // up on his stool, who lays it on the right pile
-      await Promise.all([(async () => { await G.walkPath([[TREE.gusStool[0], TREE.gusStool[1] - .45]]); G.faceToward(TREE.gusStool[0], 5); await sleep(300); G.sit(TREE.gusStool[0], TREE.gusStool[1], Math.PI, .53, [TREE.gusStool[0], TREE.gusStool[1] - .45]); })(),
-        (async () => { await W.walkPath([TREE.wenCounter]); W.faceToward(TREE.wenCounter[0], 5); })()]);
+      await Promise.all([(async () => { await trWalk(G, [[TREE.gusStool[0], TREE.gusStool[1] - .45]]); G.faceToward(TREE.gusStool[0], 5); await sleep(300); G.sit(TREE.gusStool[0], TREE.gusStool[1], Math.PI, .53, [TREE.gusStool[0], TREE.gusStool[1] - .45]); })(),
+        (async () => { await trWalk(W, [TREE.wenCounter]); W.faceToward(TREE.wenCounter[0], 5); })()]);
       trCam(...TR_SHOTS.counterClose);
       await trSay('Wendell', 'First we sort. See the end of each stem? It\'s dipped in paint. The colour tells us which row the branch goes in.', 'thinking');
       const piles = [0, 0, 0, 0, 0], seen = new Set();
@@ -10796,17 +10823,17 @@ async function treeSkit() {
       // THE STAND: out of the box, handed down to Gus, who carries it over and sets it on the floor in the tree's corner
       await tmCheck();
       trCam(...TR_SHOTS.handStand);
-      G.stand(); await G.walkPath([[2.3, 3.3]]); G.faceToward(2.5, 4);
-      await W.walkPath([TR_BOXSTAND]); W.faceToward(TREE.box[0], 5);
+      G.stand(); await trWalk(G, [[2.3, 3.3]]); G.faceToward(2.5, 4);
+      await trWalk(W, [TR_BOXSTAND]); W.faceToward(TREE.box[0], 5);
       holdOn(W, 1, TREE.stand, [-.2, 0, .012], { lean: .5 }); holdOn(W, -1, TREE.stand, [.2, 0, .012], { lean: .5 }); await handsReady(TREE.stand);
       await tweenTo(TREE.stand, trP([TREE.box[0], 4.08, 1.0], trQ(0, 0, 0)), trMs(700));
       await tweenTo(TREE.stand, trP([2.42, 3.62, .62], trQ(0, 0, 0)), trMs(700));
       await trSay('Wendell', 'Here you are. Mind your toes.', 'happy');
-      await G.walkPath([[2.42, 3.33]]); G.faceToward(2.42, 4);
+      await trWalk(G, [[2.42, 3.33]]); G.faceToward(2.42, 4);
       holdOn(G, 1, TREE.stand, [-.15, 0, .012], { lean: .25 }); holdOn(G, -1, TREE.stand, [.15, 0, .012], { lean: .25 }); await handsReady(TREE.stand); letGoAll(W);
       await carryTo(TREE.stand, G, .3, .42, {}, 500);
       trCam(...TR_SHOTS.stand);
-      const ga = atS(-1.75, .42); await G.walkPath([[ga[0] - .1, ga[1] - .25], ga]); faceS(G); await sleep(trMs(300)); uncarry(TREE.stand);
+      const ga = atS(-1.75, .42); await trWalk(G, [[ga[0] - .1, ga[1] - .25], ga]); faceS(G); await sleep(trMs(300)); uncarry(TREE.stand);
       await tweenTo(TREE.stand, trP([...S, .07], trQ(0, 0, G.heading)), trMs(800)); await tweenTo(TREE.stand, trP([...S, 0], trQ(0, 0, G.heading)), trMs(400), null, true); SFX.click();
       TREE.g.rotation.z = G.heading; TREE.g.attach(TREE.stand);
       await trSay('Gus', 'It\'s flat. Is it broken?', 'worried');
@@ -10814,25 +10841,27 @@ async function treeSkit() {
       letGoAll(G); holdOn(G, -1, TREE.stand.userData.fold, [-.21, 0, .012], { lean: .9 }); await handsReady(TREE.stand.userData.fold); SFX.creak();
       await tween(trMs(1200), e => standFold(TREE.stand, e)); letGoAll(G); SFX.click();
       await trSay('Gus', 'An X! X marks the spot!', 'excited');
-      await G.walkPath([TRK.gus()]); faceS(G);
+      await trWalk(G, [TRK.gus()]); faceS(G);
       await tmCheck();
       // THE POLE: the bottom half into the socket (a quarter turn to seat it), then the top half into its brass sleeve
       const poleUp = async (pole, hz, carryZ) => {
-        await W.walkPath([TR_BOXSTAND]); W.faceToward(TREE.box[0], 5);
-        holdOn(W, -1, pole, [0, 0, hz], { lean: .5 }); await handsReady(pole);
+        await trWalk(W, [TR_BOXSTAND]); W.faceToward(TREE.box[0], 5);
+        holdOn(W, -1, pole, [0, 0, hz], { lean: .4 }); await handsReady(pole);
         const at = (q, pt) => { const o = V(0, 0, hz).applyQuaternion(q); return trP(pt.clone().sub(o), q); };
-        await tweenTo(pole, at(trQ(0, Math.PI / 2, 0, 'XYZ'), V(TREE.box[0] + .05, 4.1, 1.0)), trMs(600));
-        await tweenTo(pole, at(new THREE.Quaternion(), V(TREE.box[0] + .05, 4.0, .76)), trMs(700));
-        await carryTo(pole, W, .27, carryZ, { left: -.15 }, 500);
+        await tweenTo(pole, at(trQ(0, Math.PI / 2, 0, 'XYZ'), V(TREE.box[0] + .05, 4.12, 1.0)), trMs(600));     // up out of the box, still lying down
+        await trWalk(W, [[TREE.box[0], 3.66]]); W.faceToward(TREE.box[0], 5);                              // a step back from the counter, to have room
+        holdOn(W, -1, pole, [0, 0, hz], { lean: .2 });
+        await tweenTo(pole, at(new THREE.Quaternion(), V(TREE.box[0] + .08, 3.97, .74)), trMs(700));        // stood up on end in front of him
+        await carryTo(pole, W, .3, carryZ, { left: -.16 }, 500);
         trCam(...TR_SHOTS.tree);
-        await W.walkPath([TRK.wen()]); faceS(W); await sleep(trMs(300)); uncarry(pole);
+        await trWalk(W, [TRK.wen()]); faceS(W); await sleep(trMs(300)); uncarry(pole);
       };
-      await poleUp(TREE.poleA, .45, .3);
+      await poleUp(TREE.poleA, .45, .16);
       await tweenTo(TREE.poleA, treeToFlat({ p: V(0, 0, .1), q: trQ(0, 0, -Math.PI / 2) }), trMs(800));
       await trSay('Wendell', 'The bottom half goes in the middle. Push down, and a little quarter turn, so it sits snug.', 'thinking');
       await tweenTo(TREE.poleA, treeToFlat({ p: V(0, 0, TR_SEAT), q: trQ(0, 0, 0) }), trMs(1000), null, true); SFX.click(); TREE.g.attach(TREE.poleA); letGo(W, -1);
       await trSay('Gus', 'Snug as a bug!', 'happy'); await tmCheck();
-      await poleUp(TREE.poleB, .25, .45);
+      await poleUp(TREE.poleB, .25, .26);
       holdOn(G, 1, TREE.g, [0, 0, .55], { lean: .85 }); await handsReady(TREE.g);
       await trSay('Gus', 'I\'ll hold the bottom steady!', 'excited');
       await tweenTo(TREE.poleB, treeToFlat({ p: V(0, 0, TR_JOIN + .08), q: trQ(0, 0, 0) }), trMs(800));
@@ -10847,16 +10876,17 @@ async function treeSkit() {
         await tmCheck();
         trCam(...TR_SHOTS.wide);
         const B = await trFetchPiles(W, [ri]);
-        await W.walkPath([TRK.wen()]); faceS(W); await sleep(trMs(250));
+        await trWalk(W, [TRK.wen()]); faceS(W); await sleep(trMs(250));
         trCam(...TR_SHOTS.treeLow);
         const talk = trTalk(ri);
         for (const br of TREE.branches.filter(b => b.userData.ri === ri)) {
           await tmCheck(); faceS(W); faceS(G);
           const k = br.userData.k, T = trTurnFor(ri, k, G);
           await trTurn(W, -1, .8, T.r1, .3);
-          await trPluck(W, -1, br, .3);
+          await trPluck(W, -1, br, .2);
+          { const P = carryPose(W, .4, .95, { q: qDir(.2, 0, 1) }); await tweenTo(br, P, trMs(400)); }      // (up in front of him first, standing on end)
           await tweenTo(br, trP([...atS(-2.25, .47), .66], qDir(-.6, .1, .8)), trMs(550));         // across the front, stem first
-          holdOn(G, 1, br, [.07, 0, 0], { lean: ri === 0 ? .95 : .75 }); await handsReady(br); letGo(W, -1);
+          holdOn(G, 1, br, [.07, 0, 0], { lean: ri === 0 ? .95 : .35 }); await handsReady(br); letGo(W, -1);
           await trInsert(G, 1, br, ri, k);
         }
         uncarry(B); letGo(W, 1); TREE.g0.remove(B);
@@ -10866,61 +10896,45 @@ async function treeSkit() {
         if (ri === 0) await trSay('Gus', 'Fluff, fluff, fluff. It\'s like doing its hair!', 'silly');
         await fl;
       }
-      // YELLOW, the middle row: Wendell puts these in himself, turning the tree as he goes; Gus passes them to him
+      // YELLOW, the middle row: Wendell does these himself, from the bundle in his left hand: a turn of the tree, a
+      // branch drawn from the bundle, and in it goes. Gus watches from beside him (and fluffs after)
       await tmCheck(); trCam(...TR_SHOTS.wide);
-      const gusHelp = G.walkPath([TRK.help]).then(() => G.faceToward(TRK.help[0] + .2, TRK.help[1] + .5));
+      const gusHelp = trWalk(G, [TRK.help]).then(() => G.faceToward(TRK.help[0] + .2, TRK.help[1] + .5));
       const BY = await trFetchPiles(W, [2]); await gusHelp;
-      await W.walkPath([TRK.handoff]); W.faceToward(TRK.handoff[0] + 1, TRK.handoff[1]); await sleep(trMs(200));
-      uncarry(BY); holdOn(G, -1, BY, [.03, 0, 0], { lean: .3 }); await handsReady(BY); letGo(W, 1); await carryTo(BY, G, TR_GB.fwd, TR_GB.z, TR_GB.opt, 600);
-      await trSay('Gus', 'I\'ll be the branch-passer!', 'excited');
-      await W.walkPath([TRK.wen()]); faceS(W); trCam(...TR_SHOTS.treeMid);
+      await trSay('Gus', 'You do the middle ones, Wendell. I\'ll watch for gaps!', 'excited');
+      await trWalk(W, [TRK.wen()]); faceS(W); trCam(...TR_SHOTS.treeMid);
       const talk2 = trTalk(2);
-      for (const br of TREE.branches.filter(b => b.userData.ri === 2)) {
-        await tmCheck(); faceS(W); G.faceToward(TRK.help[0] + .2, TRK.help[1] + .5);
-        const k = br.userData.k, T = trTurnFor(2, k, W);
-        await trTurn(W, -1, .8, T.r1, .3);
-        await trPluck(G, 1, br, .2);
-        await tweenTo(br, trP([TRK.help[0] + .15, TRK.help[1] + .23, .85], qDir(-.3, -.4, .85)), trMs(500));
-        holdOn(W, -1, br, [.05, 0, 0], { lean: .35 }); await handsReady(br); letGo(G, 1);
-        await trInsert(W, -1, br, 2, k);
-      }
-      uncarry(BY); letGo(G, -1); TREE.g0.remove(BY);
+      await wenRow(2, .8, .3);
+      uncarry(BY); letGo(W, 1); TREE.g0.remove(BY);
       await talk2;
       await trFluffRow(2, [[W, -1], [G, 1]]);
     }
     if (!at || at === 'assemble' || at === 'rows' || at === 'top') {
-      // THE TOP ROWS (red, white) and the spike: Gus fetches his footstool from the kitchen; Wendell climbs up, and Gus
-      // hands each branch up to him
+      // THE TOP ROWS (red, white) and the spike: Gus fetches his footstool from the kitchen; Wendell climbs up with the
+      // last bundle, and Gus holds the footstool steady for him
       await tmCheck(); trCam(...TR_SHOTS.wide);
       await trLines([['Wendell', 'Now the top. I\'m not quite tall enough for the top.', 'thinking'], ['Gus', 'My footstool! I\'ll get it!', 'excited']]);
       let BT;
       await Promise.all([(async () => { BT = await trFetchPiles(W, [3, 4]);
         // the spike from the box, into his cardigan pocket for later
-        await W.walkPath([TR_BOXSTAND]); W.faceToward(TREE.box[0], 5); holdOn(W, -1, TREE.spike, [0, 0, .03], { lean: .5 }); await handsReady(TREE.spike);
-        await tweenTo(TREE.spike, trP([TREE.box[0] + .2, 4.05, 1.0], trQ(0, 0, 0)), trMs(500)); await tweenTo(TREE.spike, carryPose(W, .12, .78, { left: -.12 }), trMs(500)); TREE.spike.visible = false; letGo(W, -1); })(),
-        trStoolFetch(G)]);
-      await G.walkPath([TRK.help]); G.faceToward(TRK.help[0] + .2, TRK.help[1] + .5);
-      await W.walkPath([TRK.handoff]); W.faceToward(TRK.handoff[0] + 1, TRK.handoff[1]); await sleep(trMs(200)); uncarry(BT);
-      holdOn(G, -1, BT, [.03, 0, 0], { lean: .3 }); await handsReady(BT); letGo(W, 1); await carryTo(BT, G, TR_GB.fwd, TR_GB.z, TR_GB.opt, 600);
+        await trWalk(W, [TR_BOXSTAND]); W.faceToward(TREE.box[0], 5); holdOn(W, -1, TREE.spike, [0, 0, .03], { lean: .5 }); await handsReady(TREE.spike);
+        await tweenTo(TREE.spike, trP([TREE.box[0] + .2, 4.05, 1.0], trQ(0, 0, 0)), trMs(500)); await tweenTo(TREE.spike, carryPose(W, .12, .78, { left: -.12 }), trMs(500)); TREE.spike.visible = false; letGo(W, -1);
+        await trWalk(W, [[3.62, 3.3]]); faceS(W); })(),          // (out of Gus's way while he sets the footstool)
+        trStoolFetch(G).then(() => trWalk(G, [TRK.help]))]);
       await tmCheck();
       await wenUp(W);
+      // Gus steadies the footstool (both hands on its side)
+      { const st = trStool(), spot = [stoolPt(.02)[0] - .02, stoolPt(0)[1] - .5]; await trWalk(G, [spot]); G.faceToward(stoolPt(.02)[0], stoolPt(0)[1]);
+        holdOn(G, 1, st, [.19, -.1, .28], { lean: .5 }); holdOn(G, -1, st, [.19, .12, .28], { lean: .5 }); }
       trCam(...TR_SHOTS.treeHigh);
-      await trSay('Wendell', 'Up I go. Hand them up one at a time, please.', 'happy');
+      await trLines([['Wendell', 'Up I go. Hold it steady for me?', 'happy'], ['Gus', 'Steady as a rock!', 'proud']]);
       for (const ri of [3, 4]) {
         const talk = trTalk(ri);
-        for (const br of TREE.branches.filter(b => b.userData.ri === ri)) {
-          W.faceToward(TREE.spot[0], stoolPt(0)[1]); G.faceToward(TRK.help[0] + .2, TRK.help[1] + .5);
-          const k = br.userData.k, T = trTurnFor(ri, k, W);
-          await trTurn(W, 1, 1.06, T.r1, .45);
-          await trPluck(G, 1, br, .2);
-          await tweenTo(br, trP([TRK.help[0] + .17, TRK.help[1] + .25, 1.0], qDir(-.3, -.4, .9)), trMs(550));        // up to Wendell, stem first
-          holdOn(W, -1, br, [.05, 0, 0], { lean: .45 }); await handsReady(br); letGo(G, 1);
-          await trInsert(W, -1, br, ri, k);
-        }
+        await wenRow(ri, 1.06, .4);
         await talk;
         await trFluffRow(ri, [[W, -1]]);
       }
-      uncarry(BT); letGo(G, -1); TREE.g0.remove(BT);
+      uncarry(BT); letGo(W, 1); TREE.g0.remove(BT);
       // the spike, last of all
       await trSay('Wendell', 'And last of all, the spike on top. I kept it in my pocket.', 'happy');
       poseIn(TREE.spike, carryPose(W, .14, .38, { left: -.12, rel: true })); TREE.spike.visible = true; holdOn(W, -1, TREE.spike, [0, 0, .03], { lean: .5 }); await handsReady(TREE.spike);
@@ -10928,12 +10942,12 @@ async function treeSkit() {
       await tweenTo(TREE.spike, treeToFlat({ p: V(0, 0, TR_TOP), q: trQ(0, 0, 0) }), trMs(500), null, true); SFX.click(); TREE.g.attach(TREE.spike); letGo(W, -1);
       await trLines([['Gus', 'Done!', 'excited'], ['Wendell', 'Done. Let me turn its good side to the room.', 'happy']]);
       await trTurn(W, 1, 1.06, trTurnTo([0, 1, 2, 3].map(i => TR_ROT + i * Math.PI / 2)), .45);
-      await wenDown(W);
+      letGoAll(G); await wenDown(W);
     }
     // the reveal
     trCam(...TR_SHOTS.tree);
     await trSay('Wendell', 'Let\'s step back and look.', 'happy');
-    await Promise.all([W.walkPath([[3.08, 3.42]]), G.walkPath([[3.5, 3.0]])]);
+    await Promise.all([trWalk(W, [[3.08, 3.42]]), trWalk(G, [[3.5, 3.0]])]);
     faceS(W); faceS(G); W.look = V(S[0], S[1], 1.1); G.look = V(S[0], S[1], 1.0);
     await sleep(trMs(1200));
     await trLines([['Gus', 'Wendell... it\'s beautiful.', 'happy'], ['Wendell', 'It\'s a bit gappy. You can see the pole, in places.', 'thinking'], ['Gus', 'That\'s how you know we made it ourselves!', 'proud'], ['Wendell', 'Quite right.', 'happy'],
@@ -10949,7 +10963,7 @@ async function treeSkit() {
     await Promise.all([(async () => { await boxClose(W); await boxAway(W); })(), trStoolBack(G)]);
     // the record off and put away; back to the couch
     const away = tmFinish();
-    await G.walkPath([[3.0, 3.3]]); await trSay('Gus', 'That was a nice record, Wendell.', 'happy'); await away;
+    await trWalk(G, [[3.0, 3.3]]); await trSay('Gus', 'That was a nice record, Wendell.', 'happy'); await away;
     await trSay('Wendell', 'Back on the shelf until next year\'s tree.', 'happy');
     await couchSit(); trCam(...TR_SHOTS.couch);
     await trLines([['Gus', 'Look at it, Wendell. Our tree.', 'happy'], ['Wendell', 'Our tree. Merry almost-Christmas, Gus.', 'happy']]);
@@ -10968,18 +10982,18 @@ async function treeSkit() {
 async function giftUnderTree() {
   const W = WEN, G = GUS, gift = TREE.gift;
   await trLines([['Gus', 'Wendell, can you close your eyes for a minute? And turn around. No peeking!', 'excited'], ['Wendell', 'Eyes closed. No peeking.', 'happy']]);
-  await W.walkPath([[3.05, 2.55]]); W.faceToward(1.5, 2.6); await sleep(trMs(500)); W.emotion = 'sleepy';
+  await trWalk(W, [[3.05, 2.55]]); W.faceToward(1.5, 2.6); await sleep(trMs(500)); W.emotion = 'sleepy';
   const hd = () => W.headWorld(), fw = () => V(Math.sin(W.heading), -Math.cos(W.heading), 0);
   const covering = setInterval(() => { const h = hd().add(fw().multiplyScalar(.13)); h.z += .02; const lw = V(Math.cos(W.heading), Math.sin(W.heading), 0);
     W.reach = { side: 1, on: true, grip: .1, target: root.localToWorld(h.clone().addScaledVector(lw, .05)), lean: 0 }; W.reach2 = { side: -1, on: true, grip: .1, target: root.localToWorld(h.clone().addScaledVector(lw, -.05)), lean: 0 }; }, 100);
   try {
     SHOW.camLock = false;
-    await goTo(G, 'bBedDoor'); await G.walkPath([[6.2, 2.35]]); G.faceToward(6.5, 2.75); await sleep(trMs(700));
-    giftShow(true); carry(gift, G, .26, .5, { q: GIFT_Q }); treeTick(0); twoHands(G, gift, .15, 0, 0); SFX.crunch();
-    await G.walkPath([[4.9, 3.12], [4.15, 3.12]]); trCam(...TR_SHOTS.gift);
-    await G.walkPath([TR_GIFTSTAND()]); G.faceToward(...giftPose().p.toArray().slice(0, 2)); await sleep(trMs(300));
+    await goTo(G, 'bBedDoor'); await trWalk(G, [[6.2, 2.35]]); G.faceToward(6.5, 2.75); await sleep(trMs(700));
+    giftShow(true); carry(gift, G, .37, .5, { q: GIFT_Q }); treeTick(0); twoHands(G, gift, .15, 0, 0); SFX.crunch();
+    await trWalk(G, [[4.9, 3.12], [4.15, 3.12]]); trCam(...TR_SHOTS.gift);
+    await trWalk(G, [TR_GIFTSTAND()]); G.faceToward(...giftPose().p.toArray().slice(0, 2)); await sleep(trMs(300));
     uncarry(gift); { const P = giftPose(); await tweenTo(gift, trP(P.p.clone().add(V(0, 0, .08)), P.q), trMs(800)); await tweenTo(gift, P, trMs(400), null, true); } letGoAll(G); SFX.click();
-    await G.walkPath([atS(-1.3, .95)]);
+    await trWalk(G, [atS(-1.3, .95)]);
   } finally { clearInterval(covering); W.reach && (W.reach.on = false); W.reach2 && (W.reach2.on = false); W.emotion = 'happy'; }
   await trSay('Gus', 'Okay! You can look!', 'excited');
   W.faceToward(...TREE.spot); W.look = giftPose().p; await sleep(trMs(600));
@@ -11004,17 +11018,17 @@ async function xmasGiftSkit() {
     await trLines([['Gus', 'Wendell! Wendell! It\'s Christmas morning!', 'excited'], ['Wendell', 'Merry Christmas, Gus.', 'happy'], ['Gus', 'Merry Christmas! Wait right there. Don\'t move!', 'excited']]);
     // Gus fetches his present from under the tree
     G.stand(); trCam(...TR_SHOTS.gift);
-    await G.walkPath([TR_GIFTSTAND()]); G.faceToward(...giftPose().p.toArray().slice(0, 2)); await sleep(trMs(300));
+    await trWalk(G, [TR_GIFTSTAND()]); G.faceToward(...giftPose().p.toArray().slice(0, 2)); await sleep(trMs(300));
     twoHands(G, gift, .15, 0, 0, { lean: 1 }); await handsReady(gift); SFX.crunch();
-    await carryTo(gift, G, .28, .5, { q: GIFT_Q }, 900);
-    await G.walkPath([[2.1, 2.55]]); G.faceToward(1.62, 1.6);
+    await carryTo(gift, G, .37, .5, { q: GIFT_Q }, 900);
+    await trWalk(G, [[2.1, 2.55]]); G.faceToward(1.62, 1.6);
     couchCam(); uncarry(gift);
     await tweenTo(gift, trP([1.95, 1.75, .78], trQ(0, 0, Math.PI / 2).multiply(GIFT_Q_ME)), trMs(900));
     await trSay('Gus', 'Merry Christmas, Wendell. From me.', 'happy');
     twoHands(W, gift, .15, .02, 0); await handsReady(gift); letGoAll(G);
     await tweenTo(gift, carryPose(W, .3, .78, { q: GIFT_Q_ME }), trMs(800));
     // Gus sits back down beside him to watch
-    await G.walkPath([[2.05, 2.4]]); G.faceToward(3, 2.4); await sleep(300); G.sit(1.62, 2.4, Math.PI / 2, .55); G.look = gift.position.clone(); W.look = gift.position.clone();
+    await trWalk(G, [[2.05, 2.4]]); G.faceToward(3, 2.4); await sleep(300); G.sit(1.62, 2.4, Math.PI / 2, .55); G.look = gift.position.clone(); W.look = gift.position.clone();
     await trLines([['Wendell', 'Thank you, Gus. Look at this paper. Little teacups!', 'happy'], ['Gus', 'I picked it specially! Open it! Open it!', 'excited']]);
     // the album inside, where the paper was
     gift.updateMatrixWorld(true); const gp = COLL.props.worldToLocal(gift.getWorldPosition(V())), gq = gift.getWorldQuaternion(new THREE.Quaternion());
@@ -11080,7 +11094,7 @@ async function treePackSkit() {
       // the spike and the top two rows, from the footstool: Wendell pulls each branch straight out along its hole and
       // hands it down; Gus gathers them in a bundle
       trCam(...TR_SHOTS.treeHigh);
-      await G.walkPath([TRK.help]); G.faceToward(TRK.help[0] + .2, TRK.help[1] + .5);
+      await trWalk(G, [TRK.help]); G.faceToward(TRK.help[0] + .2, TRK.help[1] + .5);
       await wenUp(W);
       await trSay('Wendell', 'Everything comes out in the opposite order. The spike first.', 'thinking');
       holdOn(W, -1, TREE.spike, [0, 0, .03], { lean: .5 }); await handsReady(TREE.spike); TREE.g0.attach(TREE.spike);
@@ -11106,7 +11120,7 @@ async function treePackSkit() {
         for (const br of TREE.branches.filter(b => b.userData.ri === ri)) {
           const T = trTurnFor(ri, br.userData.k, W); await trTurn(W, 1, 1.06, T.r1, .45);
           await pullOut(W, -1, br, ri, .45);
-          await tweenTo(br, trP([TRK.help[0] + .17, TRK.help[1] + .25, 1.0], qDir(-.3, -.4, .9)), trMs(550));       // down to Gus
+          await tweenTo(br, trP([TRK.help[0] + .2, TRK.help[1] + .28, 1.0], qDir(-.5, .1, .85)), trMs(550));       // down to Gus
           holdOn(G, 1, br, [.06, 0, 0], { lean: .2 }); await handsReady(br); letGo(W, -1);
           await intoBundle(G, 1, br, BT);
         }
@@ -11114,15 +11128,15 @@ async function treePackSkit() {
       }
       await wenDown(W);
       // Wendell takes the bundle (to put in the box); Gus takes his footstool back to the kitchen
-      await W.walkPath([TRK.handoff]); W.faceToward(TRK.handoff[0] + 1, TRK.handoff[1]); await sleep(trMs(200));
+      await trWalk(W, [TRK.handoff]); W.faceToward(TRK.handoff[0] + 1, TRK.handoff[1]); await sleep(trMs(200));
       uncarry(BT); holdOn(W, 1, BT, [.015, 0, 0], { lean: .3 }); await handsReady(BT); letGo(G, -1); await carryTo(BT, W, TR_WB.fwd, TR_WB.z, TR_WB.opt, 600);
       const stoolGone = trStoolBack(G);
       trCam(...TR_SHOTS.wide);
-      await W.walkPath([TR_BOXSTAND]); W.faceToward(TR_BOXSTAND[0], 5); uncarry(BT); await trIntoBox(W, 1, BT, lay(BT));
-      const gusBox = async B => { await G.walkPath([TR_GUSBOX]); G.faceToward(TR_GUSBOX[0], 5); await sleep(trMs(200)); uncarry(B); await trIntoBox(G, -1, B, lay(B, 'gus')); };
-      await stoolGone; const gusGo = G.walkPath([TRK.help]).then(() => G.faceToward(...S));
+      await trWalk(W, [TR_BOXSTAND]); W.faceToward(TR_BOXSTAND[0], 5); uncarry(BT); await trIntoBox(W, 1, BT, lay(BT));
+      const gusBox = async B => { await trWalk(G, [TR_GUSBOX]); G.faceToward(TR_GUSBOX[0], 5); await sleep(trMs(200)); uncarry(B); await trIntoBox(G, -1, B, lay(B, 'gus')); };
+      await stoolGone; const gusGo = trWalk(G, [TRK.help]).then(() => G.faceToward(...S));
       trCam(...TR_SHOTS.treeMid);
-      await W.walkPath([TRK.wen()]); faceS(W);
+      await trWalk(W, [TRK.wen()]); faceS(W);
       const BY = new THREE.Group(); TREE.g0.add(BY); poseIn(BY, carryPose(W, TR_WB.fwd, TR_WB.z, TR_WB.opt)); carry(BY, W, TR_WB.fwd, TR_WB.z, TR_WB.opt); holdOn(W, 1, BY, [.015, 0, 0], { lean: .2 });
       { const talk = (async () => { for (const L of PACK_TALK[2]) await trSay(...L); })();
         for (const br of TREE.branches.filter(b => b.userData.ri === 2)) {
@@ -11131,10 +11145,10 @@ async function treePackSkit() {
         }
         await talk; }
       await gusGo;
-      await W.walkPath([TR_BOXSTAND]); W.faceToward(TR_BOXSTAND[0], 5); uncarry(BY); await trIntoBox(W, 1, BY, lay(BY));
+      await trWalk(W, [TR_BOXSTAND]); W.faceToward(TR_BOXSTAND[0], 5); uncarry(BY); await trIntoBox(W, 1, BY, lay(BY));
       // the bottom rows: Gus pulls them out (and bundles them), Wendell turns the tree for him
       for (const ri of [1, 0]) {
-        await Promise.all([W.walkPath([TRK.wen()]).then(() => faceS(W)), G.walkPath([TRK.gus()]).then(() => faceS(G))]);
+        await Promise.all([trWalk(W, [TRK.wen()]).then(() => faceS(W)), trWalk(G, [TRK.gus()]).then(() => faceS(G))]);
         trCam(...TR_SHOTS.treeLow);
         const B = new THREE.Group(); TREE.g0.add(B); poseIn(B, carryPose(G, TR_GB.fwd, TR_GB.z, TR_GB.opt)); carry(B, G, TR_GB.fwd, TR_GB.z, TR_GB.opt); holdOn(G, -1, B, [.015, 0, 0], { lean: .2 });
         const talk = (async () => { for (const L of PACK_TALK[4 - ri]) await trSay(...L); })();
@@ -11153,21 +11167,21 @@ async function treePackSkit() {
     }
     // the top half of the pole (Gus holds the bottom steady), then the bottom half, a quarter turn back
     trCam(...TR_SHOTS.tree);
-    await Promise.all([W.walkPath([TRK.wen()]).then(() => faceS(W)), G.walkPath([TRK.gus()]).then(() => faceS(G))]);
+    await Promise.all([trWalk(W, [TRK.wen()]).then(() => faceS(W)), trWalk(G, [TRK.gus()]).then(() => faceS(G))]);
     await trSay('Wendell', 'Now the top half of the pole, out of its sleeve.', 'thinking');
     holdOn(G, 1, TREE.g, [0, 0, .55], { lean: .85 });
     holdOn(W, -1, TREE.poleB, [0, 0, .25], { lean: .3 }); await handsReady(TREE.poleB); TREE.g0.attach(TREE.poleB);
     await tweenTo(TREE.poleB, treeToFlat({ p: V(0, 0, TR_JOIN + .09), q: trQ(0, 0, 0) }), trMs(700)); letGo(G, 1);
     const toBox = async (pole, hz, carryZ) => {
       await carryTo(pole, W, .27, carryZ, { left: -.15 }, 500); trCam(...TR_SHOTS.counter);
-      await W.walkPath([TR_BOXSTAND]); W.faceToward(TR_BOXSTAND[0], 5); uncarry(pole);
+      await trWalk(W, [TR_BOXSTAND]); W.faceToward(TR_BOXSTAND[0], 5); uncarry(pole);
       const at = (q, pt) => { const o = V(0, 0, hz).applyQuaternion(q); return trP(pt.clone().sub(o), q); };
       await tweenTo(pole, at(new THREE.Quaternion(), V(TREE.box[0] + .05, 4.0, .76)), trMs(500));
       await tweenTo(pole, at(trQ(0, Math.PI / 2, 0, 'XYZ'), V(TREE.box[0] + .05, 4.1, 1.0)), trMs(700));
       await tweenTo(pole, lay(pole, 'pole'), trMs(700), null, true); letGo(W, -1); SFX.click();
     };
     await toBox(TREE.poleB, .25, .45);
-    trCam(...TR_SHOTS.tree); await W.walkPath([TRK.wen()]); faceS(W);
+    trCam(...TR_SHOTS.tree); await trWalk(W, [TRK.wen()]); faceS(W);
     await trSay('Wendell', 'A quarter turn back, and the bottom half lifts out.', 'thinking');
     holdOn(W, -1, TREE.poleA, [0, 0, .45], { lean: .3 }); await handsReady(TREE.poleA); TREE.g0.attach(TREE.poleA);
     await tweenTo(TREE.poleA, treeToFlat({ p: V(0, 0, .1), q: trQ(0, 0, -Math.PI / 2) }), trMs(900));
@@ -11176,15 +11190,15 @@ async function treePackSkit() {
     poseIn(TREE.spike, carryPose(W, .14, .78, { left: -.12 })); TREE.spike.visible = true; holdOn(W, -1, TREE.spike, [0, 0, .03], { lean: .4 }); await trIntoBox(W, -1, TREE.spike, boxToFlat({ p: V(.3, .1, .03 + layer * .022), q: trQ(0, Math.PI / 2, 0, 'XYZ') }));
     // the stand: Gus folds it and brings it over
     trCam(...TR_SHOTS.stand);
-    const ga = atS(-1.75, .42); await G.walkPath([ga]); faceS(G); TREE.g0.attach(TREE.stand);
+    const ga = atS(-1.75, .42); await trWalk(G, [ga]); faceS(G); TREE.g0.attach(TREE.stand);
     await trSay('Gus', 'I\'ll fold the stand. Swing the bar round... flat!', 'happy');
     holdOn(G, -1, TREE.stand.userData.fold, [-.21, 0, .012], { lean: .9 }); await handsReady(TREE.stand.userData.fold); SFX.creak();
     await tween(trMs(1100), e => standFold(TREE.stand, 1 - e)); letGoAll(G);
     const sx = (() => { TREE.stand.updateMatrixWorld(true); const a = root.worldToLocal(TREE.stand.localToWorld(V(.15, 0, 0))); return sideOf(G, a.x, a.y); })();
     twoHands(G, TREE.stand, .15, 0, .012, { lean: .9 }); await handsReady(TREE.stand);
     await carryTo(TREE.stand, G, .3, .42, { yaw: sx === 1 ? 0 : Math.PI }, 700);
-    trCam(...TR_SHOTS.counter); await G.walkPath([TR_GUSBOX]); G.faceToward(TR_GUSBOX[0] - .3, 5); uncarry(TREE.stand);
-    await W.walkPath([[2.36, 3.88]]); W.faceToward(2.6, 4.2);
+    trCam(...TR_SHOTS.counter); await trWalk(G, [TR_GUSBOX]); G.faceToward(TR_GUSBOX[0] - .3, 5); uncarry(TREE.stand);
+    await trWalk(W, [[2.36, 3.88]]); W.faceToward(2.6, 4.2);
     await tweenTo(TREE.stand, trP([2.58, 4.05, .72], trQ(0, 0, 0)), trMs(600));
     holdOn(W, 1, TREE.stand, [-.2, 0, .012], { lean: .3 }); holdOn(W, -1, TREE.stand, [.2, 0, .012], { lean: .3 }); await handsReady(TREE.stand); letGoAll(G);
     await trSay('Gus', 'Here you go!', 'happy');
@@ -14797,6 +14811,105 @@ function vcrUI() {
   }
   vcrShow(); vcrTidy();
 }
+// ============================================================================
+// THE CLIP GUARD (clips.js): things that are held or being moved don't pass through people, and people don't pass
+// through each other.
+// Every frame, after the arms are solved: each prop in someone's hands (or being carried, or being moved) is checked, as
+// its own box, against both puppets' heads, bodies and hips. If it has gone into one, it's eased back out for that frame
+// (the same way held things are kept against the fingers: nothing creeps). Bigger problems are written down:
+//   CLIPS.log ........ prop into a body, prop into the furniture, puppet into puppet (with what was being said)
+//   Settings > Bump check shows them with the furniture bumps, as red puffs and lines in the list.
+// ============================================================================
+const CLIPS = { log: [], seen: new Map(), t: 0, on: true };
+const _cv = new THREE.Vector3(), _cw = new THREE.Vector3();
+// a puppet as a few balls: head, chest, hips (in the flat's frame)
+function clipBalls(p) {
+  const s = p.s, out = [], at = (o, local, r, part) => { o.updateMatrixWorld(true); const v = root.worldToLocal(o.localToWorld(_cv.set(...local))); out.push({ c: v.clone(), r, part, p }); };
+  const hs = s.headScale || [1, 1, 1];
+  at(p.head, [0, 0, s.headR * .3], s.headR * Math.min(hs[0], hs[1]) * .92, 'head');
+  at(p.torso, [0, 0, s.torso * .62], s.torsoR * .92, 'chest');
+  at(p.torso, [0, 0, s.torso * .22], s.torsoR * .95, 'hips');
+  return out;
+}
+// a prop's own box (in its own frame), worked out once (and again if it changes, like a bundle growing)
+function clipLocalBox(o) {
+  const n = o.children.length; if (o.userData.clipBox && o.userData.clipN === n) return o.userData.clipBox;
+  o.updateMatrixWorld(true); const inv = new THREE.Matrix4().copy(o.matrixWorld).invert(), B = new THREE.Box3(), tmp = new THREE.Box3();
+  o.traverse(m => { if (!m.isMesh || !m.geometry) return; if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); tmp.copy(m.geometry.boundingBox).applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld)); B.union(tmp); });
+  o.userData.clipBox = B.isEmpty() ? null : B; o.userData.clipN = n; return o.userData.clipBox;
+}
+// the props in play right now: in someone's hands, carried along, or moving on their own
+function clipProps() {
+  const S = new Set();
+  for (const h of REC.hands) S.add(h.o);
+  for (const t of REC.tweens) S.add(t.o);
+  if (typeof TREE !== 'undefined') for (const F of TREE.follow) S.add(F.o);
+  for (const o of [...S]) if (!o || !o.visible || o.userData.noClip || (typeof TREE !== 'undefined' && o === TREE.g)) S.delete(o);
+  return [...S];
+}
+// how far a ball has gone into a box (its own frame; scale counted), and which way is out (in the flat's frame)
+function clipBallBox(ball, o, B) {
+  o.updateMatrixWorld(true); const wc = root.localToWorld(_cw.copy(ball.c)), lc = o.worldToLocal(wc.clone());
+  const sc = o.getWorldScale(V()).x / root.getWorldScale(V()).x, r = ball.r / Math.max(.05, sc);
+  const q = lc.clone().clamp(B.min, B.max), d = lc.distanceTo(q);
+  if (d >= r) return null;
+  let out;
+  if (d > 1e-5) out = lc.clone().sub(q).normalize();
+  else { const dx = Math.min(lc.x - B.min.x, B.max.x - lc.x), dy = Math.min(lc.y - B.min.y, B.max.y - lc.y), dz = Math.min(lc.z - B.min.z, B.max.z - lc.z), m = Math.min(dx, dy, dz);
+    out = m === dx ? V(lc.x - B.min.x < B.max.x - lc.x ? -1 : 1, 0, 0) : m === dy ? V(0, lc.y - B.min.y < B.max.y - lc.y ? -1 : 1, 0) : V(0, 0, lc.z - B.min.z < B.max.z - lc.z ? -1 : 1); }
+  const depth = (r - d) * sc;
+  // the way out, for the ball: turned into the flat's frame
+  const w0 = root.worldToLocal(o.localToWorld(V())), w1 = root.worldToLocal(o.localToWorld(out.clone()));
+  return { depth, dir: w1.sub(w0).normalize() };
+}
+function clipNote(kind, a, b, cm, at) {
+  const key = kind + a + b, now = performance.now(); if (now - (CLIPS.seen.get(key) || -1e9) < 3000) return; CLIPS.seen.set(key, now);
+  const L = SHOW.lastLine, e = { t: Date.now(), kind, a, b, cm: Math.round(cm * 100), at: at ? at.toArray().map(v => +v.toFixed(2)) : null,
+    line: L && SHOW.inLine ? `${L.who}: ${String(L.say).slice(0, 70)}` : '', scene: (SHOW.story && SHOW.story.title) || '' };
+  CLIPS.log.push(e); if (CLIPS.log.length > 300) CLIPS.log.shift();
+  if (store.get('bumpOn', 'off') === 'on' && typeof BUMP !== 'undefined') {
+    BUMP.log.push({ t: e.t, who: a, part: `${kind === 'prop' ? 'is into' : kind === 'furniture' ? 'is into the furniture' : 'is into'} ${b}`, cm: e.cm, at: e.at || [0, 0, 0], room: e.at ? roomOf(e.at[0], e.at[1]) : '', walking: false, line: e.line, scene: e.scene });
+    try { localStorage.setItem('wg_bumps', JSON.stringify(BUMP.log)); } catch {} if (typeof bumpShow === 'function') bumpShow();
+  }
+}
+const clipName = o => { let n = o.name; for (let q = o; q && !n; q = q.parent) n = q.name; return (n || 'a thing').replace(/_/g, ' '); };
+function clipGuard(dt) {
+  if (!CLIPS.on || typeof WEN === 'undefined' || !WEN || !GUS) return;
+  const balls = [...clipBalls(WEN), ...clipBalls(GUS)], props = clipProps();
+  // props out of people (eased out for this frame; a big one written down)
+  for (const o of props) {
+    if (!o.parent) continue;
+    // a bundle of things (a group of several pieces) is tested piece by piece: one box round a fan of branches is mostly air
+    const parts = (!o.isMesh && o.children.length > 1) ? o.children.filter(c => c.visible) : [o];
+    const push = V(); let worst = null;
+    for (const part of parts) {
+      const B = clipLocalBox(part); if (!B) continue;
+      for (const ball of balls) {
+        const hit = clipBallBox(ball, part, B); if (!hit || hit.depth < .006) continue;
+        if (Math.abs(push.dot(hit.dir)) < Math.min(hit.depth, .12)) push.addScaledVector(hit.dir, -Math.min(hit.depth, .12));          // (the prop moves the other way from the ball)
+        if (!worst || hit.depth > worst.depth) worst = { depth: hit.depth, ball };
+      }
+    }
+    if (worst) {
+      if (!REC.snapB.has(o)) REC.snapB.set(o, o.position.clone());
+      const wp = o.getWorldPosition(V()), a = o.parent.worldToLocal(wp.clone()), b2 = o.parent.worldToLocal(root.localToWorld(root.worldToLocal(wp.clone()).add(push)));
+      o.position.add(b2.sub(a)); o.updateMatrixWorld(true);
+      if (worst.depth > .03) clipNote('prop', clipName(o), `${worst.ball.p.name}'s ${worst.ball.part}`, worst.depth, worst.ball.c);
+    }
+  }
+  CLIPS.t += dt; if (CLIPS.t < .2) return; CLIPS.t = 0;
+  // props into the furniture (written down only)
+  if (OCC.zlo) for (const o of props) {
+    const B = clipLocalBox(o); if (!B) continue; const T = REC.tweens.find(t => t.o === o); if (T && T.place) continue;
+    o.updateMatrixWorld(true); const c = B.getCenter(V()), h = B.getSize(V()).multiplyScalar(.35);
+    for (const [sx, sy, sz] of [[0, 0, 0], [1, 1, 1], [-1, -1, 1], [1, -1, -1], [-1, 1, -1]]) {
+      const w = root.worldToLocal(o.localToWorld(V(c.x + sx * h.x, c.y + sy * h.y, c.z + sz * h.z)));
+      if (w.z > .05 && bumpHit(w.x, w.y, w.z - .01, w.z + .01)) { clipNote('furniture', clipName(o), 'the furniture', .05, w); break; }
+    }
+  }
+  // the two of them, into each other
+  for (const a of clipBalls(WEN)) for (const b of clipBalls(GUS)) { const d = a.c.distanceTo(b.c), pen = a.r + b.r - d; if (pen > .02) clipNote('people', `Wendell's ${a.part}`, `Gus's ${b.part}`, pen, a.c.clone().lerp(b.c, .5)); }
+}
 
 // ============================================================================
 // THE SHOW — characters, writers' room, guardrails, director
@@ -15872,6 +15985,7 @@ function keepApart() {
     if (ahead(WEN, GUS)) WEN.waitUntil = now + 900; else if (ahead(GUS, WEN)) GUS.waitUntil = now + 900;
     return;
   }
+  if (typeof TREE !== 'undefined' && TREE.busy) return;           // (working together on the tree, they stand where the skit puts them; their walks go round each other)
   const mover = !WEN.move && GUS.move ? WEN : !GUS.move && WEN.move ? GUS : (WEN.arrivedAt || 0) > (GUS.arrivedAt || 0) ? WEN : GUS;
   if (mover.move || now < (mover.asideUntil || 0)) return;
   const o = other(mover), m = mover.pos(), op = o.pos();
@@ -19065,7 +19179,7 @@ function frame() {
   if (FANT.on || REC.busy || WEN.walking || GUS.walking || TALK.active || WEN.ukePlay || GUS.ukePlay || (WEN.reach && WEN.reach.on) || (GUS.reach && GUS.reach.on) || PEN.key || (MUSIC.playing && MUSIC.playing.kind === 'binder') || SHOW.mode !== 'day' || document.hidden) SHOW.lastAct = performance.now();
   try { treeTick(dt); } catch {}
   recPre(dt);
-  WEN.update(dt, t); GUS.update(dt, t); try { bumpCheck(dt); } catch {} keepApart(); keepOutOfSolids(WEN); keepOutOfSolids(GUS); walkCheck(dt); WEN.syncHeld(); GUS.syncHeld(); keepHeldClear(WEN, dt); keepHeldClear(GUS, dt); WEN.fretIK(); GUS.fretIK(); WEN.strumIK(); GUS.strumIK(); WEN.reachIK(); GUS.reachIK(); if (WEN.reachK > .01 || WEN.reach2K > .01) WEN.syncHeld(); if (GUS.reachK > .01 || GUS.reach2K > .01) GUS.syncHeld(); recSnap(); updateWater(dt); updateArt(dt); updateLaptop(dt); updateTalk(dt);   // (a held thing goes where the reaching hand went)
+  WEN.update(dt, t); GUS.update(dt, t); try { bumpCheck(dt); } catch {} keepApart(); keepOutOfSolids(WEN); keepOutOfSolids(GUS); walkCheck(dt); WEN.syncHeld(); GUS.syncHeld(); keepHeldClear(WEN, dt); keepHeldClear(GUS, dt); WEN.fretIK(); GUS.fretIK(); WEN.strumIK(); GUS.strumIK(); WEN.reachIK(); GUS.reachIK(); if (WEN.reachK > .01 || WEN.reach2K > .01) WEN.syncHeld(); if (GUS.reachK > .01 || GUS.reach2K > .01) GUS.syncHeld(); recSnap(); try { clipGuard(dt); } catch (e) {} updateWater(dt); updateArt(dt); updateLaptop(dt); updateTalk(dt);   // (a held thing goes where the reaching hand went)
   // seed-folk: idle bob; the moment Wendell looks toward the flower box (or comes near), they dive underground
   const wNear = Math.hypot(WEN.pos().x - NODES.window[0], WEN.pos().y - NODES.window[1]) < 1.5;
   let wLooks = false;
@@ -19155,7 +19269,7 @@ function init() {
   DIRECTOR.set(V(2.2, -1.7, 2.0), V(2.3, 2.3, .9));
   fetchWeather().then(applyLight); setInterval(fetchWeather, 30 * 60e3);
   window.__wgReady = true; $('#startMsg').textContent = '';
-  window.__wg = { TREE, treeSkit, treePackSkit, xmasGiftSkit, treeSync, treeStanding, treeIntoBox, VCR, ev: x => eval(x), drawCover, paintPortrait, paintPhotoStrip, XMAS, playXmas, XM_TRACKS, REC, rockStep, refOpen, refTurnTo, refClose, artBookLayout, sbCam, SBR, analyseDeep, artTalk, bookEntry, guessGenres, newArtPiece, artSeen, dedupeOldBinders, startAlbumMusic, REC, REAL, DANCE, loadDance, startDance, stopDance, endDance, danceFloor, danceToTheEnd, micAway, micFold, micFromPocket, micHome, toPocket, micExtendTo, setItemAt, steerHeld, MIC, ITEMS, teaStep, TEA, songLife, nextArtwork, ART, ART_DEAD, planRoute, planWalk, clearance, WALKPLAN, stepLadderX: stepLadder, trunkOpen, trunkTake, trunkPut, trunkFeel, buildOccupancy, COLLX: COLL, diagLines, WALKCHECK, OCC, occAt, readingTime, SBR, sbOpen, sbTurn, sbClose, sbPutAway, sbCam, sbGusLean, sbGusPoint, sbAtBook, sbLayout, SB_BOOKS, sbCleanup, sbChair, ITEMS, MIC, WEN, GUS, LAIR, LB, chessHandshake, REC, SFX, spaceDream, FANT, HOWL, MUSIC, WATER, FAMILY, lairTrip, lairPreload, bookcaseTo, shaftRide, lairDark, CHART, chartChange, chartPoint, chartAction, chartSet, tvTime, bathPrivacy, bathDoor, TALK, letterStep, LET, lettersReset, fillCanAtSink, kitchenTap, waterFlowers, stoolUp, stoolDown, fetchStool, returnStool, turnTaps, pourBubbleBath, BATH, BUB, teaStep, TEA, sallyStep, KX, setDown, ITEMS, wbErase, wbWrite, WB, SFX, tuckIn, morningWake, nightLoop, showTitle, hideTitle, titleGag, titleShot, TITLE, KOKO, sprocketNear, performLine, M, KLAB, speak, wrongSleeveSkit, albumNamed, previewDreamOnly, recResetInstant, REC, RC, playRecordCareful, stopRecordCareful, putRecordAway, startAlbumMusic, biscuitRecordSkit, biscuitDream, FANT, HOWL, REAL, fantLoad, noteStandIns, recShot, laserGrab, laserDrop, bedQuilt, touchOn, touchOff, goTo, famNightBit, FAM_NIGHT, fnStatic, fnR, fnTop, fnSallyRoam, fnWalk, fnEnter, fnExit, fnMorning, FN, FAMILY, PLANTER, CTALKS, pickTalk, pressMagicButton, CREAK: CREAK_OGG, SFX, BG, BG_TUNE, JAZZ, bgMusicTick, TVS, parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, freeSpot, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
+  window.__wg = { CLIPS: () => CLIPS, TREE, treeSkit, treePackSkit, xmasGiftSkit, treeSync, treeStanding, treeIntoBox, VCR, ev: x => eval(x), drawCover, paintPortrait, paintPhotoStrip, XMAS, playXmas, XM_TRACKS, REC, rockStep, refOpen, refTurnTo, refClose, artBookLayout, sbCam, SBR, analyseDeep, artTalk, bookEntry, guessGenres, newArtPiece, artSeen, dedupeOldBinders, startAlbumMusic, REC, REAL, DANCE, loadDance, startDance, stopDance, endDance, danceFloor, danceToTheEnd, micAway, micFold, micFromPocket, micHome, toPocket, micExtendTo, setItemAt, steerHeld, MIC, ITEMS, teaStep, TEA, songLife, nextArtwork, ART, ART_DEAD, planRoute, planWalk, clearance, WALKPLAN, stepLadderX: stepLadder, trunkOpen, trunkTake, trunkPut, trunkFeel, buildOccupancy, COLLX: COLL, diagLines, WALKCHECK, OCC, occAt, readingTime, SBR, sbOpen, sbTurn, sbClose, sbPutAway, sbCam, sbGusLean, sbGusPoint, sbAtBook, sbLayout, SB_BOOKS, sbCleanup, sbChair, ITEMS, MIC, WEN, GUS, LAIR, LB, chessHandshake, REC, SFX, spaceDream, FANT, HOWL, MUSIC, WATER, FAMILY, lairTrip, lairPreload, bookcaseTo, shaftRide, lairDark, CHART, chartChange, chartPoint, chartAction, chartSet, tvTime, bathPrivacy, bathDoor, TALK, letterStep, LET, lettersReset, fillCanAtSink, kitchenTap, waterFlowers, stoolUp, stoolDown, fetchStool, returnStool, turnTaps, pourBubbleBath, BATH, BUB, teaStep, TEA, sallyStep, KX, setDown, ITEMS, wbErase, wbWrite, WB, SFX, tuckIn, morningWake, nightLoop, showTitle, hideTitle, titleGag, titleShot, TITLE, KOKO, sprocketNear, performLine, M, KLAB, speak, wrongSleeveSkit, albumNamed, previewDreamOnly, recResetInstant, REC, RC, playRecordCareful, stopRecordCareful, putRecordAway, startAlbumMusic, biscuitRecordSkit, biscuitDream, FANT, HOWL, REAL, fantLoad, noteStandIns, recShot, laserGrab, laserDrop, bedQuilt, touchOn, touchOff, goTo, famNightBit, FAM_NIGHT, fnStatic, fnR, fnTop, fnSallyRoam, fnWalk, fnEnter, fnExit, fnMorning, FN, FAMILY, PLANTER, CTALKS, pickTalk, pressMagicButton, CREAK: CREAK_OGG, SFX, BG, BG_TUNE, JAZZ, bgMusicTick, TVS, parseLines, WB, wbWrite, wbDraw, wbErase, doAction, mapTime, MAPW, freeSpot, runStoryline, SCRIPTS, scriptPlan, ACTS, runEpisode, templateDaySong, playBinderJazz, watched, ABORT, sleepFn: sleep, playBookSong, SONGBOOK, REF, UKE: typeof UKE !== 'undefined' ? UKE : null, BINDER, initAudio, playClassical, MUSIC,  syncBinders, flipSheet, openBook, closeBook, showSpread, fileGallery, fileInBinder, browseBinder, saveArtImage, restoreDrying, setUpBoard, putAwayHeld, sqWorld, GUS_ART, WEN_ART, drawStroke, paperGrain, BRUSH, makeSmock, smockOn, paintWatercolour, cleanBrushes, atCart, ART, drawWith, ART_SUBJECTS, blankPaper, mulberry32, chessStand, chessSit, handMove, CHESS3D, CH, WX, lightning, isWet, isStorm, pickFromRoster, rosterAll, scriptPlan, guardLine, SCRIPTS, MEM, aiReady, GLASSES_SPOT, COLL, root, ITEMS, bookOnStand, setItemAt, setDownHeld, standsHome, watched, LAPTOP, useLaptop, closeLaptop, drawLaptopPage, doAction, chessMoveAnim, CH, runEpisode, pickFromRoster, rosterAll, ART_SUBJECTS, drawOut, signArt, blankPaper, ART, artTime, nextArtwork, pressMagicButton, waterFlowers, WATER, improvise, ownSheet, writeOwnSong, OWN_SONGS, SKY, starTour, SNORE, SFX, ukuleleTime, UKE: typeof UKE !== 'undefined' ? UKE : null, playChess, CH, bedtime, morningWake, tuckIn, OCC, NODES, EDGES, clearAt, singSong, templateSong, WEN, GUS, ITEMS, REF, SHOW, camera, root, scene, doAction, DIRECTOR, THREE };   // for debugging from the browser console
   renderer.setAnimationLoop(frame);
   $('#startBtn').onclick = () => {
     initAudio(); if (AC && AC.state === 'suspended') AC.resume();
