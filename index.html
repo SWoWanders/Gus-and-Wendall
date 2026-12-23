@@ -3889,7 +3889,7 @@ async function sndClip(name, { vol = 1, dur = 0, off = null, rate = 1 } = {}) {
 // names the voices get wrong, spelled the way they are said (every voice, every path: lines, songs, prefetching)
 // Regina, Saskatchewan: rej-EYE-na (rhymes with vagina), never re-JEE-na
 // toque (and tuque, touque): /tuːk/, rhyming with Luke, never "toke"
-function sayNames(t) { return String(t).replace(/\bRegina\b/gi, 'Rej-eye-nuh').replace(/\bRideau\b/gi, 'Ree-doh').replace(/\b(?:toque|tuque|touque)(s?)\b/gi, (m, s) => 'tuke' + s); }   // toque rhymes with kook: spelled like 'nuke' for the voices (Kokoro also gets the exact sounds, kokoro.js)
+function sayNames(t) { return String(t).replace(/\bRegina\b/gi, 'Rej-eye-nuh').replace(/\bRideau\b/gi, 'Ree-doh').replace(/\blatkes\b/gi, 'lot-kuhz').replace(/\b(?:toque|tuque|touque)(s?)\b/gi, (m, s) => 'tuke' + s); }   // toque rhymes with kook: spelled like 'nuke' for the voices (Kokoro also gets the exact sounds, kokoro.js)
 function speechText(text) {
   let t = tidySay(text);
   // "putter" is /ˈpʌt̬.ɚ/: Kokoro (in the browser, or the helper on the computer) gets the word's sounds set by hand;
