@@ -898,7 +898,8 @@ function buildBookcase() {
     .build('props', { loc: [xb - .12, iy0 + .7, comps[3][0] + .11] });
   regItem('book', bk, "Wendell's book");
   buildStorybooks(xb, storyZ);   // storyread.js: Wendell's three picture books
-  try { buildRefBooks(); } catch (e) { diag('Rock book: ' + e.message); }   // refbooks.js: Wendell's rock book, beside them
+  try { buildRefBooks(); } catch (e) { diag('Rock book: ' + e.message); }
+  try { buildXmasBook(); } catch (e) { diag('Christmas book: ' + e.message); }   // refbooks.js: Wendell's rock book, beside them
   buildLairBits();       // lair.js: the beaver bookend lever, and the button behind the shelves
 }
 
@@ -3177,9 +3178,10 @@ function applyLight() {
   const sky = new THREE.Color().lerpColors(new THREE.Color('#141a2e'), new THREE.Color(WX.kind === 'clear' || WX.kind === 'partly' ? '#9FD1F0' : '#B7C3CC'), d);
   M.Sky.color.copy(sky); M.Sky.emissive.copy(sky); scene.background.copy(sky);
   const sleeping = SHOW.mode === 'night';
-  for (const l of lampLights) l.intensity = lampsOn && !sleeping ? 2.2 : 0;
+  const dim = typeof DEC !== 'undefined' ? 1 - .82 * DEC.dim : 1;      // (the living-room lights switched off, to see the tree)
+  for (const l of lampLights) l.intensity = lampsOn && !sleeping ? 2.2 * dim : 0;
   M.LampGlow.emissiveIntensity = lampsOn && !sleeping ? 2.2 : .1;
-  for (const l of fills) l.intensity = sleeping ? .15 : (lampsOn ? 1.4 : 2.2 * (.5 + .5 * d));
+  for (const l of fills) l.intensity = (sleeping ? .15 : (lampsOn ? 1.4 : 2.2 * (.5 + .5 * d))) * dim;
 }
 
 // ============================================================================
@@ -6798,7 +6800,7 @@ const REFR = { on: null };
 async function refOpen(which, gus = true, say = null) {
   const bk = REF_BOOKS[which], key = bk.item; REFR.on = which;
   for (const p of [WEN]) { if (p.posture !== 'stand') p.stand(); }
-  if (which === 'rocks') rockLayout(); else artBookCover();
+  if (which === 'rocks') rockLayout(); else if (which === 'xmas') { xmasBookLayout(); await xbLoad(); } else artBookCover();
   SHOW.camLock = false;
   await goTo(WEN, 'shelf'); await WEN.walkPath([SBR.stand]); WEN.faceToward(4.4, SBR.stand[1]); sbCam('shelf'); await sleep(300);
   await takeWithHand(WEN, key);
@@ -6836,6 +6838,92 @@ async function rockStep(step) {
   const n = rockPage(step); if (n < 0) return;
   await refTurnTo(n); const side = n % 2 ? 1 : -1; sbCam('page', side); const look = sbAtBook(V(side * SBR.W / 2, 0, 0)); WEN.look = look; GUS.look = look;
   if (GUS.sbLeanSide && Math.random() < .6) await sbGusPoint(side);
+}
+// ============================================================================
+// A REAL CHRISTMAS BOOK: "Christmas in Ritual and Tradition, Christian and Pagan" by Clement A. Miles (London:
+// T. Fisher Unwin, 1912). Public domain (Miles died in 1918); text and plates from Project Gutenberg eBook #19098.
+// It stands on the shelf beside the rock book, and opens on Wendell's lap like the others (refbooks.js).
+// Every quotation on these pages is Miles's own words; the plates are the book's own illustrations (xmasbook/).
+// ============================================================================
+REF_BOOKS.xmas = { id: 'xmasbook', item: 'xmas_book', title: 'Christmas in Ritual and Tradition', sub: 'Christian and Pagan', cloth: '#2F4A33', gold: '#D9B65A', spine: 'CHRISTMAS · MILES' };
+const XB = { imgs: {}, ready: null };
+const XB_PLATES = {
+  magi: ['image01', 'The Adoration of the Magi (detail). Gentile da Fabriano.'],
+  shepherds: ['image05', 'The Adoration of the Shepherds. By Fouquet.'],
+  nativity: ['image08', 'The Nativity. French, fifteenth century.'],
+  mummers: ['image18', 'Christmas Eve in Devonshire: the mummers coming in.'],
+  tree: ['image19', 'The German Christmas-tree in the eighteenth century. From an engraving by Joseph Kellner.'],
+  morning: ['image20', 'Christmas morning in Lower Austria. By Ferdinand Waldmüller.']
+};
+function xbLoad() {
+  if (XB.ready) return XB.ready;
+  XB.ready = Promise.all(Object.entries(XB_PLATES).map(([k, [f]]) => new Promise(res => { const im = new Image(); im.onload = () => { XB.imgs[k] = im; res(); }; im.onerror = () => res(); im.src = 'xmasbook/' + f + '.jpg'; })));
+  return XB.ready;
+}
+// the passages, word for word
+const XB_TEXT = {
+  names: ['The Names of the Festival', 'The names given to the feast by different European peoples throw a certain amount of light on its history. Let us take five of them: Christmas, Weihnacht, Noël, Calendas, and Yule, and see what they suggest.\n\nThe English Christmas and its Dutch equivalent Kerstmisse, plainly point to the ecclesiastical side of the festival.\n\nWhen and where did the keeping of Christmas begin? Many details of its early history remain in uncertainty, but it is fairly clear that the earliest celebration of the Birth of Christ on December 25 took place at Rome about the middle of the fourth century.', 20],
+  sun: ['December 25 and the Birthday of the Sun', 'The Dies Natalis Invicti was probably first celebrated in Rome by order of the Emperor Aurelian (270-5).\n\nWhat more natural than that the Church should choose this day to celebrate the rising of her Sun of Righteousness?\n\nThere is no direct evidence of deliberate substitution, but at all events ecclesiastical writers soon after the foundation of Christmas made good use of the idea that the birthday of the Saviour had replaced the birthday of the sun.', 23],
+  saturn: ['The Saturnalia', 'It was preceded, moreover, by the Saturnalia (December 17 to 23) which had many like features, and must have formed practically one festive season with it.', 25],
+  tree: ['The Christmas-tree', 'The most widespread, and to children the most delightful, of all festal institutions is the Christmas-tree. As most people know, it is a German creation.\n\nThe first historical mention of the Christmas-tree is found in the notes of a certain Strasburg citizen of unknown name, written in the year 1605. "At Christmas," he writes, "they set up fir-trees in the parlours at Strasburg and hang thereon roses cut out of many-coloured paper, apples, wafers, gold-foil, sweets, &c."', 265],
+  nicholas: ['St. Nicholas', 'It is not easy either to get at the historic facts about St. Nicholas, the fourth-century bishop of Myra in Asia Minor, or to ascertain why he became the patron saint of boys.\n\nIn western and southern Germany, however, and in Austria, Switzerland, and the Low Countries, it is still a day of joy for children.', 220]
+};
+function xbPlate(k) { return { kind: 'custom', plate: k, draw: (c, P, side) => {
+  const { L: l, R } = refPageFrame(c, side), im = XB.imgs[k], cap = XB_PLATES[k][1], maxH = 450;
+  if (im) { const s = Math.min((R - l) / im.width, maxH / im.height), w = im.width * s, h = im.height * s, x = l + (R - l - w) / 2, y = 70 + (maxH - h) / 2;
+    c.fillStyle = 'rgba(60,45,25,.18)'; c.fillRect(x + 4, y + 5, w, h); c.drawImage(im, x, y, w, h); c.strokeStyle = '#5A4A30'; c.lineWidth = 1.5; c.strokeRect(x, y, w, h);
+    // (a tissue guard's faint shadow, like the plates in old books)
+  } else { c.fillStyle = '#E4D9C0'; c.fillRect(l, 70, R - l, maxH); }
+  c.fillStyle = '#3B2A1E'; c.textAlign = 'center'; c.font = 'italic 17px Georgia, serif'; sbWrap(c, cap.toUpperCase(), R - l - 20).forEach((t, i) => c.fillText(t.trim(), (l + R) / 2, 560 + i * 22)); c.textAlign = 'left'; } }; }
+function xbText(key, extra) { const [head, body, num] = XB_TEXT[key]; return { kind: 'custom', num, topic: key, draw: (c, P, side) => {
+  const { L: l, R } = refPageFrame(c, side); c.fillStyle = REF_BOOKS.xmas.cloth; c.textAlign = 'center'; c.font = '700 26px Georgia, serif'; c.fillText(head, (l + R) / 2, 70);
+  c.strokeStyle = '#8A7A5A'; c.lineWidth = 1; c.beginPath(); c.moveTo((l + R) / 2 - 60, 88); c.lineTo((l + R) / 2 + 60, 88); c.stroke(); c.textAlign = 'left';
+  c.fillStyle = '#2E2216'; let y = refText(c, body, l, R, 122, extra ? 420 : SBP.H - 70, 21, 15);
+  if (extra) { const [h2, b2] = XB_TEXT[extra]; c.fillStyle = REF_BOOKS.xmas.cloth; c.font = '700 21px Georgia, serif'; c.fillText(h2, l, y + 30); c.fillStyle = '#2E2216'; refText(c, b2, l, R, y + 62, SBP.H - 70, 19, 14); }
+  refFoot(c, P, side); } }; }
+function xmasBookLayout() {
+  const bk = REF_BOOKS.xmas; if (bk.layout) return bk.layout;
+  const title = { kind: 'custom', draw: (c, P, side) => { const { L: l, R } = refPageFrame(c, side), cx = (l + R) / 2; c.textAlign = 'center';
+    c.fillStyle = '#2E2216'; c.font = '700 40px Georgia, serif'; ['CHRISTMAS', 'IN RITUAL AND', 'TRADITION'].forEach((t, i) => c.fillText(t, cx, 150 + i * 48));
+    c.font = 'italic 24px Georgia, serif'; c.fillText('Christian and Pagan', cx, 318); c.font = '20px Georgia, serif'; c.fillText('BY', cx, 380); c.font = '700 26px Georgia, serif'; c.fillText('CLEMENT A. MILES', cx, 414);
+    c.font = 'italic 16px Georgia, serif'; c.fillText('With four coloured plates and seventeen other illustrations', cx, 460);
+    c.font = '18px Georgia, serif'; c.fillText('T. FISHER UNWIN', cx, SBP.H - 100); c.fillText('LONDON: ADELPHI TERRACE', cx, SBP.H - 76); c.fillText('1912', cx, SBP.H - 52); c.textAlign = 'left'; } };
+  const L = [{ kind: 'endpaper' }, title, xbPlate('magi'), xbText('names'), xbPlate('shepherds'), xbPlate('nativity'), xbText('sun'), xbPlate('mummers'), xbPlate('tree'), xbText('tree'), xbPlate('morning'), xbText('nicholas')];
+  // (the Saturnalia passage goes under the mummers plate's facing page: the Dec 25 page carries it as a second section)
+  L[6] = xbText('sun', 'saturn');
+  if (L.length % 2) L.push({ kind: 'blank' });
+  L.forEach((p, i) => { p.n = i; p.book = bk; }); return (bk.layout = L);
+}
+const XB_PAGE = { names: 3, nativity: 5, sun: 6, tree: 9, nicholas: 11 };
+// the cover: dark green cloth, gilt title and rules, and a gilt holly sprig
+function xbCover(c, W = 512, H = 640) {
+  const bk = REF_BOOKS.xmas; c.fillStyle = bk.cloth; c.fillRect(0, 0, W, H);
+  c.save(); c.globalAlpha = .2; c.globalCompositeOperation = 'multiply'; c.fillStyle = c.createPattern(sbGrain(), 'repeat'); c.fillRect(0, 0, W, H); c.restore();
+  c.strokeStyle = bk.gold; c.lineWidth = 5; c.strokeRect(28, 28, W - 56, H - 56); c.lineWidth = 1.5; c.strokeRect(40, 40, W - 80, H - 80);
+  c.fillStyle = bk.gold; c.textAlign = 'center'; c.font = '700 50px Georgia, serif'; c.fillText('CHRISTMAS', W / 2, 130);
+  c.font = '700 28px Georgia, serif'; c.fillText('IN RITUAL AND TRADITION', W / 2, 176); c.font = 'italic 24px Georgia, serif'; c.fillText('Christian and Pagan', W / 2, 214);
+  // holly: three leaves and berries, in gilt
+  const leaf = (x, y, a) => { c.save(); c.translate(x, y); c.rotate(a); c.beginPath(); c.moveTo(-60, 0); for (let k = 0; k <= 6; k++) { const t = k / 6, xx = -60 + 120 * t; c.lineTo(xx, -(k % 2 ? 26 : 16) * Math.sin(Math.PI * t) - 2); } for (let k = 6; k >= 0; k--) { const t = k / 6, xx = -60 + 120 * t; c.lineTo(xx, (k % 2 ? 26 : 16) * Math.sin(Math.PI * t) + 2); } c.closePath(); c.fill(); c.restore(); };
+  leaf(W / 2 - 62, 360, -.5); leaf(W / 2 + 62, 360, .5); leaf(W / 2, 318, Math.PI / 2);
+  c.fillStyle = '#B5322E'; for (const [x, y] of [[-14, 372], [14, 374], [0, 392]]) { c.beginPath(); c.arc(W / 2 + x, y, 13, 0, Math.PI * 2); c.fill(); }
+  c.fillStyle = bk.gold; c.font = '700 26px Georgia, serif'; c.fillText('CLEMENT A. MILES', W / 2, H - 92); c.textAlign = 'left';
+}
+// on the shelf, next to the rock book
+function buildXmasBook() {
+  const bk = REF_BOOKS.xmas, D = .2, Tk = .045, Hh = .26;
+  const g = new THREE.Group(); g.name = 'Xmas_Book';
+  const cloth = new THREE.MeshStandardMaterial({ color: bk.cloth, roughness: .8 }), paper = new THREE.MeshStandardMaterial({ color: '#ECE2C8', roughness: .92 });
+  const add = (geo, m, x, y, z) => { const me = new THREE.Mesh(geo, m); me.position.set(x, y, z); me.castShadow = me.receiveShadow = true; g.add(me); return me; };
+  add(new THREE.BoxGeometry(D, .004, Hh), cloth, 0, -Tk / 2 + .002, Hh / 2); add(new THREE.BoxGeometry(D, .004, Hh), cloth, 0, Tk / 2 - .002, Hh / 2);
+  add(new THREE.BoxGeometry(.006, Tk, Hh), cloth, -D / 2 + .003, 0, Hh / 2); add(new THREE.BoxGeometry(D - .008, Tk - .008, Hh - .012), paper, .002, 0, Hh / 2);
+  const { ctx: sc, tex: st } = canvasTex(64, 512); refSpine(sc, bk, 64, 512); st.needsUpdate = true;
+  const sp = new THREE.Mesh(new THREE.PlaneGeometry(Tk, Hh), new THREE.MeshStandardMaterial({ map: st, roughness: .7 })); sp.rotation.set(Math.PI / 2, 0, -Math.PI / 2, 'ZYX'); sp.position.set(-D / 2 - .0006, 0, Hh / 2); g.add(sp);
+  const { ctx: cc, tex: ct } = canvasTex(512, 640); xbCover(cc); ct.needsUpdate = true; ct.anisotropy = 8;
+  const cm = new THREE.MeshStandardMaterial({ map: ct, roughness: .72 }), cv = new THREE.Mesh(new THREE.PlaneGeometry(D, Hh), cm); cv.rotation.x = Math.PI / 2; cv.position.set(0, -Tk / 2 - .0006, Hh / 2); g.add(cv);
+  const rb = SBR.items[REF_BOOKS.rocks.id], p0 = rb ? rb.g.position : V(4.2, 1.2, 1.0);
+  g.position.set(p0.x, p0.y + .047, p0.z); COLL.props.add(g);
+  regItem('xmas_book', g, "Wendell's Christmas book"); GRIP_AT.xmas_book = .45;
+  SBR.items[bk.id] = { g, bk, coverMat: cm };
 }
 const SWOW_LOGO = "data:image/png;base64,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";
 
@@ -9600,7 +9688,7 @@ async function previewDynamo(withSkit) {
   putterCleanup && putterCleanup();
 }
 async function previewLoop(kind) {
-  if (['tree', 'treedown', 'gift'].includes(kind)) return treePreview(kind);      // the Christmas tree (tree.js)
+  if (['tree', 'treedown', 'gift', 'decorate'].includes(kind)) return treePreview(kind);      // the Christmas tree (tree.js)
   if (kind && kind.startsWith('skit:')) {   // ?preview=skit:sallybowl : any written skit, over and over
     const id = kind.slice(5); previewWake(); diag('Preview: the "' + id + '" skit, over and over'); await sleep(1500);
     for (;;) { try { const st = scriptPlan(id, true); if (!st) { diag('No skit called ' + id); return; } st.rosterId = 's:' + id; st.noSong = true; couchStand(); SHOW.noWarmup = true; await runStoryline(st); } catch (e) { diag('Preview recovered from: ' + (e && e.message)); } SHOW.noWarmup = false; putterCleanup && putterCleanup(); await sleep(3000); }
@@ -10101,6 +10189,7 @@ function treeDue() {
   if (TREE.preview) return null;
   const t = trNow(), up = treeIsUp();
   if (t.m === 11 && t.d < 25 && !up) return 'build';
+  if (t.m === 11 && t.d === 24 && up && !decDone()) return 'decorate';
   if (t.m === 0 && t.d >= 7 && up) return 'pack';
   return null;
 }
@@ -10438,7 +10527,7 @@ function treeSync() {
     if (!TREE.preview && T && T.up && !(t.m === 11 || t.m === 0)) { MEM.tree = { sy: T.sy, up: false }; saveMem(); }
     if (TREE.bow && !(t.m === 11 && t.d === 25 && t.o.hf < 20)) giftBowOff();
     if (TREE.busy) return;
-    if (treeIsUp()) { if (!TREE.built || !TREE.stand.visible || TREE.stand.parent !== TREE.g || Math.abs(TREE.g.position.x - TREE.spot[0]) > .01) treeStanding(); giftShow(giftWaiting()); }
+    if (treeIsUp()) { if (!TREE.built || !TREE.stand.visible || TREE.stand.parent !== TREE.g || Math.abs(TREE.g.position.x - TREE.spot[0]) > .01) treeStanding(); giftShow(giftWaiting()); decSync(); }
     else if (TREE.built) { treeHideAll(); treeSolid(null); }
     xmasAlbumSync();
   } catch (e) { diag('Tree: ' + e.message); }
@@ -11213,7 +11302,7 @@ function giftBowOff() { if (TREE.bow && TREE.bow.parent && TREE.bow.parent !== T
 const TR_GUSBOX = [2.8, 3.9];           // where Gus stands to put things in the box (on tiptoe, nearly)
 async function trIntoBox(p, side, o, P) { await tweenTo(o, trP(P.p.clone().add(V(0, -.06, .14)), P.q), trMs(700)); await tweenTo(o, P, trMs(500), null, true); letGo(p, side); SFX.click(); }
 async function treePackSkit() {
-  treeBuild(); TREE.busy = true; SHOW.putterNote = { treedown: true }; const W = WEN, G = GUS, S = TREE.spot;
+  treeBuild(); if (typeof decUndress === 'function' && DEC.built) decUndress(); TREE.busy = true; SHOW.putterNote = { treedown: true }; const W = WEN, G = GUS, S = TREE.spot;
   { const c = TR_SHOTS.tree[0]; TREE.camA = Math.atan2(c[1] - S[1], c[0] - S[0]); }
   let layer = 0; const lay = (o, kind) => { const z = .02 + layer * .022; layer++;
     if (kind === 'pole') return boxToFlat({ p: V(-.43, -.05 + (layer % 2) * .1, z + .022), q: trQ(0, Math.PI / 2, 0, 'XYZ') });
@@ -11368,10 +11457,856 @@ async function treePreview(kind) {
       treeBuild(); TREE.giftOpenedNow = false; giftBowOff();
       if (kind === 'tree') { treeHideAll(); treeSolid(null); xmasAlbumSync(); await treeSkit(); }
       if (kind === 'treedown') { treeStanding(); await treePackSkit(); }
+      if (kind === 'decorate') { treeStanding(); giftShow(true); decBuild(); decUndress(); await decorateSkit(); DEC.dimT = 0; }
       if (kind === 'gift') { const al = REC.byKey.j7; recResetInstant(); al.jacket.visible = false; treeStanding(); giftShow(true); await xmasGiftSkit(); stopMusic(); }
     } catch (e) { diag('Preview recovered from: ' + (e && e.message)); }
     putterCleanup(); await sleep(4000);
   }
+}
+// ============================================================================
+// DECORATING THE TREE (Christmas Eve). The props, all built here and kept in TREE.g0 (the flat's frame):
+//  - the ornament box (a cardboard tray of compartments with a lid), the ornaments in it, and the star for the top
+//  - a string of bubble lights (safe LED remakes) in their own box, with a plug, and a wall outlet by the tree
+//  - a colour wheel on its stand, with a lamp behind it that throws slowly changing colour on the tree
+//  - a bundle of tinsel, a bowl of popcorn with a needle and thread (for the garland), the Kindness Box things
+//  - a light switch for the living-room lights (so the tree can be seen glowing)
+// The skit itself is in decorate2.js.
+// ============================================================================
+const DEC = { built: false, orn: {}, bulbs: [], dim: 0, dimT: 0, wheelOn: false, wheelA: 0, lightsOn: false, bubbleT: 0, stringK: 0, garland: [], tinsel: [] };
+const DEC_CLOSET = { orn: [7.2, 5.18], lights: [8.3, 5.18], wheel: [8.05, 5.02] };   // on the closet floor, either side of the trunk
+const DEC_OUTLET = [4.423, 3.52, .3];          // the outlet on the east wall, just south of the tree
+const DEC_SWITCH = [4.423, 3.3, 1.12];         // the living-room light switch, on the same wall
+const DEC_WHEEL_AT = [3.55, 3.02];             // where the colour wheel stands, aimed at the tree
+const DEC_ORN_BOX = [.42, .3, .1];
+function decMat(col, o = {}) { return new THREE.MeshStandardMaterial({ color: col, roughness: o.r ?? .5, metalness: o.m ?? 0, transparent: !!o.op, opacity: o.op ?? 1, emissive: o.em || '#000000', emissiveIntensity: o.ei ?? 0, side: o.ds ? THREE.DoubleSide : THREE.FrontSide }); }
+function decMesh(geo, m, at, rot, parent) { const me = new THREE.Mesh(geo, m); if (at) me.position.set(...at); if (rot) me.rotation.set(...rot); me.castShadow = true; me.receiveShadow = true; if (parent) parent.add(me); return me; }
+function decLabel(w, h, draw, pw = 512, ph = 256) { const { ctx, tex } = canvasTex(pw, ph); draw(ctx, pw, ph); tex.anisotropy = 4; tex.needsUpdate = true; return new THREE.MeshStandardMaterial({ map: tex, roughness: .8 }); }
+// a little cap and wire loop on top of an ornament (its origin is the top of the loop, where it hangs)
+function decCap(g, r = .009, drop = .018) {
+  decMesh(new THREE.CylinderGeometry(r, r, .01, 12), decMat('#C9A23A', { m: .8, r: .3 }), [0, 0, -drop + .005], [Math.PI / 2, 0, 0], g);
+  decMesh(new THREE.TorusGeometry(.005, .0012, 6, 14), decMat('#B8B8B8', { m: .9, r: .3 }), [0, 0, -.005], [0, Math.PI / 2, 0], g);
+}
+// ---- the ornaments ----
+const DEC_ORNS = [
+  // the four timeline ones, hung in order up the tree
+  { k: 'sun', name: 'the sun', tl: 1 }, { k: 'star', name: 'the star', tl: 2 }, { k: 'fir', name: 'the little evergreen', tl: 3 }, { k: 'nick', name: 'Saint Nicholas', tl: 4 },
+  // family ones, each with its story
+  { k: 'bird', name: "Grandmother's glass bird" }, { k: 'expo', name: 'the Expo 67 ornament' }, { k: 'leaf', name: 'the felt maple leaf' },
+  { k: 'cone', name: "Gus's pinecone" }, { k: 'snow', name: "Gus's salt-dough snowman" },
+  // and glass balls
+  { k: 'b1', ball: '#C7302C' }, { k: 'b2', ball: '#2F5FB5' }, { k: 'b3', ball: '#D8B23A' }, { k: 'b4', ball: '#2F8A4A' }, { k: 'b5', ball: '#C7302C' }, { k: 'b6', ball: '#8A3FA8' }
+];
+function makeOrnament(o) {
+  const g = new THREE.Group(); g.name = 'Orn_' + o.k;
+  const gold = decMat('#E2B43A', { m: .7, r: .28 }), silver = decMat('#D9DDE3', { m: .9, r: .2 });
+  if (o.ball) { decMesh(new THREE.SphereGeometry(.026, 22, 16), decMat(o.ball, { m: .55, r: .18 }), [0, 0, -.044], null, g); decCap(g); }
+  else if (o.k === 'sun') {
+    const s = new THREE.Group(); s.position.z = -.05; g.add(s);
+    decMesh(new THREE.CylinderGeometry(.022, .022, .008, 24), gold, [0, 0, 0], [Math.PI / 2, 0, 0], s);
+    for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2, r = decMesh(new THREE.ConeGeometry(.007, .018, 4), gold, [Math.cos(a) * .029, 0, Math.sin(a) * .029], [0, -a + Math.PI / 2, 0], s); r.rotation.set(0, 0, 0); r.position.set(Math.cos(a) * .03, 0, Math.sin(a) * .03); r.quaternion.setFromUnitVectors(V(0, 1, 0), V(Math.cos(a), 0, Math.sin(a))); }
+    const face = decLabel(.04, .04, (c, W, H) => { c.fillStyle = '#E8BD45'; c.fillRect(0, 0, W, H); c.fillStyle = '#8A5A10'; c.beginPath(); c.arc(W * .36, H * .42, W * .05, 0, 7); c.arc(W * .64, H * .42, W * .05, 0, 7); c.fill(); c.lineWidth = W * .04; c.strokeStyle = '#8A5A10'; c.beginPath(); c.arc(W / 2, H * .55, W * .18, .3, Math.PI - .3); c.stroke(); }, 128, 128);
+    for (const sy of [-1, 1]) decMesh(new THREE.CircleGeometry(.021, 24), face, [0, sy * .0045, 0], [sy * Math.PI / 2, 0, sy < 0 ? 0 : Math.PI], s);
+    decCap(g, .007, .022);
+  } else if (o.k === 'star') {
+    const sh = new THREE.Shape(); for (let i = 0; i < 10; i++) { const r = i % 2 ? .014 : .034, a = i / 10 * Math.PI * 2 + Math.PI / 2; i ? sh.lineTo(Math.cos(a) * r, Math.sin(a) * r) : sh.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
+    const geo = new THREE.ExtrudeGeometry(sh, { depth: .008, bevelEnabled: true, bevelSize: .002, bevelThickness: .002, bevelSegments: 1 }); geo.rotateX(Math.PI / 2); geo.translate(0, .004, 0);
+    decMesh(geo, silver, [0, 0, -.052], null, g); decCap(g, .006, .02);
+  } else if (o.k === 'fir') {
+    const green = decMat('#2E7A3E', { r: .6 });
+    decMesh(new THREE.ConeGeometry(.022, .03, 14), green, [0, 0, -.03], [Math.PI / 2, 0, 0], g); decMesh(new THREE.ConeGeometry(.027, .032, 14), green, [0, 0, -.048], [Math.PI / 2, 0, 0], g);
+    decMesh(new THREE.CylinderGeometry(.005, .005, .012, 8), decMat('#6A4420'), [0, 0, -.068], [Math.PI / 2, 0, 0], g);
+    for (const [x, z, col] of [[.01, -.045, '#D33'], [-.012, -.054, '#FD3'], [.004, -.034, '#39F']]) decMesh(new THREE.SphereGeometry(.0035, 8, 6), decMat(col, { em: col, ei: .4 }), [x, -.012, z], null, g);
+    decCap(g, .005, .016);
+  } else if (o.k === 'nick') {          // Saint Nicholas: a bishop in red with a white beard and a tall mitre
+    const red = decMat('#B52A28', { r: .55 }), white = decMat('#F3EEE4', { r: .7 });
+    decMesh(new THREE.ConeGeometry(.02, .05, 16), red, [0, 0, -.07], [Math.PI / 2, 0, 0], g);
+    decMesh(new THREE.SphereGeometry(.012, 14, 10), decMat('#E9C4A4'), [0, 0, -.038], null, g);
+    decMesh(new THREE.SphereGeometry(.011, 12, 8), white, [0, -.006, -.046], null, g).scale.set(1, .7, 1.2);
+    decMesh(new THREE.ConeGeometry(.011, .026, 4), decMat('#D8B23A', { m: .5 }), [0, 0, -.017], [Math.PI / 2, 0, 0], g);
+    decMesh(new THREE.BoxGeometry(.003, .003, .03), decMat('#D8B23A', { m: .6 }), [.012, -.012, -.075], null, g);    // his crozier
+    decCap(g, .005, .006);
+  } else if (o.k === 'bird') {          // a blown-glass bird on a clip, with a spun-glass tail
+    const glass = decMat('#4A8FD8', { m: .3, r: .1, op: .85 });
+    const b = decMesh(new THREE.SphereGeometry(.018, 18, 12), glass, [0, 0, -.03], null, g); b.scale.set(1.8, .9, .9);
+    decMesh(new THREE.SphereGeometry(.011, 14, 10), glass, [.03, 0, -.022], null, g);
+    decMesh(new THREE.ConeGeometry(.003, .01, 6), decMat('#E2B43A', { m: .6 }), [.044, 0, -.022], [0, 0, -Math.PI / 2], g);
+    const tail = decMesh(new THREE.ConeGeometry(.014, .04, 10, 1, true), decMat('#F4F4FF', { op: .7, ds: true, r: .3 }), [-.045, 0, -.022], [0, 0, Math.PI / 2], g); tail.scale.set(1, 1, .3);
+    decMesh(new THREE.BoxGeometry(.014, .006, .004), silver, [0, 0, -.01], null, g);       // the clip
+    g.userData.clip = true;
+  } else if (o.k === 'expo') {          // a little silver Biosphère, with EXPO 67 on a ribbon
+    decMesh(new THREE.IcosahedronGeometry(.026, 1), decMat('#DDE3EA', { m: .8, r: .25, }), [0, 0, -.045], null, g);
+    decMesh(new THREE.IcosahedronGeometry(.0262, 1), new THREE.MeshBasicMaterial({ color: '#6A7380', wireframe: true }), [0, 0, -.045], null, g);
+    const rib = decLabel(.05, .012, (c, W, H) => { c.fillStyle = '#C7302C'; c.fillRect(0, 0, W, H); c.fillStyle = '#fff'; c.font = `700 ${H * .7}px Arial, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('EXPO 67', W / 2, H / 2 + 2); }, 256, 56);
+    decMesh(new THREE.PlaneGeometry(.05, .011), rib, [0, -.0275, -.06], [Math.PI / 2, 0, 0], g);
+    decCap(g);
+  } else if (o.k === 'leaf') {          // red felt maple leaf, blanket-stitched
+    const P = [[0, -1], [.18, -.62], [.42, -.78], [.36, -.42], [.82, -.48], [.62, -.2], [.9, 0], [.5, .1], [.56, .32], [.1, .22], [.06, .62], [-.06, .62], [-.1, .22], [-.56, .32], [-.5, .1], [-.9, 0], [-.62, -.2], [-.82, -.48], [-.36, -.42], [-.42, -.78], [-.18, -.62]];
+    const sh = new THREE.Shape(); P.forEach(([x, y], i) => i ? sh.lineTo(x * .032, -y * .032) : sh.moveTo(x * .032, -y * .032));
+    const geo = new THREE.ExtrudeGeometry(sh, { depth: .004, bevelEnabled: false }); geo.rotateX(Math.PI / 2); geo.translate(0, .002, -.05);
+    decMesh(geo, decMat('#C2262B', { r: .95 }), null, null, g);
+    decMesh(new THREE.CylinderGeometry(.0012, .0012, .03, 4), decMat('#F2E8D0'), [0, 0, -.018], [Math.PI / 2, 0, 0], g);     // a loop of thread
+  } else if (o.k === 'cone') {          // Gus's: a real pinecone with googly eyes and a felt hat
+    const brown = decMat('#7A4E2A', { r: .9 });
+    for (let i = 0; i < 6; i++) { const r = .02 - Math.abs(i - 2) * .004; decMesh(new THREE.ConeGeometry(r, .012, 9), brown, [0, 0, -.03 - i * .009], [Math.PI / 2, 0, i * .7], g); }
+    for (const x of [-.008, .008]) { decMesh(new THREE.SphereGeometry(.0065, 12, 8), decMat('#FFFFFF', { r: .3 }), [x, -.018, -.045], null, g); decMesh(new THREE.SphereGeometry(.003, 8, 6), decMat('#111111'), [x + .001, -.024, -.046], null, g); }
+    decMesh(new THREE.ConeGeometry(.012, .02, 12), decMat('#2F6F3E', { r: .9 }), [0, 0, -.018], [Math.PI / 2, 0, 0], g);
+    decMesh(new THREE.TorusGeometry(.005, .0012, 6, 14), decMat('#D0C0A0'), [0, 0, -.006], [0, Math.PI / 2, 0], g);
+  } else if (o.k === 'snow') {          // salt dough, a little lumpy, painted by Gus
+    const dough = decMat('#F4EFE2', { r: .95 });
+    decMesh(new THREE.CylinderGeometry(.02, .021, .008, 16), dough, [0, 0, -.058], [Math.PI / 2, 0, 0], g); decMesh(new THREE.CylinderGeometry(.014, .015, .008, 16), dough, [.002, 0, -.03], [Math.PI / 2, 0, 0], g);
+    for (const [x, z, col, r] of [[-.004, -.027, '#222', .002], [.006, -.027, '#222', .002], [.001, -.032, '#E8761E', .0025], [0, -.052, '#222', .002], [0, -.062, '#222', .002]]) decMesh(new THREE.SphereGeometry(r, 8, 6), decMat(col), [x, -.005, z], null, g);
+    decMesh(new THREE.BoxGeometry(.03, .009, .006), decMat('#C7302C', { r: .9 }), [.002, 0, -.041], [0, 0, .1], g);     // a painted scarf
+    decMesh(new THREE.TorusGeometry(.005, .0012, 6, 14), decMat('#D0C0A0'), [0, 0, -.019], [0, Math.PI / 2, 0], g);
+  }
+  return g;
+}
+// the star for the top: gold, with a tube underneath that slides down over the tip of the pole
+function makeTopper() {
+  const g = new THREE.Group(); g.name = 'Tree_Topper';
+  const sh = new THREE.Shape(); for (let i = 0; i < 10; i++) { const r = i % 2 ? .03 : .075, a = i / 10 * Math.PI * 2 + Math.PI / 2; i ? sh.lineTo(Math.cos(a) * r, Math.sin(a) * r) : sh.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
+  const geo = new THREE.ExtrudeGeometry(sh, { depth: .014, bevelEnabled: true, bevelSize: .004, bevelThickness: .004, bevelSegments: 2 }); geo.rotateX(Math.PI / 2); geo.translate(0, .007, .13);
+  const m = decMat('#F2C744', { m: .6, r: .25, em: '#7a5a10', ei: .25 }); decMesh(geo, m, null, null, g); DEC.topperMat = m;
+  decMesh(new THREE.CylinderGeometry(.012, .014, .08, 14), decMat('#D8B23A', { m: .7, r: .3 }), [0, 0, .04], [Math.PI / 2, 0, 0], g);
+  return g;
+}
+// ---- the ornament box: a low tray with card dividers, and a lid with Wendell's label ----
+function makeOrnBox() {
+  const [W, D, H] = DEC_ORN_BOX, card = decMat('#C9A97A', { r: .95 }), inner = decMat('#B89566', { r: .95 });
+  const g = new THREE.Group(); g.name = 'Ornament_Box';
+  decMesh(new THREE.BoxGeometry(W, D, .004), card, [0, 0, .002], null, g);
+  for (const [x, y, w, d] of [[0, -D / 2, W, .004], [0, D / 2, W, .004], [-W / 2, 0, .004, D], [W / 2, 0, .004, D]]) decMesh(new THREE.BoxGeometry(w, d, H), card, [x, y, H / 2], null, g);
+  // the dividers: five across (four sections) and two along (three rows), and a long one at the back for the star
+  for (let i = 1; i < 4; i++) decMesh(new THREE.BoxGeometry(.002, D * .68, H * .8), inner, [-W / 2 + i * W / 4, -D * .16, H * .4], null, g);
+  for (const y of [-D / 2 + D * .23, -D / 2 + D * .46, D / 2 - D * .32]) decMesh(new THREE.BoxGeometry(W - .006, .002, H * .8), inner, [0, y, H * .4], null, g);
+  const lid = new THREE.Group(); lid.name = 'Ornament_Box_Lid';
+  const lw = W + .012, ld = D + .012, lh = .035;
+  decMesh(new THREE.BoxGeometry(lw, ld, .004), card, [0, 0, lh - .002], null, lid);
+  for (const [x, y, w, d] of [[0, -ld / 2, lw, .004], [0, ld / 2, lw, .004], [-lw / 2, 0, .004, ld], [lw / 2, 0, .004, ld]]) decMesh(new THREE.BoxGeometry(w, d, lh), card, [x, y, lh / 2], null, lid);
+  const lab = decLabel(.26, .12, (c, w, h) => { c.fillStyle = '#F4ECD8'; c.fillRect(0, 0, w, h); c.strokeStyle = '#8A2A2A'; c.lineWidth = 6; c.strokeRect(8, 8, w - 16, h - 16); c.fillStyle = '#2A2A40'; c.textAlign = 'center'; c.font = 'italic 700 58px Georgia, serif'; c.fillText('Christmas Ornaments', w / 2, 110); c.font = 'italic 36px Georgia, serif'; c.fillText('Handle with care.  W.', w / 2, 180); }, 512, 240);
+  decMesh(new THREE.PlaneGeometry(.26, .12), lab, [0, 0, lh + .0006], null, lid);
+  lid.position.z = H - lh + .006; g.add(lid);
+  g.userData.lid = lid;
+  // where each ornament sits: four across the front two rows, three in the third, the star tray at the back
+  const slots = []; for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) slots.push([-W / 2 + (c + .5) * W / 4, -D / 2 + (r + .5) * D * .23, .012]);
+  g.userData.slots = slots; g.userData.starSlot = [0, D / 2 - D * .16, .016];
+  return g;
+}
+function ornBoxPose(o) {             // an ornament standing in its compartment (hook up), in the box's frame; two share the last few
+  const i = DEC_ORNS.indexOf(o), s = DEC.ornBox.userData.slots[i % 12], m = DEC.orn[o.k], dx = i >= 12 ? .026 : i < DEC_ORNS.length - 12 ? -.026 : 0;
+  if (m.userData.bot === undefined) { const b = new THREE.Box3().setFromObject(m); m.userData.bot = b.min.z - m.position.z; }
+  return { p: V(s[0] + dx, s[1], .006 - m.userData.bot), q: trQ(0, 0, (i * 1.3) % 3) };
+}
+// ---- the bubble lights ----
+const DEC_BULB_N = 22;
+const DEC_BULB_COLS = [['#3FB34F', '#E8607A', '#D8302C'], ['#D8302C', '#3FB34F', '#2F6FE0'], ['#E8D83A', '#D8302C', '#E8C43A'], ['#E8607A', '#E8D83A', '#3FB34F'], ['#3FB34F', '#E8607A', '#9A4AE0'], ['#D8302C', '#E8D83A', '#3FC0E0']];
+// where the string runs on the tree, in the tree's frame: a spiral from the bottom tier up (t 0..1)
+function decSpiral(t) {
+  const z = .36 + t * 1.06, a = t * Math.PI * 2 * 2.6 - 1.2;
+  const reach = z < .5 ? .3 : z < .76 ? .26 : z < 1.02 ? .21 : z < 1.28 ? .17 : .12;
+  return V(Math.cos(a) * reach, Math.sin(a) * reach, z + .05);
+}
+function makeBulb(cols, i) {
+  const g = new THREE.Group(); g.name = 'Bubble_Bulb';
+  const [top, bot, liq] = cols;
+  decMesh(new THREE.CylinderGeometry(.006, .006, .008, 10), decMat('#2C5A2E', { r: .6 }), [0, 0, -.004], [Math.PI / 2, 0, 0], g);       // the socket on the wire
+  const botM = decMat(bot, { r: .35, em: bot, ei: 0 }), topM = decMat(top, { r: .35, em: top, ei: 0 });
+  const b = decMesh(new THREE.SphereGeometry(.016, 16, 10, 0, Math.PI * 2, Math.PI * .5, Math.PI * .5), botM, [0, 0, .017], null, g); b.rotation.x = -Math.PI / 2; b.scale.set(1, 1, .8);   // the lower cup
+  const t2 = decMesh(new THREE.CylinderGeometry(.0105, .0165, .012, 16), topM, [0, 0, .023], [Math.PI / 2, 0, 0], g);   // the upper cap (two-tone)
+  decMesh(new THREE.CylinderGeometry(.006, .007, .004, 12), topM, [0, 0, .031], [Math.PI / 2, 0, 0], g);
+  const tubeM = decMat(liq, { op: .75, r: .1, em: liq, ei: 0 });
+  decMesh(new THREE.CylinderGeometry(.0042, .0042, .048, 12), tubeM, [0, 0, .057], [Math.PI / 2, 0, 0], g);
+  decMesh(new THREE.ConeGeometry(.0042, .01, 12), decMat('#E8E8F0', { op: .6, r: .1 }), [0, 0, .086], [Math.PI / 2, 0, 0], g);   // the little glass tip
+  const bub = []; for (let k = 0; k < 4; k++) { const s = decMesh(new THREE.SphereGeometry(.0016, 6, 4), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: .85 }), [0, 0, .036], null, g); s.visible = false; bub.push(s); }
+  g.userData = { botM, topM, tubeM, bub, warm: 2 + ((i * 7) % 11) * 1.3, phase: i * .37, dead: false };
+  return g;
+}
+function makeLights() {
+  // the string on the tree: a dark green wire with the bulbs clipped on, revealed bit by bit as it is wound on
+  const pts = []; for (let i = 0; i <= 240; i++) pts.push(decSpiral(i / 240));
+  const curve = new THREE.CatmullRomCurve3(pts), geo = new THREE.TubeGeometry(curve, 480, .0028, 6, false);
+  const wire = new THREE.Mesh(geo, decMat('#244A26', { r: .6 })); wire.name = 'Bubble_Light_Wire'; wire.geometry.setDrawRange(0, 0); DEC.wire = wire; DEC.wireCount = geo.index.count;
+  DEC.onTree = new THREE.Group(); DEC.onTree.name = 'Bubble_Lights_On_Tree'; DEC.onTree.add(wire);
+  DEC.bulbs = [];
+  for (let i = 0; i < DEC_BULB_N; i++) { const t = (i + .6) / DEC_BULB_N, b = makeBulb(DEC_BULB_COLS[i % DEC_BULB_COLS.length], i); b.position.copy(curve.getPoint(t)); b.scale.setScalar(1.35); b.userData.t = t; b.visible = false; DEC.onTree.add(b); DEC.bulbs.push(b); }
+  // and three soft lights that glow with them (only a few: lights cost the phone a lot)
+  DEC.glow = []; for (const [t, col] of [[.2, '#ff7060'], [.55, '#70ff80'], [.85, '#ffd060']]) { const l = new THREE.PointLight(col, 0, 1.1, 2); l.position.copy(curve.getPoint(t)); DEC.onTree.add(l); DEC.glow.push(l); }
+  // the coil (as it comes out of the box, and gets smaller as it goes onto the tree)
+  const coil = new THREE.Group(); coil.name = 'Bubble_Light_Coil';
+  decMesh(new THREE.TorusGeometry(.07, .012, 8, 28), decMat('#244A26', { r: .6 }), [0, 0, 0], null, coil);
+  DEC.coilBulbs = []; for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2, b = makeBulb(DEC_BULB_COLS[i % 6], i + 20); b.position.set(Math.cos(a) * .07, Math.sin(a) * .07, .006); b.rotation.set(0, 0, a); b.scale.setScalar(.95); coil.add(b); DEC.coilBulbs.push(b); }
+  const plug = new THREE.Group(); plug.name = 'Light_Plug';
+  decMesh(new THREE.BoxGeometry(.022, .014, .03), decMat('#244A26', { r: .5 }), [0, 0, 0], null, plug);
+  for (const x of [-.005, .005]) decMesh(new THREE.BoxGeometry(.002, .006, .012), decMat('#D8D8D8', { m: .9, r: .3 }), [x, 0, .021], null, plug);
+  DEC.plug = plug;
+  // the box
+  const box = new THREE.Group(), card = decMat('#E8E2D2', { r: .9 }); box.name = 'Bubble_Light_Box';
+  const [W, D, H] = [.24, .2, .09];
+  decMesh(new THREE.BoxGeometry(W, D, .004), card, [0, 0, .002], null, box);
+  for (const [x, y, w, d] of [[0, -D / 2, W, .004], [0, D / 2, W, .004], [-W / 2, 0, .004, D], [W / 2, 0, .004, D]]) decMesh(new THREE.BoxGeometry(w, d, H), card, [x, y, H / 2], null, box);
+  const art = decLabel(W, H, (c, w, h) => { const gr = c.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, '#C7302C'); gr.addColorStop(1, '#2F8A4A'); c.fillStyle = gr; c.fillRect(0, 0, w, h); c.fillStyle = '#FFF6D8'; c.textAlign = 'center'; c.font = 'italic 900 64px Georgia, serif'; c.fillText('Bubble Lites', w / 2, 92); c.font = '700 26px Arial, sans-serif'; c.fillText('16 LIGHTS · SAFE LED · INDOOR USE', w / 2, 140);
+    for (let i = 0; i < 7; i++) { const x = 60 + i * 66, col = ['#E8D83A', '#3FC0E0', '#E8607A', '#3FB34F', '#D8302C', '#9A4AE0', '#E8C43A'][i]; c.fillStyle = '#F2EEE0'; c.fillRect(x - 6, 158, 12, 50); c.fillStyle = col; c.fillRect(x - 4, 160, 8, 46); c.fillStyle = '#3FB34F'; c.beginPath(); c.ellipse(x, 214, 20, 12, 0, 0, 7); c.fill(); } }, 512, 240);
+  decMesh(new THREE.PlaneGeometry(W - .01, H - .01), art, [0, -D / 2 - .0026, H / 2], [Math.PI / 2, 0, 0], box);
+  box.userData.flaps = []; for (const s of [-1, 1]) { const f = new THREE.Group(); f.position.set(0, s * D / 2, H); box.add(f); decMesh(new THREE.BoxGeometry(W, D / 2, .003), card, [0, -s * D / 4, 0], null, f); box.userData.flaps.push(f); }
+  DEC.lightBox = box; DEC.coil = coil;
+}
+// the wall outlet (a duplex), and the light switch, on the east wall (facing -x)
+function makeWallBits() {
+  const plate = decMat('#EFE9DC', { r: .5 }), slot = decMat('#3A3A3A', { r: .6 });
+  const o = new THREE.Group(); o.name = 'Wall_Outlet'; o.position.set(...DEC_OUTLET);
+  decMesh(new THREE.BoxGeometry(.006, .07, .115), plate, [0, 0, 0], null, o);
+  for (const z of [-.025, .025]) for (const y of [-.007, .007]) decMesh(new THREE.BoxGeometry(.002, .003, .012), slot, [-.0035, y, z], null, o);
+  const s = new THREE.Group(); s.name = 'Light_Switch'; s.position.set(...DEC_SWITCH);
+  decMesh(new THREE.BoxGeometry(.006, .07, .115), plate, [0, 0, 0], null, s);
+  DEC.toggle = decMesh(new THREE.BoxGeometry(.012, .014, .028), decMat('#F4EFE4', { r: .4 }), [-.007, 0, 0], null, s); DEC.toggle.rotation.y = -.35;
+  return [o, s];
+}
+// ---- the colour wheel: a black stand, a lamp housing, and a four-colour ribbed wheel that turns in front of it ----
+function makeWheel() {
+  const g = new THREE.Group(); g.name = 'Colour_Wheel'; const black = decMat('#1E1E22', { r: .45, m: .3 });
+  decMesh(new THREE.BoxGeometry(.16, .14, .02), black, [0, 0, .01], null, g);
+  decMesh(new THREE.CylinderGeometry(.008, .008, .16, 10), black, [0, 0, .1], [Math.PI / 2, 0, 0], g);
+  const head = new THREE.Group(); head.position.set(0, 0, .2); head.rotation.x = .25; g.add(head);    // tipped up a little, toward the tree
+  decMesh(new THREE.CylinderGeometry(.05, .06, .07, 20), black, [0, .02, 0], null, head);
+  DEC.lamp = decMesh(new THREE.SphereGeometry(.022, 14, 10), decMat('#FFF6D8', { em: '#FFF0C0', ei: 0 }), [0, -.02, 0], null, head);
+  const wheel = new THREE.Group(); wheel.position.set(0, -.05, 0); head.add(wheel); DEC.wheel = wheel;
+  const segCols = ['#E23A33', '#2F5FE0', '#33B24A', '#F28A22']; DEC.wheelMats = [];
+  for (let i = 0; i < 4; i++) { const m = decMat(segCols[i], { op: .82, r: .25, em: segCols[i], ei: 0, ds: true }); DEC.wheelMats.push(m);
+    const seg = decMesh(new THREE.CircleGeometry(.15, 24, i * Math.PI / 2, Math.PI / 2), m, [0, 0, 0], [Math.PI / 2, 0, 0], wheel);
+    for (let r = .04; r < .15; r += .022) decMesh(new THREE.TorusGeometry(r, .0016, 4, 10, Math.PI / 2), m, [0, -.001, 0], [Math.PI / 2, 0, i * Math.PI / 2], wheel);   // the ribs
+    seg.castShadow = false; }
+  decMesh(new THREE.CylinderGeometry(.016, .016, .012, 12), decMat('#C8C8C8', { m: .8, r: .3 }), [0, -.004, 0], null, wheel);
+  // the light it throws (one spotlight whose colour follows the segment in front of the lamp)
+  const sp = new THREE.SpotLight('#ffffff', 0, 4, .45, .6, 1.5); sp.position.set(0, -.06, 0); head.add(sp); const tg = new THREE.Object3D(); tg.position.set(0, -1, 0); head.add(tg); sp.target = tg; DEC.spot = sp;
+  const plug = DEC.plug.clone(); plug.name = 'Wheel_Plug'; DEC.wheelPlug = plug;
+  return g;
+}
+// ---- tinsel (a bundle, and the strands that end up on the branches), the popcorn bowl, the needle and thread ----
+function makeTinselBundle() { const g = new THREE.Group(); g.name = 'Tinsel'; const m = decMat('#D8DDE6', { m: 1, r: .15 });
+  for (let i = 0; i < 30; i++) { const s = decMesh(new THREE.BoxGeometry(.0012, .0006, .12 + (i % 5) * .01), m, [((i * 7) % 11 - 5) * .0018, ((i * 3) % 7 - 3) * .0015, -.06], [((i % 3) - 1) * .06, ((i % 5) - 2) * .03, 0], g); s.castShadow = false; }
+  decMesh(new THREE.BoxGeometry(.03, .012, .012), decMat('#C7302C', { r: .9 }), [0, 0, .004], null, g); return g; }
+function tinselStrand(len) { const g = new THREE.Group(); const m = decMat('#DDE2EA', { m: 1, r: .12 }); for (let i = 0; i < 3; i++) { const s = decMesh(new THREE.BoxGeometry(.001, .0005, len - i * .01), m, [i * .002, 0, -(len - i * .01) / 2], null, g); s.castShadow = false; } return g; }
+function makePopcorn() {
+  const bowl = new THREE.Group(); bowl.name = 'Popcorn_Bowl';
+  const pts = []; for (let i = 0; i <= 10; i++) { const t = i / 10; pts.push(new THREE.Vector2(.03 + .07 * Math.sin(t * Math.PI / 2), t * .07)); }
+  decMesh(new THREE.LatheGeometry(pts, 28), decMat('#2F6FB5', { r: .35, ds: true }), [0, 0, 0], [Math.PI / 2, 0, 0], bowl);
+  DEC.corn = []; const white = decMat('#FFF6DC', { r: .9 });
+  for (let i = 0; i < 90; i++) { const a = i * 2.4, r = Math.sqrt(i / 90) * .07, k = decMesh(new THREE.DodecahedronGeometry(.0085, 0), white, [Math.cos(a) * r, Math.sin(a) * r, .02 + (.07 - r) * .7 + (i % 3) * .004], [i, i * 2, 0], bowl); DEC.corn.push(k); }
+  const cran = new THREE.Group(); cran.name = 'Cranberry_Dish'; decMesh(new THREE.CylinderGeometry(.045, .035, .02, 20), decMat('#F2F2F2', { r: .3 }), [0, 0, .01], [Math.PI / 2, 0, 0], cran);
+  const red = decMat('#A0141E', { r: .3 }); for (let i = 0; i < 14; i++) decMesh(new THREE.SphereGeometry(.0065, 8, 6), red, [Math.cos(i * 2.3) * .022 * (i % 3) / 2, Math.sin(i * 2.3) * .022 * (i % 3) / 2, .024], null, cran);
+  const needle = new THREE.Group(); needle.name = 'Needle_Thread'; decMesh(new THREE.CylinderGeometry(.0009, .0004, .05, 5), decMat('#D8D8D8', { m: .9, r: .2 }), [0, 0, .025], [Math.PI / 2, 0, 0], needle);
+  return { bowl, cran, needle };
+}
+// the strung garland: popcorn and cranberries, two white to one red, along a thread
+function makeGarlandSegment(n) {
+  const g = new THREE.Group(); g.name = 'Garland_Piece'; const white = decMat('#FFF6DC', { r: .9 }), red = decMat('#A0141E', { r: .3 });
+  for (let i = 0; i < n; i++) { const isRed = i % 3 === 2, m = decMesh(isRed ? new THREE.SphereGeometry(.0065, 8, 6) : new THREE.DodecahedronGeometry(.0085, 0), isRed ? red : white, [i * .019, 0, 0], [i, i * 1.7, 0], g); m.visible = false; }
+  return g;
+}
+// ---- the Kindness Box things: crayons in a tin, a card sign, and what goes in from the cupboard ----
+function makeKindness() {
+  const tin = new THREE.Group(); tin.name = 'Crayon_Tin'; decMesh(new THREE.BoxGeometry(.12, .07, .02), decMat('#2F5FB5', { m: .5, r: .35 }), [0, 0, .01], null, tin);
+  const cols = ['#D8302C', '#F28A22', '#E8D83A', '#33B24A', '#2F5FE0', '#8A3FA8', '#5A3A20', '#111111']; DEC.crayons = [];
+  cols.forEach((c, i) => { const cr = decMesh(new THREE.CylinderGeometry(.0042, .0042, .09, 8), decMat(c, { r: .6 }), [-.049 + i * .014, 0, .024], [0, 0, Math.PI / 2], tin); cr.rotation.set(0, Math.PI / 2, 0); cr.position.set(-.049 + i * .014, 0, .024); cr.rotation.set(Math.PI / 2, 0, Math.PI / 2); DEC.crayons.push(cr); });
+  const can = (label, col) => { const g = new THREE.Group(); g.name = 'Can_' + label; decMesh(new THREE.CylinderGeometry(.033, .033, .1, 20), decMat('#C8CCD2', { m: .85, r: .3 }), [0, 0, .05], [Math.PI / 2, 0, 0], g);
+    const lm = decLabel(.21, .08, (c, w, h) => { c.fillStyle = col; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; c.font = '900 64px Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(label, w / 4, h / 2); c.fillText(label, w * 3 / 4, h / 2); }, 512, 200);
+    const lab = decMesh(new THREE.CylinderGeometry(.0335, .0335, .07, 20, 1, true), lm, [0, 0, .05], [Math.PI / 2, 0, 0], g); return g; };
+  const items = [can('SOUP', '#C7302C'), can('BEANS', '#2F8A4A'), can('SOUP', '#C7302C'), can('CORN', '#E8B83A')];
+  const pb = new THREE.Group(); pb.name = 'Peanut_Butter'; decMesh(new THREE.CylinderGeometry(.034, .034, .085, 20), decMat('#C08A4A', { r: .4, op: .95 }), [0, 0, .0425], [Math.PI / 2, 0, 0], pb); decMesh(new THREE.CylinderGeometry(.035, .035, .02, 20), decMat('#C7302C', { r: .4 }), [0, 0, .095], [Math.PI / 2, 0, 0], pb); items.push(pb);
+  const rice = new THREE.Group(); rice.name = 'Rice_Bag'; decMesh(new THREE.BoxGeometry(.08, .05, .12), decMat('#F2EEE2', { r: .9 }), [0, 0, .06], null, rice); items.push(rice);
+  const crack = new THREE.Group(); crack.name = 'Crackers'; decMesh(new THREE.BoxGeometry(.13, .045, .16), decMat('#E8B83A', { r: .7 }), [0, 0, .08], null, crack); items.push(crack);
+  const sign = new THREE.Group(); sign.name = 'Kindness_Sign';
+  DEC.signTex = canvasTex(512, 384); DEC.signTex.tex.anisotropy = 4;
+  decMesh(new THREE.PlaneGeometry(.2, .15), new THREE.MeshStandardMaterial({ map: DEC.signTex.tex, roughness: .85, side: THREE.DoubleSide }), [0, 0, 0], [Math.PI / 2, 0, 0], sign);
+  decSignDraw(0);
+  return { tin, items, sign };
+}
+// the sign, written out a bit at a time (k from 0 to 1) in Gus's crayon writing, with Wendell's careful neat bit at the bottom
+function decSignDraw(k) {
+  const { ctx: c, tex } = DEC.signTex, W = 512, H = 384; c.fillStyle = '#FBF6EA'; c.fillRect(0, 0, W, H);
+  const lines = [['KINDNESS BOX', '#C7302C', 64], ['If you can,', '#2F5FB5', 44], ['please share.', '#2F5FB5', 44], ['If you need,', '#2F8A4A', 44], ['please take.', '#2F8A4A', 44]];
+  const n = Math.floor(k * (lines.length + 1)); c.textAlign = 'center';
+  lines.slice(0, n).forEach(([t, col, px], i) => { c.fillStyle = col; c.font = `${px}px ${typeof SB_CRAYON !== 'undefined' ? SB_CRAYON : 'cursive'}`; c.fillText(t, W / 2, 80 + i * 66); });
+  if (k >= 1) { c.fillStyle = '#E8B83A'; for (const [x, y] of [[60, 60], [450, 70], [70, 330], [440, 320]]) { c.beginPath(); for (let a = 0; a < 10; a++) { const r = a % 2 ? 10 : 24, an = a * Math.PI / 5 - Math.PI / 2; c.lineTo(x + Math.cos(an) * r, y + Math.sin(an) * r); } c.fill(); } }
+  tex.needsUpdate = true;
+}
+function decBuild() {
+  if (DEC.built) return; treeBuild(); const g0 = TREE.g0;
+  DEC.ornBox = makeOrnBox(); g0.add(DEC.ornBox);
+  for (const o of DEC_ORNS) { const m = makeOrnament(o); m.userData.orn = o; DEC.orn[o.k] = m; if (o.k === 'nick') m.scale.setScalar(.85); }
+  for (const o of DEC_ORNS) { const m = DEC.orn[o.k]; DEC.ornBox.add(m); poseIn(m, ornBoxPose(o)); }
+  DEC.topper = makeTopper(); DEC.ornBox.add(DEC.topper); DEC.topper.position.set(...DEC.ornBox.userData.starSlot); DEC.topper.quaternion.copy(trQ(0, Math.PI / 2, 0, 'XYZ'));
+  makeLights(); g0.add(DEC.lightBox); DEC.lightBox.add(DEC.coil); DEC.coil.position.set(0, 0, .02); g0.add(DEC.plug); DEC.plug.visible = false;
+  TREE.g.add(DEC.onTree);
+  for (const b of makeWallBits()) g0.add(b);
+  DEC.wheelG = makeWheel(); g0.add(DEC.wheelG); g0.add(DEC.wheelPlug); DEC.wheelPlug.visible = false;
+  DEC.tinselB = makeTinselBundle(); g0.add(DEC.tinselB);
+  const pc = makePopcorn(); DEC.bowl = pc.bowl; DEC.cran = pc.cran; DEC.needle = pc.needle; for (const o of [DEC.bowl, DEC.cran, DEC.needle]) g0.add(o);
+  const kn = makeKindness(); DEC.tin = kn.tin; DEC.food = kn.items; DEC.sign = kn.sign; for (const o of [DEC.tin, DEC.sign, ...DEC.food]) g0.add(o);
+  // the cords: plug to the first bulb (a short tail), and the colour wheel's cord along the floor
+  DEC.cordM = decMat('#244A26', { r: .6 }); DEC.cord = null; DEC.wcord = null;
+  DEC.built = true; decHome();
+}
+// everything where it lives before the skit (the boxes in the closet, the kitchen things in the cupboard)
+function decHome() {
+  const P = (o, at, q = new THREE.Quaternion()) => { o.position.set(...at); o.quaternion.copy(q); o.visible = true; };
+  P(DEC.ornBox, [DEC_CLOSET.orn[0], DEC_CLOSET.orn[1], 0], trQ(0, 0, 0)); DEC.ornBox.userData.lid.visible = true; DEC.ornBox.add(DEC.ornBox.userData.lid); DEC.ornBox.userData.lid.position.set(0, 0, DEC_ORN_BOX[2] - .035 + .006); DEC.ornBox.userData.lid.quaternion.identity();
+  P(DEC.lightBox, [DEC_CLOSET.lights[0], DEC_CLOSET.lights[1], 0]); for (const f of DEC.lightBox.userData.flaps) f.rotation.x = 0;
+  P(DEC.wheelG, [DEC_CLOSET.wheel[0], DEC_CLOSET.wheel[1], 0], trQ(0, 0, Math.PI));
+  // popcorn (already popped, in its bowl), cranberries, the needle and thread, the crayon tin and a blank card on the peninsula; the
+  // groceries for the cupboard (soup, beans, corn, peanut butter, rice, crackers) on the kitchen counter, still to be put away; the tinsel in the closet
+  P(DEC.bowl, [1.86, 4.36, .8]); P(DEC.cran, [2.04, 4.34, .8]); P(DEC.needle, [1.96, 4.24, .802], trQ(0, Math.PI / 2, .3, 'XYZ'));
+  P(DEC.tinselB, [7.46, 5.1, .02], trQ(0, Math.PI / 2, .4, 'XYZ'));
+  P(DEC.tin, [2.3, 4.36, .8]); P(DEC.sign, [2.48, 4.38, .801], trQ(-Math.PI / 2, 0, 0, 'XYZ'));
+  DEC.food.forEach((f, i) => P(f, i < 4 ? [2.33 + i * .075, 5.93, .92] : [2.36 + (i - 4) * .1, 6.03, .92], trQ(0, 0, i * .7)));
+  for (const k of DEC.corn) k.visible = true; decSignDraw(0);
+  DEC.stringK = 0; decString(0); DEC.lightsOn = false; DEC.wheelOn = false; DEC.dim = 0;
+}
+// how much of the light string is on the tree (k 0..1)
+function decString(k) { DEC.stringK = k; DEC.wire.geometry.setDrawRange(0, Math.floor(DEC.wireCount * k / 3) * 3); for (const b of DEC.bulbs) b.visible = b.userData.t <= k + .001; DEC.coil.scale.setScalar(Math.max(.35, 1 - k * .65)); }
+// lights on (or off), the bubbles, the glow, the colour wheel, the room lights
+function decTick(dt) {
+  if (!DEC.built) return;
+  if (Math.abs(DEC.dimT - DEC.dim) > .003) { DEC.dim += (DEC.dimT - DEC.dim) * Math.min(1, dt * 1.5); applyLight(); }
+  const on = DEC.lightsOn; if (on) DEC.bubbleT += dt; else DEC.bubbleT = 0;
+  const t = performance.now() / 1000;
+  const lit = (b, flick) => { const u = b.userData, e = on && !u.dead ? 1.6 * flick : 0; u.botM.emissiveIntensity = e; u.topM.emissiveIntensity = e * .7; u.tubeM.emissiveIntensity = e * 1.4;
+    const going = on && !u.dead && DEC.bubbleT > u.warm; for (let k = 0; k < u.bub.length; k++) { const s = u.bub[k]; s.visible = going; if (going) { const f = ((t * .9 + u.phase + k / u.bub.length) % 1); s.position.z = .036 + f * .042; s.position.x = Math.sin(t * 7 + k) * .0012; } } };
+  for (const b of DEC.bulbs) if (b.visible) lit(b, 1);
+  if (DEC.coilOn !== undefined) for (const b of DEC.coilBulbs) lit(b, DEC.coilOn ? 1 : 0);
+  for (const l of DEC.glow) l.intensity = on && DEC.stringK > .9 ? .5 + .3 * DEC.dim : 0;
+  if (DEC.wheelOn) { DEC.wheelA += dt * .55; DEC.wheel.rotation.y = DEC.wheelA; const seg = ((Math.floor((-DEC.wheelA + Math.PI / 4) / (Math.PI / 2)) % 4) + 4) % 4, f = ((-DEC.wheelA + Math.PI / 4) / (Math.PI / 2)) % 1;
+    const cols = ['#ff4a40', '#4a70ff', '#40d060', '#ff9a30'], a = new THREE.Color(cols[seg]), b2 = new THREE.Color(cols[(seg + 1) % 4]);
+    DEC.spot.color.copy(a.lerp(b2, Math.max(0, (Math.abs(f) - .8) / .2))); DEC.spot.intensity = 6 + 6 * DEC.dim; DEC.lamp.material.emissiveIntensity = 2.5; for (const m of DEC.wheelMats) m.emissiveIntensity = .5; }
+  else { DEC.spot.intensity = 0; DEC.lamp.material.emissiveIntensity = 0; for (const m of DEC.wheelMats) m.emissiveIntensity = 0; }
+  if (DEC.toggle) DEC.toggle.rotation.y = DEC.dimT > .5 ? .35 : -.35;
+}
+// a cord between two points in the flat (sagging along the floor)
+function decCord(old, a, b, floor = true) {
+  if (old) { old.geometry.dispose(); old.parent && old.parent.remove(old); }
+  const pts = [a.clone()], n = 8; for (let i = 1; i < n; i++) { const t = i / n, p = a.clone().lerp(b, t); if (floor) p.z = Math.max(.004, Math.min(a.z, b.z) * (1 - Math.sin(Math.PI * t)) * .3 + .004); pts.push(p); } pts.push(b.clone());
+  const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, .0024, 5, false), DEC.cordM); m.castShadow = false; TREE.g0.add(m); return m;
+}
+// ============================================================================
+// THE TREE DECORATING SKIT (Christmas Eve): "Where Did Christmas Come From?" (Stephen's script, trimmed) woven
+// through decorating the tree. Every job is done for real, step by step: boxes fetched from the closet, lids off,
+// lights tested and wound on, ornaments hung one by one, the Kindness Box made and filled and carried to the door,
+// tinsel, the popcorn garland strung and draped, the star put on from the footstool, the colour wheel set up and
+// switched on, and the living-room lights turned off to see it all glow.
+// ============================================================================
+const DEC_SHOTS = {
+  closet: [[7.95, 3.95, 1.95], [7.72, 5.2, .25]], peninsula: [[3.5, 3.45, 1.5], [2.3, 4.15, .82]], penClose: [[3.2, 3.62, 1.25], [2.45, 4.2, .85]],
+  tree: [[3.05, 5.15, 1.6], [3.75, 3.55, .85]], treeLow: [[3.15, 4.95, 1.05], [3.8, 3.6, .55]], treeHigh: [[3.2, 5.05, 2.05], [3.9, 3.8, 1.35]],
+  outlet: [[3.55, 4.6, 1.05], [4.3, 3.45, .4]], calendar: [[8.2, 2.45, 1.85], [8.15, 3.65, 1.25]], counter: [[2.45, 4.75, 1.5], [2.45, 5.95, .95]],
+  door: [[1.0, 3.35, 1.4], [0.85, 1.95, .5]], hang: [[3.35, 5.45, 1.75], [3.3, 3.85, .75]], wide: [[2.0, 1.5, 1.8], [3.3, 3.6, .8]], sofa: [[3.2, 2.0, 1.3], [1.62, 2.0, .9]], end: [[3.25, .85, 1.65], [2.85, 3.0, .85]]
+};
+const dS = (who, say, e, g) => trSay(who, say, e, g);
+const dL = list => trLines(list);
+function dCam(k, cut) { trCam(...DEC_SHOTS[k], cut); }
+// look at each other while talking (heads only; their bodies stay facing their work)
+function dChat(on = true) { WEN.look = on ? GUS : null; GUS.look = on ? WEN : null; }
+function dLook(p, o) { if (!o) { p.look = null; return; } if (o.isVector3) { p.look = o.clone(); return; } if (o.headWorld) { p.look = o; return; } const v = new THREE.Vector3(); o.updateWorldMatrix(true, false); o.getWorldPosition(v); p.look = root.worldToLocal(v); }
+// a thing's place in the flat
+function dAt(o) { const v = new THREE.Vector3(); o.updateWorldMatrix(true, false); o.getWorldPosition(v); return root.worldToLocal(v); }
+function dIn(o) { TREE.g0.attach(o); }      // (so it can be tweened and carried in the flat's frame)
+async function dWalk(p, pts) { await trWalk(p, pts); }
+async function dFace(p, x, y) { p.faceToward(x, y); const t0 = performance.now(); while (performance.now() - t0 < 900 && Math.abs(Math.atan2(Math.sin(p.heading - p.headingTarget), Math.cos(p.heading - p.headingTarget))) > .06) await sleep(50); }
+async function dToCloset(p, spot) { if (p.posture !== 'stand') p.stand(); await goTo(p, 'bBedDoor'); await goTo(p, 'closetIn'); await dWalk(p, [[7.75, 4.4], spot]); }
+async function dFromCloset(p) { await dWalk(p, [[7.75, 4.4]]); await goTo(p, 'closetIn'); await goTo(p, 'bBedDoor'); await goTo(p, 'lBedDoor'); }
+// pick a box up off the floor with both hands (crouching), and carry it in front
+async function dLiftBox(p, box, halfW, h, carryZ, fwd = .3) {
+  const c = dAt(box); await dFace(p, c.x, c.y); dLook(p, box);
+  holdOn(p, 1, box, [-halfW, 0, h * .6], { lean: .6 }); holdOn(p, -1, box, [halfW, 0, h * .6], { lean: .6 }); await handsReady(box);
+  await tweenTo(box, trP([c.x, c.y, .12], trQ(0, 0, p.heading)), trMs(500));
+  await carryTo(box, p, fwd, carryZ, {}, 700); dLook(p, null);
+}
+// set a carried box down on a surface at (x, y, z), facing (yaw)
+async function dSetBox(p, box, at, yaw = 0) {
+  uncarry(box); dLook(p, V(...at)); await tweenTo(box, trP([at[0], at[1], at[2] + .03], trQ(0, 0, yaw)), trMs(600));
+  await tweenTo(box, trP(at, trQ(0, 0, yaw)), trMs(300), null, true); letGoAll(p); SFX.click && SFX.click(); dLook(p, null);
+}
+// ---- where things go ----
+const DEC_PEN = { orn: [2.74, 4.33, .8], lights: [2.36, 4.33, .8], ornStand: [2.74, 3.86], lightStand: [2.36, 3.9] };
+const DEC_DOORBOX = [0.78, 2.02, 0];
+// a free branch end on the room's side of the tree for row ri, nearest the angle 'want' (in the flat)
+function dBranchFor(ri, want, used) {
+  let best = null, bd = 9; const rot = TREE.g.rotation.z;
+  for (let k = 0; k < TR_ROWS[ri].n; k++) { if (used.has(ri + ':' + k)) continue; const a = Math.atan2(Math.sin(trHoleA(ri, k) + rot), Math.cos(trHoleA(ri, k) + rot)), d = Math.abs(Math.atan2(Math.sin(a - want), Math.cos(a - want))); if (d < bd) { bd = d; best = k; } }
+  if (best !== null) used.add(ri + ':' + best); return best;
+}
+// a point near the end of a branch (where an ornament hangs from), in the flat
+function dTip(ri, k, f = .78) { const R = TR_ROWS[ri]; return treeToFlat(holeLocal(ri, k, R.len * f)).p; }
+// hang an ornament: take it from its box compartment, carry it to the tree, hook it over a branch end, let go
+async function dHang(p, key, ri, want, used, said) {
+  const m = DEC.orn[key] || key, side = p === WEN ? -1 : 1, box = DEC.ornBox;
+  const stand = p === WEN ? DEC_PEN.ornStand : [DEC_PEN.ornStand[0] - .28, DEC_PEN.ornStand[1]];
+  await dWalk(p, [stand]); await dFace(p, dAt(box).x, dAt(box).y); dLook(p, m);
+  holdOn(p, side, m, [0, 0, -.004], { lean: .35, grip: .9 }); await handsReady(m); dIn(m);
+  await tweenTo(m, trP(dAt(m).add(V(0, -.05, .06)), m.quaternion), trMs(450));
+  await carryTo(m, p, p === WEN ? .3 : .36, p === WEN ? 1.0 : .72, { left: side * .15 }, 500);
+  const k = dBranchFor(ri, want, used), a = trHoleA(ri, k) + TREE.g.rotation.z, tip = dTip(ri, k);
+  const r = TR_ROWS[ri].len * .78 + .4; await dWalk(p, [atS(a, r)]); await dFace(p, tip.x, tip.y); dLook(p, tip);
+  const talk = said ? dL(said) : null;
+  uncarry(m); const hook = tip.clone().add(V(0, 0, .012));
+  await tweenTo(m, trP(hook.clone().add(V(-Math.cos(a) * .05, -Math.sin(a) * .05, .03)), new THREE.Quaternion()), trMs(600));
+  await tweenTo(m, trP(hook, new THREE.Quaternion()), trMs(400), null, true); letGo(p, side); TREE.g.attach(m);
+  m.userData.hung = [ri, k]; SFX.click && SFX.click(); await sleep(trMs(250)); dLook(p, null);
+  if (talk) await talk;
+  return k;
+}
+// ---- the light string ----
+function dSpiralFlat(t) { return dAt(TREE.g).add(decSpiral(t).applyAxisAngle(V(0, 0, 1), TREE.g.rotation.z)); }
+function dWallPlug() { return V(DEC_OUTLET[0] - .02, DEC_OUTLET[1] + .007, DEC_OUTLET[2] - .02); }
+
+// ============================================================================
+async function decorateSkit() {
+  treeBuild(); if (!treeIsUp() && !TREE.preview) return; decBuild(); decHome();
+  TREE.busy = true; SHOW.putterNote = { decorate: true }; const W = WEN, G = GUS; const used = new Set();
+  for (const p of [W, G]) { if (p.posture !== 'stand') p.stand(); }
+  if (typeof putAwayHeld === 'function') { for (const p of [W, G]) if (p.held && p.held()) await putAwayHeld(p); }
+  const at = DEC.startAt; DEC.startAt = null; const from = k => !at || at === k;
+  if (at) decQuick(at, used);
+  try {
+  if (!at) {
+  // ---------------------------------------------------------------- 1. THE BOXES, AND THE BIG QUESTION
+  dCam('wide');
+  await Promise.all([dWalk(W, [atS(-2.2, .95)]), dWalk(G, [atS(-1.5, .95)])]); faceS(W); faceS(G); await sleep(trMs(300));
+  dChat(); await dL([['Wendell', "It's Christmas Eve, Gus. The tree has been standing there all week, waiting.", 'happy'], ['Gus', 'Waiting for its clothes!', 'excited'],
+    ['Wendell', 'For its ornaments. The boxes are in the closet.', 'nod'], ['Gus', "I'll get the lights. You get the breakable ones.", 'proud'], ['Wendell', 'A sensible plan.', 'happy']]); dChat(false);
+  dCam('closet');
+  await Promise.all([dToCloset(W, [DEC_CLOSET.orn[0], 4.8]), (async () => { await sleep(1200); await dToCloset(G, [DEC_CLOSET.lights[0], 4.78]); })()]);
+  await Promise.all([dLiftBox(W, DEC.ornBox, DEC_ORN_BOX[0] / 2, DEC_ORN_BOX[2], .72, .37), dLiftBox(G, DEC.lightBox, .12, .09, .5, .35)]);
+  await dS('Gus', 'Got them!', 'excited');
+  dCam('peninsula');
+  await Promise.all([(async () => { await dFromCloset(W); await dWalk(W, [DEC_PEN.ornStand]); await dFace(W, DEC_PEN.orn[0], 5); await dSetBox(W, DEC.ornBox, DEC_PEN.orn); })(),
+    (async () => { await sleep(1500); await dFromCloset(G); await dWalk(G, [DEC_PEN.lightStand]); await dFace(G, DEC_PEN.lights[0], 5); await dSetBox(G, DEC.lightBox, DEC_PEN.lights); })()]);
+  // the lid off the ornament box (set down on the counter beside it)
+  dCam('penClose');
+  { const lid = DEC.ornBox.userData.lid, c = dAt(DEC.ornBox); dLook(W, lid); holdOn(W, 1, lid, [-.2, 0, .03], { lean: .3 }); holdOn(W, -1, lid, [.2, 0, .03], { lean: .3 }); await handsReady(lid); dIn(lid); SFX.creak && SFX.creak();
+    await tweenTo(lid, trP([c.x, c.y, .97], new THREE.Quaternion()), trMs(600)); await tweenTo(lid, trP([c.x + .02, c.y + .02, .97], trQ(0, 0, 0)), trMs(200));
+    await tweenTo(lid, trP([2.99, 4.36, .8 + .002], trQ(0, 0, Math.PI / 2)), trMs(700), null, true); letGoAll(W); }
+  dLook(G, DEC.ornBox); dLook(W, DEC.ornBox);
+  await dL([['Gus', 'Ooh, all the shiny ones. Wendell, why do we put up a tree? And lights? And why does everyone say "Merry Christmas"?', 'thinking'],
+    ['Wendell', 'That is a very good question. I think Christmas means different things to different people. Want to look it up together?', 'happy']]);
+  dChat(); await dL([['Gus', 'Yes! Like detectives! Christmas Detectives!', 'excited'], ['Wendell', 'Very well, Detective Gus. I have just the book. A real one, from 1912.', 'proud']]); dChat(false);
+  // the book: to the shelf, into the lounge chair, open on his lap, Gus at his shoulder
+  await refOpen('xmas', true);
+  await refTurnTo(XB_PAGE.names);
+  await dL([['Wendell', '"Christmas in Ritual and Tradition," by Clement A. Miles. First clue: the word itself.', 'happy'],
+    ['Wendell', 'It says the English "Christmas" plainly points to the church side of the festival. It comes from two old words, "Christ" and "Mass." A Mass is a special church service.', 'nod'],
+    ['Wendell', 'So Christmas was a special service to remember the birth of Jesus. And the earliest celebration on December the twenty-fifth was in Rome, about the middle of the fourth century.', 'thinking'],
+    ['Gus', 'Who is Jesus?', 'thinking']]);
+  await refTurnTo(XB_PAGE.nativity);
+  await dL([['Wendell', 'For Christians, Jesus is very special. Christians believe he is the Son of God.', 'nod'],
+    ['Wendell', 'The story Christians tell is that he was born in a town called Bethlehem, in a stable, because there was no room at the inn. His parents were Mary and Joseph.', 'happy'],
+    ['Gus', 'A stable? Like where animals sleep? There is a donkey in that picture!', 'surprised'],
+    ['Wendell', 'Yes. And in the story, shepherds came to visit, and wise men followed a bright star to bring gifts.', 'happy'],
+    ['Gus', 'So that is why people give gifts at Christmas?', 'thinking'],
+    ['Wendell', 'That is one reason Christians give gifts: to remember those gifts, and to remember to be kind and generous. Lots of Christians go to church on Christmas Eve or Christmas Day, and sing carols.', 'nod'],
+    ['Gus', 'Okay! But what about people who are not Christian? Do they celebrate Christmas too?', 'thinking'],
+    ['Wendell', 'Some do, and some celebrate other holidays around this time. Our calendar will help. But first, the lights. Always lights first.', 'proud']]);
+  await refClose();
+  // ---------------------------------------------------------------- 2. LIGHTS FIRST
+  dCam('peninsula');
+  await Promise.all([dWalk(G, [DEC_PEN.lightStand]).then(() => dFace(G, DEC_PEN.lights[0], 5)), dWalk(W, [[DEC_PEN.lightStand[0] + .4, DEC_PEN.lightStand[1] - .1]]).then(() => dFace(W, DEC_PEN.lights[0], 5))]);
+  dLook(G, DEC.lightBox); dLook(W, DEC.lightBox);
+  // Gus opens the flaps, and lifts the coil out with both hands
+  for (const [i, f] of DEC.lightBox.userData.flaps.entries()) { const s = i ? 1 : -1, hp = dAt(DEC.lightBox).add(V(0, s * .09, .1)); await touchOn(G, s, hp, { ms: trMs(500), grip: .6, lean: .35 }); await tween(trMs(500), e => { f.rotation.x = -s * 2.6 * e; if (G[s === 1 ? 'reach' : 'reach2']) G[s === 1 ? 'reach' : 'reach2'].target.copy(RW(dAt(DEC.lightBox).add(V(0, s * (.1 + .08 * e), .1 + .07 * Math.sin(e * 2.6))))); }); touchOff(G, s); }
+  holdOn(G, 1, DEC.coil, [-.075, 0, 0], { lean: .4 }); holdOn(G, -1, DEC.coil, [.075, 0, 0], { lean: .4 }); await handsReady(DEC.coil); dIn(DEC.coil);
+  await tweenTo(DEC.coil, trP(dAt(DEC.coil).add(V(0, -.08, .1)), trQ(0, 0, G.heading)), trMs(600)); await carryTo(DEC.coil, G, .4, .66, { q: trQ(-1.2, 0, 0, 'XYZ') }, 500);
+  await dL([['Gus', 'Bubble lights! Like the ones Grandpa had!', 'excited'], ['Wendell', 'The new kind. They light up with tiny bulbs that hardly get warm, so they are safe near the needles.', 'nod']]);
+  // the test: Wendell takes the plug end to the outlet by the tree, and plugs it in while Gus holds the coil
+  await Promise.all([dWalk(G, [[3.55, 3.2]]).then(() => dFace(G, 4.2, 3.5)), dWalk(W, [[3.95, 3.05]])]);
+  dCam('outlet');
+  { const plug = DEC.plug; plug.visible = true; plug.position.copy(dAt(DEC.coil).add(V(.05, 0, -.02))); plug.quaternion.identity(); DEC.cord = null;
+    holdOn(W, 1, plug, [0, 0, -.005], { lean: .4 }); await handsReady(plug); await dFace(W, DEC_OUTLET[0], DEC_OUTLET[1]);
+    await carryTo(plug, W, .25, .7, {}, 400); await dWalk(W, [[4.12, 3.52]]); await dFace(W, DEC_OUTLET[0], DEC_OUTLET[1]); dLook(W, V(...DEC_OUTLET)); uncarry(plug);
+    const cordTick = setInterval(() => { DEC.cord = decCord(DEC.cord, dAt(DEC.coil), dAt(plug), false); }, 120);
+    await tweenTo(plug, trP(dWallPlug().add(V(-.06, 0, 0)), trQ(0, Math.PI / 2, 0, 'XYZ')), trMs(700)); await tweenTo(plug, trP(dWallPlug(), trQ(0, Math.PI / 2, 0, 'XYZ')), trMs(250), null, true); letGo(W, 1); SFX.click && SFX.click();
+    DEC.coilBulbs[3].userData.dead = true; DEC.coilOn = true; await sleep(trMs(500));
+    await dWalk(W, [[4.0, 3.1]]); dLook(W, DEC.coil); dLook(G, DEC.coil);
+    await dL([['Gus', 'They work! Well, all except that one.', 'excited'], ['Wendell', 'One bulb out. Let me check them one by one.', 'thinking']]);
+    for (const k of [0, 1, 2, 3]) { dLook(W, DEC.coilBulbs[k]); await sleep(trMs(600)); }
+    await dS('Gus', 'Let me try. Hold this a second?', 'silly');
+    // Wendell takes the coil, Gus wiggles the dark bulb
+    uncarry(DEC.coil); letGoAll(G); holdOn(W, 1, DEC.coil, [-.075, 0, 0], { lean: .3 }); holdOn(W, -1, DEC.coil, [.075, 0, 0], { lean: .3 }); await handsReady(DEC.coil); await carryTo(DEC.coil, W, .34, .88, { q: trQ(-1.2, 0, 0, 'XYZ') }, 400);
+    const bulb = DEC.coilBulbs[3]; await dWalk(G, [[W.pos().x + Math.sin(W.heading) * .62, W.pos().y - Math.cos(W.heading) * .62]]); await dFace(G, dAt(bulb).x, dAt(bulb).y); dLook(G, bulb);
+    await touchOn(G, 1, dAt(bulb), { ms: trMs(600), grip: .8, lean: .2 });
+    for (let j = 0; j < 4; j++) { bulb.rotation.x = (j % 2 ? -1 : 1) * .25; await sleep(trMs(150)); } bulb.rotation.x = 0; bulb.userData.dead = false; touchOff(G, 1);
+    dChat(); await dL([['Gus', 'Ta-da! It was just a little loose.', 'proud'], ['Wendell', 'Detective Gus solves another case.', 'happy']]); dChat(false);
+    // unplug, and the coil back to Gus
+    await dWalk(W, [[4.12, 3.52]]); await dFace(W, DEC_OUTLET[0], DEC_OUTLET[1]); dLook(W, plug); uncarry(DEC.coil); letGoAll(W);
+    holdOn(G, 1, DEC.coil, [-.075, 0, 0], { lean: .3 }); holdOn(G, -1, DEC.coil, [.075, 0, 0], { lean: .3 }); await handsReady(DEC.coil); await carryTo(DEC.coil, G, .4, .66, { q: trQ(-1.2, 0, 0, 'XYZ') }, 400);
+    holdOn(W, 1, plug, [0, 0, -.005], { lean: .4 }); await handsReady(plug); SFX.click && SFX.click(); DEC.coilOn = false;
+    await tweenTo(plug, trP(dWallPlug().add(V(-.07, 0, 0)), trQ(0, Math.PI / 2, 0, 'XYZ')), trMs(400)); await carryTo(plug, W, .22, .75, {}, 400); clearInterval(DEC.cordTick); DEC.cordTick = setInterval(() => { DEC.cord = decCord(DEC.cord, dAt(DEC.coil), dAt(plug), false); }, 120);
+    clearInterval(cordTick);
+  }
+  // winding it on: the plug end starts at the bottom; Wendell walks it round the front, turning the tree as he goes,
+  // while Gus feeds the string off the coil
+  dCam('tree');
+  await Promise.all([dWalk(W, [TRK.wen()]).then(() => faceS(W)), dWalk(G, [[3.3, 3.25]]).then(() => faceS(G))]);
+  await dS('Wendell', 'Now round and round, from the bottom up. You feed it to me, nice and slow.', 'nod');
+  { const plug = DEC.plug; uncarry(plug); plug.visible = false; letGo(W, 1); clearInterval(DEC.cordTick); if (DEC.cord) { DEC.cord.parent.remove(DEC.cord); DEC.cord = null; }
+    const steps = 14;
+    { let w0 = Math.PI + 1.2; const cur = TREE.g.rotation.z; w0 = cur + Math.atan2(Math.sin(w0 - cur), Math.cos(w0 - cur)); await trTurn(W, 1, .5, w0, .3); }
+    for (let i = 1; i <= steps; i++) {
+      const t1 = i / steps, p1 = dSpiralFlat(t1);
+      // turn the tree a little (Wendell's right hand on the trunk), so where the string goes next comes round to him
+      let want = Math.PI - (t1 * Math.PI * 2 * 2.6 - 1.2); const cur = TREE.g.rotation.z; want = cur + Math.atan2(Math.sin(want - cur), Math.cos(want - cur));
+      await trTurn(W, 1, Math.min(1.3, .45 + t1 * .9), want, .3);
+      const pt = dSpiralFlat(t1); dLook(W, pt); dLook(G, pt);
+      await touchOn(W, -1, pt, { ms: trMs(450), grip: .7, lean: .35 });
+      await tween(trMs(700), e => decString((i - 1 + e) / steps)); touchOff(W, -1);
+      if (i === 4) await dL([['Gus', 'Round and round and round!', 'excited'], ['Wendell', 'Not too tight. Lights like a little room to breathe.', 'happy']]);
+      if (i === 9) await dS('Gus', 'The coil is getting so small!', 'surprised');
+    }
+    letGoAll(W); decString(1);
+  }
+  // the last of the coil (just the plug, now) to the outlet; plug in: the bubble tubes light up, but the bubbling takes a while
+  uncarry(DEC.coil); letGoAll(G); DEC.coil.visible = false;
+  { const plug = DEC.plug, end = dSpiralFlat(0); plug.visible = true; plug.position.copy(end); await dWalk(W, [[4.12, 3.52]]); await dFace(W, DEC_OUTLET[0], DEC_OUTLET[1]);
+    holdOn(W, 1, plug, [0, 0, -.005], { lean: .55 }); await handsReady(plug); dCam('outlet'); dLook(W, V(...DEC_OUTLET));
+    const tick = setInterval(() => { DEC.cord = decCord(DEC.cord, dSpiralFlat(0), dAt(plug), true); }, 120);
+    await tweenTo(plug, trP(dWallPlug().add(V(-.06, 0, 0)), trQ(0, Math.PI / 2, 0, 'XYZ')), trMs(700)); await tweenTo(plug, trP(dWallPlug(), trQ(0, Math.PI / 2, 0, 'XYZ')), trMs(250), null, true); letGo(W, 1); SFX.click && SFX.click();
+    clearInterval(tick); DEC.cord = decCord(DEC.cord, dSpiralFlat(0), dWallPlug(), true); DEC.lightsOn = true; for (const b of DEC.bulbs) b.userData.warm = 25 + Math.random() * 25; }
+  dCam('tree');
+  await Promise.all([dWalk(W, [atS(-2.2, .95)]).then(() => faceS(W)), dWalk(G, [atS(-1.5, .95)]).then(() => faceS(G))]);
+  await dL([['Gus', 'Ooh! But they are not bubbling.', 'thinking'], ['Wendell', 'Give them a few minutes to warm up. Bubble lights are never in a hurry. Meanwhile, the calendar.', 'happy']]);
+  // ---------------------------------------------------------------- 3. THE CALENDAR: LIGHT IN THE DARK DAYS
+  dCam('calendar');
+  await Promise.all([(async () => { await goTo(W, 'lBedDoor'); await goTo(W, 'bBedDoor'); await goTo(W, 'bNorth'); await dWalk(W, [[8.05, 3.78]]); await dFace(W, 8.44, 3.52); })(),
+    (async () => { await sleep(900); await goTo(G, 'lBedDoor'); await goTo(G, 'bBedDoor'); await goTo(G, 'bNorth'); await dWalk(G, [[7.62, 3.55]]); await dFace(G, 8.44, 3.45); })()]);
+  const calDay = dd => { const first = new Date(2026, 11, 1).getDay(), idx = first + dd - 1, gx = 18, cw = 476 / 7, ph = Math.round(768 * .48), gy = ph + 118 + 26, rh = (768 - (ph + 118) - 50) / 5;
+    const u = gx + (idx % 7) * cw + cw / 2, v = gy + Math.floor(idx / 7) * rh + rh / 2; return V(8.415, 3.52 + .16 - u / 512 * .32, 1.5 + .24 - v / 768 * .48); };
+  const point = async (dd, ms = 1500) => { const pt = calDay(dd); dLook(W, pt); await touchOn(W, 1, pt.clone().add(V(-.03, 0, 0)), { ms: trMs(500), grip: .25, lean: .1 }); await sleep(trMs(ms)); touchOff(W, 1); };
+  dLook(W, calDay(15)); dLook(G, calDay(15));
+  await dS('Wendell', 'Winter is a time when lots of people celebrate light, because the days get so short and dark. Like here in Ottawa.', 'thinking');
+  await point(21, 300); await dS('Wendell', 'This Monday, the twenty-first, was the winter solstice: the shortest day of the whole year. After that, the days start getting longer again.', 'nod');
+  await dS('Gus', 'I do like lights.', 'happy');
+  for (const dd of [4, 8, 12]) { await point(dd, 200); }
+  await dS('Wendell', 'Jewish families celebrate Hanukkah. This year it was from the fourth to the twelfth. They light a special candle holder called a menorah, one more candle each night for eight nights.', 'happy');
+  await dS('Wendell', 'They play a game with a spinning top called a dreidel, and eat yummy foods like latkes.', 'happy');
+  await dS('Gus', 'Eight nights of candles? That is a LOT of candles.', 'surprised');
+  await point(26, 300); await dS('Wendell', 'And on the twenty-sixth, Kwanzaa starts. Many African-Canadian and African-American families celebrate it for seven days. They light candles too, and talk about big ideas like family, working together, and being creative.', 'nod');
+  await dS('Gus', 'What about other people around the world?', 'thinking');
+  await dS('Wendell', 'Many Hindu families celebrate Diwali, the Festival of Lights. It is in the fall. This year it was back in November, on the eighth. They light little lamps called diyas, make pretty patterns, and share sweets.', 'happy');
+  dChat(); await dS('Gus', 'So everyone likes lights and sweets. I get it now.', 'proud');
+  await dS('Wendell', 'Pretty much! And some people who do not follow a religion still love Christmas traditions: decorating, baking cookies, watching movies together, and being kind to neighbours.', 'happy'); dChat(false);
+  await dS('Gus', 'Wait. What about the tree? And Santa? Were they in the Jesus story?', 'thinking');
+  await dS('Wendell', 'Good detective work! No. Those came later. Back to the tree, and we will hang a timeline on it.', 'proud');
+  // ---------------------------------------------------------------- 4. THE TIMELINE, IN ORNAMENTS
+  dCam('tree');
+  await Promise.all([(async () => { await goTo(W, 'bNorth'); await goTo(W, 'bBedDoor'); await goTo(W, 'lBedDoor'); })(), (async () => { await sleep(700); await goTo(G, 'bNorth'); await goTo(G, 'bBedDoor'); await goTo(G, 'lBedDoor'); })()]);
+  await Promise.all([dWalk(W, [atS(-2.2, .95)]).then(() => faceS(W)), dWalk(G, [atS(-1.5, .95)]).then(() => faceS(G))]);
+  dLook(W, dSpiralFlat(.3)); dLook(G, dSpiralFlat(.3));
+  await dS('Gus', 'Look! Look! That one is bubbling!', 'excited'); for (const b of DEC.bulbs) b.userData.warm = Math.random() * 30;
+  await dS('Wendell', 'There it goes. And the others will follow, one by one.', 'happy');
+  dCam('hang');
+  await dS('Wendell', 'Timeline. Number one, the oldest: the sun.', 'nod');
+  await dHang(W, 'sun', 0, -2.3, used, [['Wendell', 'Long ago, before Christmas existed, people in Europe celebrated the winter solstice. After the shortest day, the days grew longer again, so they had fires and feasts.', 'happy'], ['Gus', 'Hooray for longer days!', 'excited']]);
+  await dS('Wendell', 'My book says the Romans had a festival called the Saturnalia, from the seventeenth to the twenty-third of December. Feasting and games.', 'thinking');
+  await dHang(G, 'star', 1, -1.6, used, [['Wendell', 'Number two, the star. Hundreds of years later, Christians started celebrating the birth of Jesus on December the twenty-fifth.', 'nod'],
+    ['Wendell', 'Nobody knows the exact day he was born. One idea is that the date was chosen because people were already celebrating the light coming back. My book says nobody has found direct proof of that, though.', 'thinking'],
+    ['Gus', 'Oh! So maybe they put the new celebration on top of the old celebration?', 'surprised'], ['Wendell', 'Maybe. Detectives keep an open mind.', 'happy']]);
+  await dHang(W, 'fir', 2, -2.0, used, [['Wendell', 'Number three, the little evergreen. In Germany, people started bringing evergreen trees inside and decorating them, because evergreens stay green all winter.', 'happy'],
+    ['Wendell', 'My book says the first time anyone wrote about it was in Strasbourg, in 1605. They hung paper roses, apples, wafers and sweets on fir trees in their parlours.', 'proud'], ['Gus', 'Apples on a tree! That is so silly. I love it!', 'excited']]);
+  await dHang(W, 'nick', 3, -2.25, used, [['Gus', 'And number four is Santa!', 'excited'],
+    ['Wendell', 'Saint Nicholas. A real person, a bishop who lived a very long time ago, in a town called Myra, in what is now Turkey. He was known for secretly giving gifts to people who needed help.', 'nod'],
+    ['Wendell', 'Over hundreds of years, stories about him turned into Santa Claus.', 'happy']]);
+  dChat(); await dL([['Gus', 'So Santa is like... a story about being generous?', 'thinking'], ['Wendell', 'Yes. And that might be my favourite part of all the winter holidays.', 'happy']]); dChat(false);
+  // the rest of the ornaments, with their stories
+  await dHang(W, 'bird', 2, -2.6, used, [['Wendell', "Grandmother's glass bird. She clipped it on her tree every year in England. Gently does it.", 'happy']]);
+  await dHang(G, 'cone', 0, -1.4, used, [['Gus', 'And MY pinecone. With googly eyes. He is called Mister Prickles.', 'proud'], ['Wendell', 'Mister Prickles is a very fine ornament.', 'happy']]);
+  await dHang(W, 'expo', 1, -2.7, used, [['Wendell', 'The Expo 67 one. A little silver Biosphère. Dad bought it in Montréal.', 'proud']]);
+  await dHang(G, 'snow', 1, -1.25, used, [['Gus', 'My salt-dough snowman. His scarf is a bit wonky.', 'silly'], ['Wendell', 'He has character.', 'happy']]);
+  await dHang(W, 'leaf', 3, -1.9, used, [['Wendell', 'And a maple leaf, of course.', 'proud']]);
+  // the spacing debate: Gus hangs three glass balls all on one branch, side by side
+  { const ri = 0, k = dBranchFor(ri, -1.75, used), a = trHoleA(ri, k) + TREE.g.rotation.z;
+    for (const [j, key] of ['b1', 'b2', 'b3'].entries()) {
+      const m = DEC.orn[key]; await dWalk(G, [[DEC_PEN.ornStand[0] - .28, DEC_PEN.ornStand[1]]]); await dFace(G, DEC_PEN.orn[0], 5); dLook(G, m);
+      holdOn(G, 1, m, [0, 0, -.004], { lean: .35 }); await handsReady(m); dIn(m); await tweenTo(m, trP(dAt(m).add(V(0, -.05, .06)), m.quaternion), trMs(400)); await carryTo(m, G, .36, .72, { left: .15 }, 500);
+      const r = TR_ROWS[ri].len, tip = treeToFlat(holeLocal(ri, k, r * (.45 + j * .17))).p; await dWalk(G, [atS(a, r + .38)]); await dFace(G, tip.x, tip.y); dLook(G, tip);
+      uncarry(m); await tweenTo(m, trP(tip.clone().add(V(0, 0, .04)), new THREE.Quaternion()), trMs(500)); await tweenTo(m, trP(tip.clone().add(V(0, 0, .012)), new THREE.Quaternion()), trMs(300), null, true); letGo(G, 1); TREE.g.attach(m);
+      if (j === 0) await dS('Gus', 'One...', 'happy'); if (j === 1) await dS('Gus', 'Two...', 'happy');
+    }
+    dLook(W, DEC.orn.b2);
+    await dL([['Wendell', 'Gus, three on one branch? They ought to be evenly distributed.', 'thinking'], ['Gus', 'But they are friends! Friends like to hang out together.', 'excited']]);
+    // Wendell moves one, then thinks better of it and puts it back
+    const m = DEC.orn.b3, home = dAt(m); await dWalk(W, [atS(a - .3, TR_ROWS[0].len + .4)]); await dFace(W, home.x, home.y); dLook(W, m);
+    holdOn(W, 1, m, [0, 0, -.004], { lean: .4 }); await handsReady(m); dIn(m); await tweenTo(m, trP(home.clone().add(V(0, 0, .05)), new THREE.Quaternion()), trMs(400));
+    dLook(W, G); await dS('Wendell', 'Hmm. Well. I suppose they do look happy together.', 'happy');
+    await tweenTo(m, trP(home, new THREE.Quaternion()), trMs(400), null, true); letGo(W, 1); TREE.g.attach(m);
+    await dS('Gus', 'Friends forever.', 'proud');
+  }
+  await dHang(W, 'b4', 2, -1.5, used); await dHang(G, 'b5', 0, -2.1, used); await dHang(W, 'b6', 3, -2.6, used);
+  }
+  if (!at || at === 'kind') {
+  // ---------------------------------------------------------------- 5. THE KINDNESS BOX
+  dCam('peninsula');
+  await Promise.all([dWalk(W, [[DEC_PEN.lightStand[0] + .5, DEC_PEN.lightStand[1] - .05]]).then(() => dFace(W, DEC_PEN.lights[0], 5)), dWalk(G, [[DEC_PEN.lightStand[0] - .15, DEC_PEN.lightStand[1]]]).then(() => dFace(G, DEC_PEN.lights[0], 5))]);
+  dChat(); await dL([['Gus', 'Wendell, how do we be generous? I am just a little guy. I do not have a sleigh.', 'thinking'], ['Wendell', 'You do not need a sleigh. Let us think small. What do we have right here?', 'happy']]); dChat(false);
+  dLook(G, V(2.45, 5.95, .95)); dCam('counter');
+  await dS('Gus', 'We have... the shopping for tomorrow. Soup. Beans. Corn. Rice. And that extra box of crackers we did not open.', 'thinking');
+  dLook(W, G);
+  await dL([['Wendell', 'Exactly. Right here in Ottawa, there are food cupboards: places where families can go if they need a little extra food. One of them is the Ottawa Food Bank, and there are lots of neighbourhood food cupboards too.', 'nod'],
+    ['Gus', 'Food cupboards? Like a cupboard full of food for everyone?', 'surprised'],
+    ['Wendell', 'Kind of! They are run by neighbours helping neighbours. And they always need donations, especially in winter, because it is cold, food costs a lot, and more people need help.', 'nod'],
+    ['Gus', 'Oh. I did not know that.', 'sad'], ['Wendell', 'A lot of people do not. That is why talking about it helps.', 'happy']]);
+  dCam('penClose'); dLook(G, DEC.lightBox); dLook(W, DEC.lightBox);
+  await dL([['Gus', 'Can we give them our extra crackers? In... in this empty light box!', 'excited'], ['Wendell', 'We can. What if we make it a Kindness Box?', 'happy'], ['Gus', 'A KINDNESS BOX! I love boxes!', 'excited']]);
+  // the crayons: Gus opens the tin, and colours stars and hearts on the box while Wendell writes the sign out with him
+  { const tin = DEC.tin; await dWalk(G, [[2.3, 3.98]]); await dFace(G, 2.3, 5); dLook(G, tin);
+    const cr = DEC.crayons[0]; holdOn(G, 1, cr, [0, 0, 0], { lean: .3 }); await handsReady(cr); dIn(cr); await carryTo(cr, G, .25, .86, { left: .12, q: trQ(Math.PI / 2, 0, 0, 'XYZ') }, 500);
+    await dWalk(G, [[DEC_PEN.lightStand[0] - .1, DEC_PEN.lightStand[1]]]); await dFace(G, DEC_PEN.lights[0], 5); dLook(G, DEC.lightBox); uncarry(cr);
+    const face = dAt(DEC.lightBox).add(V(0, -.105, .05));
+    for (let j = 0; j < 6; j++) { await tweenTo(cr, trP(face.clone().add(V(-.06 + j * .024, -.005, (j % 2) * .02)), trQ(Math.PI / 2, 0, 0, 'XYZ')), trMs(350)); noise && noise(.15, .06, 0, 3000, 'bandpass'); }
+    decBoxDoodles(); await dS('Gus', 'Stars, hearts, snowflakes...', 'happy');
+    // the sign
+    dLook(W, DEC.sign); dLook(G, DEC.sign); await dWalk(G, [[2.42, 3.9]]); await dFace(G, 2.48, 5);
+    await dS('Wendell', 'We can put a sign on it that says: If you can, please share. If you need, please take.', 'nod');
+    const sp = dAt(DEC.sign).add(V(0, 0, .005)); for (let j = 0; j <= 10; j++) { await tweenTo(cr, trP(sp.clone().add(V(-.06 + (j % 5) * .03, -.03 + Math.floor(j / 5) * .04, .004)), trQ(Math.PI / 2, 0, 0, 'XYZ')), trMs(300)); decSignDraw(j / 10); }
+    holdOn(G, 1, cr, [0, 0, 0], { lean: .3 }); await tweenTo(cr, trP(dAt(DEC.tin).add(V(-.049, 0, .024)), trQ(Math.PI / 2, 0, Math.PI / 2, 'XYZ')), trMs(500), null, true); letGo(G, 1); DEC.tin.attach(cr);
+    // and onto the front of the box
+    holdOn(G, 1, DEC.sign, [-.09, 0, 0], { lean: .3 }); holdOn(G, -1, DEC.sign, [.09, 0, 0], { lean: .3 }); await handsReady(DEC.sign); dIn(DEC.sign);
+    DEC.sign.scale.setScalar(.6); await tweenTo(DEC.sign, trP(dAt(DEC.lightBox).add(V(0, -.104, .045)), trQ(0, 0, 0)), trMs(800), null, true); letGoAll(G); DEC.lightBox.attach(DEC.sign); SFX.click && SFX.click(); }
+  // the food: from the kitchen counter into the box, one each, a line for each
+  { const lines = [['Gus', 'This one is for someone who is hungry.', 'happy'], ['Wendell', 'And this one is for someone who needs a warm meal.', 'happy'], ['Gus', 'Beans! Beans are good for you.', 'silly'], ['Wendell', 'Rice keeps for a long time. Food cupboards love things like that.', 'nod'],
+      ['Gus', 'Peanut butter is my favourite. So it is the best thing to give!', 'proud'], ['Wendell', 'Things in tins and jars that do not need the fridge.', 'nod'], ['Gus', 'And the crackers. Goodbye, crackers. Be delicious.', 'silly']];
+    const order = [0, 1, 2, 5, 4, 3, 6]; dCam('peninsula');
+    const fetch = async (j, fi) => {
+      const p = j % 2 ? W : G, f = DEC.food[fi], fa = dAt(f), side = 1;
+      await goTo(p, 'kMid'); await dWalk(p, [[fa.x + (p === WEN ? .32 : -.28), 5.5]]); await dFace(p, fa.x, fa.y); dLook(p, f);
+      holdOn(p, side, f, [0, 0, .05], { lean: .45 }); await handsReady(f); dIn(f); await tweenTo(f, trP(fa.clone().add(V(0, -.08, .06)), f.quaternion), trMs(350)); await carryTo(f, p, p === WEN ? .3 : .36, p === WEN ? .95 : .7, { left: .12 }, 500);
+      await goTo(p, 'kMid'); await dWalk(p, [[2.36 + (j % 2 ? .25 : -.25), 4.0]]); await dFace(p, DEC_PEN.lights[0], 5); dLook(p, DEC.lightBox); uncarry(f);
+      const inBox = dAt(DEC.lightBox).add(V(-.07 + (j % 3) * .07, -.04 + Math.floor(j / 3) * .045, .012));
+      await tweenTo(f, trP(inBox.clone().add(V(0, 0, .16)), new THREE.Quaternion()), trMs(500)); await tweenTo(f, trP(inBox, new THREE.Quaternion()), trMs(400), null, true); letGo(p, side); DEC.lightBox.attach(f);
+    };
+    for (let j = 0; j < order.length; j += 2) { await Promise.all([fetch(j, order[j]), j + 1 < order.length ? sleep(2600).then(() => fetch(j + 1, order[j + 1])) : null]); await dS(...lines[j]); if (lines[j + 1] && j + 1 < order.length) await dS(...lines[j + 1]); }
+  }
+  await dL([['Gus', 'Should we put in a toy, too? For a kid who might feel sad?', 'thinking'], ['Wendell', 'That is very kind, Gus. Lots of food cupboards collect toys and warm socks and mittens in winter. But the most important thing is food.', 'happy']]);
+  // Gus to the audience
+  G.look = null; { const c = camera.position, cl = root.worldToLocal(c.clone()); G.faceToward(cl.x, cl.y); G.look = cl; }
+  await dS('Gus', 'Hey! Do you have a food cupboard or a food bank near you? Here in Ottawa we have the Ottawa Food Bank, and lots of neighbourhood food cupboards. Maybe you and your grown-up can check what they need. Even one can helps!', 'excited');
+  W.look = cameraLocal(); await dS('Wendell', 'And if your family needs help right now, that is okay too. That is what food cupboards are for. Everyone needs help sometimes.', 'happy');
+  dChat(); await dL([['Gus', 'Everyone?', 'thinking'], ['Wendell', 'Everyone. Even Santa needs help from his reindeer.', 'silly'], ['Gus', 'That is true!', 'excited'], ['Gus', 'Can we take our Kindness Box to the door now, so we do not forget it?', 'thinking'], ['Wendell', 'Good idea, Detective Gus.', 'happy']]); dChat(false);
+  // the box to the door: Gus carries it (it's heavy now: two hands), Wendell walks with him
+  dCam('door');
+  { const box = DEC.lightBox, c = dAt(box); await dWalk(G, [DEC_PEN.lightStand]); await dFace(G, c.x, 5); dLook(G, box);
+    holdOn(G, 1, box, [-.12, 0, .06], { lean: .35 }); holdOn(G, -1, box, [.12, 0, .06], { lean: .35 }); await handsReady(box); dIn(box);
+    await tweenTo(box, trP(c.clone().add(V(0, -.08, .06)), trQ(0, 0, G.heading)), trMs(500)); await carryTo(box, G, .37, .55, {}, 600);
+    await Promise.all([(async () => { await goTo(G, 'hub'); await goTo(G, 'sofaPath'); await dWalk(G, [[1.12, 2.4]]); await dFace(G, DEC_DOORBOX[0], DEC_DOORBOX[1]); })(), (async () => { await sleep(800); await goTo(W, 'hub'); await goTo(W, 'sofaPath'); await dWalk(W, [[1.15, 2.75]]); })()]);
+    uncarry(box); await tweenTo(box, trP([DEC_DOORBOX[0], DEC_DOORBOX[1], .1], trQ(0, 0, Math.PI / 2)), trMs(800)); await tweenTo(box, trP(DEC_DOORBOX, trQ(0, 0, Math.PI / 2)), trMs(400), null, true); letGoAll(G); SFX.click && SFX.click(); }
+  await dFace(W, GUS.pos().x, GUS.pos().y); dChat();
+  // ---------------------------------------------------------------- 6. AT THE DOOR: THE CHARTER (the first part)
+  await dL([['Gus', 'Wendell... I was thinking. We are pretty lucky, are we not?', 'thinking'], ['Wendell', 'How do you mean?', 'thinking'],
+    ['Gus', 'We can celebrate Christmas, and our neighbours can celebrate Hanukkah, and other neighbours can celebrate Kwanzaa, and nobody says we cannot. We all get to be different, together.', 'happy'],
+    ['Wendell', 'Yes. We are lucky. And in Canada, it is not just luck. It is written down.', 'proud'], ['Gus', 'Written down? Like in a book?', 'surprised'],
+    ['Wendell', 'Like in a very important set of rules for our country. It is called the Canadian Charter of Rights and Freedoms.', 'nod'],
+    ['Gus', 'The Charter of Rights and Freedoms... that is a big name.', 'surprised'],
+    ['Wendell', 'A big name for a big idea. The Charter is part of Canada\'s Constitution, the most important set of rules for how our country works. And it says everyone in Canada has freedom of conscience and religion.', 'nod'],
+    ['Gus', 'What does that mean?', 'thinking'],
+    ['Wendell', 'It means you are free to believe what you believe. You can celebrate Christmas, or Hanukkah, or Kwanzaa, or Diwali, or Ramadan, or nothing at all. No one can force you to believe something else, or punish you for what you believe.', 'happy'],
+    ['Gus', 'That sounds fair.', 'nod'],
+    ['Wendell', 'It also says you are free to think what you think, to say what you think, and to gather peacefully with your friends and family. Those freedoms belong to everyone who lives here.', 'proud'],
+    ['Gus', 'Now can we do the tinsel?', 'excited'], ['Wendell', 'Now we can do the tinsel.', 'happy']]); dChat(false);
+  }
+  if (!at || at === 'kind' || at === 'tinsel') {
+  // ---------------------------------------------------------------- 7. TINSEL, AND REASONABLE LIMITS
+  dCam('closet');
+  await dToCloset(G, [DEC_CLOSET.orn[0] + .26, 4.78]); { const t = DEC.tinselB; await dFace(G, dAt(t).x, dAt(t).y); dLook(G, t); holdOn(G, 1, t, [0, 0, 0], { lean: .65 }); await handsReady(t); dIn(t); await carryTo(t, G, .34, .66, { left: .14 }, 600); }
+  await dFromCloset(G); dCam('tree');
+  await Promise.all([dWalk(G, [TRK.gus()]).then(() => faceS(G)), dWalk(W, [atS(-2.6, .95)]).then(() => faceS(W))]);
+  { const t = DEC.tinselB; const R = [[0, -1.5], [1, -1.9], [1, -1.4], [2, -1.7], [0, -2.0], [2, -2.2], [3, -1.8], [1, -2.4]];
+    for (const [j, [ri, want]] of R.entries()) {
+      const k = (j * 3 + ri) % TR_ROWS[ri].n, tip = dTip(ri, k, .6 + (j % 3) * .1); dLook(G, tip);
+      uncarry(t); await tweenTo(t, trP(tip.clone().add(V(-Math.cos(TREE.g.rotation.z) * 0, 0, .05)).lerp(dAt(G.root).add(V(0, 0, .8)), .45), trQ(0, Math.PI / 2, 0, 'XYZ')), trMs(450));
+      await carryTo(t, G, .34, .66, { left: .14 }, 350);
+      const s = tinselStrand(.1 + (j % 3) * .02); s.position.copy(tip); TREE.g0.add(s); TREE.g.attach(s); DEC.tinsel.push(s); noise && noise(.25, .05, 0, 6000, 'highpass');
+      if (j === 1) await dS('Gus', 'Wheee! Toss, toss, toss!', 'excited');
+    }
+    await dS('Wendell', 'Gus! Careful with those arms. You are free to swing them, but...', 'worried');
+    await dWalk(W, [atS(-1.95, .85)]); await dFace(W, G.pos().x, G.pos().y); dChat();
+    await dL([['Wendell', 'What if my nose is right here?', 'silly'], ['Gus', 'Oh! Then I would bonk your nose. Sorry, Wendell.', 'sorry'],
+      ['Wendell', 'That is okay. See? Your freedom to swing your arms is real, but it stops where my nose starts. Because I have freedom too: freedom to be safe, and not get bonked.', 'happy'],
+      ['Gus', 'So freedom is not just about me. It is about everybody.', 'thinking'],
+      ['Wendell', 'Exactly. The Charter says freedoms can have reasonable limits. Like a red light. You are free to go for a drive, but you still stop at the red light, because if everyone went whenever they wanted, someone would get hurt.', 'nod'],
+      ['Gus', 'Or like... I can play my drum, but not at three in the morning when everyone is sleeping?', 'thinking'], ['Wendell', 'Perfect example.', 'proud']]); dChat(false);
+    await dS('Wendell', 'Now, a careful toss. One strand at a time.', 'prim');
+    await dS('Gus', 'A toss, but a careful one.', 'nod'); }
+  // ---------------------------------------------------------------- 8. THE POPCORN GARLAND, AND WHO DECIDES
+  dCam('penClose');
+  await Promise.all([dWalk(G, [[1.86, 3.98]]).then(() => dFace(G, 1.86, 5)), dWalk(W, [[2.1, 3.98]]).then(() => dFace(W, 2.0, 5))]);
+  // the tinsel bundle, what's left of it, goes down on the counter
+  { const t = DEC.tinselB; uncarry(t); await tweenTo(t, trP([2.95, 4.25, .802], trQ(0, Math.PI / 2, .4, 'XYZ')), trMs(600), null, true); letGo(G, 1); }
+  { const needle = DEC.needle; dLook(W, needle); holdOn(W, 1, needle, [0, 0, .045], { lean: .3 }); await handsReady(needle); dIn(needle); await carryTo(needle, W, .26, .92, { left: .05, q: trQ(0, -Math.PI / 2 + .3, 0, 'XYZ') }, 500);
+    await dS('Wendell', 'Two popcorn, one cranberry. Two popcorn, one cranberry. That is the pattern.', 'nod');
+    const gp = makeGarlandSegment(30); gp.position.set(1.72, 4.18, .806); TREE.g0.add(gp); DEC.garlandPiece = gp;
+    const talk = [['Wendell', 'Let us say a limit is made. In Canada, a limit is not fair just because someone in charge says so. They have to show their work.', 'nod'], ['Gus', 'Show their work? Like in math class?', 'surprised'],
+      ['Wendell', 'Just like in math class! They have to answer some big questions, where everyone, and the courts, can check them. One: is there a really important reason? Like keeping people safe, not just "because I said so."', 'nod'],
+      ['Wendell', 'Two: does the limit actually help with that reason, and is it as small as it can be? You do not close the whole playground just because one swing is broken. You fix the swing.', 'happy'],
+      ['Gus', 'Do not use a giant hammer when you need a tiny screwdriver.', 'proud'],
+      ['Wendell', 'Exactly! And three: is the good it does bigger than the harm it causes? If the answer to any of those is no, the limit is not justified.', 'nod'],
+      ['Gus', 'What does "justified" mean? Like "justice"?', 'thinking'],
+      ['Wendell', 'Yes! It is a grown-up word for "shown to be fair and right." You do not just say "trust me." You show your reasons and your proof, and other people get to check.', 'happy'],
+      ['Gus', 'Like if I say I should get two handfuls of popcorn because I am hungry, I have to show I am really hungry, and that there is enough for everyone else?', 'silly'],
+      ['Wendell', 'A perfect Gus example. If your reason is just "because I want two handfuls," it is not justified.', 'happy'],
+      ['Gus', 'But who decides? If it is the same people who made the rule, that is like letting me decide if I get two handfuls.', 'thinking'],
+      ['Wendell', 'Thinking like a detective again. In Canada, laws are made by Parliament, the people Canadians elect. And if someone thinks a limit is not fair, they can ask a court. Judges do not make the laws. Their job is to check the laws against the Charter.', 'nod'],
+      ['Gus', 'So the judges are like... referees?', 'surprised'],
+      ['Wendell', 'That is a great way to think about it. Referees listen to both sides and decide if the play was fair. The highest court is the Supreme Court of Canada.', 'happy']];
+    let done = false; const talking = dL(talk).then(() => { done = true; }); let n = 0;
+    while (!done && n < 30) {
+      // Gus takes a piece (popcorn, popcorn, cranberry) and hands it to Wendell, who threads it; every fourth one, Gus eats instead
+      const fromBowl = n % 3 !== 2, src = fromBowl ? DEC.bowl : DEC.cran; dLook(G, src);
+      await touchOn(G, 1, dAt(src).add(V(0, 0, .06)), { ms: trMs(450), grip: .8, lean: .3 });
+      if (fromBowl && n % 4 === 3) { const c = DEC.corn[DEC.corn.length - 1 - n]; if (c) c.visible = false; G.reach && (G.reach.target.copy(RW(G.headWorld ? root.worldToLocal(G.headWorld().clone()) : dAt(G.root).add(V(0, 0, 1))))); await sleep(trMs(450)); G.play && G.play('eat'); SFX.crunch && SFX.crunch(); touchOff(G, 1); n++; continue; }
+      if (fromBowl) { const c = DEC.corn[DEC.corn.length - 1 - n]; if (c) c.visible = false; }
+      const np = dAt(DEC.needle).add(V(0, 0, .02)); G.reach && G.reach.target.copy(RW(np)); await sleep(trMs(450)); touchOff(G, 1);
+      const bead = gp.children[Math.min(gp.children.length - 1, Math.floor(n * .9))]; if (bead) bead.visible = true; dLook(W, gp);
+      await sleep(trMs(300)); n++;
+    }
+    await talking; for (const b of gp.children) b.visible = true;
+    await dS('Gus', 'Hmm. So freedom with limits is not less free. It is... freedom that looks after everyone.', 'thinking'); dChat(); await dS('Wendell', 'I could not have said it better myself.', 'happy'); dChat(false);
+    uncarry(needle); await tweenTo(needle, trP([1.96, 4.24, .802], trQ(0, Math.PI / 2, .3, 'XYZ')), trMs(500), null, true); letGo(W, 1); }
+  // draping it: Wendell has one end, Gus the other; three loops across the front of the tree
+  dCam('tree');
+  { const gp = DEC.garlandPiece; holdOn(W, 1, gp, [0, 0, 0], { lean: .3 }); holdOn(G, -1, gp, [.55, 0, 0], { lean: .3 }); await handsReady(gp); dIn(gp);
+    await Promise.all([dWalk(W, [atS(-2.65, .78)]).then(() => faceS(W)), dWalk(G, [atS(-1.35, .74)]).then(() => faceS(G))]); letGoAll(W); letGoAll(G); gp.visible = false;
+    const drape = [[.5, 1.03], [.72, .82], [.95, .6]];
+    await dL([['Gus', 'What if the people in charge never hear from people like us?', 'thinking']]);
+    for (const [j, [z0, ]] of drape.entries()) {
+      const loop = new THREE.Group(); const pts = [], rot = TREE.g.rotation.z; for (let i = 0; i <= 20; i++) { const t = i / 20, a = -2.75 + t * 1.5 - rot, rr = [.22, .27, .31][j]; pts.push(V(Math.cos(a) * rr, Math.sin(a) * rr, z0 - Math.sin(t * Math.PI) * .06)); }
+      const sp = new THREE.CatmullRomCurve3(pts), white = decMat('#FFF6DC', { r: .9 }), red = decMat('#A0141E', { r: .3 });
+      for (let i = 0; i < 26; i++) { const p = sp.getPoint(i / 25), isRed = i % 3 === 2; const m = decMesh(isRed ? new THREE.SphereGeometry(.0065, 8, 6) : new THREE.DodecahedronGeometry(.0085, 0), isRed ? red : white, [p.x, p.y, p.z], [i, i, 0], loop); m.visible = false; }
+      const w0 = treeToFlat({ p: pts[0], q: new THREE.Quaternion() }).p, w1 = treeToFlat({ p: pts[20], q: new THREE.Quaternion() }).p;
+      // (in the tree's frame, so it turns with the tree; the tree is at its own spot, turned)
+      TREE.g.add(loop);
+      dLook(W, w0); dLook(G, w1);
+      await Promise.all([touchOn(W, 1, w0, { ms: trMs(500), grip: .7, lean: .4 }), touchOn(G, -1, w1, { ms: trMs(500), grip: .7, lean: .4 })]);
+      for (const [i, m] of loop.children.entries()) { m.visible = true; if (i % 4 === 0) await sleep(trMs(80)); }
+      touchOff(W, 1); touchOff(G, -1); DEC.garland.push(loop);
+      if (j === 0) await dL([['Wendell', 'Oh, we do get a say. Grown-ups can go to public meetings, write letters, sign petitions, and talk to their Member of Parliament, or their MPP here in Ontario.', 'nod'], ['Gus', 'What if they do not bother listening?', 'sad']]);
+      if (j === 1) await dL([['Wendell', 'That can happen, and it feels frustrating. But sometimes it takes a lot of voices, saying the same fair thing, over and over. So you keep trying, peacefully. You bring a friend. You write again. You tell your story.', 'happy'],
+        ['Gus', 'And kids? I cannot vote yet.', 'thinking'], ['Wendell', 'Kids can write a letter, with a grown-up\'s help, ask a question at school, or join a student council. Little voices matter too. You can vote when you are old enough.', 'happy']]);
+      if (j === 2) await dL([['Gus', 'Can people hold up signs? And be loud?', 'excited'], ['Wendell', 'Yes! The Charter protects peaceful gathering. Holding a sign, singing, marching, or standing quietly with candles. A peaceful protest can be loud.', 'nod'],
+        ['Gus', 'Really loud? Like... ROAR loud?', 'silly'], ['Wendell', 'Really loud, if you want! Loud does not mean angry or mean. Peaceful means no hurting people, no breaking things, and respecting everyone around you, even people who disagree with you.', 'happy'],
+        ['Gus', 'I like being loud. I am good at being loud.', 'proud'], ['Wendell', 'I know you are, Gus.', 'happy']]);
+    }
+  }
+  }
+  // ---------------------------------------------------------------- 9. THE STAR ON TOP
+  if (at !== 'wheel') {
+  await dS('Wendell', 'And last of all, the star.', 'happy');
+  await Promise.all([trStoolFetch(G), (async () => { await dWalk(W, [DEC_PEN.ornStand]); await dFace(W, DEC_PEN.orn[0], 5); const st = DEC.topper; dLook(W, st); holdOn(W, 1, st, [0, 0, .04], { lean: .35 }); await handsReady(st); dIn(st); await carryTo(st, W, .36, .86, { left: .16 }, 600); await dWalk(W, [atS(Math.PI + .5, .9)]); faceS(W); })()]);
+  await dWalk(G, [TRK.help]); faceS(G);
+  await wenUp(W); dCam('treeHigh');
+  { const st = trStool(), spot = [stoolPt(.02)[0] - .02, stoolPt(0)[1] - .5]; await trWalk(G, [spot]); G.faceToward(stoolPt(.02)[0], stoolPt(0)[1]); holdOn(G, 1, st, [.19, -.1, .28], { lean: .5 }); holdOn(G, -1, st, [.19, .12, .28], { lean: .5 }); }
+  await dL([['Wendell', 'Up I go. Steady?', 'happy'], ['Gus', 'Steady as a rock! Steady as a Kindness Box!', 'proud']]);
+  { const top = dAt(TREE.g).add(V(0, 0, TR_TOP + .08)); dLook(W, top); dLook(G, top); uncarry(DEC.topper);
+    await tweenTo(DEC.topper, trP(top.clone().add(V(0, 0, .12)), new THREE.Quaternion()), trMs(900)); await tweenTo(DEC.topper, trP(top, new THREE.Quaternion()), trMs(600), null, true); letGo(W, 1); TREE.g.attach(DEC.topper); SFX.click && SFX.click(); }
+  dChat(); await dL([['Gus', 'Merry Christmas, Happy Hanukkah...', 'excited'], ['Wendell', '...Happy Kwanzaa, and Happy Winter to everyone!', 'happy']]); dChat(false);
+  letGoAll(G); await wenDown(W); await trStoolBack(G);
+  }
+  // ---------------------------------------------------------------- 10. THE COLOUR WHEEL, AND LIGHTS OUT
+  dCam('closet');
+  await dToCloset(G, [DEC_CLOSET.wheel[0], 4.66]);
+  { const wg = DEC.wheelG; await dFace(G, dAt(wg).x, dAt(wg).y); dLook(G, wg); holdOn(G, 1, wg, [-.07, 0, .12], { lean: .6 }); holdOn(G, -1, wg, [.07, 0, .12], { lean: .6 }); await handsReady(wg);
+    await tweenTo(wg, trP(dAt(wg).add(V(0, -.06, .08)), trQ(0, 0, G.heading + Math.PI)), trMs(600)); await carryTo(wg, G, .44, .28, { yaw: Math.PI }, 500);
+    await dS('Gus', 'And the colour wheel! The very last thing!', 'excited');
+    await dFromCloset(G); dCam('wide'); await dWalk(G, [[DEC_WHEEL_AT[0] - .3, DEC_WHEEL_AT[1] - .25]]); await dFace(G, DEC_WHEEL_AT[0], DEC_WHEEL_AT[1]); uncarry(wg);
+    const yaw = Math.atan2(TREE.spot[1] - DEC_WHEEL_AT[1], TREE.spot[0] - DEC_WHEEL_AT[0]) - Math.PI / 2;
+    await tweenTo(wg, trP([DEC_WHEEL_AT[0], DEC_WHEEL_AT[1], .05], trQ(0, 0, yaw + Math.PI)), trMs(800)); await tweenTo(wg, trP([DEC_WHEEL_AT[0], DEC_WHEEL_AT[1], 0], trQ(0, 0, yaw + Math.PI)), trMs(300), null, true); letGoAll(G);
+    // aim it: Gus turns it round to face the tree
+    await touchOn(G, 1, dAt(wg).add(V(0, 0, .2)), { ms: trMs(400), grip: .7, lean: .45 }); await tween(trMs(900), e => wg.rotation.z = yaw + Math.PI * (1 - e)); touchOff(G, 1);
+    await dS('Gus', 'Pointed right at the tree!', 'proud');
+    // Wendell plugs it in, Gus flicks its switch
+    const plug = DEC.wheelPlug; plug.visible = true; plug.position.copy(dAt(wg).add(V(0, 0, .01))); await dWalk(W, [[DEC_WHEEL_AT[0] + .25, DEC_WHEEL_AT[1] - .2]]); await dFace(W, DEC_WHEEL_AT[0], DEC_WHEEL_AT[1]);
+    holdOn(W, 1, plug, [0, 0, -.005], { lean: .6 }); await handsReady(plug); await carryTo(plug, W, .25, .6, {}, 400); dCam('outlet');
+    const tick = setInterval(() => { DEC.wcord = decCord(DEC.wcord, dAt(wg).add(V(0, 0, .02)), dAt(plug), true); }, 120);
+    await dWalk(W, [[4.12, 3.44]]); await dFace(W, DEC_OUTLET[0], DEC_OUTLET[1]); uncarry(plug); const sock = dWallPlug().add(V(0, 0, .05));
+    await tweenTo(plug, trP(sock.clone().add(V(-.06, 0, 0)), trQ(0, Math.PI / 2, 0, 'XYZ')), trMs(600)); await tweenTo(plug, trP(sock, trQ(0, Math.PI / 2, 0, 'XYZ')), trMs(250), null, true); letGo(W, 1); SFX.click && SFX.click();
+    clearInterval(tick); DEC.wcord = decCord(DEC.wcord, dAt(wg).add(V(0, 0, .02)), sock, true);
+    dCam('wide'); await touchOn(G, 1, dAt(wg).add(V(.06, -.05, .02)), { ms: trMs(600), grip: .3, lean: .6 }); SFX.click && SFX.click(); DEC.wheelOn = true; touchOff(G, 1); }
+  await dS('Gus', 'Ohhh. Now the lights. Wendell, the big lights!', 'excited');
+  // Wendell to the light switch on the wall by the tree
+  await dWalk(W, [[4.15, 3.3]]); await dFace(W, DEC_SWITCH[0], DEC_SWITCH[1]); dLook(W, V(...DEC_SWITCH));
+  await touchOn(W, 1, V(...DEC_SWITCH).add(V(-.01, 0, 0)), { ms: trMs(600), grip: .3, lean: .05 }); SFX.click && SFX.click(); DEC.dimT = 1; touchOff(W, 1);
+  dCam('end');
+  await Promise.all([(async () => { await goTo(W, 'sofa1'); W.faceToward(3, 1.6); await sleep(350); W.sit(1.62, 1.6, Math.PI / 2, .55); })(),
+    (async () => { await sleep(700); await goTo(G, 'sofa2'); G.faceToward(3, 2.4); await sleep(350); G.sit(1.62, 2.4, Math.PI / 2, .55); })()]);
+  const treeMid = dAt(TREE.g).add(V(0, 0, .9)); WEN.look = treeMid; GUS.look = treeMid; await sleep(trMs(2500));
+  await dL([['Gus', 'Wendell... it is the most beautiful tree in the whole world.', 'happy'], ['Wendell', 'It is. Every single ornament.', 'happy']]);
+  await dL([['Gus', 'What does your family do in winter? Do you light candles? Bake something? Tell stories? Or fill a Kindness Box? We would love to hear!', 'excited'],
+    ['Wendell', 'Whatever you celebrate, or even if you do not celebrate anything, we are glad you are here with us.', 'happy']]);
+  dChat(); await dL([['Wendell', 'Merry Christmas, Gus.', 'happy'], ['Gus', 'Merry Christmas, Wendell.', 'happy']]);
+  WEN.look = treeMid; GUS.look = treeMid; await sleep(trMs(5000));
+  if (!TREE.preview) { MEM.decor = { sy: trNow().sy, done: true, hung: Object.entries(DEC.orn).filter(([, m]) => m.userData.hung).map(([k, m]) => [k, ...m.userData.hung]) }; saveMem(); DEC.dressed = trNow().sy; }
+  } finally { TREE.busy = false; for (const p of [WEN, GUS]) { p.look = null; } }
+}
+// the doodles on the Kindness Box: stars and hearts in crayon, drawn onto the box's front label
+function decBoxDoodles() {
+  const g = new THREE.Group(); const cols = ['#E8B83A', '#D8302C', '#2F5FE0', '#33B24A'];
+  for (const sx of [-1, 1]) for (let i = 0; i < 4; i++) { const sh = new THREE.Shape(), x = -.06 + i * .04, y = .03 + (i % 2) * .03;
+    if (i % 2) { sh.moveTo(x, y); sh.bezierCurveTo(x - .012, y + .012, x - .012, y - .004, x, y - .012); sh.bezierCurveTo(x + .012, y - .004, x + .012, y + .012, x, y); }
+    else { for (let a = 0; a < 10; a++) { const r = a % 2 ? .006 : .014, an = a * Math.PI / 5 - Math.PI / 2; a ? sh.lineTo(x + Math.cos(an) * r, y + Math.sin(an) * r) : sh.moveTo(x + Math.cos(an) * r, y + Math.sin(an) * r); } }
+    const m = new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.MeshStandardMaterial({ color: cols[(i + (sx > 0 ? 2 : 0)) % 4], roughness: .9, side: THREE.DoubleSide }));
+    m.rotation.set(Math.PI / 2, sx * Math.PI / 2, 0, 'YXZ'); m.position.set(sx * .1225, 0, 0); g.add(m); }
+  DEC.lightBox.add(g); DEC.doodles = g;
+}
+function cameraLocal() { return root.worldToLocal(camera.position.clone()); }
+// ---- the dressed tree, from Christmas Eve until it is packed away ----
+function decDone() { const t = trNow(), D = MEM.decor; return !!(D && D.done && D.sy === t.sy); }
+// everything back where it was before decorating (for the preview, and when the tree is packed away)
+function decUndress() {
+  if (!DEC.built) return; DEC.lightsOn = false; DEC.wheelOn = false; DEC.dimT = 0; DEC.coilOn = undefined;
+  for (const o of DEC_ORNS) { const m = DEC.orn[o.k]; DEC.ornBox.add(m); m.userData.hung = null; poseIn(m, ornBoxPose(o)); }
+  DEC.ornBox.add(DEC.topper); DEC.topper.position.set(...DEC.ornBox.userData.starSlot); DEC.topper.quaternion.copy(trQ(0, Math.PI / 2, 0, 'XYZ'));
+  DEC.lightBox.add(DEC.coil); DEC.coil.position.set(0, 0, .02); DEC.coil.quaternion.identity(); DEC.coil.scale.setScalar(1); DEC.coil.visible = true; for (const b of DEC.coilBulbs) b.userData.dead = false;
+  for (const f of DEC.food) TREE.g0.add(f); TREE.g0.add(DEC.sign); DEC.sign.scale.setScalar(1); if (DEC.doodles) { DEC.doodles.parent.remove(DEC.doodles); DEC.doodles = null; }
+  for (const c of DEC.crayons) if (c.parent !== DEC.tin) DEC.tin.attach(c);
+  DEC.tin.children.length; DEC.crayons.forEach((cr, i) => { cr.position.set(-.049 + i * .014, 0, .024); cr.rotation.set(Math.PI / 2, 0, Math.PI / 2); });
+  for (const s of DEC.tinsel) s.parent && s.parent.remove(s); DEC.tinsel = [];
+  for (const l of DEC.garland) l.parent && l.parent.remove(l); DEC.garland = []; if (DEC.garlandPiece) { DEC.garlandPiece.parent && DEC.garlandPiece.parent.remove(DEC.garlandPiece); DEC.garlandPiece = null; }
+  for (const c of [DEC.cord, DEC.wcord]) if (c) c.parent && c.parent.remove(c); DEC.cord = DEC.wcord = null; DEC.plug.visible = false; DEC.wheelPlug.visible = false;
+  for (const o of [DEC.ornBox, DEC.lightBox, DEC.wheelG, DEC.tinselB, DEC.bowl, DEC.cran, DEC.needle, DEC.tin]) TREE.g0.attach(o);
+  decHome(); if (typeof applyLight === 'function') applyLight();
+}
+// the dressed tree as it was left (for anyone tuning in after it was done): ornaments where they were hung, the
+// lights on, the star on top, the Kindness Box by the door, the colour wheel by the tree (turning in the evening)
+function decSync() {
+  const t = trNow(), season = t.m === 11 || (t.m === 0 && t.d <= 7);
+  if (!season) { if (DEC.built) for (const o of [DEC.ornBox, DEC.lightBox, DEC.wheelG, DEC.tinselB, DEC.bowl, DEC.cran, DEC.needle, DEC.tin, DEC.sign, ...DEC.food]) o.visible = false; return; }
+  decBuild(); if (TREE.busy || DEC.dressed === t.sy) { if (DEC.dressed === t.sy) { const ev = t.o.hf >= 16 || t.o.hf < 7; DEC.wheelOn = ev && SHOW.mode !== 'night'; DEC.lightsOn = SHOW.mode !== 'night'; } return; }
+  if (!decDone()) return;
+  const D = MEM.decor, g = TREE.g, rot = g.rotation.z;
+  for (const [k, ri, kk] of D.hung || []) { const m = DEC.orn[k]; if (!m) continue; const tip = dTip(ri, kk); m.position.copy(tip).add(V(0, 0, .012)); m.quaternion.identity(); TREE.g0.add(m); g.attach(m); m.userData.hung = [ri, kk]; }
+  g.attach(DEC.topper); { const top = dAt(g).add(V(0, 0, TR_TOP + .08)); TREE.g0.attach(DEC.topper); DEC.topper.position.copy(top); DEC.topper.quaternion.identity(); g.attach(DEC.topper); }
+  DEC.coil.visible = false; decString(1); DEC.cord = decCord(DEC.cord, dSpiralFlat(0), dWallPlug(), true);
+  DEC.lightBox.position.set(...DEC_DOORBOX); DEC.lightBox.quaternion.copy(trQ(0, 0, Math.PI / 2)); for (const f of DEC.lightBox.userData.flaps) f.rotation.x = (f === DEC.lightBox.userData.flaps[0] ? 1 : -1) * 2.6;
+  DEC.food.forEach((f, j) => { DEC.lightBox.add(f); f.position.set(-.07 + (j % 3) * .07, -.04 + Math.floor(j / 3) * .045, .012); f.quaternion.identity(); });
+  DEC.lightBox.add(DEC.sign); DEC.sign.scale.setScalar(.6); DEC.sign.position.set(0, -.104, .045); DEC.sign.quaternion.identity(); decSignDraw(1); if (!DEC.doodles) decBoxDoodles();
+  { const lid = DEC.ornBox.userData.lid; DEC.ornBox.position.set(...DEC_CLOSET.orn, 0); }
+  const yaw = Math.atan2(TREE.spot[1] - DEC_WHEEL_AT[1], TREE.spot[0] - DEC_WHEEL_AT[0]) - Math.PI / 2; DEC.wheelG.position.set(...DEC_WHEEL_AT, 0); DEC.wheelG.rotation.set(0, 0, yaw);
+  DEC.wcord = decCord(DEC.wcord, dAt(DEC.wheelG).add(V(0, 0, .02)), dWallPlug().add(V(0, 0, .05)), true);
+  // a few strands of tinsel and the three garland loops
+  for (const [j, [ri]] of [[0, [0]], [1, [1]], [2, [1]], [3, [2]], [4, [0]], [5, [2]], [6, [3]], [7, [1]]]) { const k = (j * 3 + ri) % TR_ROWS[ri].n, s = tinselStrand(.1 + (j % 3) * .02); s.position.copy(dTip(ri, k, .6 + (j % 3) * .1)); TREE.g0.add(s); g.attach(s); DEC.tinsel.push(s); }
+  for (const [j, z0] of [1.03, .82, .6].entries()) { const loop = new THREE.Group(), white = decMat('#FFF6DC', { r: .9 }), red = decMat('#A0141E', { r: .3 }), pts = [];
+    for (let i = 0; i <= 20; i++) { const tt = i / 20, a = -2.75 + tt * 1.5 - rot, rr = [.22, .27, .31][j]; pts.push(V(Math.cos(a) * rr, Math.sin(a) * rr, z0 - Math.sin(tt * Math.PI) * .06)); }
+    const sp = new THREE.CatmullRomCurve3(pts); for (let i = 0; i < 26; i++) { const p = sp.getPoint(i / 25), isRed = i % 3 === 2; decMesh(isRed ? new THREE.SphereGeometry(.0065, 8, 6) : new THREE.DodecahedronGeometry(.0085, 0), isRed ? red : white, [p.x, p.y, p.z], [i, i, 0], loop); }
+    g.add(loop); DEC.garland.push(loop); }
+  for (const k of DEC.corn.slice(-40)) k.visible = false;
+  DEC.lightsOn = true; for (const b of DEC.bulbs) b.userData.warm = 0; DEC.dressed = t.sy;
+}
+
+// (tests) the state the flat would be in by a chapter, put there at once
+function decQuick(at, used) {
+  const lid = DEC.ornBox.userData.lid; TREE.g0.attach(lid); lid.position.set(2.99, 4.36, .802); lid.quaternion.copy(trQ(0, 0, Math.PI / 2));
+  DEC.ornBox.position.set(...DEC_PEN.orn); DEC.ornBox.quaternion.identity(); DEC.lightBox.position.set(...DEC_PEN.lights); DEC.lightBox.quaternion.identity();
+  for (const f of DEC.lightBox.userData.flaps) f.rotation.x = (f === DEC.lightBox.userData.flaps[0] ? 1 : -1) * 2.6;
+  DEC.coil.visible = false; decString(1); DEC.cord = decCord(DEC.cord, dSpiralFlat(0), dWallPlug(), true); DEC.lightsOn = true; for (const b of DEC.bulbs) b.userData.warm = 0;
+  const hang = (k, ri, want) => { const m = DEC.orn[k], kk = dBranchFor(ri, want, used); TREE.g0.attach(m); m.position.copy(dTip(ri, kk)).add(V(0, 0, .012)); m.quaternion.identity(); TREE.g.attach(m); m.userData.hung = [ri, kk]; };
+  [['sun', 0, -2.3], ['star', 1, -1.6], ['fir', 2, -2.0], ['nick', 3, -2.25], ['bird', 2, -2.6], ['cone', 0, -1.4], ['expo', 1, -2.7], ['snow', 1, -1.25], ['leaf', 3, -1.9], ['b1', 0, -1.75], ['b2', 0, -1.75], ['b3', 0, -1.75], ['b4', 2, -1.5], ['b5', 0, -2.1], ['b6', 3, -2.6]].forEach(a => hang(...a));
+  if (at === 'tinsel' || at === 'star' || at === 'wheel') { DEC.lightBox.position.set(...DEC_DOORBOX); DEC.lightBox.quaternion.copy(trQ(0, 0, Math.PI / 2)); DEC.food.forEach((f, j) => { DEC.lightBox.add(f); f.position.set(-.07 + (j % 3) * .07, -.04 + Math.floor(j / 3) * .045, .012); f.quaternion.identity(); }); }
+  WEN.setPlace(...atS(-2.2, .95), 0); GUS.setPlace(...atS(-1.5, .95), 0);
 }
 
 // ============================================================================
@@ -18844,8 +19779,8 @@ async function afterStoryActivity(st) {
 // No story or script repeats in the same Ottawa day: when they run out, that story slot is simply skipped.
 // Every episode has exactly one Puttering Time activity.
 // ============================================================================
-const SEASONAL_ACTS = ['tree', 'treedown'];       // only when their day comes (tree.js), never picked at random
-const ACTS = { tree: ['putting up the Christmas tree', () => treeSkit()], treedown: ['packing away the Christmas tree', () => treePackSkit()], chess: ['a game of chess', () => playChess()], ukuleles: ['the ukuleles', () => ukuleleTime()], art: ['the Art Corner', () => artTime()], map: ['Map Time at the map of Canada', () => mapTime()], reading: ['Reading Time in the lounge chair', () => readingTime()] };
+const SEASONAL_ACTS = ['tree', 'treedown', 'decorate'];       // only when their day comes (tree.js), never picked at random
+const ACTS = { tree: ['putting up the Christmas tree', () => treeSkit()], decorate: ['decorating the Christmas tree', () => decorateSkit()], treedown: ['packing away the Christmas tree', () => treePackSkit()], chess: ['a game of chess', () => playChess()], ukuleles: ['the ukuleles', () => ukuleleTime()], art: ['the Art Corner', () => artTime()], map: ['Map Time at the map of Canada', () => mapTime()], reading: ['Reading Time in the lounge chair', () => readingTime()] };
 // Television Time: at four o'clock, when both favourite shows come on (started like a mealtime, see MEALS)
 async function tvTime() {
   const s = SCRIPTS.find(x => x.id === 'swap'); if (!s) return;
@@ -18856,7 +19791,7 @@ async function puttering(avoid = []) {
   if (store.get('free', 'on') !== 'on' && !treeDue()) return null;          // (the Christmas tree goes up, and comes down, either way)
   await settleActs();
   const last = MEM.lastPutter || [], keys = Object.keys(ACTS).filter(k => !avoid.includes(k) && !SEASONAL_ACTS.includes(k));
-  const fresh = keys.filter(k => !last.includes(k)), due = treeDue(), k = due === 'build' ? 'tree' : due === 'pack' ? 'treedown' : pickR(fresh.length ? fresh : keys);
+  const fresh = keys.filter(k => !last.includes(k)), due = treeDue(), k = due === 'build' ? 'tree' : due === 'pack' ? 'treedown' : due === 'decorate' ? 'decorate' : pickR(fresh.length ? fresh : keys);
   if (!due) { MEM.lastPutter = [k, ...last.filter(x => x !== k)].slice(0, 2); saveMem(); }
   diag('Puttering Time: ' + ACTS[k][0]);
   if (k !== 'reading') {          // Reading Time has its own lead-in (Wendell suggests a story), so it isn't announced
@@ -19015,7 +19950,7 @@ async function runEpisode() {
   if (stA && !late()) { stA.epStart = t0; couchStand(); await vcrPart(stA.title, () => runStoryline(stA)); if (!stA.cut) parts.push({ st: stA }); }
   // 4: Puttering Time
   await mealIfDue(parts);
-  if (!late()) { SHOW.putterNote = null; const k = await vcrPart(treeDue() === 'build' ? 'Putting Up the Christmas Tree' : treeDue() === 'pack' ? 'Packing Away the Christmas Tree' : 'Puttering Time', () => puttering()); if (k) parts.push({ act: k, note: SHOW.putterNote }); }      // the episode's one Puttering Time activity
+  if (!late()) { SHOW.putterNote = null; const k = await vcrPart(treeDue() === 'build' ? 'Putting Up the Christmas Tree' : treeDue() === 'pack' ? 'Packing Away the Christmas Tree' : treeDue() === 'decorate' ? 'Decorating the Christmas Tree' : 'Puttering Time', () => puttering()); if (k) parts.push({ act: k, note: SHOW.putterNote }); }      // the episode's one Puttering Time activity
   // 5: story B
   await mealIfDue(parts);
   if (!late()) {
@@ -19317,6 +20252,7 @@ function frame() {
   if (GUS.snoreT && performance.now() - GUS.snoreT < 1400) GUS.punch = Math.sin((performance.now() - GUS.snoreT) / 1400 * Math.PI) * .9;
   if (FANT.on || REC.busy || WEN.walking || GUS.walking || TALK.active || WEN.ukePlay || GUS.ukePlay || (WEN.reach && WEN.reach.on) || (GUS.reach && GUS.reach.on) || PEN.key || (MUSIC.playing && MUSIC.playing.kind === 'binder') || SHOW.mode !== 'day' || document.hidden) SHOW.lastAct = performance.now();
   try { treeTick(dt); } catch {}
+  try { decTick(dt); } catch {}
   recPre(dt);
   WEN.update(dt, t); GUS.update(dt, t); try { bumpCheck(dt); } catch {} keepApart(); keepOutOfSolids(WEN); keepOutOfSolids(GUS); walkCheck(dt); WEN.syncHeld(); GUS.syncHeld(); keepHeldClear(WEN, dt); keepHeldClear(GUS, dt); WEN.fretIK(); GUS.fretIK(); WEN.strumIK(); GUS.strumIK(); WEN.reachIK(); GUS.reachIK(); if (WEN.reachK > .01 || WEN.reach2K > .01) WEN.syncHeld(); if (GUS.reachK > .01 || GUS.reach2K > .01) GUS.syncHeld(); recSnap(); try { clipGuard(dt); } catch (e) {} updateWater(dt); updateArt(dt); updateLaptop(dt); updateTalk(dt);   // (a held thing goes where the reaching hand went)
   // seed-folk: idle bob; the moment Wendell looks toward the flower box (or comes near), they dive underground

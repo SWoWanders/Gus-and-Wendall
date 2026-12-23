@@ -132,9 +132,10 @@ function applyLight() {
   const sky = new THREE.Color().lerpColors(new THREE.Color('#141a2e'), new THREE.Color(WX.kind === 'clear' || WX.kind === 'partly' ? '#9FD1F0' : '#B7C3CC'), d);
   M.Sky.color.copy(sky); M.Sky.emissive.copy(sky); scene.background.copy(sky);
   const sleeping = SHOW.mode === 'night';
-  for (const l of lampLights) l.intensity = lampsOn && !sleeping ? 2.2 : 0;
+  const dim = typeof DEC !== 'undefined' ? 1 - .82 * DEC.dim : 1;      // (the living-room lights switched off, to see the tree)
+  for (const l of lampLights) l.intensity = lampsOn && !sleeping ? 2.2 * dim : 0;
   M.LampGlow.emissiveIntensity = lampsOn && !sleeping ? 2.2 : .1;
-  for (const l of fills) l.intensity = sleeping ? .15 : (lampsOn ? 1.4 : 2.2 * (.5 + .5 * d));
+  for (const l of fills) l.intensity = (sleeping ? .15 : (lampsOn ? 1.4 : 2.2 * (.5 + .5 * d))) * dim;
 }
 
 // ============================================================================

@@ -147,7 +147,7 @@ const REFR = { on: null };
 async function refOpen(which, gus = true, say = null) {
   const bk = REF_BOOKS[which], key = bk.item; REFR.on = which;
   for (const p of [WEN]) { if (p.posture !== 'stand') p.stand(); }
-  if (which === 'rocks') rockLayout(); else artBookCover();
+  if (which === 'rocks') rockLayout(); else if (which === 'xmas') { xmasBookLayout(); await xbLoad(); } else artBookCover();
   SHOW.camLock = false;
   await goTo(WEN, 'shelf'); await WEN.walkPath([SBR.stand]); WEN.faceToward(4.4, SBR.stand[1]); sbCam('shelf'); await sleep(300);
   await takeWithHand(WEN, key);

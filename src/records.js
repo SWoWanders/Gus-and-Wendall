@@ -1081,7 +1081,7 @@ async function previewDynamo(withSkit) {
   putterCleanup && putterCleanup();
 }
 async function previewLoop(kind) {
-  if (['tree', 'treedown', 'gift'].includes(kind)) return treePreview(kind);      // the Christmas tree (tree.js)
+  if (['tree', 'treedown', 'gift', 'decorate'].includes(kind)) return treePreview(kind);      // the Christmas tree (tree.js)
   if (kind && kind.startsWith('skit:')) {   // ?preview=skit:sallybowl : any written skit, over and over
     const id = kind.slice(5); previewWake(); diag('Preview: the "' + id + '" skit, over and over'); await sleep(1500);
     for (;;) { try { const st = scriptPlan(id, true); if (!st) { diag('No skit called ' + id); return; } st.rosterId = 's:' + id; st.noSong = true; couchStand(); SHOW.noWarmup = true; await runStoryline(st); } catch (e) { diag('Preview recovered from: ' + (e && e.message)); } SHOW.noWarmup = false; putterCleanup && putterCleanup(); await sleep(3000); }

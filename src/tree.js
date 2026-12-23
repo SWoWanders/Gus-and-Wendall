@@ -55,6 +55,7 @@ function treeDue() {
   if (TREE.preview) return null;
   const t = trNow(), up = treeIsUp();
   if (t.m === 11 && t.d < 25 && !up) return 'build';
+  if (t.m === 11 && t.d === 24 && up && !decDone()) return 'decorate';
   if (t.m === 0 && t.d >= 7 && up) return 'pack';
   return null;
 }
@@ -392,7 +393,7 @@ function treeSync() {
     if (!TREE.preview && T && T.up && !(t.m === 11 || t.m === 0)) { MEM.tree = { sy: T.sy, up: false }; saveMem(); }
     if (TREE.bow && !(t.m === 11 && t.d === 25 && t.o.hf < 20)) giftBowOff();
     if (TREE.busy) return;
-    if (treeIsUp()) { if (!TREE.built || !TREE.stand.visible || TREE.stand.parent !== TREE.g || Math.abs(TREE.g.position.x - TREE.spot[0]) > .01) treeStanding(); giftShow(giftWaiting()); }
+    if (treeIsUp()) { if (!TREE.built || !TREE.stand.visible || TREE.stand.parent !== TREE.g || Math.abs(TREE.g.position.x - TREE.spot[0]) > .01) treeStanding(); giftShow(giftWaiting()); decSync(); }
     else if (TREE.built) { treeHideAll(); treeSolid(null); }
     xmasAlbumSync();
   } catch (e) { diag('Tree: ' + e.message); }
@@ -1167,7 +1168,7 @@ function giftBowOff() { if (TREE.bow && TREE.bow.parent && TREE.bow.parent !== T
 const TR_GUSBOX = [2.8, 3.9];           // where Gus stands to put things in the box (on tiptoe, nearly)
 async function trIntoBox(p, side, o, P) { await tweenTo(o, trP(P.p.clone().add(V(0, -.06, .14)), P.q), trMs(700)); await tweenTo(o, P, trMs(500), null, true); letGo(p, side); SFX.click(); }
 async function treePackSkit() {
-  treeBuild(); TREE.busy = true; SHOW.putterNote = { treedown: true }; const W = WEN, G = GUS, S = TREE.spot;
+  treeBuild(); if (typeof decUndress === 'function' && DEC.built) decUndress(); TREE.busy = true; SHOW.putterNote = { treedown: true }; const W = WEN, G = GUS, S = TREE.spot;
   { const c = TR_SHOTS.tree[0]; TREE.camA = Math.atan2(c[1] - S[1], c[0] - S[0]); }
   let layer = 0; const lay = (o, kind) => { const z = .02 + layer * .022; layer++;
     if (kind === 'pole') return boxToFlat({ p: V(-.43, -.05 + (layer % 2) * .1, z + .022), q: trQ(0, Math.PI / 2, 0, 'XYZ') });
@@ -1322,6 +1323,7 @@ async function treePreview(kind) {
       treeBuild(); TREE.giftOpenedNow = false; giftBowOff();
       if (kind === 'tree') { treeHideAll(); treeSolid(null); xmasAlbumSync(); await treeSkit(); }
       if (kind === 'treedown') { treeStanding(); await treePackSkit(); }
+      if (kind === 'decorate') { treeStanding(); giftShow(true); decBuild(); decUndress(); await decorateSkit(); DEC.dimT = 0; }
       if (kind === 'gift') { const al = REC.byKey.j7; recResetInstant(); al.jacket.visible = false; treeStanding(); giftShow(true); await xmasGiftSkit(); stopMusic(); }
     } catch (e) { diag('Preview recovered from: ' + (e && e.message)); }
     putterCleanup(); await sleep(4000);

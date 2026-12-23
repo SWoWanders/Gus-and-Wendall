@@ -249,7 +249,8 @@ function buildBookcase() {
     .build('props', { loc: [xb - .12, iy0 + .7, comps[3][0] + .11] });
   regItem('book', bk, "Wendell's book");
   buildStorybooks(xb, storyZ);   // storyread.js: Wendell's three picture books
-  try { buildRefBooks(); } catch (e) { diag('Rock book: ' + e.message); }   // refbooks.js: Wendell's rock book, beside them
+  try { buildRefBooks(); } catch (e) { diag('Rock book: ' + e.message); }
+  try { buildXmasBook(); } catch (e) { diag('Christmas book: ' + e.message); }   // refbooks.js: Wendell's rock book, beside them
   buildLairBits();       // lair.js: the beaver bookend lever, and the button behind the shelves
 }
 

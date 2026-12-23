@@ -3793,8 +3793,8 @@ async function afterStoryActivity(st) {
 // No story or script repeats in the same Ottawa day: when they run out, that story slot is simply skipped.
 // Every episode has exactly one Puttering Time activity.
 // ============================================================================
-const SEASONAL_ACTS = ['tree', 'treedown'];       // only when their day comes (tree.js), never picked at random
-const ACTS = { tree: ['putting up the Christmas tree', () => treeSkit()], treedown: ['packing away the Christmas tree', () => treePackSkit()], chess: ['a game of chess', () => playChess()], ukuleles: ['the ukuleles', () => ukuleleTime()], art: ['the Art Corner', () => artTime()], map: ['Map Time at the map of Canada', () => mapTime()], reading: ['Reading Time in the lounge chair', () => readingTime()] };
+const SEASONAL_ACTS = ['tree', 'treedown', 'decorate'];       // only when their day comes (tree.js), never picked at random
+const ACTS = { tree: ['putting up the Christmas tree', () => treeSkit()], decorate: ['decorating the Christmas tree', () => decorateSkit()], treedown: ['packing away the Christmas tree', () => treePackSkit()], chess: ['a game of chess', () => playChess()], ukuleles: ['the ukuleles', () => ukuleleTime()], art: ['the Art Corner', () => artTime()], map: ['Map Time at the map of Canada', () => mapTime()], reading: ['Reading Time in the lounge chair', () => readingTime()] };
 // Television Time: at four o'clock, when both favourite shows come on (started like a mealtime, see MEALS)
 async function tvTime() {
   const s = SCRIPTS.find(x => x.id === 'swap'); if (!s) return;
@@ -3805,7 +3805,7 @@ async function puttering(avoid = []) {
   if (store.get('free', 'on') !== 'on' && !treeDue()) return null;          // (the Christmas tree goes up, and comes down, either way)
   await settleActs();
   const last = MEM.lastPutter || [], keys = Object.keys(ACTS).filter(k => !avoid.includes(k) && !SEASONAL_ACTS.includes(k));
-  const fresh = keys.filter(k => !last.includes(k)), due = treeDue(), k = due === 'build' ? 'tree' : due === 'pack' ? 'treedown' : pickR(fresh.length ? fresh : keys);
+  const fresh = keys.filter(k => !last.includes(k)), due = treeDue(), k = due === 'build' ? 'tree' : due === 'pack' ? 'treedown' : due === 'decorate' ? 'decorate' : pickR(fresh.length ? fresh : keys);
   if (!due) { MEM.lastPutter = [k, ...last.filter(x => x !== k)].slice(0, 2); saveMem(); }
   diag('Puttering Time: ' + ACTS[k][0]);
   if (k !== 'reading') {          // Reading Time has its own lead-in (Wendell suggests a story), so it isn't announced
@@ -3964,7 +3964,7 @@ async function runEpisode() {
   if (stA && !late()) { stA.epStart = t0; couchStand(); await vcrPart(stA.title, () => runStoryline(stA)); if (!stA.cut) parts.push({ st: stA }); }
   // 4: Puttering Time
   await mealIfDue(parts);
-  if (!late()) { SHOW.putterNote = null; const k = await vcrPart(treeDue() === 'build' ? 'Putting Up the Christmas Tree' : treeDue() === 'pack' ? 'Packing Away the Christmas Tree' : 'Puttering Time', () => puttering()); if (k) parts.push({ act: k, note: SHOW.putterNote }); }      // the episode's one Puttering Time activity
+  if (!late()) { SHOW.putterNote = null; const k = await vcrPart(treeDue() === 'build' ? 'Putting Up the Christmas Tree' : treeDue() === 'pack' ? 'Packing Away the Christmas Tree' : treeDue() === 'decorate' ? 'Decorating the Christmas Tree' : 'Puttering Time', () => puttering()); if (k) parts.push({ act: k, note: SHOW.putterNote }); }      // the episode's one Puttering Time activity
   // 5: story B
   await mealIfDue(parts);
   if (!late()) {
@@ -4266,6 +4266,7 @@ function frame() {
   if (GUS.snoreT && performance.now() - GUS.snoreT < 1400) GUS.punch = Math.sin((performance.now() - GUS.snoreT) / 1400 * Math.PI) * .9;
   if (FANT.on || REC.busy || WEN.walking || GUS.walking || TALK.active || WEN.ukePlay || GUS.ukePlay || (WEN.reach && WEN.reach.on) || (GUS.reach && GUS.reach.on) || PEN.key || (MUSIC.playing && MUSIC.playing.kind === 'binder') || SHOW.mode !== 'day' || document.hidden) SHOW.lastAct = performance.now();
   try { treeTick(dt); } catch {}
+  try { decTick(dt); } catch {}
   recPre(dt);
   WEN.update(dt, t); GUS.update(dt, t); try { bumpCheck(dt); } catch {} keepApart(); keepOutOfSolids(WEN); keepOutOfSolids(GUS); walkCheck(dt); WEN.syncHeld(); GUS.syncHeld(); keepHeldClear(WEN, dt); keepHeldClear(GUS, dt); WEN.fretIK(); GUS.fretIK(); WEN.strumIK(); GUS.strumIK(); WEN.reachIK(); GUS.reachIK(); if (WEN.reachK > .01 || WEN.reach2K > .01) WEN.syncHeld(); if (GUS.reachK > .01 || GUS.reach2K > .01) GUS.syncHeld(); recSnap(); try { clipGuard(dt); } catch (e) {} updateWater(dt); updateArt(dt); updateLaptop(dt); updateTalk(dt);   // (a held thing goes where the reaching hand went)
   // seed-folk: idle bob; the moment Wendell looks toward the flower box (or comes near), they dive underground
