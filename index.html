@@ -8932,7 +8932,7 @@ const Q_INNER_SIDE = qAxes([.42, 0, -.91], [0, 1, 0]);
 async function recTakeOut(p, al, quick) {
   const J = al.jacket, S = shelfPose(al);
   await stepTo(p, RC.gusAt.shelf);
-  genBrowse(quick ? 1.4 : 2.6); await sleep(ms(1600, quick));      // a quick flip through the shelf for the right one
+  await sleep(ms(1600, quick));      // a quick look along the shelf for the right one (no flipping sound)
   // a hand on the top of the spine; slide the album straight out of the shelf
   const sh = S.p.y > p.pos().y ? -1 : 1;
   holdOn(p, sh, J, [-JACKET[0] / 2 + .012, JACKET[1] / 2 - .025, 0], { want: [1, -.5, 0] });
@@ -8951,7 +8951,7 @@ async function recSleeveOut(p, al, quick) {
   if (holds) { const D = holds.disc; if (D.parent !== COLL.props) COLL.props.attach(D); applyPose(D, poseOf(J)); D.visible = true; REC.discIn = { d: D, o: I, al: holds }; }
   al.holds = null; I.userData.holds = holds;
   holdOn(p, -1, I, [JACKET[0] / 2 - .035, .02, 0], { want: [-1, 0, 0] });
-  recHandle('rec-sleeve-cover', .8); await tweenTo(I, offsetPose(poseOf(J), [.32, .015, 0]), ms(1700, quick));
+  recHandle('rec-sleeve-cover', .4); await tweenTo(I, offsetPose(poseOf(J), [.32, .015, 0]), ms(1700, quick));
 }
 async function recJacketDown(p, al, quick, at = RC.free) {
   const J = al.jacket, flat = P_([at[0], at[1], pileTop() + JACKET[2] / 2 + .0005], Q_FLAT), up = P_([.47, at[1] + .02, .84], qAxes([0, 1, 0], [-1, 0, 1]));
@@ -8966,7 +8966,7 @@ async function recDiscOut(p, al, quick, keepSleeve) {
   // the other slides in: fingers on the label, thumb on the edge; the record comes out sideways, touching nothing else
   holdOn(p, -1, D, [0, .1, .008], { want: [0, -1, 0], grip: .5 });
   await handsReady(D); REC.discIn = null; I.userData.holds = null;
-  setTimeout(() => recHandle('rec-disc-sleeve', .8), 250); await tweenTo(D, offsetPose(poseOf(I), [0, .31, 0]), ms(1900, quick));
+  setTimeout(() => recHandle('rec-disc-sleeve', .4), 250); await tweenTo(D, offsetPose(poseOf(I), [0, .31, 0]), ms(1900, quick));
   holdOn(p, -1, D, [0, DISC_R - .004, 0], { want: [0, -1, 0], grip: .6 });
   if (!keepSleeve) {
     // the sleeve goes down on top of the pile; that hand comes back to the record's other edge
@@ -9021,7 +9021,7 @@ async function discIntoSleeve(p, owner, I, quick) {
   await tweenTo(D, P_([D.position.x, D.position.y, D.position.z + .07], D.quaternion), ms(1000, quick)); pileTake(D);
   await tweenTo(D, offsetPose(poseOf(I), [0, .32, 0]), ms(1700, quick), P_([(D.position.x + I.position.x) / 2 + .05, (D.position.y + I.position.y) / 2 + .1, .9], qAxes([0, 1, 0], [-.6, 0, 1])));
   holdOn(p, -1, D, [0, .1, .008], { want: [0, -1, 0], grip: .5 }); await handsReady(D);
-  setTimeout(() => recHandle('rec-disc-sleeve', .8), 300); await tweenTo(D, poseOf(I), ms(1500, quick), null, true); REC.discIn = { d: D, o: I, al: owner }; I.userData.holds = owner; letGo(p, -1);
+  setTimeout(() => recHandle('rec-disc-sleeve', .4), 300); await tweenTo(D, poseOf(I), ms(1500, quick), null, true); REC.discIn = { d: D, o: I, al: owner }; I.userData.holds = owner; letGo(p, -1);
 }
 // the sleeve (record inside) into a jacket lying on the pile: in from the open side, the sleeve's own opening facing up
 async function sleeveIntoFlatJacket(p, al, quick) {
@@ -9031,7 +9031,7 @@ async function sleeveIntoFlatJacket(p, al, quick) {
   const beside = offsetPose(jP, [.3, 0, .03]); beside.q = jP.q.clone().multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), .12));
   await tweenTo(I, beside, ms(1600, quick), P_([.5, .45, .84], qAxes([0, 1, 0], [-1, 0, 1])));
   holdOn(p, -1, I, [.12, -.08, 0], { want: [-1, 0, 0] });
-  recHandle('rec-sleeve-cover', .8); await tweenTo(I, offsetPose(jP, [0, 0, 0]), ms(1700, quick), null, true);
+  recHandle('rec-sleeve-cover', .4); await tweenTo(I, offsetPose(jP, [0, 0, 0]), ms(1700, quick), null, true);
   al.holds = I.userData.holds; I.userData.holds = null; I.visible = false; if (REC.discIn) REC.discIn.d.visible = false; REC.discIn = null; letGo(p, -1);
 }
 // an album (in hand, at the HELD pose) slid back onto the shelf: spine out, standing straight
@@ -9358,7 +9358,7 @@ function genDisc(dur = 1.6) { if (!AC) return; genTap(.05, .07, 3400, .014); gen
 // an album sliding off (or back onto) the shelf between its neighbours: a long, slightly uneven card-on-card drag
 function genShelfSlide(dur = 1.1, into = false) {
   if (!AC) return; const env = []; for (let k = 1; k <= 8; k++) env.push([k / 9, (k < 2 ? .7 : 1) * (.75 + Math.random() * .35)]); env.push([1, 0]);
-  genRub(0, dur, .1, into ? 1300 : 1700, into ? 1800 : 1200, .8, env); genTap(into ? dur - .03 : .02, .06, 700, .04);   // the knock as it clears the shelf, or bottoms out going in
+  genRub(0, dur, .025, into ? 1300 : 1700, into ? 1800 : 1200, .8, env); genTap(into ? dur - .03 : .02, .015, 700, .04);   // the knock as it clears the shelf, or bottoms out going in
 }
 // the surface crackle: heard once, just after the needle settles into the groove, then fading quickly away under the music
 function recCrackle(on) {
@@ -9587,7 +9587,7 @@ async function wrongSleeveSkit() {
     const I = LB.inner, start = offsetPose(JG, [.32, 0, 0]);
     await tweenTo(I, start, 1400, P_([.6, .3, .9], qAxes([0, -1, 0], [0, 0, 1])));
     holdOn(WEN, 1, I, [.12, -.06, 0], { want: [-1, 0, 0] }); await handsReady(I); letGo(WEN, -1);
-    recHandle('rec-sleeve-cover', .8); await tweenTo(I, poseOf(J), 1700, null, true);
+    recHandle('rec-sleeve-cover', .4); await tweenTo(I, poseOf(J), 1700, null, true);
     LB.holds = I.userData.holds; I.userData.holds = null; I.visible = false; if (REC.discIn) REC.discIn.d.visible = false; REC.discIn = null; letGo(WEN, 1);
     // Wendell takes the album back from Gus, and it goes back on Gus's shelf
     holdOn(WEN, -1, J, [JACKET[0] / 2 - .03, .1, 0], { want: [-1, 0, 0] }); await handsReady(J); letGo(GUS, -1);
