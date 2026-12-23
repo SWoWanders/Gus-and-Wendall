@@ -27,7 +27,7 @@ const ALBUM_LIST = [
     tracks: [['Canal Skates', '4:48'], ['Beavertail Bossa', '3:52'], ['Winterlude', '5:10'], ['Hot Chocolate Samba', '3:30'], ['Dows Lake Drift', '4:40'], ['Bridge to the Market', '4:05']] },
   { key: 'c5', kind: 'classical', i: 50, owner: 'W', artist: 'Holst', title: 'The Planets', by: 'The Bytown Concert Band', look: 'holst', holst: true, pal: ['#16204A', '#F2E6C2', '#C9A227', '#F1E6CF'],
     tracks: [['Mars', '7:58'], ['Venus', '8:21'], ['Mercury', '4:23'], ['Jupiter', '8:00'], ['Saturn', '9:12'], ['Uranus', '5:19'], ['Neptune', '7:50']] },
-  { key: 'j5', kind: 'jazz', i: 4, owner: 'W', artist: 'The Library Cats', title: 'Quiet, Please', look: 'cats', pal: ['#2B3A42', '#F2E6C2', '#D9A441', '#3A4D57'],
+  { key: 'j5', kind: 'jazz', i: 4, owner: 'W', artist: 'The Library Cats', title: 'Quiet, Please', look: 'cats', pal: ['#F2C21B', '#17140F', '#EE5A24', '#F6EEDB'],
     tracks: [['Quiet, Please', '5:40'], ['Overdue Blues', '4:30'], ['Card Catalogue', '3:48'], ['Reading Lamp', '6:05'], ['Bookmark Ballad', '4:22'], ['Whisper Stacks', '5:15']] },
   { key: 'j6', kind: 'jazz', i: 5, owner: 'W', artist: 'The Maple Leaf Five', title: 'Sugar Shack Shuffle', look: 'maple', pal: ['#F6E7C8', '#8C2F1E', '#D9772E', '#EBD3A6'],
     tracks: [['Sugar Shack Shuffle', '3:50'], ['Taffy on the Snow', '3:12'], ['Sap Bucket Strut', '4:05'], ['Pancake Stack', '3:40'], ['Spring Thaw', '4:30'], ['Last Run of the Season', '5:02']] },
@@ -58,6 +58,116 @@ const ALBUM_LIST = [
 ];
 // ---- artwork: drawn once, on canvases ----
 function wrapText(c, s, x, y, maxW, lh) { const words = s.split(' '); let line = '', yy = y; for (const w of words) { const t = line ? line + ' ' + w : w; if (c.measureText(t).width > maxW && line) { c.fillText(line, x, yy); line = w; yy += lh; } else line = t; } c.fillText(line, x, yy); return yy; }
+// "Quiet, Please" by The Library Cats: a honeycomb of seven little open rooms seen from above (one wall in halftone,
+// one plain, an orange floor), a cartoon cat reading in each, in the manner of a 1950s budget-label jacket
+function catsCover(c, S, A) {
+  const Y = '#F2C21B', INK = '#17140F', OR = '#EE5A24', CR = '#F6EEDB', GR = '#B9B4AA';
+  c.fillStyle = Y; c.fillRect(0, 0, S, S);
+  const u = S / 1000, R = 112 * u, a = R * Math.sqrt(3) / 2;
+  const P = (x, y) => [x, y];
+  const poly = (pts, fill) => { c.beginPath(); pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); if (fill) { c.fillStyle = fill; c.fill(); } };
+  const ell = (x, y, rx, ry, rot = 0, fill = INK) => { c.fillStyle = fill; c.beginPath(); c.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2); c.fill(); };
+  const line = (pts, w, col = INK) => { c.strokeStyle = col; c.lineWidth = w; c.lineCap = 'round'; c.lineJoin = 'round'; c.beginPath(); pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.stroke(); };
+  const curve = (x0, y0, cx1, cy1, cx2, cy2, x1, y1, w, col = INK) => { c.strokeStyle = col; c.lineWidth = w; c.lineCap = 'round'; c.beginPath(); c.moveTo(x0, y0); c.bezierCurveTo(cx1, cy1, cx2, cy2, x1, y1); c.stroke(); };
+  // a cat's head: round, two pointed ears, a pale face with big eyes, a nose and whiskers; optional reading glasses
+  const head = (x, y, r, o = {}) => {
+    const tilt = o.tilt || 0; c.save(); c.translate(x, y); c.rotate(tilt);
+    for (const s of [-1, 1]) poly([P(s * r * .95, -r * .2), P(s * r * .75, -r * 1.35), P(s * r * .2, -r * .8)], INK);
+    for (const s of [-1, 1]) poly([P(s * r * .78, -r * .45), P(s * r * .7, -r * 1.05), P(s * r * .38, -r * .78)], OR);
+    ell(0, 0, r, r * .92);
+    ell(0, r * .18, r * .72, r * .6, 0, CR);                                                          // pale face
+    const ey = o.down ? r * .08 : 0;
+    for (const s of [-1, 1]) { ell(s * r * .3, -r * .02 + ey * .2, r * .17, o.down ? r * .1 : r * .2, 0, '#fff'); ell(s * r * .3, ey, r * .09, r * .1); }
+    if (o.down) for (const s of [-1, 1]) line([P(s * r * .47, -r * .1), P(s * r * .13, -r * .1)], r * .08);   // (lids lowered: reading)
+    poly([P(-r * .1, r * .26), P(r * .1, r * .26), P(0, r * .38)], OR);
+    line([P(0, r * .38), P(0, r * .48)], r * .05); 
+    for (const s of [-1, 1]) for (const k of [-1, 1]) line([P(s * r * .3, r * .42 + k * r * .04), P(s * r * 1.05, r * .36 + k * r * .12)], r * .035);
+    if (o.glasses) { c.strokeStyle = INK; c.lineWidth = r * .07; for (const s of [-1, 1]) { c.beginPath(); c.arc(s * r * .3, -r * .02, r * .24, 0, Math.PI * 2); c.stroke(); } line([P(-r * .06, -r * .04), P(r * .06, -r * .04)], r * .07); }
+    c.restore();
+  };
+  // an open book, held up: two pale pages in a shallow V with lines of print
+  const book = (x, y, w, h, tilt = 0, cover = OR) => {
+    c.save(); c.translate(x, y); c.rotate(tilt);
+    poly([P(-w * .54, -h * .44), P(0, -h * .5), P(w * .54, -h * .44), P(w * .54, h * .56), P(0, h * .5), P(-w * .54, h * .56)], cover);
+    poly([P(-w * .5, -h * .5), P(0, -h * .42), P(0, h * .44), P(-w * .5, h * .5)], '#fff');
+    poly([P(w * .5, -h * .5), P(0, -h * .42), P(0, h * .44), P(w * .5, h * .5)], '#fff');
+    line([P(0, -h * .42), P(0, h * .44)], w * .02);
+    for (let k = 0; k < 4; k++) for (const s of [-1, 1]) line([P(s * w * .1, -h * .22 + k * h * .17), P(s * w * .4, -h * .26 + k * h * .17)], w * .025, GR);
+    c.restore();
+  };
+  const paw = (x, y, r) => ell(x, y, r, r * .8);
+  const tail = (x, y, d, s) => curve(x, y, x + d * s * .9, y + s * .1, x + d * s * 1.2, y - s * .5, x + d * s * .75, y - s * .85, s * .16);
+  // little wire café chair, as in the old jacket drawings
+  const chair = (x, y, s) => { line([P(x - s * .4, y), P(x + s * .4, y)], s * .08);
+    for (const k of [-1, 1]) curve(x + k * s * .34, y, x + k * s * .4, y + s * .3, x + k * s * .22, y + s * .45, x + k * s * .36, y + s * .62, s * .05);
+    c.strokeStyle = INK; c.lineWidth = s * .05; c.beginPath(); c.arc(x - s * .3, y - s * .45, s * .22, Math.PI * .5, Math.PI * 2.4); c.stroke(); line([P(x - s * .38, y - s * .25), P(x - s * .36, y)], s * .05); };
+  const rooms = [];
+  // the seven rooms: two, three, two
+  [[-1, 0], [1, 0], [-2, 1], [0, 1], [2, 1], [-1, 2], [1, 2]].forEach(([i, j], n) => rooms.push({ x: S * .5 + i * a, y: 400 * u + j * R * 1.5, n }));
+  for (const { x, y, n } of rooms) {
+    const top = P(x, y - R), ur = P(x + a, y - R / 2), lr = P(x + a, y + R / 2), bot = P(x, y + R), ll = P(x - a, y + R / 2), ul = P(x - a, y - R / 2), C = P(x, y);
+    // left wall: halftone grey (a grid of dots on cream)
+    c.save(); poly([ul, top, C, ll], CR); c.clip(); c.fillStyle = INK; const st = 7 * u;
+    for (let yy = y - R; yy < y + R; yy += st) for (let xx = x - a; xx < x; xx += st) { c.beginPath(); c.arc(xx + ((yy / st) % 2 ? st / 2 : 0), yy, st * .26, 0, Math.PI * 2); c.fill(); }
+    c.restore();
+    poly([top, ur, lr, C], CR);                                                                           // right wall, plain
+    poly([ll, C, lr, bot], OR);                                                                           // orange floor
+    line([top, C], 2 * u); 
+    const fx = x, fy = y + R * .52, s = R * 1.22;                                                                 // the middle of the floor
+    c.save(); poly([ul, top, ur, lr, bot, ll]); c.clip();
+    if (n === 0) {            // sitting up on a chair, reading, glasses on
+      chair(fx - s * .08, fy + s * .05, s * .5); ell(fx, fy - s * .1, s * .2, s * .26); tail(fx + s * .14, fy + s * .08, 1, s * .4);
+      head(fx, fy - s * .48, s * .19, { glasses: true, down: true }); book(fx + s * .02, fy - s * .14, s * .36, s * .22, -.08); paw(fx - s * .16, fy - s * .12, s * .05); paw(fx + s * .2, fy - s * .15, s * .05);
+    } else if (n === 1) {     // lying on its tummy, chin up, book open on the floor
+      ell(fx + s * .14, fy + s * .05, s * .32, s * .13); tail(fx + s * .42, fy + s * .02, 1, s * .34);
+      book(fx - s * .3, fy + s * .14, s * .32, s * .15, 0, INK); head(fx - s * .18, fy - s * .16, s * .19, { down: true, tilt: -.1 });
+      paw(fx - s * .42, fy + s * .2, s * .05); paw(fx - s * .14, fy + s * .22, s * .05);
+    } else if (n === 2) {     // two kittens sharing one book
+      for (const k of [-1, 1]) { ell(fx + k * s * .17, fy - s * .02, s * .14, s * .18); head(fx + k * s * .17, fy - s * .3, s * .14, { down: true, tilt: k * -.18 }); }
+      tail(fx - s * .3, fy + s * .08, -1, s * .26); tail(fx + s * .3, fy + s * .08, 1, s * .26);
+      book(fx, fy - s * .02, s * .34, s * .2, 0); paw(fx - s * .15, fy - s * .04, s * .045); paw(fx + s * .15, fy - s * .04, s * .045);
+    } else if (n === 3) {     // the middle: the librarian at her desk, finger to her lips, a "SHH" sign
+      c.fillStyle = INK; c.fillRect(fx - s * .42, fy - s * .02, s * .84, s * .1);
+      for (const k of [-1, 1]) line([P(fx + k * s * .36, fy + s * .08), P(fx + k * s * .38, fy + s * .45)], s * .05);
+      ell(fx, fy - s * .22, s * .2, s * .24); head(fx, fy - s * .58, s * .2, { glasses: true });
+      line([P(fx + s * .16, fy - s * .2), P(fx + s * .06, fy - s * .44)], s * .09); paw(fx + s * .05, fy - s * .47, s * .045);       // paw to her lips
+      for (let k = 0; k < 3; k++) { c.fillStyle = [OR, CR, INK][k]; c.fillRect(fx - s * .4 + k * s * .07, fy - s * .3, s * .06, s * .28); }   // books on the desk
+      c.fillStyle = '#fff'; c.fillRect(fx + s * .2, fy - s * .26, s * .26, s * .13); c.strokeStyle = INK; c.lineWidth = s * .02; c.strokeRect(fx + s * .2, fy - s * .26, s * .26, s * .13);
+      c.fillStyle = INK; c.font = `bold ${s * .095}px "Helvetica Neue", Arial, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('SHHH', fx + s * .33, fy - s * .195);
+    } else if (n === 4) {     // perched on a stack of books
+      [[OR, .5], [CR, .44], [INK, .38]].forEach(([col, w], k) => { c.fillStyle = col; c.fillRect(fx - s * w / 2, fy + s * .12 - k * s * .1, s * w, s * .09); if (col === CR) { c.strokeStyle = INK; c.lineWidth = s * .015; c.strokeRect(fx - s * w / 2, fy + s * .12 - k * s * .1, s * w, s * .09); } });
+      ell(fx, fy - s * .18, s * .17, s * .2); tail(fx - s * .12, fy - s * .04, -1, s * .32);
+      head(fx, fy - s * .48, s * .17, { down: true }); book(fx, fy - s * .2, s * .3, s * .18, .1, INK); paw(fx - s * .14, fy - s * .22, s * .045); paw(fx + s * .15, fy - s * .17, s * .045);
+    } else if (n === 5) {     // up on its hind legs, pulling a book from the shelf on the wall
+      c.fillStyle = INK; c.fillRect(x + a * .1, y - R * .35, a * .8, s * .04);
+      for (let k = 0; k < 5; k++) { c.fillStyle = [OR, INK, '#fff', OR, INK][k]; c.fillRect(x + a * (.16 + k * .14), y - R * .35 - s * (.2 + (k % 2) * .04), a * .11, s * (.2 + (k % 2) * .04)); }
+      ell(fx - s * .02, fy - s * .14, s * .14, s * .26, .15); tail(fx - s * .1, fy + s * .06, -1, s * .32);
+      head(fx - s * .08, fy - s * .5, s * .17, { tilt: .25 }); line([P(fx + s * .06, fy - s * .28), P(fx + s * .3, fy - s * .52)], s * .08); paw(fx + s * .31, fy - s * .54, s * .045);
+      for (const k of [-1, 1]) paw(fx + k * s * .08, fy + s * .12, s * .06);
+    } else {                  // curled in an armchair, tea at its side
+      c.fillStyle = INK; c.beginPath(); c.roundRect(fx - s * .36, fy - s * .3, s * .72, s * .48, s * .12); c.fill();
+      c.fillStyle = OR; c.beginPath(); c.roundRect(fx - s * .27, fy - s * .22, s * .54, s * .3, s * .08); c.fill();
+      ell(fx, fy - s * .06, s * .18, s * .16, 0, CR); ell(fx, fy - s * .06, s * .16, s * .14);
+      head(fx - s * .02, fy - s * .3, s * .17, { down: true, glasses: true }); book(fx + s * .02, fy - s * .04, s * .3, s * .18, -.12);
+      paw(fx - s * .13, fy - s * .05, s * .045); paw(fx + s * .17, fy - s * .08, s * .045);
+      c.fillStyle = '#fff'; c.fillRect(fx + s * .4, fy - s * .02, s * .09, s * .1); c.strokeStyle = INK; c.lineWidth = s * .02; c.strokeRect(fx + s * .4, fy - s * .02, s * .09, s * .1);
+      for (const k of [0, 1]) curve(fx + s * (.43 + k * .04), fy - s * .05, fx + s * (.41 + k * .04), fy - s * .1, fx + s * (.47 + k * .04), fy - s * .13, fx + s * (.44 + k * .04), fy - s * .18, s * .012, '#fff');
+    }
+    c.restore();
+  }
+  // the lettering: a tall, condensed title along the top, the band along the bottom
+  const sans = '"Helvetica Neue", "Arial Narrow", Arial, sans-serif';
+  c.fillStyle = INK; c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+  c.save(); c.translate(S * .5, 235 * u); c.scale(.78, 1); c.font = `900 ${118 * u}px ${sans}`; c.fillText('QUIET, PLEASE', 0, 0); c.restore();
+  c.save(); c.translate(S * .5, 945 * u); c.scale(.82, 1); c.font = `900 ${64 * u}px ${sans}`; c.fillText('THE LIBRARY CATS', 0, 0); c.restore();
+  // a little badge at the top left (a reading lamp over an open book), and the catalogue number at the top right
+  { const bx = 95 * u, by = 95 * u; ell(bx, by, 52 * u, 52 * u); ell(bx, by, 44 * u, 44 * u, 0, Y);
+    poly([P(bx - 16 * u, by - 26 * u), P(bx + 16 * u, by - 26 * u), P(bx + 24 * u, by - 10 * u), P(bx - 24 * u, by - 10 * u)], INK);
+    poly([P(bx - 26 * u, by + 6 * u), P(bx, by + 12 * u), P(bx + 26 * u, by + 6 * u), P(bx + 26 * u, by + 26 * u), P(bx, by + 30 * u), P(bx - 26 * u, by + 26 * u)], INK);
+    line([P(bx, by + 12 * u), P(bx, by + 30 * u)], 3 * u, Y); }
+  c.textAlign = 'right'; c.font = `bold ${30 * u}px ${sans}`; c.fillText('LC-33', S - 60 * u, 80 * u); c.fillText('LONG PLAY', S - 60 * u, 116 * u);
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+}
 function drawCover(c, S, A) {
   if (A.holst) return holstCover(c, S, A);
   const [bg, ink, acc, soft] = A.pal, r = mulberry32(A.key.charCodeAt(0) * 31 + A.key.charCodeAt(1));
@@ -124,13 +234,7 @@ function drawCover(c, S, A) {
     c.fillStyle = acc; c.beginPath(); c.arc(S * .76, S * .2, S * .1, 0, Math.PI * 2); c.fill();
     c.fillStyle = ink; c.textAlign = 'left'; c.font = `italic bold ${S * .11}px ${serif}`; c.fillText('Canal', S * .07, S * .78); c.fillText('Skates', S * .07, S * .88);
     c.font = `${S * .034}px ${sans}`; c.fillText(A.artist.toUpperCase(), S * .07, S * .955);
-  } else if (A.look === 'cats') {           // two cats asleep on a stack of books, under a reading lamp
-    c.fillStyle = acc; c.globalAlpha = .3; c.beginPath(); c.moveTo(S * .5, S * .08); c.lineTo(S * .2, S * .62); c.lineTo(S * .8, S * .62); c.fill(); c.globalAlpha = 1;
-    c.fillStyle = acc; c.beginPath(); c.moveTo(S * .42, S * .06); c.lineTo(S * .58, S * .06); c.lineTo(S * .54, S * .12); c.lineTo(S * .46, S * .12); c.fill();
-    [['#7A2E2E', .5], ['#3C6E8F', .55], ['#D9A441', .6]].forEach(([col, y], k) => { c.fillStyle = col; c.fillRect(S * (.26 + k * .02), S * y, S * (.48 - k * .04), S * .05); });
-    for (const [x, d] of [[.4, 1], [.6, -1]]) { c.fillStyle = ink; c.beginPath(); c.ellipse(S * x, S * .45, S * .09, S * .05, 0, 0, Math.PI * 2); c.fill(); c.beginPath(); c.arc(S * (x + d * .08), S * .42, S * .04, 0, Math.PI * 2); c.fill();
-      c.beginPath(); c.moveTo(S * (x + d * .06), S * .39); c.lineTo(S * (x + d * .07), S * .35); c.lineTo(S * (x + d * .09), S * .385); c.moveTo(S * (x + d * .09), S * .385); c.lineTo(S * (x + d * .11), S * .35); c.lineTo(S * (x + d * .115), S * .4); c.fill(); }
-    c.fillStyle = ink; c.font = `italic ${S * .1}px ${serif}`; c.fillText('Quiet, Please', S / 2, S * .8); c.fillStyle = acc; c.font = `${S * .036}px ${sans}`; c.fillText(A.artist.toUpperCase(), S / 2, S * .9);
+  } else if (A.look === 'cats') { catsCover(c, S, A);
   } else if (A.look === 'maple') {          // a big maple leaf, and a sap bucket
     const leaf = (cx, cy, R, col) => { c.fillStyle = col; c.beginPath(); const P = [[0, -1], [.18, -.62], [.42, -.78], [.36, -.42], [.82, -.48], [.62, -.2], [.9, 0], [.5, .1], [.56, .32], [.1, .22], [.06, .62], [-.06, .62], [-.1, .22], [-.56, .32], [-.5, .1], [-.9, 0], [-.62, -.2], [-.82, -.48], [-.36, -.42], [-.42, -.78], [-.18, -.62]];
       P.forEach(([x, y], k) => k ? c.lineTo(cx + x * R, cy + y * R) : c.moveTo(cx + x * R, cy + y * R)); c.closePath(); c.fill(); };
