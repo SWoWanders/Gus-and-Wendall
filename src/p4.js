@@ -12,7 +12,7 @@ const SPEC = {
     upper: .25, fore: .23, armR: .04, palm: [.06, .025, .07], finger: .05, fingerR: .009, walk: .7, voicePitch: .85, voiceRate: .92
   },
   Gus: {
-    skin: 'G_skin', top: 'G_skin', sleeve: 'G_skin', pants: 'G_pants', belly: 'G_pants', shoe: 'ShoeRed',
+    skin: 'G_skin', top: 'G_shirt', sleeve: 'G_skin', shortSleeve: 'G_shirt', pants: 'G_pants', belly: 'G_pants', shoe: 'ShoeRed',
     hipH: .36, hipW: .09, thigh: .18, shin: .16, legR: .05, torso: .38, torsoR: .2, torsoScale: [1.1, .95, 1], neck: .11, neckR: .07, jawMax: .38,
     headR: .24, headScale: [1.15, 1, .78], jawR: .24, jawScale: [1.1, .98, .7], eyeR: .058, eyeSpread: .085, eyeZ: .07, pupil: .026, browGap: .006, browLift: .009, browT: .019, browW: 1.75, browM: 'G_hair',
     upper: .19, fore: .17, armR: .048, palm: [.07, .03, .06], finger: .038, fingerR: .012, walk: .8, voicePitch: 1.35, voiceRate: 1.08
@@ -140,6 +140,11 @@ class Puppet {
     for (const side of [-1, 1]) {
       const A = {}; A.sh = grp(this.torso, side * (s.torsoR * s.torsoScale[0] + .015), 0, s.torso - .06);
       const up = capsule(s.armR, s.upper - s.armR * 2, M[s.sleeve]); up.position.z = -s.upper / 2; A.sh.add(up);
+      // a short sleeve (Gus's shirt): an open cuff that flares a little, over the top half of his upper arm
+      if (s.shortSleeve) { const R = s.armR, sm = M[s.shortSleeve];
+        const cg = new THREE.CylinderGeometry(R * 1.12, R * 1.32, s.upper * .55, 22, 1, true); cg.rotateX(Math.PI / 2);
+        const sl = meshOf(cg, sm); sl.position.z = -s.upper * .27; A.sh.add(sl);
+        const cap = ball(R * 1.12, sm); cap.scale.set(1, 1, .9); A.sh.add(cap); }
       A.el = grp(A.sh, 0, 0, -s.upper);
       const fo = capsule(s.armR * .9, s.fore - s.armR * 2, M[s.sleeve]); fo.position.z = -s.fore / 2; A.el.add(fo);
       A.wr = grp(A.el, 0, 0, -s.fore);
@@ -258,6 +263,17 @@ class Puppet {
         fr.sphere([side * x, y, z], .006, M.G_freckle, { segs: 6, rings: 4 });
       }
       fr.build('cast', { parent: this.head });
+      // his shirt: blue buttons down the front and a simple turned-down collar
+      { const sh = new Part('shirt'), cz = s.torso / 2, sy = s.torsoScale[1], R = s.torsoR;
+        const frontY = z => -sy * Math.sqrt(Math.max(0, R * R - (z - cz) ** 2));
+        for (const z of [cz - .035, cz + .035, cz + .1]) sh.sphere([0, frontY(z) - .004, z], .0115, M.G_button, { segs: 10, rings: 6, scale: [1, .55, 1] });
+        sh.cyl([0, 0, s.torso - .012], s.neckR + .018, .03, M.G_shirt, { segs: 28, r2: s.neckR + .026 });
+        sh.build('cast', { parent: this.torso });
+        // the two collar points: little felt triangles lying on his chest either side of the top button, tips down and out
+        const cm = M.G_collar || (M.G_collar = M.G_shirt.clone()); cm.color.set('#3E76CC');
+        for (const side of [-1, 1]) { const t = new THREE.Shape(); t.moveTo(-.032, 0); t.lineTo(.032, 0); t.lineTo(side * .022, -.06); t.closePath();
+          const g = new THREE.ExtrudeGeometry(t, { depth: .007, bevelEnabled: false }); g.rotateX(Math.PI / 2);      // (shape's y → down the chest, extrusion → toward the back)
+          const z0 = s.torso - .035, me = meshOf(g, cm); me.position.set(side * .038, frontY(z0) + .001, z0); me.rotation.x = -.95; this.torso.add(me); } }
     }
   }
   pos() { return this.root.position; }

@@ -49,7 +49,7 @@ function buildMaterials() {
   felt('W_patch', '#6B4A2E'); felt('W_pants', '#5A4232'); felt('W_hair', '#F6F2EA', '#FFFFFF');
   felt('G_skin', '#6FB7E8', '#CDE9FA'); felt('G_freckle', '#3F86BE'); felt('G_nose', '#2E5F8A', '#7EA9CF');
   felt('G_hair', '#B5562B', '#E79A6E'); felt('G_beanie', '#3E7D4A', '#8BC39A'); felt('G_scarfR', '#C8343B', '#F08A8E');
-  felt('G_scarfC', '#F1E7D0'); felt('G_pants', '#4D6B3A', '#8EAD79'); felt('Brow', '#3A2333');
+  felt('G_scarfC', '#F1E7D0'); felt('G_pants', '#4D6B3A', '#8EAD79'); felt('G_shirt', '#2F62B3', '#7FA3E0').side = THREE.DoubleSide; felt('G_button', '#16346E', '#4F72B8'); felt('Brow', '#3A2333');
   felt('SF_skin', '#E9C9A0');
   M.art = ['#D9534F', '#F0AD4E', '#2E8B8B', '#2B3A55', '#E8C547', '#7A9E7E'].map(c => mat('Art' + c.slice(1), c, .8));
   M.books = ['#8E2C2C', '#2B4C7E', '#3D6B45', '#C98B2B', '#5B3A6B', '#D96C3B', '#1F3A3D', '#B8A07A'].map(c => mat('Book' + c.slice(1), c, .7));
