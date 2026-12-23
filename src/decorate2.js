@@ -13,7 +13,7 @@ const DEC_SHOTS = {
 };
 const dS = (who, say, e, g) => trSay(who, say, e, g);
 const dL = list => trLines(list);
-function dCam(k, cut = true) { trCam(...DEC_SHOTS[k], cut); }      // (a clean cut: a gliding camera would pass through the walls between rooms)
+function dCam(k, cut = true) { dNearOff(); trCam(...DEC_SHOTS[k], cut); }      // (a clean cut: a gliding camera would pass through the walls between rooms)
 // look at each other while talking (heads only; their bodies stay facing their work)
 function dChat(on = true) { WEN.look = on ? GUS : null; GUS.look = on ? WEN : null; }
 function dLook(p, o) { if (!o) { p.look = null; return; } if (o.isVector3) { p.look = o.clone(); return; } if (o.headWorld) { p.look = o; return; } const v = new THREE.Vector3(); o.updateWorldMatrix(true, false); o.getWorldPosition(v); p.look = root.worldToLocal(v); }
@@ -51,6 +51,21 @@ async function dTrunkLift(p, o, grips, startQ, carry) {
   await tweenTo(o, trP([x, T.y - .04, .52], trQ(0, 0, p.heading + (carry.yaw || 0))), trMs(800));
   await carryTo(o, p, carry.fwd, carry.z, carry.opt || {}, 600); dLook(p, null);
 }
+// the bulb on the puppets' side of the tree, about chest height, to start bubbling first
+function dFirstBubbler() {
+  const S = TREE.spot, ma = Math.atan2((WEN.pos().y + GUS.pos().y) / 2 - S[1], (WEN.pos().x + GUS.pos().x) / 2 - S[0]);
+  let best = DEC.bulbs[0], bs = -9;
+  for (const b of DEC.bulbs) { if (!b.visible) continue; const p = dAt(b), a = Math.atan2(p.y - S[1], p.x - S[0]), sc = Math.cos(a - ma) - Math.abs(p.z - .9) * 1.5; if (sc > bs) { bs = sc; best = b; } }
+  return best;
+}
+// cut to a close-up of one bubble light. The bulbs sit in among the branches, so the camera stands outside the tree and
+// its near clipping plane is pushed out to just short of the bulb: the needles in between simply aren't drawn
+function dBulbClose(b) {
+  const S = TREE.spot, p = dAt(b), dx = p.x - S[0], dy = p.y - S[1], r = Math.hypot(dx, dy) || 1, t = p.clone().add(V(0, 0, .065));
+  trCam([t.x + dx / r * .17, t.y + dy / r * .17, t.z + .05], t.toArray(), true);
+  camera.near = Math.max(.05, DIRECTOR.pos.distanceTo(t) - .024); camera.updateProjectionMatrix(); DEC.nearOn = true;
+}
+function dNearOff() { if (!DEC.nearOn) return; DEC.nearOn = false; camera.near = .05; camera.updateProjectionMatrix(); }
 // ---- where things go ----
 const DEC_PEN = { orn: [2.74, 4.33, .8], lights: [2.3, 4.33, .8], ornStand: [2.78, 3.86], lightStand: [2.18, 3.9] };
 const DEC_DOORBOX = [0.78, 2.02, 0];
@@ -85,7 +100,7 @@ function dSpiralFlat(t) { return dAt(TREE.g).add(decSpiral(t).applyAxisAngle(V(0
 function dWallPlug() { return V(DEC_OUTLET[0] - .02, DEC_OUTLET[1] + .007, DEC_OUTLET[2] - .02); }
 
 // ============================================================================
-async function decorateSkit() {
+async function decorateSkit() { dNearOff();
   treeBuild(); if (!treeIsUp() && !TREE.preview) return; decBuild(); decHome();
   TREE.busy = true; SHOW.putterNote = { decorate: true }; const W = WEN, G = GUS; const used = new Set();
   for (const p of [W, G]) { if (p.posture !== 'stand') p.stand(); }
@@ -235,7 +250,10 @@ async function decorateSkit() {
   await Promise.all([(async () => { await goTo(W, 'bNorth'); await goTo(W, 'bBedDoor'); await goTo(W, 'lBedDoor'); })(), (async () => { await sleep(700); await goTo(G, 'bNorth'); await goTo(G, 'bBedDoor'); await goTo(G, 'lBedDoor'); })()]);
   await Promise.all([dWalk(W, [atS(-2.2, .95)]).then(() => faceS(W)), dWalk(G, [atS(-1.5, .95)]).then(() => faceS(G))]);
   dLook(W, dSpiralFlat(.3)); dLook(G, dSpiralFlat(.3));
-  await dS('Gus', 'Look! Look! That one is bubbling!', 'excited'); for (const b of DEC.bulbs) b.userData.warm = Math.random() * 30;
+  // one bulb starts first, on the side facing them; after Gus spots it, a close-up of its bubbles rising
+  const firstB = dFirstBubbler(); for (const b of DEC.bulbs) b.userData.warm = b === firstB ? -1 : DEC.bubbleT + 6 + Math.random() * 25;
+  await dS('Gus', 'Look! Look! That one is bubbling!', 'excited');
+  dBulbClose(firstB); await sleep(trMs(2600));
   await dS('Wendell', 'There it goes. And the others will follow, one by one.', 'happy');
   dCam('hang');
   await dS('Wendell', 'Timeline. Number one, the oldest: the sun.', 'nod');
