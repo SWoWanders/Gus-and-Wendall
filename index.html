@@ -118,6 +118,9 @@
   <label for="volL">Laugh track (slide to the left for off)</label><input type="range" id="volL" min="0" max="1" step="0.05">
   <button class="btn" id="lTest" type="button">Test a laugh</button>
   <div style="font-size:11px;opacity:.7;margin-top:4px">Studio laughter by Kinoton (Freesound), CC0 public domain.</div>
+  <h4>Record sounds</h4>
+  <div style="font-size:11px;opacity:.7;margin-bottom:4px">Each button plays one of the record-handling sounds on its own, at the volume it plays in the show. The number lets you tell me which one is wrong.</div>
+  <div class="row" id="recSndTest" style="flex-wrap:wrap"></div>
   <h4>Bump check</h4>
   <label for="bumpOn">Show bumps (a red puff wherever Wendell or Gus passes into furniture or a wall, and a list of each one)</label>
   <select id="bumpOn"><option value="off">Off</option><option value="on">On</option></select>
@@ -9608,6 +9611,22 @@ async function wrongSleeveSkit() {
   await say('Gus', "It's kind of nice. Fancy, but nice.", 'happy', 'nod');
   await say('Wendell', 'Thank you, Gus. Even the mix-ups go better with two.', 'happy');
 }
+
+// ---- Settings > Record sounds: each handling sound on its own, numbered, so a wrong one can be named ----
+const REC_SND_TEST = [
+  ['1. Album off the shelf', () => genShelfSlide(1.2)],
+  ['2. Album back onto the shelf', () => genShelfSlide(1.2, true)],
+  ['3. Cover turned over in the hands', () => genCover()],
+  ['4. Sleeve out of / into the cover', () => recHandle('rec-sleeve-cover', .4)],
+  ['5. Record out of / into its sleeve', () => recHandle('rec-disc-sleeve', .4)],
+  ['6. Record turned in the hands', () => genDisc(1.6)],
+  ['7. Needle drop', () => SFX.needle()],
+  ['8. Record set on the platter', () => SFX.thunk()],
+  ['9. Surface crackle', () => { recCrackle(false); recCrackle(true); setTimeout(() => recCrackle(false), 4000); }],
+];
+(() => { const box = document.getElementById('recSndTest'); if (!box) return;
+  for (const [name, fn] of REC_SND_TEST) { const b = document.createElement('button'); b.className = 'btn'; b.type = 'button'; b.textContent = name;
+    b.onclick = () => { if (typeof initAudio === 'function') initAudio(); if (AC && AC.state === 'suspended') AC.resume(); try { fn(); } catch (e) { console.warn(e); } }; box.appendChild(b); } })();
 // ============================================================================
 // "A TEASPOON CHRISTMAS" by The Teaspoon Trio: Wendell's quiet jazz Christmas record. Eight tracks, four a side,
 // taking turns between jazz versions of public-domain carols and tunes written for this record. Played live in the

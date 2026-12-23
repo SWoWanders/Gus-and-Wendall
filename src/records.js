@@ -1108,3 +1108,19 @@ async function wrongSleeveSkit() {
   await say('Gus', "It's kind of nice. Fancy, but nice.", 'happy', 'nod');
   await say('Wendell', 'Thank you, Gus. Even the mix-ups go better with two.', 'happy');
 }
+
+// ---- Settings > Record sounds: each handling sound on its own, numbered, so a wrong one can be named ----
+const REC_SND_TEST = [
+  ['1. Album off the shelf', () => genShelfSlide(1.2)],
+  ['2. Album back onto the shelf', () => genShelfSlide(1.2, true)],
+  ['3. Cover turned over in the hands', () => genCover()],
+  ['4. Sleeve out of / into the cover', () => recHandle('rec-sleeve-cover', .4)],
+  ['5. Record out of / into its sleeve', () => recHandle('rec-disc-sleeve', .4)],
+  ['6. Record turned in the hands', () => genDisc(1.6)],
+  ['7. Needle drop', () => SFX.needle()],
+  ['8. Record set on the platter', () => SFX.thunk()],
+  ['9. Surface crackle', () => { recCrackle(false); recCrackle(true); setTimeout(() => recCrackle(false), 4000); }],
+];
+(() => { const box = document.getElementById('recSndTest'); if (!box) return;
+  for (const [name, fn] of REC_SND_TEST) { const b = document.createElement('button'); b.className = 'btn'; b.type = 'button'; b.textContent = name;
+    b.onclick = () => { if (typeof initAudio === 'function') initAudio(); if (AC && AC.state === 'suspended') AC.resume(); try { fn(); } catch (e) { console.warn(e); } }; box.appendChild(b); } })();
