@@ -151,7 +151,7 @@ function makeBulb(cols, i) {
   const tubeM = decMat(liq, { op: .75, r: .1, em: liq, ei: 0 });
   decMesh(new THREE.CylinderGeometry(.0042, .0042, .048, 12), tubeM, [0, 0, .057], [Math.PI / 2, 0, 0], g);
   decMesh(new THREE.ConeGeometry(.0042, .01, 12), decMat('#E8E8F0', { op: .6, r: .1 }), [0, 0, .086], [Math.PI / 2, 0, 0], g);   // the little glass tip
-  const bub = []; for (let k = 0; k < 4; k++) { const s = decMesh(new THREE.SphereGeometry(.0016, 6, 4), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: .85 }), [0, 0, .036], null, g); s.visible = false; bub.push(s); }
+  const bub = []; for (let k = 0; k < 6; k++) { const s = decMesh(new THREE.SphereGeometry(.0024 - (k % 3) * .0004, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: .95 }), [0, 0, .036], null, g); s.visible = false; bub.push(s); }
   g.userData = { botM, topM, tubeM, bub, warm: 2 + ((i * 7) % 11) * 1.3, phase: i * .37, dead: false };
   return g;
 }
@@ -307,7 +307,7 @@ function decTick(dt) {
   const on = DEC.lightsOn; if (on) DEC.bubbleT += dt; else DEC.bubbleT = 0;
   const t = performance.now() / 1000;
   const lit = (b, flick) => { const u = b.userData, e = on && !u.dead ? 1.6 * flick : 0; u.botM.emissiveIntensity = e; u.topM.emissiveIntensity = e * .7; u.tubeM.emissiveIntensity = e * 1.4;
-    const going = on && !u.dead && DEC.bubbleT > u.warm; for (let k = 0; k < u.bub.length; k++) { const s = u.bub[k]; s.visible = going; if (going) { const f = ((t * .9 + u.phase + k / u.bub.length) % 1); s.position.z = .036 + f * .042; s.position.x = Math.sin(t * 7 + k) * .0012; } } };
+    const going = on && !u.dead && DEC.bubbleT > u.warm; for (let k = 0; k < u.bub.length; k++) { const s = u.bub[k]; s.visible = going; if (going) { const f = ((t * .9 + u.phase + k / u.bub.length) % 1); s.position.z = .036 + f * .042; s.position.x = Math.sin(t * 7 + k) * .0011; s.position.y = Math.cos(t * 5 + k * 2) * .0008; } } };
   for (const b of DEC.bulbs) if (b.visible) lit(b, 1);
   if (DEC.coilOn !== undefined) for (const b of DEC.coilBulbs) lit(b, DEC.coilOn ? 1 : 0);
   for (const l of DEC.glow) l.intensity = on && DEC.stringK > .9 ? .5 + .3 * DEC.dim : 0;

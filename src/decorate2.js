@@ -8,7 +8,7 @@
 const DEC_SHOTS = {
   closet: [[7.95, 3.95, 1.95], [7.72, 5.2, .25]], peninsula: [[3.3, 5.0, 1.7], [2.4, 3.95, .85]], penClose: [[3.0, 4.85, 1.35], [2.45, 4.0, .85]],
   tree: [[3.05, 5.15, 1.6], [3.75, 3.55, .85]], treeLow: [[3.15, 4.95, 1.05], [3.8, 3.6, .55]], treeHigh: [[3.2, 5.05, 2.05], [3.9, 3.8, 1.35]],
-  outlet: [[3.6, 2.2, 1.75], [4.15, 3.5, .5]], calendar: [[8.2, 2.45, 1.85], [8.15, 3.65, 1.25]], counter: [[2.45, 4.75, 1.5], [2.45, 5.95, .95]],
+  outlet: [[3.6, 2.2, 1.75], [4.15, 3.5, .5]], calendar: [[8.2, 2.45, 1.85], [8.15, 3.65, 1.25]], calClose: [[7.92, 3.22, 1.5], [8.42, 3.52, 1.43]], counter: [[2.45, 4.75, 1.5], [2.45, 5.95, .95]],
   door: [[1.0, 3.35, 1.4], [0.85, 1.95, .5]], hang: [[3.35, 5.45, 1.75], [3.3, 3.85, .75]], wide: [[2.0, 1.5, 1.8], [3.3, 3.6, .8]], sofa: [[3.2, 2.0, 1.3], [1.62, 2.0, .9]], end: [[3.25, .85, 1.65], [2.85, 3.0, .85]]
 };
 const dS = (who, say, e, g) => trSay(who, say, e, g);
@@ -62,14 +62,38 @@ function dFirstBubbler() {
   for (const b of DEC.bulbs) { if (!b.visible) continue; const p = dAt(b), a = Math.atan2(p.y - S[1], p.x - S[0]), sc = Math.cos(a - ma) - Math.abs(p.z - .9) * 1.5; if (sc > bs) { bs = sc; best = b; } }
   return best;
 }
-// cut to a close-up of one bubble light. The bulbs sit in among the branches, so the camera stands outside the tree and
-// its near clipping plane is pushed out to just short of the bulb: the needles in between simply aren't drawn
+// cut to a close-up of one bubble light. The bulbs sit in among the branches, so for the close-up the few branches
+// between the camera and that bulb are put out of sight (they come back at the next cut)
 function dBulbClose(b) {
-  const S = TREE.spot, p = dAt(b), dx = p.x - S[0], dy = p.y - S[1], r = Math.hypot(dx, dy) || 1, t = p.clone().add(V(0, 0, .065));
-  trCam([t.x + dx / r * .17, t.y + dy / r * .17, t.z + .05], t.toArray(), true);
-  camera.near = Math.max(.05, DIRECTOR.pos.distanceTo(t) - .024); camera.updateProjectionMatrix(); DEC.nearOn = true;
+  const S = TREE.spot, p = dAt(b), dx = p.x - S[0], dy = p.y - S[1], r = Math.hypot(dx, dy) || 1, t = p.clone().add(V(0, 0, .05));
+  const eye = V(t.x + dx / r * .26, t.y + dy / r * .26, t.z + .03);
+  trCam(eye.toArray(), t.toArray(), true); dClearSight(DIRECTOR.pos.clone(), p);
 }
-function dNearOff() { if (!DEC.nearOn) return; DEC.nearOn = false; camera.near = .05; camera.updateProjectionMatrix(); }
+// put out of sight (until the next cut) any branch passing between the camera at E and the thing it looks at, P
+function dClearSight(E, P, keep) {
+  DEC.hidBr = DEC.hidBr || [];
+  for (const br of TREE.branches) {
+    if (!br.visible || br === keep) continue; const { ri, k } = br.userData, R = TR_ROWS[ri]; let near = 9;
+    for (let i = 0; i <= 8; i++) { const q = treeToFlat(holeLocal(ri, k, R.len * i / 8)).p;
+      for (let j = 0; j <= 10; j++) near = Math.min(near, q.distanceTo(E.clone().lerp(P, .04 + j / 10 * .86))); }
+    if (near < .1) { br.visible = false; DEC.hidBr.push(br); }
+  }
+  DEC.nearOn = true;
+}
+// a close shot of an ornament going on: from out beside the branch end, off to one side of whoever is hanging it,
+// on the room side (never from inside the wall), the branches in between put out of the way
+function dHangClose(ri, k, a, tip) {
+  const H = DEC_SHOTS.hang[0]; let best = null, bs = -1e9;
+  const t = tip.clone().add(V(0, 0, .0));
+  for (const da of [.6, -.6, .9, -.9, 1.2, -1.2]) { const b = a + da, e = V(tip.x + Math.cos(b) * .34, tip.y + Math.sin(b) * .34, tip.z + .05);
+    if (e.x > 4.25 || e.x < 3.0) continue;
+    // nobody's head or body in the way between the lens and the ornament
+    let blocked = false; for (const q of [WEN, GUS]) { const c = q.pos(); for (const z of [.4, .75, 1.05]) { const pt = V(c.x, c.y, z), d = t.clone().sub(e), u = pt.clone().sub(e).dot(d) / d.lengthSq(); if (u > .05 && u < .95 && pt.distanceTo(e.clone().addScaledVector(d, u)) < .2) blocked = true; } }
+    const sc = -e.distanceTo(V(...H)) - (blocked ? 5 : 0); if (sc > bs) { bs = sc; best = e; } }
+  if (!best) return false;
+  dNearOff(); trCam(best.toArray(), t.toArray(), true); dClearSight(DIRECTOR.pos.clone(), t, TREE.branches.find(b => b.userData.ri === ri && b.userData.k === k)); return true;
+}
+function dNearOff() { if (!DEC.nearOn) return; DEC.nearOn = false; for (const br of DEC.hidBr || []) br.visible = true; DEC.hidBr = []; }
 // ---- where things go ----
 const DEC_PEN = { orn: [2.74, 4.33, .8], lights: [2.3, 4.33, .8], ornStand: [2.78, 3.86], lightStand: [2.18, 3.9] };
 const DEC_DOORBOX = [0.78, 2.02, 0];
@@ -80,7 +104,7 @@ function dBranchFor(ri, want, used) {
   if (best !== null) used.add(ri + ':' + best); return best;
 }
 // a point near the end of a branch (where an ornament hangs from), in the flat
-function dTip(ri, k, f = .78) { const R = TR_ROWS[ri]; return treeToFlat(holeLocal(ri, k, R.len * f)).p; }
+function dTip(ri, k, f = .9) { const R = TR_ROWS[ri]; return treeToFlat(holeLocal(ri, k, R.len * f)).p; }
 // hang an ornament: take it from its box compartment, carry it to the tree, hook it over a branch end, let go
 async function dHang(p, key, ri, want, used, said) {
   const m = DEC.orn[key] || key, side = p === WEN ? -1 : 1, box = DEC.ornBox;
@@ -90,12 +114,14 @@ async function dHang(p, key, ri, want, used, said) {
   await tweenTo(m, trP(dAt(m).add(V(0, -.05, .06)), m.quaternion), trMs(450));
   await dCarryTo(m, p, p === WEN ? .3 : .36, p === WEN ? 1.0 : .72, { left: side * .15 }, 500);
   const k = dBranchFor(ri, want, used), a = trHoleA(ri, k) + TREE.g.rotation.z, tip = dTip(ri, k);
-  const r = TR_ROWS[ri].len * .78 + .4; await dWalk(p, [atS(a, r)]); await dFace(p, tip.x, tip.y); dLook(p, tip);
+  const r = TR_ROWS[ri].len * .9 + .36; await dWalk(p, [atS(a, r)]); await dFace(p, tip.x, tip.y); dLook(p, tip);
+  const close = said && dHangClose(ri, k, a, tip);
   const talk = said ? dL(said) : null;
   uncarry(m); const hook = tip.clone().add(V(0, 0, .012));
   await tweenTo(m, trP(hook.clone().add(V(-Math.cos(a) * .05, -Math.sin(a) * .05, .03)), new THREE.Quaternion()), trMs(600));
   await tweenTo(m, trP(hook, new THREE.Quaternion()), trMs(400), null, true); letGo(p, side); TREE.g.attach(m);
-  m.userData.hung = [ri, k]; SFX.click && SFX.click(); await sleep(trMs(250)); dLook(p, null);
+  m.userData.hung = [ri, k]; SFX.click && SFX.click(); await sleep(trMs(close ? 900 : 250)); dLook(p, null);
+  if (close) dCam('hang');
   if (talk) await talk;
   return k;
 }
@@ -135,11 +161,11 @@ async function decorateSkit() { dNearOff();
   dCam('peninsula');
   await Promise.all([(async () => { await dFromCloset(W); await dWalk(W, [DEC_PEN.ornStand]); await dFace(W, DEC_PEN.orn[0], 5); await dSetBox(W, DEC.ornBox, DEC_PEN.orn); })(),
     (async () => { await sleep(1500); await dFromCloset(G); await dWalk(G, [DEC_PEN.lightStand]); await dFace(G, DEC_PEN.lights[0], 5); await dSetBox(G, DEC.lightBox, DEC_PEN.lights); })()]);
-  // the lid off the ornament box (set down on the counter beside it)
+  // the lid off the ornament box (set down on the counter behind it, clear of the box)
   dCam('penClose');
   { const lid = DEC.ornBox.userData.lid, c = dAt(DEC.ornBox); dLook(W, lid); holdOn(W, 1, lid, [-.2, 0, .03], { lean: .3 }); holdOn(W, -1, lid, [.2, 0, .03], { lean: .3 }); await handsReady(lid); dIn(lid); SFX.creak && SFX.creak();
     await tweenTo(lid, trP([c.x, c.y, .97], new THREE.Quaternion()), trMs(600)); await tweenTo(lid, trP([c.x + .02, c.y + .02, .97], trQ(0, 0, 0)), trMs(200));
-    await tweenTo(lid, trP([2.99, 4.36, .8 + .002], trQ(0, 0, Math.PI / 2)), trMs(700), null, true); letGoAll(W); }
+    await tweenTo(lid, trP([2.72, 4.69, .8 + .002], trQ(0, 0, 0)), trMs(700), null, true); letGoAll(W); }
   dLook(G, DEC.ornBox); dLook(W, DEC.ornBox);
   await dL([['Gus', 'Ooh, all the shiny ones. Wendell, why do we put up a tree? And lights? And why does everyone say "Merry Christmas"?', 'thinking'],
     ['Wendell', 'That is a very good question. I think Christmas means different things to different people. Want to look it up together?', 'happy']]);
@@ -236,14 +262,14 @@ async function decorateSkit() { dNearOff();
   const point = async (dd, ms = 1500) => { const pt = calDay(dd); dLook(W, pt); await touchOn(W, 1, pt.clone().add(V(-.03, 0, 0)), { ms: trMs(500), grip: .25, lean: .1 }); await sleep(trMs(ms)); touchOff(W, 1); };
   dLook(W, calDay(15)); dLook(G, calDay(15));
   await dS('Wendell', 'Winter is a time when lots of people celebrate light, because the days get so short and dark. Like here in Ottawa.', 'thinking');
-  await point(21, 300); await dS('Wendell', 'This Monday, the twenty-first, was the winter solstice: the shortest day of the whole year. After that, the days start getting longer again.', 'nod');
-  await dS('Gus', 'I do like lights.', 'happy');
-  for (const dd of [4, 8, 12]) { await point(dd, 200); }
+  dCam('calClose'); await point(21, 300); await dS('Wendell', 'This Monday, the twenty-first, was the winter solstice: the shortest day of the whole year. After that, the days start getting longer again.', 'nod');
+  dCam('calendar'); await dS('Gus', 'I do like lights.', 'happy');
+  dCam('calClose'); for (const dd of [4, 8, 12]) { await point(dd, 200); }
   await dS('Wendell', 'Jewish families celebrate Hanukkah. This year it was from the fourth to the twelfth. They light a special candle holder called a menorah, one more candle each night for eight nights.', 'happy');
   await dS('Wendell', 'They play a game with a spinning top called a dreidel, and eat yummy foods like latkes.', 'happy');
-  await dS('Gus', 'Eight nights of candles? That is a LOT of candles.', 'surprised');
-  await point(26, 300); await dS('Wendell', 'And on the twenty-sixth, Kwanzaa starts. Many African-Canadian and African-American families celebrate it for seven days. They light candles too, and talk about big ideas like family, working together, and being creative.', 'nod');
-  await dS('Gus', 'What about other people around the world?', 'thinking');
+  dCam('calendar'); await dS('Gus', 'Eight nights of candles? That is a LOT of candles.', 'surprised');
+  dCam('calClose'); await point(26, 300); await dS('Wendell', 'And on the twenty-sixth, Kwanzaa starts. Many African-Canadian and African-American families celebrate it for seven days. They light candles too, and talk about big ideas like family, working together, and being creative.', 'nod');
+  dCam('calendar'); await dS('Gus', 'What about other people around the world?', 'thinking');
   await dS('Wendell', 'Many Hindu families celebrate Diwali, the Festival of Lights. It is in the fall. This year it was back in November, on the eighth. They light little lamps called diyas, make pretty patterns, and share sweets.', 'happy');
   dChat(); await dS('Gus', 'So everyone likes lights and sweets. I get it now.', 'proud');
   await dS('Wendell', 'Pretty much! And some people who do not follow a religion still love Christmas traditions: decorating, baking cookies, watching movies together, and being kind to neighbours.', 'happy'); dChat(false);
@@ -565,7 +591,7 @@ function decSync() {
 
 // (tests) the state the flat would be in by a chapter, put there at once
 function decQuick(at, used) {
-  const lid = DEC.ornBox.userData.lid; TREE.g0.attach(lid); lid.position.set(2.99, 4.36, .802); lid.quaternion.copy(trQ(0, 0, Math.PI / 2));
+  const lid = DEC.ornBox.userData.lid; TREE.g0.attach(lid); lid.position.set(2.72, 4.69, .802); lid.quaternion.copy(trQ(0, 0, 0));
   DEC.ornBox.position.set(...DEC_PEN.orn); DEC.ornBox.quaternion.identity(); DEC.lightBox.position.set(...DEC_PEN.lights); DEC.lightBox.quaternion.identity();
   for (const f of DEC.lightBox.userData.flaps) f.rotation.x = (f === DEC.lightBox.userData.flaps[0] ? 1 : -1) * 2.6;
   DEC.coil.visible = false; decString(1); DEC.cord = decCord(DEC.cord, dSpiralFlat(0), dWallPlug(), true); DEC.lightsOn = true; for (const b of DEC.bulbs) b.userData.warm = 0;
