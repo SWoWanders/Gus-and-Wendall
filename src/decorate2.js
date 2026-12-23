@@ -35,7 +35,7 @@ async function dLiftBox(p, box, halfW, h, carryZ, fwd = .3) {
   const c = dAt(box); await dFace(p, c.x, c.y); dLook(p, box);
   holdOn(p, 1, box, [-halfW, 0, h * .6], { lean: .6 }); holdOn(p, -1, box, [halfW, 0, h * .6], { lean: .6 }); await handsReady(box);
   await tweenTo(box, trP([c.x, c.y, .12], trQ(0, 0, p.heading)), trMs(500));
-  await carryTo(box, p, fwd, carryZ, {}, 700); dLook(p, null);
+  await dCarryTo(box, p, fwd, carryZ, {}, 700); dLook(p, null);
 }
 // set a carried box down on a surface at (x, y, z), facing (yaw)
 async function dSetBox(p, box, at, yaw = 0) {
@@ -45,12 +45,16 @@ async function dSetBox(p, box, at, yaw = 0) {
 // lift something up out of the star trunk (it comes up out of the trunk's magic depths as the hands find it)
 async function dTrunkLift(p, o, grips, startQ, carry) {
   const T = REF.trunk, x = clamp(p.pos().x, T.x - .2, T.x + .2); await dFace(p, T.x, T.y); dLook(p, V(x, T.y, .2));
-  o.visible = true; o.position.set(x, T.y + .02, .135); o.quaternion.copy(startQ || new THREE.Quaternion());
-  for (const [side, at] of grips) holdOn(p, side, o, at, { lean: trunkLean(p) }); await handsReady(o); dLook(p, o);
+  o.visible = true; o.position.set(x, T.y + .02, .24); o.quaternion.copy(startQ || new THREE.Quaternion());
+  for (const [side, at] of grips) holdOn(p, side, o, at, { lean: trunkLean(p) * .8 }); await handsReady(o); dLook(p, o);
   if (typeof sbRustle === 'function') sbRustle();
   await tweenTo(o, trP([x, T.y - .04, .52], trQ(0, 0, p.heading + (carry.yaw || 0))), trMs(800));
-  await carryTo(o, p, carry.fwd, carry.z, carry.opt || {}, 600); dLook(p, null);
+  await dCarryTo(o, p, carry.fwd, carry.z, carry.opt || {}, 600); dLook(p, null);
 }
+// stand up straight again with whatever he's holding (after bending over to pick it up), so it's carried in front
+// of him rather than left up over his back
+async function dCarryTo(o, p, ...a) { dStraighten(p); return carryTo(o, p, ...a); }
+function dStraighten(p, lean = .12) { for (const h of REC.hands) if (h.p === p) { h.lean = lean; if (p[h.key]) p[h.key].lean = lean; } }
 // the bulb on the puppets' side of the tree, about chest height, to start bubbling first
 function dFirstBubbler() {
   const S = TREE.spot, ma = Math.atan2((WEN.pos().y + GUS.pos().y) / 2 - S[1], (WEN.pos().x + GUS.pos().x) / 2 - S[0]);
@@ -84,7 +88,7 @@ async function dHang(p, key, ri, want, used, said) {
   await dWalk(p, [stand]); await dFace(p, dAt(box).x, dAt(box).y); dLook(p, m);
   holdOn(p, side, m, [0, 0, -.004], { lean: .35, grip: .9 }); await handsReady(m); dIn(m);
   await tweenTo(m, trP(dAt(m).add(V(0, -.05, .06)), m.quaternion), trMs(450));
-  await carryTo(m, p, p === WEN ? .3 : .36, p === WEN ? 1.0 : .72, { left: side * .15 }, 500);
+  await dCarryTo(m, p, p === WEN ? .3 : .36, p === WEN ? 1.0 : .72, { left: side * .15 }, 500);
   const k = dBranchFor(ri, want, used), a = trHoleA(ri, k) + TREE.g.rotation.z, tip = dTip(ri, k);
   const r = TR_ROWS[ri].len * .78 + .4; await dWalk(p, [atS(a, r)]); await dFace(p, tip.x, tip.y); dLook(p, tip);
   const talk = said ? dL(said) : null;
@@ -150,7 +154,7 @@ async function decorateSkit() { dNearOff();
   await refTurnTo(XB_PAGE.nativity);
   await dL([['Wendell', 'For Christians, Jesus is very special. Christians believe he is the Son of God.', 'nod'],
     ['Wendell', 'The story Christians tell is that he was born in a town called Bethlehem, in a stable, because there was no room at the inn. His parents were Mary and Joseph.', 'happy'],
-    ['Gus', 'A stable? Like where animals sleep? There is a donkey in that picture!', 'surprised'],
+    ['Gus', 'A stable? Like where animals sleep? There is a little dog in that picture!', 'surprised'],
     ['Wendell', 'Yes. And in the story, shepherds came to visit, and wise men followed a bright star to bring gifts.', 'happy'],
     ['Gus', 'So that is why people give gifts at Christmas?', 'thinking'],
     ['Wendell', 'That is one reason Christians give gifts: to remember those gifts, and to remember to be kind and generous. Lots of Christians go to church on Christmas Eve or Christmas Day, and sing carols.', 'nod'],
@@ -164,14 +168,14 @@ async function decorateSkit() { dNearOff();
   // Gus opens the flaps, and lifts the coil out with both hands
   for (const [i, f] of DEC.lightBox.userData.flaps.entries()) { const s = i ? 1 : -1, hp = dAt(DEC.lightBox).add(V(0, s * .09, .1)); await touchOn(G, s, hp, { ms: trMs(500), grip: .6, lean: .35 }); await tween(trMs(500), e => { f.rotation.x = -s * 2.6 * e; if (G[s === 1 ? 'reach' : 'reach2']) G[s === 1 ? 'reach' : 'reach2'].target.copy(RW(dAt(DEC.lightBox).add(V(0, s * (.1 + .08 * e), .1 + .07 * Math.sin(e * 2.6))))); }); touchOff(G, s); }
   holdOn(G, 1, DEC.coil, [-.075, 0, 0], { lean: .4 }); holdOn(G, -1, DEC.coil, [.075, 0, 0], { lean: .4 }); await handsReady(DEC.coil); dIn(DEC.coil);
-  await tweenTo(DEC.coil, trP(dAt(DEC.coil).add(V(0, -.08, .1)), trQ(0, 0, G.heading)), trMs(600)); await carryTo(DEC.coil, G, .4, .66, { q: trQ(-1.2, 0, 0, 'XYZ') }, 500);
+  await tweenTo(DEC.coil, trP(dAt(DEC.coil).add(V(0, -.08, .1)), trQ(0, 0, G.heading)), trMs(600)); await dCarryTo(DEC.coil, G, .4, .66, { q: trQ(-1.2, 0, 0, 'XYZ') }, 500);
   await dL([['Gus', 'Bubble lights! Like the ones Grandpa had!', 'excited'], ['Wendell', 'The new kind. They light up with tiny bulbs that hardly get warm, so they are safe near the needles.', 'nod']]);
   // the test: Wendell takes the plug end to the outlet by the tree, and plugs it in while Gus holds the coil
   await Promise.all([dWalk(G, [[3.5, 3.42]]).then(() => dFace(G, 4.2, 3.5)), dWalk(W, [[3.95, 3.05]])]);
   dCam('outlet');
   { const plug = DEC.plug; plug.visible = true; plug.position.copy(dAt(DEC.coil).add(V(.05, 0, -.02))); plug.quaternion.identity(); DEC.cord = null;
     holdOn(W, 1, plug, [0, 0, -.005], { lean: .4 }); await handsReady(plug); await dFace(W, DEC_OUTLET[0], DEC_OUTLET[1]);
-    await carryTo(plug, W, .25, .7, {}, 400); await dWalk(W, [[4.12, 3.52]]); await dFace(W, DEC_OUTLET[0], DEC_OUTLET[1]); dLook(W, V(...DEC_OUTLET)); uncarry(plug);
+    await dCarryTo(plug, W, .25, .7, {}, 400); await dWalk(W, [[4.12, 3.52]]); await dFace(W, DEC_OUTLET[0], DEC_OUTLET[1]); dLook(W, V(...DEC_OUTLET)); uncarry(plug);
     const cordTick = setInterval(() => { DEC.cord = decCord(DEC.cord, dAt(DEC.coil), dAt(plug), false); }, 120);
     await tweenTo(plug, trP(dWallPlug().add(V(-.06, 0, 0)), trQ(0, Math.PI / 2, 0, 'XYZ')), trMs(700)); await tweenTo(plug, trP(dWallPlug(), trQ(0, Math.PI / 2, 0, 'XYZ')), trMs(250), null, true); letGo(W, 1); SFX.click && SFX.click();
     DEC.coilBulbs[3].userData.dead = true; DEC.coilOn = true; await sleep(trMs(500));
@@ -180,16 +184,16 @@ async function decorateSkit() { dNearOff();
     for (const k of [0, 1, 2, 3]) { dLook(W, DEC.coilBulbs[k]); await sleep(trMs(600)); }
     await dS('Gus', 'Let me try. Hold this a second?', 'silly');
     // Wendell takes the coil, Gus wiggles the dark bulb
-    uncarry(DEC.coil); letGoAll(G); holdOn(W, 1, DEC.coil, [-.075, 0, 0], { lean: .3 }); holdOn(W, -1, DEC.coil, [.075, 0, 0], { lean: .3 }); await handsReady(DEC.coil); await carryTo(DEC.coil, W, .34, .88, { q: trQ(-1.2, 0, 0, 'XYZ') }, 400);
+    uncarry(DEC.coil); letGoAll(G); holdOn(W, 1, DEC.coil, [-.075, 0, 0], { lean: .3 }); holdOn(W, -1, DEC.coil, [.075, 0, 0], { lean: .3 }); await handsReady(DEC.coil); await dCarryTo(DEC.coil, W, .34, .88, { q: trQ(-1.2, 0, 0, 'XYZ') }, 400);
     const bulb = DEC.coilBulbs[3]; await dWalk(G, [[W.pos().x + Math.sin(W.heading) * .62, W.pos().y - Math.cos(W.heading) * .62]]); await dFace(G, dAt(bulb).x, dAt(bulb).y); dLook(G, bulb);
     await touchOn(G, 1, dAt(bulb), { ms: trMs(600), grip: .8, lean: .2 });
     for (let j = 0; j < 4; j++) { bulb.rotation.x = (j % 2 ? -1 : 1) * .25; await sleep(trMs(150)); } bulb.rotation.x = 0; bulb.userData.dead = false; touchOff(G, 1);
     dChat(); await dL([['Gus', 'Ta-da! It was just a little loose.', 'proud'], ['Wendell', 'Detective Gus solves another case.', 'happy']]); dChat(false);
     // unplug, and the coil back to Gus
     await dWalk(W, [[4.12, 3.52]]); await dFace(W, DEC_OUTLET[0], DEC_OUTLET[1]); dLook(W, plug); uncarry(DEC.coil); letGoAll(W);
-    holdOn(G, 1, DEC.coil, [-.075, 0, 0], { lean: .3 }); holdOn(G, -1, DEC.coil, [.075, 0, 0], { lean: .3 }); await handsReady(DEC.coil); await carryTo(DEC.coil, G, .4, .66, { q: trQ(-1.2, 0, 0, 'XYZ') }, 400);
+    holdOn(G, 1, DEC.coil, [-.075, 0, 0], { lean: .3 }); holdOn(G, -1, DEC.coil, [.075, 0, 0], { lean: .3 }); await handsReady(DEC.coil); await dCarryTo(DEC.coil, G, .4, .66, { q: trQ(-1.2, 0, 0, 'XYZ') }, 400);
     holdOn(W, 1, plug, [0, 0, -.005], { lean: .4 }); await handsReady(plug); SFX.click && SFX.click(); DEC.coilOn = false;
-    await tweenTo(plug, trP(dWallPlug().add(V(-.07, 0, 0)), trQ(0, Math.PI / 2, 0, 'XYZ')), trMs(400)); await carryTo(plug, W, .22, .75, {}, 400); clearInterval(DEC.cordTick); DEC.cordTick = setInterval(() => { DEC.cord = decCord(DEC.cord, dAt(DEC.coil), dAt(plug), false); }, 120);
+    await tweenTo(plug, trP(dWallPlug().add(V(-.07, 0, 0)), trQ(0, Math.PI / 2, 0, 'XYZ')), trMs(400)); await dCarryTo(plug, W, .22, .75, {}, 400); clearInterval(DEC.cordTick); DEC.cordTick = setInterval(() => { DEC.cord = decCord(DEC.cord, dAt(DEC.coil), dAt(plug), false); }, 120);
     clearInterval(cordTick);
   }
   // winding it on: the plug end starts at the bottom; Wendell walks it round the front, turning the tree as he goes,
@@ -278,7 +282,7 @@ async function decorateSkit() { dNearOff();
   { const ri = 0, k = dBranchFor(ri, -1.75, used), a = trHoleA(ri, k) + TREE.g.rotation.z;
     for (const [j, key] of ['b1', 'b2', 'b3'].entries()) {
       const m = DEC.orn[key]; await dWalk(G, [[DEC_PEN.ornStand[0] - .28, DEC_PEN.ornStand[1]]]); await dFace(G, DEC_PEN.orn[0], 5); dLook(G, m);
-      holdOn(G, 1, m, [0, 0, -.004], { lean: .35 }); await handsReady(m); dIn(m); await tweenTo(m, trP(dAt(m).add(V(0, -.05, .06)), m.quaternion), trMs(400)); await carryTo(m, G, .36, .72, { left: .15 }, 500);
+      holdOn(G, 1, m, [0, 0, -.004], { lean: .35 }); await handsReady(m); dIn(m); await tweenTo(m, trP(dAt(m).add(V(0, -.05, .06)), m.quaternion), trMs(400)); await dCarryTo(m, G, .36, .72, { left: .15 }, 500);
       const r = TR_ROWS[ri].len, tip = treeToFlat(holeLocal(ri, k, r * (.45 + j * .17))).p; await dWalk(G, [atS(a, r + .38)]); await dFace(G, tip.x, tip.y); dLook(G, tip);
       uncarry(m); await tweenTo(m, trP(tip.clone().add(V(0, 0, .04)), new THREE.Quaternion()), trMs(500)); await tweenTo(m, trP(tip.clone().add(V(0, 0, .012)), new THREE.Quaternion()), trMs(300), null, true); letGo(G, 1); TREE.g.attach(m);
       if (j === 0) await dS('Gus', 'One...', 'happy'); if (j === 1) await dS('Gus', 'Two...', 'happy');
@@ -310,7 +314,7 @@ async function decorateSkit() { dNearOff();
   await dL([['Gus', 'Can we give them our extra crackers? In... in this empty light box!', 'excited'], ['Wendell', 'We can. What if we make it a Kindness Box?', 'happy'], ['Gus', 'A KINDNESS BOX! I love boxes!', 'excited']]);
   // the crayons: Gus opens the tin, and colours stars and hearts on the box while Wendell writes the sign out with him
   { const tin = DEC.tin; await dWalk(G, [[2.3, 3.98]]); await dFace(G, 2.3, 5); dLook(G, tin);
-    const cr = DEC.crayons[0]; holdOn(G, 1, cr, [0, 0, 0], { lean: .3 }); await handsReady(cr); dIn(cr); await carryTo(cr, G, .25, .86, { left: .12, q: trQ(Math.PI / 2, 0, 0, 'XYZ') }, 500);
+    const cr = DEC.crayons[0]; holdOn(G, 1, cr, [0, 0, 0], { lean: .3 }); await handsReady(cr); dIn(cr); await dCarryTo(cr, G, .25, .86, { left: .12, q: trQ(Math.PI / 2, 0, 0, 'XYZ') }, 500);
     await dWalk(G, [[DEC_PEN.lightStand[0] - .1, DEC_PEN.lightStand[1]]]); await dFace(G, DEC_PEN.lights[0], 5); dLook(G, DEC.lightBox); uncarry(cr);
     const face = dAt(DEC.lightBox).add(V(0, -.105, .05));
     for (let j = 0; j < 6; j++) { await tweenTo(cr, trP(face.clone().add(V(-.06 + j * .024, -.005, (j % 2) * .02)), trQ(Math.PI / 2, 0, 0, 'XYZ')), trMs(350)); noise && noise(.15, .06, 0, 3000, 'bandpass'); }
@@ -330,7 +334,7 @@ async function decorateSkit() { dNearOff();
     const fetch = async (j, fi) => {
       const p = j % 2 ? W : G, f = DEC.food[fi], fa = dAt(f), side = 1;
       await goTo(p, 'kMid'); await dWalk(p, [[fa.x + (p === WEN ? .32 : -.28), 5.5]]); await dFace(p, fa.x, fa.y); dLook(p, f);
-      holdOn(p, side, f, [0, 0, .05], { lean: .45 }); await handsReady(f); dIn(f); await tweenTo(f, trP(fa.clone().add(V(0, -.08, .06)), f.quaternion), trMs(350)); await carryTo(f, p, p === WEN ? .3 : .36, p === WEN ? .95 : .7, { left: .12 }, 500);
+      holdOn(p, side, f, [0, 0, .05], { lean: .45 }); await handsReady(f); dIn(f); await tweenTo(f, trP(fa.clone().add(V(0, -.08, .06)), f.quaternion), trMs(350)); await dCarryTo(f, p, p === WEN ? .3 : .36, p === WEN ? .95 : .7, { left: .12 }, 500);
       await goTo(p, 'kMid'); await dWalk(p, [[2.36 + (j % 2 ? .25 : -.25), 4.0]]); await dFace(p, DEC_PEN.lights[0], 5); dLook(p, DEC.lightBox); uncarry(f);
       const inBox = dAt(DEC.lightBox).add(V(-.07 + (j % 3) * .07, -.04 + Math.floor(j / 3) * .045, .012));
       await tweenTo(f, trP(inBox.clone().add(V(0, 0, .16)), new THREE.Quaternion()), trMs(500)); await tweenTo(f, trP(inBox, new THREE.Quaternion()), trMs(400), null, true); letGo(p, side); DEC.lightBox.attach(f);
@@ -347,7 +351,7 @@ async function decorateSkit() { dNearOff();
   dCam('door');
   { const box = DEC.lightBox, c = dAt(box); await dWalk(G, [DEC_PEN.lightStand]); await dFace(G, c.x, 5); dLook(G, box);
     holdOn(G, 1, box, [-.12, 0, .06], { lean: .35 }); holdOn(G, -1, box, [.12, 0, .06], { lean: .35 }); await handsReady(box); dIn(box);
-    await tweenTo(box, trP(c.clone().add(V(0, -.08, .06)), trQ(0, 0, G.heading)), trMs(500)); await carryTo(box, G, .37, .55, {}, 600);
+    await tweenTo(box, trP(c.clone().add(V(0, -.08, .06)), trQ(0, 0, G.heading)), trMs(500)); await dCarryTo(box, G, .37, .55, {}, 600);
     await Promise.all([(async () => { await goTo(G, 'hub'); await goTo(G, 'sofaPath'); await dWalk(G, [[1.12, 2.4]]); await dFace(G, DEC_DOORBOX[0], DEC_DOORBOX[1]); })(), (async () => { await sleep(800); await goTo(W, 'hub'); await goTo(W, 'sofaPath'); await dWalk(W, [[1.15, 2.75]]); })()]);
     uncarry(box); await tweenTo(box, trP([DEC_DOORBOX[0], DEC_DOORBOX[1], .1], trQ(0, 0, Math.PI / 2)), trMs(800)); await tweenTo(box, trP(DEC_DOORBOX, trQ(0, 0, Math.PI / 2)), trMs(400), null, true); letGoAll(G); SFX.click && SFX.click(); }
   await dFace(W, GUS.pos().x, GUS.pos().y); dChat();
@@ -376,7 +380,7 @@ async function decorateSkit() { dNearOff();
     for (const [j, [ri, want]] of R.entries()) {
       const k = (j * 3 + ri) % TR_ROWS[ri].n, tip = dTip(ri, k, .6 + (j % 3) * .1); dLook(G, tip);
       uncarry(t); await tweenTo(t, trP(tip.clone().add(V(-Math.cos(TREE.g.rotation.z) * 0, 0, .05)).lerp(dAt(G.root).add(V(0, 0, .8)), .45), trQ(0, Math.PI / 2, 0, 'XYZ')), trMs(450));
-      await carryTo(t, G, .34, .66, { left: .14 }, 350);
+      await dCarryTo(t, G, .34, .66, { left: .14 }, 350);
       const s = tinselStrand(.1 + (j % 3) * .02); s.position.copy(tip); TREE.g0.add(s); TREE.g.attach(s); DEC.tinsel.push(s); noise && noise(.25, .05, 0, 6000, 'highpass');
       if (j === 1) await dS('Gus', 'Wheee! Toss, toss, toss!', 'excited');
     }
@@ -394,7 +398,7 @@ async function decorateSkit() { dNearOff();
   await Promise.all([dWalk(G, [[1.78, 3.92]]).then(() => dFace(G, 1.86, 5)), dWalk(W, [[2.26, 3.9]]).then(() => dFace(W, 2.0, 5))]);
   // the tinsel bundle, what's left of it, goes down on the counter
   { const t = DEC.tinselB; uncarry(t); await tweenTo(t, trP([2.95, 4.25, .802], trQ(0, Math.PI / 2, .4, 'XYZ')), trMs(600), null, true); letGo(G, 1); }
-  { const needle = DEC.needle; dLook(W, needle); holdOn(W, 1, needle, [0, 0, .045], { lean: .3 }); await handsReady(needle); dIn(needle); await carryTo(needle, W, .26, .92, { left: .05, q: trQ(0, -Math.PI / 2 + .3, 0, 'XYZ') }, 500);
+  { const needle = DEC.needle; dLook(W, needle); holdOn(W, 1, needle, [0, 0, .045], { lean: .3 }); await handsReady(needle); dIn(needle); await dCarryTo(needle, W, .26, .92, { left: .05, q: trQ(0, -Math.PI / 2 + .3, 0, 'XYZ') }, 500);
     await dS('Wendell', 'Two popcorn, one cranberry. Two popcorn, one cranberry. That is the pattern.', 'nod');
     const gp = makeGarlandSegment(30); gp.position.set(1.72, 4.18, .806); TREE.g0.add(gp); DEC.garlandPiece = gp;
     const talk = [['Wendell', 'Let us say a limit is made. In Canada, a limit is not fair just because someone in charge says so. They have to show their work.', 'nod'], ['Gus', 'Show their work? Like in math class?', 'surprised'],
@@ -453,7 +457,7 @@ async function decorateSkit() { dNearOff();
   // ---------------------------------------------------------------- 9. THE STAR ON TOP
   if (at !== 'wheel') {
   await dS('Wendell', 'And last of all, the star.', 'happy');
-  await Promise.all([trStoolFetch(G), (async () => { await dWalk(W, [DEC_PEN.ornStand]); await dFace(W, DEC_PEN.orn[0], 5); const st = DEC.topper; dLook(W, st); holdOn(W, 1, st, [0, 0, .04], { lean: .35 }); await handsReady(st); dIn(st); await carryTo(st, W, .36, .86, { left: .16 }, 600); await dWalk(W, [[3.25, 4.2]]); faceS(W); })()]);
+  await Promise.all([trStoolFetch(G), (async () => { await dWalk(W, [DEC_PEN.ornStand]); await dFace(W, DEC_PEN.orn[0], 5); const st = DEC.topper; dLook(W, st); holdOn(W, 1, st, [0, 0, .04], { lean: .35 }); await handsReady(st); dIn(st); await dCarryTo(st, W, .36, .86, { left: .16 }, 600); await dWalk(W, [[3.25, 4.2]]); faceS(W); })()]);
   await dWalk(G, [TRK.help]); faceS(G);
   await wenUp(W); dCam('treeHigh');
   { const st = trStool(), spot = [stoolPt(.02)[0] - .02, stoolPt(0)[1] - .5]; await trWalk(G, [spot]); G.faceToward(stoolPt(.02)[0], stoolPt(0)[1]); holdOn(G, 1, st, [.19, -.1, .28], { lean: .5 }); holdOn(G, -1, st, [.19, .12, .28], { lean: .5 }); }
@@ -472,7 +476,7 @@ async function decorateSkit() { dNearOff();
     await dFace(G, T.x + .5, T.y - .62); uncarry(wg); await tweenTo(wg, trP([T.x + .5, T.y - .62, .03], trQ(0, 0, G.heading + Math.PI)), trMs(600)); await tweenTo(wg, trP([T.x + .5, T.y - .62, 0], trQ(0, 0, G.heading + Math.PI)), trMs(300), null, true); letGoAll(G);
     await trunkOpen(G, false); await dWalk(G, [[T.x + .1, T.y - .7]]); await dFace(G, T.x + .5, T.y - .62); dLook(G, wg);
     holdOn(G, 1, wg, [-.07, 0, .12], { lean: .6 }); holdOn(G, -1, wg, [.07, 0, .12], { lean: .6 }); await handsReady(wg);
-    await tweenTo(wg, trP(dAt(wg).add(V(0, 0, .08)), trQ(0, 0, G.heading + Math.PI)), trMs(500)); await carryTo(wg, G, .44, .28, { yaw: Math.PI }, 500);
+    await tweenTo(wg, trP(dAt(wg).add(V(0, 0, .08)), trQ(0, 0, G.heading + Math.PI)), trMs(500)); await dCarryTo(wg, G, .44, .28, { yaw: Math.PI }, 500);
     await dS('Gus', 'And the colour wheel! The very last thing!', 'excited');
     await dFromCloset(G); dCam('wide'); await dWalk(G, [[DEC_WHEEL_AT[0] - .4, DEC_WHEEL_AT[1] - .34]]); await dFace(G, DEC_WHEEL_AT[0], DEC_WHEEL_AT[1]); uncarry(wg);
     const yaw = Math.atan2(TREE.spot[1] - DEC_WHEEL_AT[1], TREE.spot[0] - DEC_WHEEL_AT[0]) - Math.PI / 2;
@@ -482,7 +486,7 @@ async function decorateSkit() { dNearOff();
     await dS('Gus', 'Pointed right at the tree!', 'proud');
     // Wendell plugs it in, Gus flicks its switch
     const plug = DEC.wheelPlug; plug.visible = true; plug.position.copy(dAt(wg).add(V(0, 0, .01))); await dWalk(W, [[DEC_WHEEL_AT[0] + .25, DEC_WHEEL_AT[1] - .2]]); await dFace(W, DEC_WHEEL_AT[0], DEC_WHEEL_AT[1]);
-    holdOn(W, 1, plug, [0, 0, -.005], { lean: .6 }); await handsReady(plug); await carryTo(plug, W, .25, .6, {}, 400); dCam('outlet');
+    holdOn(W, 1, plug, [0, 0, -.005], { lean: .6 }); await handsReady(plug); await dCarryTo(plug, W, .25, .6, {}, 400); dCam('outlet');
     const tick = setInterval(() => { DEC.wcord = decCord(DEC.wcord, dAt(wg).add(V(0, 0, .02)), dAt(plug), true); }, 120);
     await dWalk(W, [[4.12, 3.44]]); await dFace(W, DEC_OUTLET[0], DEC_OUTLET[1]); uncarry(plug); const sock = dWallPlug().add(V(0, 0, .05));
     await tweenTo(plug, trP(sock.clone().add(V(-.06, 0, 0)), trQ(0, Math.PI / 2, 0, 'XYZ')), trMs(600)); await tweenTo(plug, trP(sock, trQ(0, Math.PI / 2, 0, 'XYZ')), trMs(250), null, true); letGo(W, 1); SFX.click && SFX.click();
