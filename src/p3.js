@@ -995,7 +995,7 @@ function buildCalendar() {
   card('bedroom', .32, .48, ct.tex, [x - .008, y, z], FACE_NEG_X, false);
 }
 function updateCalendar() {
-  const C = REF.calendar; if (!C) return; const ymd = ottawaYMD(), key = `${ymd.y}-${ymd.m}-${ymd.d}`;
+  const C = REF.calendar; if (!C) return; const ymd = (typeof TREE !== 'undefined' && TREE.preview === 'decorate') ? { ...ottawaYMD(), y: 2026, m: 11, d: 24 } : ottawaYMD(), key = `${ymd.y}-${ymd.m}-${ymd.d}`;
   if (key === C.key) return; C.key = key; drawCalendar(C.ctx, C.W, C.H, ymd); C.tex.needsUpdate = true;
 }
 
