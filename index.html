@@ -3866,7 +3866,7 @@ async function sndClip(name, { vol = 1, dur = 0, off = null, rate = 1 } = {}) {
 // names the voices get wrong, spelled the way they are said (every voice, every path: lines, songs, prefetching)
 // Regina, Saskatchewan: rej-EYE-na (rhymes with vagina), never re-JEE-na
 // toque (and tuque, touque): /tuːk/, rhyming with Luke, never "toke"
-function sayNames(t) { return String(t).replace(/\bRegina\b/gi, 'Rej-eye-nuh').replace(/\b(?:toque|tuque|touque)(s?)\b/gi, (m, s) => 'tuke' + s); }   // toque rhymes with kook: spelled like 'nuke' for the voices (Kokoro also gets the exact sounds, kokoro.js)
+function sayNames(t) { return String(t).replace(/\bRegina\b/gi, 'Rej-eye-nuh').replace(/\bRideau\b/gi, 'Ree-doh').replace(/\b(?:toque|tuque|touque)(s?)\b/gi, (m, s) => 'tuke' + s); }   // toque rhymes with kook: spelled like 'nuke' for the voices (Kokoro also gets the exact sounds, kokoro.js)
 function speechText(text) {
   let t = tidySay(text);
   // "putter" is /ˈpʌt̬.ɚ/: Kokoro (in the browser, or the helper on the computer) gets the word's sounds set by hand;
@@ -10763,7 +10763,7 @@ async function treeSkit() {
       await trSay('Wendell', 'First we sort. See the end of each stem? It\'s dipped in paint. The colour tells us which row the branch goes in.', 'thinking');
       const piles = [0, 0, 0, 0, 0], seen = new Set();
       const NAMES = {
-        black: [['Wendell', 'Black. Black ones are the longest. They go in at the very bottom.'], ['Gus', 'Long! Like a dachshund.', 'silly']],
+        black: [],
         blue: [['Wendell', 'Blue. A little shorter. Second row up.'], ['Gus', 'Medium long.', 'thinking']],
         yellow: [['Wendell', 'Yellow. Right in the middle.'], ['Gus', 'Medium medium.', 'happy']],
         red: [['Wendell', 'Red. Shorter still. Up near the top.'], ['Gus', 'Smallish!', 'happy']],
@@ -10807,7 +10807,6 @@ async function treeSkit() {
         ['Gus', 'And the canal turns into a giant skating rink!', 'excited'],
         ['Wendell', 'The Rideau Canal Skateway. It usually opens in January, once the ice is thick enough. You can skate right through the middle of the city.', 'happy'],
         ['Gus', 'With a BeaverTail at the end. With cinnamon sugar.', 'happy'], ['Wendell', 'Naturally.', 'happy'],
-        ['Gus', 'The little white ones are my favourite. They\'re so tiny I almost miss them.', 'thinking'], ['Wendell', 'Good eyes, all the same.', 'proud'],
         ['Gus', 'Do you know where tinsel comes from?', 'thinking'],
         ['Wendell', 'Hundreds of years ago, in Germany, tinsel was made of real silver, pulled into thin strands. It went dark and tarnished from the candle smoke.', 'thinking'],
         ['Gus', 'Real silver! On a tree! Fancy.', 'surprised'],

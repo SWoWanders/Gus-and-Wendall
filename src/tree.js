@@ -856,7 +856,7 @@ async function treeSkit() {
       await trSay('Wendell', 'First we sort. See the end of each stem? It\'s dipped in paint. The colour tells us which row the branch goes in.', 'thinking');
       const piles = [0, 0, 0, 0, 0], seen = new Set();
       const NAMES = {
-        black: [['Wendell', 'Black. Black ones are the longest. They go in at the very bottom.'], ['Gus', 'Long! Like a dachshund.', 'silly']],
+        black: [],
         blue: [['Wendell', 'Blue. A little shorter. Second row up.'], ['Gus', 'Medium long.', 'thinking']],
         yellow: [['Wendell', 'Yellow. Right in the middle.'], ['Gus', 'Medium medium.', 'happy']],
         red: [['Wendell', 'Red. Shorter still. Up near the top.'], ['Gus', 'Smallish!', 'happy']],
@@ -900,7 +900,6 @@ async function treeSkit() {
         ['Gus', 'And the canal turns into a giant skating rink!', 'excited'],
         ['Wendell', 'The Rideau Canal Skateway. It usually opens in January, once the ice is thick enough. You can skate right through the middle of the city.', 'happy'],
         ['Gus', 'With a BeaverTail at the end. With cinnamon sugar.', 'happy'], ['Wendell', 'Naturally.', 'happy'],
-        ['Gus', 'The little white ones are my favourite. They\'re so tiny I almost miss them.', 'thinking'], ['Wendell', 'Good eyes, all the same.', 'proud'],
         ['Gus', 'Do you know where tinsel comes from?', 'thinking'],
         ['Wendell', 'Hundreds of years ago, in Germany, tinsel was made of real silver, pulled into thin strands. It went dark and tarnished from the candle smoke.', 'thinking'],
         ['Gus', 'Real silver! On a tree! Fancy.', 'surprised'],
