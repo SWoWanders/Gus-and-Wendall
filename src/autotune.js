@@ -29,7 +29,9 @@ function buildAutotuneMic(tx, ty) {
   const { ctx: c, tex } = canvasTex(256, 64); c.fillStyle = '#1c1d21'; c.fillRect(0, 0, 256, 64); c.fillStyle = '#4ff0ff'; c.font = 'bold 34px Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('AUTO-TUNE', 128, 34);
   const lab = new THREE.Mesh(new THREE.PlaneGeometry(.06, .015), new THREE.MeshStandardMaterial({ map: tex, roughness: .5 })); lab.position.set(-.115, -.0165, .043); lab.rotation.set(Math.PI / 2, -.3, 0); ext.add(lab);
   // in the trunk it lies on its side, folded
-  g.position.set(tx + .22, ty - .02, .28); g.rotation.y = -Math.PI / 2; COLL.bedroom.add(g);
+  // lying corner to corner in the trunk (it's longer than the trunk is wide), and kept down in its magic depths until it's taken out
+  g.position.set(tx + .356, ty + .172, .25); g.rotation.y = -Math.PI / 2; g.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), .45)); COLL.bedroom.add(g);
+  g.userData.deep = true; g.visible = false;
   regItem('autotune_mic', g, 'the autotune microphone').box = new THREE.Box3(V(-.016, -.016, -.016), V(.016, .016, .016));   // (its parts now sit in folding groups: same footprint as before)
 }
 function micExtendTo(e, ms = 1200) {

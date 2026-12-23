@@ -657,6 +657,7 @@ class Puppet {
   // carrying
   // one thing per hand, like a person: use the free hand; if both are full, the thing in the chosen hand goes back first
   take(item, side = 1) {
+    { const it0 = ITEMS[item]; if (it0 && it0.obj.userData.deep) it0.obj.visible = true; }
     const it = ITEMS[item]; if (!it || it.gone) return false;
     if (this.holding[1] === item || this.holding[-1] === item) return true;
     if (this.holding[side]) side = this.holding[-side] ? side : -side;
@@ -703,6 +704,7 @@ class Puppet {
     const it = ITEMS[item]; if (!it) return;
     this.dropRef(item); it.holder = null;
     it.home.parent.add(it.obj); it.obj.position.copy(it.home.pos); it.obj.quaternion.copy(it.home.quat); it.obj.scale.set(1, 1, 1);
+    if (it.obj.userData.deep) it.obj.visible = false;      // (back down into the trunk's magic depths)
   }
   giveTo(other, item) {
     const it = ITEMS[item]; if (!it) return;

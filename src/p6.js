@@ -2780,6 +2780,7 @@ async function trunkTake(p, key, side = 1) {
   p[k] = { side, on: true, grip: 0, target: RW(c.clone().add(V(0, -.08, .14))), lean: trunkLean(p) }; await handThere(p, k, 1600, .05);
   p[k].target.copy(RW(c.clone().add(V(.05, .03, .03)))); await handThere(p, k, 900);            // feeling for it in the dark
   p[k].target.copy(RW(c)); await handThere(p, k, 1200); p[k].grip = .8; await sleep(250);
+  if (it.obj.userData.deep) it.obj.visible = true;      // (things kept down in the trunk's magic depths come up into the light)
   p.take(key, side); SFX.click && SFX.click();
   const up = c.clone().add(V(0, -.28, .55)), from = c.clone();
   await sbTw(800, e => { if (p[k]) p[k].target.copy(RW(from.clone().lerp(up, e))); });
@@ -2792,7 +2793,7 @@ async function trunkPut(p, key, release) {
   const home = root.worldToLocal(it.home.parent.localToWorld(it.home.pos.clone())), above = home.clone().add(V(0, -.2, .45));
   p[k] = { side, on: true, grip: .8, target: RW(above), lean: trunkLean(p) }; await handThere(p, k, 1400, .06);
   await sbTw(700, e => { if (p[k]) p[k].target.copy(RW(above.clone().lerp(home.clone().add(V(0, 0, .04)), e))); });
-  await sleep(150); if (release) release(); else p.putBack(key); if (p[k]) p[k].grip = 0; SFX.click && SFX.click(); await sleep(250);
+  await sleep(150); if (release) release(); else p.putBack(key); if (it.obj.userData.deep && !it.holder) it.obj.visible = false; if (p[k]) p[k].grip = 0; SFX.click && SFX.click(); await sleep(250);
   await sbTw(600, e => { if (p[k]) p[k].target.copy(RW(home.clone().lerp(above, e))); });
   if (p[k]) p[k].on = false; await sleep(200);
 }

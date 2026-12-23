@@ -165,6 +165,7 @@ async function refClose() {
   const which = REFR.on; if (!which) return; const key = REF_BOOKS[which].item;
   sbGusLean(false); GUS.look = null; sbPov(false);
   await Promise.all([sbClose(), GUS.posture === 'stand' ? GUS.walkPath([SBR.gusVia[1], SBR.gusVia[0], SBR.gusWait]).catch(() => {}) : null]);
+  sbCam('shelf');      // (cut away before he stands: rising out of the chair, his head would fill the reading close-up)
   sbPutAway(); WEN.look = null; ITEMS[key].obj.visible = true; WEN.take(key, 1); WEN.stand(); await sleep(300);
   await WEN.walkPath([...SBR.toChair.slice().reverse(), SBR.stand]); WEN.faceToward(4.4, SBR.stand[1]); await sleep(300); sbCam('shelf');
   await putWithHand(WEN, key, homeLocal(key), () => WEN.putBack(key));

@@ -117,7 +117,7 @@ function makeOrnBox() {
   const lw = W + .012, ld = D + .012, lh = .035;
   decMesh(new THREE.BoxGeometry(lw, ld, .004), card, [0, 0, lh - .002], null, lid);
   for (const [x, y, w, d] of [[0, -ld / 2, lw, .004], [0, ld / 2, lw, .004], [-lw / 2, 0, .004, ld], [lw / 2, 0, .004, ld]]) decMesh(new THREE.BoxGeometry(w, d, lh), card, [x, y, lh / 2], null, lid);
-  const lab = decLabel(.26, .12, (c, w, h) => { c.fillStyle = '#F4ECD8'; c.fillRect(0, 0, w, h); c.strokeStyle = '#8A2A2A'; c.lineWidth = 6; c.strokeRect(8, 8, w - 16, h - 16); c.fillStyle = '#2A2A40'; c.textAlign = 'center'; c.font = 'italic 700 58px Georgia, serif'; c.fillText('Christmas Ornaments', w / 2, 110); c.font = 'italic 36px Georgia, serif'; c.fillText('Handle with care.  W.', w / 2, 180); }, 512, 240);
+  const lab = decLabel(.26, .12, (c, w, h) => { c.fillStyle = '#F4ECD8'; c.fillRect(0, 0, w, h); c.strokeStyle = '#8A2A2A'; c.lineWidth = 6; c.strokeRect(8, 8, w - 16, h - 16); c.fillStyle = '#2A2A40'; c.textAlign = 'center'; c.font = 'italic 700 44px Georgia, serif'; c.fillText('Christmas Ornaments', w / 2, 108); c.font = 'italic 32px Georgia, serif'; c.fillText('Handle with care.  W.', w / 2, 175); }, 512, 240);
   decMesh(new THREE.PlaneGeometry(.26, .12), lab, [0, 0, lh + .0006], null, lid);
   lid.position.z = H - lh + .006; g.add(lid);
   g.userData.lid = lid;
@@ -284,13 +284,15 @@ function decBuild() {
 // everything where it lives before the skit (the boxes in the closet, the kitchen things in the cupboard)
 function decHome() {
   const P = (o, at, q = new THREE.Quaternion()) => { o.position.set(...at); o.quaternion.copy(q); o.visible = true; };
-  P(DEC.ornBox, [DEC_CLOSET.orn[0], DEC_CLOSET.orn[1], 0], trQ(0, 0, 0)); DEC.ornBox.userData.lid.visible = true; DEC.ornBox.add(DEC.ornBox.userData.lid); DEC.ornBox.userData.lid.position.set(0, 0, DEC_ORN_BOX[2] - .035 + .006); DEC.ornBox.userData.lid.quaternion.identity();
-  P(DEC.lightBox, [DEC_CLOSET.lights[0], DEC_CLOSET.lights[1], 0]); for (const f of DEC.lightBox.userData.flaps) f.rotation.x = 0;
-  P(DEC.wheelG, [DEC_CLOSET.wheel[0], DEC_CLOSET.wheel[1], 0], trQ(0, 0, Math.PI));
+  // the boxes, the colour wheel and the tinsel live in the star trunk, down in its magic depths (out of sight until taken out)
+  const T = REF.trunk, deep = o => { o.visible = false; o.userData.deep = true; };
+  P(DEC.ornBox, [T.x, T.y, .135], trQ(0, 0, 0)); deep(DEC.ornBox); DEC.ornBox.userData.lid.visible = true; DEC.ornBox.add(DEC.ornBox.userData.lid); DEC.ornBox.userData.lid.position.set(0, 0, DEC_ORN_BOX[2] - .035 + .006); DEC.ornBox.userData.lid.quaternion.identity();
+  P(DEC.lightBox, [T.x, T.y, .135]); deep(DEC.lightBox); for (const f of DEC.lightBox.userData.flaps) f.rotation.x = 0;
+  P(DEC.wheelG, [T.x, T.y, .135], trQ(0, 0, Math.PI)); deep(DEC.wheelG);
   // popcorn (already popped, in its bowl), cranberries, the needle and thread, the crayon tin and a blank card on the peninsula; the
   // groceries for the cupboard (soup, beans, corn, peanut butter, rice, crackers) on the kitchen counter, still to be put away; the tinsel in the closet
   P(DEC.bowl, [1.86, 4.36, .8]); P(DEC.cran, [2.04, 4.34, .8]); P(DEC.needle, [1.96, 4.24, .802], trQ(0, Math.PI / 2, .3, 'XYZ'));
-  P(DEC.tinselB, [7.46, 5.1, .02], trQ(0, Math.PI / 2, .4, 'XYZ'));
+  P(DEC.tinselB, [T.x, T.y, .15], trQ(0, Math.PI / 2, .4, 'XYZ')); deep(DEC.tinselB);
   P(DEC.tin, [2.3, 4.36, .8]); P(DEC.sign, [2.48, 4.38, .801], trQ(-Math.PI / 2, 0, 0, 'XYZ'));
   DEC.food.forEach((f, i) => P(f, i < 4 ? [2.33 + i * .075, 5.93, .92] : [2.36 + (i - 4) * .1, 6.03, .92], trQ(0, 0, i * .7)));
   for (const k of DEC.corn) k.visible = true; decSignDraw(0);

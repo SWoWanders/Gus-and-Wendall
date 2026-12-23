@@ -515,9 +515,19 @@ async function tmFinish() {
 }
 
 async function trLines(list) { for (const L of list) await trSay(...L); }
+// move the camera back along its line of sight by k, stopping short of any wall or furniture behind it
+const _tcRay = new THREE.Raycaster();
+function trCamBack(p, t, k) {
+  const want = p.clone().sub(t).multiplyScalar(k).add(t); if (typeof COLL === 'undefined') return p;
+  const a = toW(...p.toArray()), b = toW(...want.toArray()), d = b.clone().sub(a), len = d.length(); if (len < .01) return p;
+  _tcRay.set(a, d.clone().normalize()); _tcRay.far = len + .2;
+  const hit = _tcRay.intersectObjects([COLL.arch, COLL.ext, COLL.living, COLL.kitchen, COLL.bedroom, COLL.bath, COLL.props], true).find(h => { for (let o = h.object; o; o = o.parent) if (!o.visible) return false; return h.object.isMesh; });
+  if (!hit) return want;
+  const f = Math.max(0, (hit.distance - .2) / len); return p.clone().lerp(want, Math.min(1, f));
+}
 function trCam(P, T, cut = false) {
   if (store.get('cam', 'director') !== 'director') return; SHOW.camLock = true;
-  const p = V(...P), t = V(...T); if (innerWidth < innerHeight) p.sub(t).multiplyScalar(1.3).add(t);       // (an upright phone sees less from side to side: stand further back)
+  const p = V(...P), t = V(...T); if (innerWidth < innerHeight) p.copy(trCamBack(p, t, 1.3));       // (an upright phone sees less from side to side: stand further back, but never back through a wall)
   DIRECTOR.set(p, t, cut);
 }
 const TR_SHOTS = {
