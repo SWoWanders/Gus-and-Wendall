@@ -9212,7 +9212,7 @@ async function discFlat(p, D, at, quick) {
 async function recOntoPlatter(p, owner, quick) {
   owner = owner || REC.inHand; const D = owner.disc, [cx, cy] = RC.platter;
   // tip it flat, still held by the edges, and carry it over the spindle while stepping across
-  genDisc(1.6); await discFlat(p, D, [.62, .52, .8], quick);
+  await discFlat(p, D, [.62, .52, .8], quick);
   await Promise.all([stepTo(p, RC.gusAt.deck), tweenTo(D, P_([.6, .74, .8], FLAT_DISC()), ms(1300, quick))]);
   await tweenTo(D, P_([cx, cy, REC.platterTop + .06], FLAT_DISC()), ms(1400, quick));
   await tweenTo(D, P_([cx, cy, REC.platterTop + .0011], FLAT_DISC()), ms(1500, quick), null, true); SFX.thunk();
@@ -9323,7 +9323,7 @@ async function recFlip(p, quick) {
     await stepTo(p, RC.gusAt.deck); while (REC.spin > .15) await sleep(150);
     COLL.props.attach(D);
     const e1 = edgeToward(D, p, -Math.PI / 2), e2 = edgeToward(D, p, Math.PI / 2);
-    holdOn(p, 1, D, e1, { grip: .6 }); holdOn(p, -1, D, e2, { grip: .6 }); await handsReady(D); genDisc(1.2);
+    holdOn(p, 1, D, e1, { grip: .6 }); holdOn(p, -1, D, e2, { grip: .6 }); await handsReady(D);
     const q0 = D.quaternion.clone(), to = V(p.pos().x - cx, p.pos().y - cy, 0).normalize();
     await tweenTo(D, P_([cx, cy, REC.platterTop + .07], q0), ms(900, quick));
     await tweenTo(D, P_([cx + to.x * .14, cy + to.y * .14, REC.platterTop + .14], q0), ms(900, quick));
@@ -9832,10 +9832,9 @@ const REC_SND_TEST = [
   ['3. Cover turned over in the hands', () => genCover()],
   ['4. Sleeve out of / into the cover', () => recHandle('rec-sleeve-cover', .4)],
   ['5. Record out of / into its sleeve', () => recHandle('rec-disc-sleeve', .4)],
-  ['6. Record turned in the hands', () => genDisc(1.6)],
-  ['7. Needle drop', () => SFX.needle()],
-  ['8. Record set on the platter', () => SFX.thunk()],
-  ['9. Surface crackle', () => { recCrackle(false); recCrackle(true); setTimeout(() => recCrackle(false), 4000); }],
+  ['6. Needle drop', () => SFX.needle()],
+  ['7. Record set on the platter', () => SFX.thunk()],
+  ['8. Surface crackle', () => { recCrackle(false); recCrackle(true); setTimeout(() => recCrackle(false), 4000); }],
 ];
 (() => { const box = document.getElementById('recSndTest'); if (!box) return;
   for (const [name, fn] of REC_SND_TEST) { const b = document.createElement('button'); b.className = 'btn'; b.type = 'button'; b.textContent = name;
