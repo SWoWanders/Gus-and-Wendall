@@ -11,7 +11,7 @@ const DEC = { built: false, orn: {}, bulbs: [], dim: 0, dimT: 0, wheelOn: false,
 const DEC_CLOSET = { orn: [7.2, 5.18], lights: [8.3, 5.18], wheel: [8.05, 5.02] };   // on the closet floor, either side of the trunk
 const DEC_OUTLET = [4.423, 3.52, .3];          // the outlet on the east wall, just south of the tree
 const DEC_SWITCH = [4.423, 3.3, 1.12];         // the living-room light switch, on the same wall
-const DEC_WHEEL_AT = [3.55, 3.02];             // where the colour wheel stands, aimed at the tree
+const DEC_WHEEL_AT = [4.27, 3.15];             // where the colour wheel stands, aimed at the tree
 const DEC_ORN_BOX = [.42, .3, .1];
 function decMat(col, o = {}) { return new THREE.MeshStandardMaterial({ color: col, roughness: o.r ?? .5, metalness: o.m ?? 0, transparent: !!o.op, opacity: o.op ?? 1, emissive: o.em || '#000000', emissiveIntensity: o.ei ?? 0, side: o.ds ? THREE.DoubleSide : THREE.FrontSide }); }
 function decMesh(geo, m, at, rot, parent) { const me = new THREE.Mesh(geo, m); if (at) me.position.set(...at); if (rot) me.rotation.set(...rot); me.castShadow = true; me.receiveShadow = true; if (parent) parent.add(me); return me; }
@@ -200,7 +200,7 @@ function makeWheel() {
   const g = new THREE.Group(); g.name = 'Colour_Wheel'; const black = decMat('#1E1E22', { r: .45, m: .3 });
   decMesh(new THREE.BoxGeometry(.16, .14, .02), black, [0, 0, .01], null, g);
   decMesh(new THREE.CylinderGeometry(.008, .008, .16, 10), black, [0, 0, .1], [Math.PI / 2, 0, 0], g);
-  const head = new THREE.Group(); head.position.set(0, 0, .2); head.rotation.x = .25; g.add(head);    // tipped up a little, toward the tree
+  const head = new THREE.Group(); head.position.set(0, 0, .2); head.rotation.x = -.72; g.add(head);    // tipped up, toward the middle of the tree
   decMesh(new THREE.CylinderGeometry(.05, .06, .07, 20), black, [0, .02, 0], null, head);
   DEC.lamp = decMesh(new THREE.SphereGeometry(.022, 14, 10), decMat('#FFF6D8', { em: '#FFF0C0', ei: 0 }), [0, -.02, 0], null, head);
   const wheel = new THREE.Group(); wheel.position.set(0, -.05, 0); head.add(wheel); DEC.wheel = wheel;
@@ -211,7 +211,7 @@ function makeWheel() {
     seg.castShadow = false; }
   decMesh(new THREE.CylinderGeometry(.016, .016, .012, 12), decMat('#C8C8C8', { m: .8, r: .3 }), [0, -.004, 0], null, wheel);
   // the light it throws (one spotlight whose colour follows the segment in front of the lamp)
-  const sp = new THREE.SpotLight('#ffffff', 0, 4, .45, .6, 1.5); sp.position.set(0, -.06, 0); head.add(sp); const tg = new THREE.Object3D(); tg.position.set(0, -1, 0); head.add(tg); sp.target = tg; DEC.spot = sp;
+  const sp = new THREE.SpotLight('#ffffff', 0, 4, .55, .45, 1.2); sp.position.set(0, -.06, 0); head.add(sp); const tg = new THREE.Object3D(); tg.position.set(0, -1, 0); head.add(tg); sp.target = tg; DEC.spot = sp;
   const plug = DEC.plug.clone(); plug.name = 'Wheel_Plug'; DEC.wheelPlug = plug;
   return g;
 }
@@ -282,6 +282,8 @@ function decBuild() {
   DEC.built = true; decHome();
 }
 // everything where it lives before the skit (the boxes in the closet, the kitchen things in the cupboard)
+// the east barstool is tucked over by the window for the evening, out of the way of the work along the peninsula
+function decStool(away) { const st = COLL.kitchen && COLL.kitchen.getObjectByName('Barstool_2'); if (st) st.position.x = away ? -1.45 : 0; }
 function decHome() {
   const P = (o, at, q = new THREE.Quaternion()) => { o.position.set(...at); o.quaternion.copy(q); o.visible = true; };
   // the boxes, the colour wheel and the tinsel live in the star trunk, down in its magic depths (out of sight until taken out)
@@ -293,9 +295,10 @@ function decHome() {
   // groceries for the cupboard (soup, beans, corn, peanut butter, rice, crackers) on the kitchen counter, still to be put away; the tinsel in the closet
   P(DEC.bowl, [1.86, 4.36, .8]); P(DEC.cran, [2.04, 4.34, .8]); P(DEC.needle, [1.96, 4.24, .802], trQ(0, Math.PI / 2, .3, 'XYZ'));
   P(DEC.tinselB, [T.x, T.y, .15], trQ(0, Math.PI / 2, .4, 'XYZ')); deep(DEC.tinselB);
-  P(DEC.tin, [2.3, 4.36, .8]); P(DEC.sign, [2.48, 4.38, .801], trQ(-Math.PI / 2, 0, 0, 'XYZ'));
+  P(DEC.tin, [2.3, 4.57, .8]); P(DEC.sign, [2.42, 4.73, .801], trQ(-Math.PI / 2, 0, 0, 'XYZ'));
   DEC.food.forEach((f, i) => P(f, i < 4 ? [2.33 + i * .075, 5.93, .92] : [2.36 + (i - 4) * .1, 6.03, .92], trQ(0, 0, i * .7)));
   for (const k of DEC.corn) k.visible = true; decSignDraw(0);
+  decStool(true);
   DEC.stringK = 0; decString(0); DEC.lightsOn = false; DEC.wheelOn = false; DEC.dim = 0;
 }
 // how much of the light string is on the tree (k 0..1)
@@ -313,7 +316,7 @@ function decTick(dt) {
   for (const l of DEC.glow) l.intensity = on && DEC.stringK > .9 ? .5 + .3 * DEC.dim : 0;
   if (DEC.wheelOn) { DEC.wheelA += dt * .55; DEC.wheel.rotation.y = DEC.wheelA; const seg = ((Math.floor((-DEC.wheelA + Math.PI / 4) / (Math.PI / 2)) % 4) + 4) % 4, f = ((-DEC.wheelA + Math.PI / 4) / (Math.PI / 2)) % 1;
     const cols = ['#ff4a40', '#4a70ff', '#40d060', '#ff9a30'], a = new THREE.Color(cols[seg]), b2 = new THREE.Color(cols[(seg + 1) % 4]);
-    DEC.spot.color.copy(a.lerp(b2, Math.max(0, (Math.abs(f) - .8) / .2))); DEC.spot.intensity = 6 + 6 * DEC.dim; DEC.lamp.material.emissiveIntensity = 2.5; for (const m of DEC.wheelMats) m.emissiveIntensity = .5; }
+    DEC.spot.color.copy(a.lerp(b2, Math.max(0, (Math.abs(f) - .8) / .2))); DEC.spot.intensity = 10 + 12 * DEC.dim; DEC.lamp.material.emissiveIntensity = 2.5; for (const m of DEC.wheelMats) m.emissiveIntensity = .5; }
   else { DEC.spot.intensity = 0; DEC.lamp.material.emissiveIntensity = 0; for (const m of DEC.wheelMats) m.emissiveIntensity = 0; }
   if (DEC.toggle) DEC.toggle.rotation.y = DEC.dimT > .5 ? .35 : -.35;
 }
