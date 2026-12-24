@@ -60,7 +60,7 @@ function treeDue() {
   return null;
 }
 // the album is Wendell's once he has opened it (or, for anyone tuning in later, from Boxing Day 2026 on)
-function xmasAlbumOwned() { if (TREE.giftOpenedNow) return true; if (TREE.preview === 'gift') return false; if (MEM.xmasAlbum) return true; const t = trNow(); return t.y > 2026 || (t.y === 2026 && t.m === 11 && t.d >= 26); }
+function xmasAlbumOwned() { if (TREE.giftOpenedNow) return true; if (TREE.preview === 'gift' || TREE.preview === 'morning') return false; if (MEM.xmasAlbum) return true; const t = trNow(); return t.y > 2026 || (t.y === 2026 && t.m === 11 && t.d >= 26); }
 function giftWaiting() { return treeIsUp() && !xmasAlbumOwned(); }
 function sleepsToChristmas() { const t = trNow(); if (t.m !== 11 || t.d >= 25) return 0; return 25 - t.d; }
 
@@ -393,7 +393,7 @@ function treeSync() {
     if (!TREE.preview && T && T.up && !(t.m === 11 || t.m === 0)) { MEM.tree = { sy: T.sy, up: false }; saveMem(); }
     if (TREE.bow && !(t.m === 11 && t.d === 25 && t.o.hf < 20)) giftBowOff();
     if (TREE.busy) return;
-    if (treeIsUp()) { if (!TREE.built || !TREE.stand.visible || TREE.stand.parent !== TREE.g || Math.abs(TREE.g.position.x - TREE.spot[0]) > .01) treeStanding(); giftShow(giftWaiting()); decSync(); }
+    if (treeIsUp()) { if (!TREE.built || !TREE.stand.visible || TREE.stand.parent !== TREE.g || Math.abs(TREE.g.position.x - TREE.spot[0]) > .01) treeStanding(); giftShow(giftWaiting()); decSync(); try { xmSync(); } catch (e) { diag('Christmas morning sync: ' + e.message); } }
     else if (TREE.built) { treeHideAll(); treeSolid(null); }
     xmasAlbumSync();
   } catch (e) { diag('Tree: ' + e.message); }
@@ -1334,6 +1334,7 @@ async function treePreview(kind) {
       if (kind === 'tree') { treeHideAll(); treeSolid(null); xmasAlbumSync(); await treeSkit(); }
       if (kind === 'treedown') { treeStanding(); await treePackSkit(); }
       if (kind === 'decorate') { treeStanding(); giftShow(true); decBuild(); decUndress(); await decorateSkit(); DEC.dimT = 0; }
+      if (kind === 'morning') { const al = REC.byKey.j7; recResetInstant(); al.jacket.visible = false; treeStanding(); xmDressTree(); giftShow(true); await xmasMorningSkit(); }
       if (kind === 'gift') { const al = REC.byKey.j7; recResetInstant(); al.jacket.visible = false; treeStanding(); giftShow(true); await xmasGiftSkit(); stopMusic(); }
     } catch (e) { diag('Preview recovered from: ' + (e && e.message)); }
     putterCleanup(); await sleep(4000);

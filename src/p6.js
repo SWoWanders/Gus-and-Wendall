@@ -3957,7 +3957,7 @@ async function runEpisode() {
   SHOW.titleHold = false; SHOW.camLock = false;
   const parts = [];
   // Christmas morning: before anything else, Wendell opens Gus's present (tree.js)
-  if (xmasGiftDue() && !late()) { try { await vcrPart('Christmas Morning', () => xmasGiftSkit()); parts.push({ st: { title: 'Christmas Morning', script: 'xmasgift', lesson: 'giving', isGift: true } }); } catch (e) { diag('Christmas morning: ' + e.message); } }
+  if (xmMorningDue() && !late()) { try { await vcrPart('Christmas Morning', () => xmasMorningSkit()); parts.push({ st: { title: 'Christmas Morning', script: 'xmasgift', lesson: 'giving', isGift: true } }); } catch (e) { diag('Christmas morning: ' + e.message); } }
   // 3: story A (and story B gets planned while A plays)
   const stA = rA ? await getStory(rA, planA) : null;
   const rB = pickFromRoster(); const planB = rB ? planFromRoster(rB).catch(() => null) : null;
@@ -4055,7 +4055,7 @@ async function showLoop() {
   while (true) {
     try {
       if (document.hidden) { await sleep(800); continue; }
-      if (SHOW.mode === 'night') { if (isWakeTime()) { await morningWake(); await sleep(1500); continue; } await nightLoop(); continue; }
+      if (SHOW.mode === 'night') { if (isWakeTime()) { if (xmMorningDue()) { try { await vcrPart('Christmas Morning', () => xmasMorningSkit()); } catch (e) { diag('Christmas morning: ' + e.message); } } else await morningWake(); await sleep(1500); continue; } await nightLoop(); continue; }
       if (isNightTime()) { tuckIn(); continue; }
       if (ottawaNow().hf >= 20.75) { if (!doneToday('bedtime')) await bedtime(); else tuckIn(); continue; }
       await watched(runEpisode); putterCleanup();          // each episode has its own Puttering Time in the middle
@@ -4190,7 +4190,7 @@ const DIRECTOR = {
     // follow walkers with a wide shot of their room
     const walker = [WEN, GUS].find(p => p.move);
     if (walker && !SHOW.planter && !SHOW.inLine && !SHOW.camLock && !SHOW.sceneCam) { const room = roomOf(walker.pos().x, walker.pos().y), hw = this.head(walker), A = (ANCH[room] || ANCH.living).map(a => V(...a)).find(X => this.clearView(X, hw)) || V(...(ANCH[room] || ANCH.living)[0]); this.goalPos.copy(A); this.goalLook.copy(this.head(walker)); }
-    if (this.reactTarget && !SHOW.sceneCam && performance.now() > this.reactUntil - 1200 && performance.now() < this.reactUntil && !SHOW.inLine) { const sh = this.single(this.reactTarget); if (sh) { this.set(sh[0], sh[1], true); this.lastCut = performance.now(); } this.reactTarget = null; }
+    if (this.reactTarget && !SHOW.sceneCam && !SHOW.camLock && performance.now() > this.reactUntil - 1200 && performance.now() < this.reactUntil && !SHOW.inLine) { const sh = this.single(this.reactTarget); if (sh) { this.set(sh[0], sh[1], true); this.lastCut = performance.now(); } this.reactTarget = null; }
     const k = 1 - Math.exp(-dt * 2.5);
     this.pos.lerp(this.goalPos, k); this.look.lerp(this.goalLook, k);
     this.drift += dt;
@@ -4268,6 +4268,7 @@ function frame() {
   if (FANT.on || REC.busy || WEN.walking || GUS.walking || TALK.active || WEN.ukePlay || GUS.ukePlay || (WEN.reach && WEN.reach.on) || (GUS.reach && GUS.reach.on) || PEN.key || (MUSIC.playing && MUSIC.playing.kind === 'binder') || SHOW.mode !== 'day' || document.hidden) SHOW.lastAct = performance.now();
   try { treeTick(dt); } catch {}
   try { decTick(dt); } catch {}
+  try { xmTick(dt); } catch {}
   recPre(dt);
   WEN.update(dt, t); GUS.update(dt, t); try { bumpCheck(dt); } catch {} keepApart(); keepOutOfSolids(WEN); keepOutOfSolids(GUS); walkCheck(dt); WEN.syncHeld(); GUS.syncHeld(); keepHeldClear(WEN, dt); keepHeldClear(GUS, dt); WEN.fretIK(); GUS.fretIK(); WEN.strumIK(); GUS.strumIK(); WEN.reachIK(); GUS.reachIK(); if (WEN.reachK > .01 || WEN.reach2K > .01) WEN.syncHeld(); if (GUS.reachK > .01 || GUS.reach2K > .01) GUS.syncHeld(); recSnap(); try { clipGuard(dt); } catch (e) {} updateWater(dt); updateArt(dt); updateLaptop(dt); updateTalk(dt);   // (a held thing goes where the reaching hand went)
   // seed-folk: idle bob; the moment Wendell looks toward the flower box (or comes near), they dive underground
