@@ -4305,6 +4305,12 @@ function frame() {
       const rx = f.x - c[0], ry = f.y - c[1], rr = Math.hypot(rx, ry); if (rr > .06) { f.x = c[0] + rx / rr * .06; f.y = c[1] + ry / rr * .06; }
       REF.fish.scale.setScalar(1 + Math.max(0, Math.sin(t * 14)) * .06);
       if (tgt && tgt.position.distanceTo(f) < .016) { tgt.userData.eaten = true; tgt.visible = false; SFX.bubble(); }
+    } else if (REF.fishLoop) {
+      // a happy lap of the whole bowl, quick, close to the glass (xmorning.js: his Christmas present)
+      const L = REF.fishLoop; L.t += dt; const k = Math.min(1, L.t / L.d), e = k * k * (3 - 2 * k), a = L.a0 + e * Math.PI * 2;
+      const goal = V(c[0] + Math.cos(a) * .062, c[1] + Math.sin(a) * .062, c[2] + Math.sin(e * Math.PI) * .012);
+      REF.fish.position.lerp(goal, 1 - Math.exp(-dt * 9)); REF.fish.rotation.z = a + Math.PI + Math.PI / 2; REF.fish.scale.setScalar(1 + Math.max(0, Math.sin(t * 18)) * .05);
+      if (k >= 1) REF.fishLoop = null;
     } else {
       if (REF.flakes && REF.fishFed <= 0) for (const m of REF.flakes) m.visible = false;
       const a = t * .7, goal = V(c[0] + Math.cos(a) * .045, c[1] + Math.sin(a) * .045, c[2] + Math.sin(t * 1.3) * .006);

@@ -137,6 +137,15 @@ function xmBuild() {
   const tiny = new THREE.Group(); xmMesh(new THREE.BoxGeometry(.016, .012, .012), xmMat('#D33A3A', { r: .3, m: .2 }), [0, 0, 0], null, tiny);
   for (const s of [-1, 1]) xmMesh(new THREE.ConeGeometry(.006, .01, 6), xmMat('#D33A3A', { r: .3, m: .2 }), [s * .012, 0, 0], [0, 0, s * Math.PI / 2], tiny);
   COLL.ext.add(tiny); tiny.visible = false; XMO.tiny = tiny; regItem('xm_tiny', tiny, 'the tiny present');
+  // the last present: for Mr. Fennimore, the same size and shape as his tub of food flakes, a crayon tag
+  const ff = new THREE.Group(); ff.name = 'Gift_For_Mr_Fennimore';
+  xmMesh(new THREE.CylinderGeometry(.031, .031, .092, 24), TRM.paper, [0, 0, .046], [Math.PI / 2, 0, 0], ff); xmMesh(new THREE.CylinderGeometry(.033, .033, .016, 24), TRM.paper, [0, 0, .097], [Math.PI / 2, 0, 0], ff);
+  xmMesh(new THREE.TorusGeometry(.012, .004, 6, 14), TRM.ribbon, [0, 0, .108], null, ff);
+  const fTag = new THREE.MeshStandardMaterial({ roughness: .85, side: THREE.DoubleSide, map: xmCanvas(256, 160, (c, w, h) => { c.fillStyle = '#FFFBF0'; c.fillRect(0, 0, w, h);
+    const crayon = (txt, x, y, size, col) => { c.font = `700 ${size}px "Comic Sans MS", "Chalkboard SE", system-ui, sans-serif`; c.textAlign = 'center'; c.fillStyle = col; for (let i = 0; i < 4; i++) { c.globalAlpha = .45; c.fillText(txt, x + (Math.random() - .5) * 2.5, y + (Math.random() - .5) * 2.5); } c.globalAlpha = 1; };
+    crayon('To Mr. Fennimore', w / 2, 62, 30, '#1F5FB8'); crayon('From: Gus', w / 2, 118, 34, '#D33A3A'); c.strokeStyle = '#E2A02C'; c.lineWidth = 3; c.strokeRect(5, 5, w - 10, h - 10); }) });
+  const ft = xmMesh(new THREE.PlaneGeometry(.06, .0375), fTag, [0, -.0335, .05], [Math.PI / 2, 0, -.1], ff); ft.castShadow = false;
+  g0.add(ff); ff.visible = false; XMO.fishGift = ff;
   XMO.built = true; xmHome();
 }
 // where everything is on Christmas morning, before anyone opens anything
@@ -150,6 +159,7 @@ function xmHome() {
   XMO.screws.forEach(s => s.visible = false); XMO.drawerScrews.forEach(s => s.visible = true);
   for (const k of ['xm_driver', 'xm_tack']) { const it = ITEMS[k]; if (it.holder) it.holder.dropRef(k); it.holder = null; it.home.parent.add(it.obj); it.obj.position.copy(it.home.pos); it.obj.quaternion.copy(it.home.quat); it.obj.visible = true; }
   XMO.parasol.visible = true; XMO.tiny.visible = false; XMO.uv = XMO.uvT = 0; xmUV(0);
+  { const [x, y] = atS(-2.85, .4); TREE.g0.attach(XMO.fishGift); XMO.fishGift.position.set(x, y, 0); XMO.fishGift.quaternion.identity(); XMO.fishGift.visible = true; }      // far at the back, under the tree
 }
 // the poster and the black light, up on the wall (where they stay after Christmas morning)
 function xmWallPose() {
@@ -180,10 +190,11 @@ function xmDone() { const t = trNow(); return !!MEM.xmMorning || t.y > 2026 || (
 function xmMorningDue() { const t = trNow(); return !TREE.preview && t.m === 11 && t.d === 25 && t.o.hf >= 6.5 && !xmDone() && treeIsUp(); }
 // after Christmas morning (and on reload): the poster and the light stay up on the wall; the black light is off
 function xmSync() {
-  if (!xmDone() && TREE.preview !== 'morning') { if (XMO.built) { for (const o of [XMO.lampBox, XMO.tube, XMO.poster, XMO.halo]) o.visible = false; XMO.lamp.visible = false; XMO.parasol.visible = false; XMO.screws.forEach(s => s.visible = false); } return; }
+  if (!xmDone() && TREE.preview !== 'morning') { if (XMO.built) { for (const o of [XMO.lampBox, XMO.tube, XMO.poster, XMO.halo, XMO.fishGift]) o.visible = false; XMO.lamp.visible = false; XMO.parasol.visible = false; XMO.screws.forEach(s => s.visible = false); } return; }
   if (TREE.preview === 'morning') return; xmBuild();
   for (const o of [XMO.lampBox, XMO.tube, XMO.roll, XMO.folded]) o.visible = false; XMO.scraps.forEach(s => s.visible = false);
   xmOnWall(); XMO.uvT = XMO.uv = 0; xmUV(0); XMO.parasol.visible = true; XMO.tiny.visible = false;
+  { const food = ITEMS.fish_flakes.obj.position; TREE.g0.attach(XMO.fishGift); XMO.fishGift.position.set(food.x - .1, food.y + .03, food.z); XMO.fishGift.quaternion.copy(trQ(0, 0, -.89)); XMO.fishGift.visible = true; }
 }
 
 // the tree as it is after Christmas Eve (for the preview, and if Christmas Eve's decorating never happened here)
@@ -224,11 +235,12 @@ async function xmasMorningSkit() {
     if (!at || at === 'gus') await xmGusBox();
     if (!at || at === 'gus' || at === 'poster') await xmGusTube();
     if (['', 'gus', 'poster', 'glow'].includes(at)) await xmPutUp(at === 'glow');
-    await xmWindow();
+    if (at !== 'fish') await xmWindow();
+    await xmFishGift();
     if (!TREE.preview) { MEM.xmMorning = true; MEM.xmasAlbum = true; saveMem(); }
     diag('Christmas morning: presents, the black light and the Lightning Biscuit poster');
   } finally {
-    TREE.busy = false; TREE.follow = []; for (const p of [W, G]) letGoAll(p); SHOW.camLock = false; DIRECTOR.closeIn = false;
+    xmInsert(false); TREE.busy = false; TREE.follow = []; for (const p of [W, G]) letGoAll(p); SHOW.camLock = false; DIRECTOR.closeIn = false;
     if (W.root.position.z > .05 && W.scriptedHold) { W.scriptedHold = false; W.root.position.z = 0; }
     if (G.root.position.z > .05 && G.scriptedHold && !SHOW.planter) { G.scriptedHold = false; G.root.position.z = 0; }
     if (al && al.state === 'out') { applyPose(al.jacket, shelfPose(al)); al.state = 'shelf'; }
@@ -246,11 +258,12 @@ function xmQuick(at) {
   W.putOnGlasses(); SHOW.mode = 'day'; applyLight();
   W.setPlace(XMO_SEAT.W[0] + .43, XMO_SEAT.W[1], Math.PI / 2); G.setPlace(XMO_SEAT.G[0] + .43, XMO_SEAT.G[1], Math.PI / 2);
   W.sit(...XMO_SEAT.W, Math.PI / 2, .55); G.sit(...XMO_SEAT.G, Math.PI / 2, .55);
-  if (at === 'poster' || at === 'glow' || at === 'window') { XMO.lampBox.userData.wrap.visible = false; XMO.lampCarton.visible = true; xmShred(V(1.9, 2.2, .7), 0, 46); TREE.g0.attach(XMO.lampBox); XMO.lampBox.position.set(1.62, 2.62, .47); XMO.lampBox.quaternion.identity(); }
-  if (at === 'glow' || at === 'window') {
+  if (['poster', 'glow', 'window', 'fish'].includes(at)) { XMO.lampBox.userData.wrap.visible = false; XMO.lampCarton.visible = true; xmShred(V(1.9, 2.2, .7), 0, 46); TREE.g0.attach(XMO.lampBox); XMO.lampBox.position.set(1.62, 2.62, .47); XMO.lampBox.quaternion.identity(); }
+  if (['glow', 'window', 'fish'].includes(at)) {
     XMO.tube.visible = false; XMO.lampBox.visible = false; xmOnWall();
     G.stand(); W.stand(); W.setPlace(...XMO_WSTAND, -Math.PI / 2); G.setPlace(1.2, .5, -Math.PI / 2);
   }
+  if (at === 'fish') { G.setPlace(1.6, 3.25, Math.PI * .6); W.setPlace(2.22, 3.2, Math.PI * .6); }
 }
 
 // ---- 1. waking up ----
@@ -540,5 +553,32 @@ async function xmWindow() {
   G.look = E.clone(); W.look = E.clone();
   await xmS('Wendell', 'Merry Christmas, everyone,', 'happy');
   await xmS('Gus', 'from Gus and Wendell!', 'excited');
-  dChat(); xmCam('end'); await sleep(trMs(4000));
+}
+// an insert shot, as puppeteers do it: only Gus's arm in the frame. He's short and the shelf is at his chin, so when he
+// leans in his face would fill the shot; for the few seconds of the insert his head and shirt aren't drawn (the arm is)
+function xmInsert(on) { const T = GUS.torso, hide = [GUS.head, GUS.torsoMesh, ...(T ? T.children.filter(c => c.isMesh) : [])]; for (const o of hide) if (o) o.visible = !on; }
+// ...but there's one more: a present for Mr. Fennimore
+async function xmFishGift() {
+  const W = WEN, G = GUS; SHOW.sceneCam = null; SHOW.camLock = true;
+  { const E = V(2.95, 4.05, 1.35); trCam(E.toArray(), [1.9, 3.22, 1.0], true); DIRECTOR.closeIn = true; }
+  await xmS('Gus', 'Wait! We forgot one present!', 'surprised');
+  dChat(); await xmS('Wendell', 'We did?', 'surprised');
+  const fg = XMO.fishGift; xmCam('treeBox');
+  await dWalk(G, [atS(-2.92, .68)]); await dFace(G, dAt(fg).x, dAt(fg).y); dLook(G, fg);
+  holdOn(G, 1, fg, [0, 0, .06], { grip: .95, lean: 1.0 }); await handsReady(fg); await sleep(trMs(400));
+  await tweenTo(fg, trP(dAt(fg).add(V(-.12, -.1, .12)), fg.quaternion), trMs(600)); await dCarryTo(fg, G, .3, .62, {}, 500);
+  // to Mr. Fennimore's shelf: only Gus's arm comes into the shot, with the present, and sets it down beside his food
+  const fc = REF.fishCenter, food = ITEMS.fish_flakes.obj.position, spot = V(food.x - .1, food.y + .03, food.z);
+  trCam([2.6, 2.6, 1.55], [3.85, 1.25, .55], true);      // across the room as he takes it over to the bookcase
+  await dWalk(G, [[3.75, 1.45], [4.0, 1.06]]); await dFace(G, spot.x, spot.y); dLook(G, spot);
+  // an insert of the shelf: only his arm comes in, with the present, and sets it down beside the food
+  uncarry(fg); dStraighten(G, .5);
+  await tweenTo(fg, trP(V(4.08, .86, .74), trQ(0, 0, -.89)), trMs(500));
+  await tweenTo(fg, trP(spot.clone().add(V(-.07, .02, .14)), trQ(0, 0, -.89)), trMs(900)); await handsReady(fg);
+  trCam([3.92, .4, .72], [4.25, .64, .6], true); DIRECTOR.closeIn = true; xmInsert(true); await sleep(trMs(500));
+  await tweenTo(fg, trP(spot.clone().add(V(-.02, 0, .04)), trQ(0, 0, -.89)), trMs(900)); await tweenTo(fg, trP(spot, trQ(0, 0, -.89)), trMs(400), null, true); letGo(G, 1); SFX.click && SFX.click();
+  await sleep(trMs(500)); xmInsert(false); dStraighten(G, .12); trCam([3.9, .4, .72], [4.27, .58, .6], true); DIRECTOR.closeIn = true; await sleep(trMs(600));
+  await xmS('Gus', 'Merry Christmas, Mr. Fennimore!', 'happy');
+  { const f = REF.fish.position; REF.fishLoop = { t: 0, d: 2.4, a0: Math.atan2(f.y - fc[1], f.x - fc[0]) }; SFX.bubble && SFX.bubble(); }
+  await sleep(trMs(3200));
 }
