@@ -12,7 +12,7 @@
 // ============================================================================
 const XMO = { built: false, uv: 0, uvT: 0 };
 const XMO_WALL = .066;                                   // the living room's west wall (the face of it), over the record console
-const XMO_POSTER = { y: .55, z: 1.14, w: .44, h: .666 }; // the poster, centred over the console
+const XMO_POSTER = { y: .55, z: 1.23, w: .383, h: .58 }; // the poster, centred over the console, its bottom edge just above the chair rail (z .92, which stands out from the wall)
 const XMO_LAMP = { y: .55, z: 1.56, out: .13 };          // the black light bar, above it, held out from the wall on its bracket
 const XMO_SEAT = { W: [1.62, 1.65], G: [1.62, 2.2] };    // on the sofa, side by side, facing the coffee table (east)
 const XMO_STOOL = [.74, .28];                            // the footstool, in front of the console, beside Wendell
@@ -24,8 +24,8 @@ const XMO_SHOTS = {
   treeBox: [[3.15, 2.7, 1.3], [3.55, 3.75, .25]],
   tree: [[2.35, 3.0, 1.35], [3.85, 3.72, .55]],
   corner: [[3.1, .62, 2.0], [.5, .6, .95]],
-  wall: [[2.3, .75, 1.75], [.1, .55, 1.15]],
-  wallClose: [[1.25, .6, 1.32], [.07, .55, 1.16]],
+  wall: [[2.3, .75, 1.8], [.1, .55, 1.22]],
+  wallClose: [[1.25, .6, 1.38], [.07, .55, 1.23]],
   drawer: [[1.55, 4.95, 1.4], [1.0, 5.78, .8]],
   basket: [[6.0, 1.45, 1.15], [4.98, 2.5, .42]],
   wide: [[3.3, .7, 1.7], [1.6, 2.0, .9]],
