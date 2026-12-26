@@ -49,8 +49,8 @@ const ALBUM_LIST = [
   { key: 'j0', kind: 'jazz', i: 0, owner: 'W', artist: 'The Teaspoon Trio', title: 'Rainy Typewriter', look: 'typewriter', pal: ['#2F5D7C', '#F08A3C', '#F3E6C8', '#3C6E8F'],
     tracks: [['Rainy Typewriter', '9:02'], ['Carriage Return', '4:15'], ['Ink Ribbon Blues', '5:40'], ['Margin Notes', '3:58'], ['Lowercase Waltz', '4:44'], ['Ding!', '1:30']] },
   // Gus's: leaning on the divider, the favourite on the outside where he can grab it
-  { key: 'r1', kind: 'rock', i: 1, owner: 'G', artist: 'Danny Dynamo & the Sparkplugs', title: 'Spark It Up', look: 'spark', pal: ['#1F1F1F', '#F5D33A', '#E2463A', '#2A2A2A'],
-    tracks: [['Spark It Up', '3:12'], ['Jumper Cables', '2:58'], ['High Voltage Hamster', '3:30'], ['Fuse Box Twist', '2:44'], ['Static Cling', '3:05'], ['Live Wire Lullaby', '4:10']] },
+  { key: 'r1', kind: 'rock', i: 1, owner: 'G', artist: 'Danny Dynamo & the Sparkplugs', title: 'Super-spark!', look: 'spark', pal: ['#1F1F1F', '#F5D33A', '#E2463A', '#2A2A2A'],
+    tracks: [['Super-spark!', '3:12'], ['Jumper Cables', '2:58'], ['High Voltage Hamster', '3:30'], ['Fuse Box Twist', '2:44'], ['Static Cling', '3:05'], ['Live Wire Lullaby', '4:10']] },
   { key: 'r0', kind: 'rock', i: 0, owner: 'G', artist: 'The Gravel Kings', title: 'Rumble Road', look: 'road', pal: ['#C8553D', '#1E1A17', '#F2E3C6', '#D66A52'],
     tracks: [['Rumble Road', '3:48'], ['Pothole Stomp', '2:55'], ['Gravel in My Boots', '3:20'], ['Dust Devil', '3:02'], ['Four-Wheel Heart', '4:01'], ['Last Exit Boogie', '3:33']] },
   { key: 'r2', kind: 'rock', i: 2, owner: 'G', artist: 'Lightning Biscuit', title: 'Crumbs of Thunder', look: 'image', pal: ['#3B2457', '#F2A23A', '#F7E3B5', '#4A2E6C'],
@@ -249,7 +249,7 @@ function drawCover(c, S, A) {
   } else if (A.look === 'spark') {
     for (let k = 0; k < 24; k++) { const an = k / 24 * Math.PI * 2; c.strokeStyle = k % 2 ? ink : acc; c.lineWidth = S * .02; c.beginPath(); c.moveTo(S / 2 + Math.cos(an) * S * .1, S * .45 + Math.sin(an) * S * .1); c.lineTo(S / 2 + Math.cos(an) * S * .3, S * .45 + Math.sin(an) * S * .3); c.stroke(); }
     c.fillStyle = ink; c.beginPath(); [[.52, .26], [.42, .48], [.5, .48], [.44, .66], [.6, .42], [.52, .42], [.58, .26]].forEach(([x, y], k) => k ? c.lineTo(S * x, S * y) : c.moveTo(S * x, S * y)); c.fill();
-    c.fillStyle = ink; c.font = `900 ${S * .1}px Impact, ${sans}`; c.fillText('SPARK IT UP!', S / 2, S * .84); c.fillStyle = acc; c.font = `bold ${S * .036}px ${sans}`; c.fillText(A.artist.toUpperCase(), S / 2, S * .93);
+    c.fillStyle = ink; c.font = `900 ${S * .1}px Impact, ${sans}`; c.fillText('SUPER-SPARK!', S / 2, S * .84); c.fillStyle = acc; c.font = `bold ${S * .036}px ${sans}`; c.fillText(A.artist.toUpperCase(), S / 2, S * .93);
   }
 }
 function drawBack(c, S, A) {
@@ -887,7 +887,7 @@ async function recDustDone() { if (REC.brushJob) await REC.brushJob; WEN.faceTow
 function recPost() { if (REC.discIn) applyPose(REC.discIn.d, poseOf(REC.discIn.o)); }
 // which album a line of dialogue is talking about: by composer, band or title (the latest line wins)
 const ALBUM_WORDS = { c0: ['ode to joy'], c1: ['elise'], c2: ['night music', 'nachtmusik', 'mozart'], c4: ['twelve variations', 'variations', 'mozart'], c3: ['petzold', 'minuet'],
-  j0: ['teaspoon', 'typewriter'], j1: ['quiet corner', 'cardigan'], j2: ['nocturne', 'moonlit'], j7: ['christmas', 'teaspoon christmas'], j8: ['evergreen', 'earl grey'], j4: ['bossa', 'canal skates'], j5: ['library cats', 'quiet, please'], j6: ['maple leaf five', 'sugar shack'], r0: ['gravel', 'rumble road'], r1: ['dynamo', 'sparkplug', 'spark it up'], r2: ['lightning biscuit', 'crumbs of thunder', 'biscuit'], c5: ['holst', 'the planets record'], beet: ['beethoven'] };
+  j0: ['teaspoon', 'typewriter'], j1: ['quiet corner', 'cardigan'], j2: ['nocturne', 'moonlit'], j7: ['christmas', 'teaspoon christmas'], j8: ['evergreen', 'earl grey'], j4: ['bossa', 'canal skates'], j5: ['library cats', 'quiet, please'], j6: ['maple leaf five', 'sugar shack'], r0: ['gravel', 'rumble road'], r1: ['dynamo', 'sparkplug', 'super-spark', 'super spark', 'spark it up'], r2: ['lightning biscuit', 'crumbs of thunder', 'biscuit'], c5: ['holst', 'the planets record'], beet: ['beethoven'] };
 function albumNamed(lines, kind) {
   for (const raw of [...(lines || [])].reverse()) {
     const t = String(raw || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); if (!t) continue;

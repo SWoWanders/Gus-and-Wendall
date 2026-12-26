@@ -399,7 +399,7 @@ const CLASSICAL = [
 ];
 const ROCK = [
   { title: 'Rumble Road', band: 'The Gravel Kings', bpm: 138, root: 40, seed: 3 },
-  { title: 'Spark It Up', band: 'Danny Dynamo & the Sparkplugs', bpm: 152, root: 45, seed: 7 },
+  { title: 'Super-spark!', band: 'Danny Dynamo & the Sparkplugs', bpm: 152, root: 45, seed: 7 },
   { title: 'Crumbs of Thunder', band: 'Lightning Biscuit', bpm: 126, root: 43, seed: 11, src: 'sounds/crumbs-of-thunder.m4a' }   // the real song, by Stephen
 ];
 // a real recorded song (streamed from a file in the repository), played through the music volume, with a beat detector
