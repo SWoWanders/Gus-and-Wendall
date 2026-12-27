@@ -541,7 +541,7 @@ class Puppet {
       if ((!lockTorso && (a[0] < 0 || a[0] > Math.max(.75, R.lean || 0))) || a[4] > .05 || a[4] < -2.4) return 1e9;   // (a deep bow only when asked for: into the trunk)
       apply(a); p.copy(tip).applyMatrix4(A.wr.matrixWorld); o.setFromMatrixPosition(A.wr.matrixWorld);
       d.copy(p).sub(o).normalize();
-      return p.distanceToSquared(R.target) + (R.wantW || .0006) * (1 - d.dot(want)) + .00008 * a[0] * a[0] + 40 * this.bodyHit(A) + (R.elbowW ?? 0) * this.elbowIn(A, R.side, R.elbowOut || 0, R.elbowMax) + this.jointLimits(A, a, R.side);
+      return p.distanceToSquared(R.target) + (R.wantW || .0006) * (1 - d.dot(want)) + .00008 * a[0] * a[0] + 40 * this.bodyHit(A) + (R.elbowW ?? 0) * this.elbowIn(A, R.side, R.elbowOut || 0, R.elbowMax) + this.jointLimits(A, a, R.side) + (R.lean != null ? Math.max(0, a[0] - R.lean - .15) ** 2 * .05 : 0);   // (and he bends about as far as he was asked to, not much further)
     };
     const descend = (a, big) => { let e0 = err(a); for (let step = big ? .25 : .05; step > .003; step *= .5) for (let it = 0; it < 2; it++) for (let i = 1; i < 6; i++) for (const sg of [1, -1]) { a[i] += sg * step; const e = err(a); if (e < e0) e0 = e; else a[i] -= sg * step; } return e0; };
     let best = ang, e0 = descend(ang, !this[key + 'Ang']);

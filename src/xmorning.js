@@ -401,18 +401,19 @@ async function xmGusTube() {
   W.look = G; await xmS('Wendell', 'Unroll it!', 'happy');
   await xmS('Gus', 'What is it? What is it?', 'excited');
   // he stands, and unrolls it in front of himself, its picture toward him
-  xmUp(G); await dWalk(G, [[2.2, 2.25]]); await dFace(G, 3.2, 2.25);
+  // (the roll goes with him, held in front, as he steps out from the sofa)
+  xmUp(G); await carryTo(XMO.roll, G, .3, .85, {}, 400); await dWalk(G, [[2.2, 2.25]]); await dFace(G, 3.2, 2.25); uncarry(XMO.roll);
   const P = XMO.poster; TREE.g0.attach(P); P.visible = true;
-  { const c = carryPose(G, .42, 1.06, {}); P.position.copy(c.p); }      // held out at arm's length, clear of his tummy
+  { const c = carryPose(G, .5, 1.06, {}); P.position.copy(c.p); }      // held out at arm's length, clear of his tummy (and of his face: he stands up straight to hold it)
   P.quaternion.copy(new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(0, -1, 0), V(0, 0, 1), V(-1, 0, 0))));     // its picture toward Gus (west)
-  XMO.sheet.scale.y = .02; letGoAll(G); twoHands(G, P, XMO_POSTER.w / 2 - .02, -.01, 0);
+  XMO.sheet.scale.y = .02; letGoAll(G); twoHands(G, P, XMO_POSTER.w / 2 - .02, -.01, 0, { lean: .08 });
   XMO.roll.visible = true; noise(.9, .05, 0, 2500, 'highpass');
   await tween(trMs(1100), e => { XMO.sheet.scale.y = Math.max(.02, e); const b = P.localToWorld(V(0, -XMO_POSTER.h * e, .03)); XMO.roll.position.copy(root.worldToLocal(b)); XMO.roll.quaternion.copy(trQ(0, 0, Math.PI / 2)); });
   XMO.roll.visible = false; dLook(G, P);
   await xmS('Gus', 'A Lightning Biscuit poster! Gnarly!', 'excited');
   // turned round to show us, and a good close look at the whole of it
   { const qA = P.quaternion.clone(), qB = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(0, 1, 0), V(0, 0, 1), V(1, 0, 0)));
-    const pA = P.position.clone(), pB = carryPose(G, .55, 1.12, {}).p;      // and out a little further, so it never touches him as it swings round
+    const pA = P.position.clone(), pB = carryPose(G, .6, 1.12, {}).p;      // and out a little further, so it never touches him as it swings round
     await tween(trMs(800), e => { P.quaternion.slerpQuaternions(qA, qB, e); P.position.lerpVectors(pA, pB, e); }); }
   { const c = dAt(P).add(V(0, 0, -XMO_POSTER.h / 2)); trCam([c.x + 1.05, c.y, c.z + .02], c.toArray(), true); DIRECTOR.closeIn = true; }
   await sleep(trMs(3200));
@@ -421,16 +422,22 @@ async function xmGusTube() {
   await xmS('Gus', 'OH! That\'s what the lamp is for!', 'excited');
   await xmS('Wendell', 'That\'s right. Let me put it up for you.', 'happy');
   // Wendell takes it from him and lays it face down on the sofa, for now
-  xmUp(W); trCam([3.6, .9, 1.9], [2.5, 2.25, .8], true); await dWalk(W, [[2.85, 2.25]]); await dFace(W, 2.2, 2.25); twoHands(W, P, XMO_POSTER.w / 2 - .02, -.01, 0); await handsReady(P); letGoAll(G);
+  xmUp(W); trCam([3.6, .9, 1.9], [2.5, 2.25, .8], true); await dWalk(W, [[2.05, 1.62], [2.1, 1.38], [2.98, 1.38], [2.98, 2.25]]); await dFace(W, 2.2, 2.25); twoHands(W, P,   // (round the far side of the coffee table: Gus is standing in the gap by the sofa)
+     XMO_POSTER.w / 2 - .02, -.01, 0); await handsReady(P); letGoAll(G);
+  // he carries it back round the table to the sofa, flat and face down, its top edge toward him and the rest out in front
+  await carryTo(P, W, .28, .9, { q: XM_FLAT_Q }, 800);
+  await dWalk(W, [[2.98, 1.38], [2.1, 1.38], [2.0, 1.75]]); await dFace(W, 1.5, 1.95); uncarry(P);
   await tweenTo(P, trP([1.62, 1.95, .54], new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(0, 1, 0), V(1, 0, 0), V(0, 0, -1)))), trMs(900), null, true); letGoAll(W);
-  P.position.set(1.4, 1.95, .54);
 }
 
 // ---- 5. putting it up: screwdriver and screws, the black light, the footstool, the sticky tack ----
+// flat and face down in someone's hands (in the carrier's own frame: its top edge nearest him, the sheet out in front)
+const XM_FLAT_Q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(-1, 0, 0), V(0, 1, 0), V(0, 0, -1)));
 async function xmPutUp(glowOnly) {
   const W = WEN, G = GUS, lamp = XMO.lamp, D = ITEMS.xm_driver;
   if (!glowOnly) {
     // the screwdriver and screws, from the kitchen drawer
+    if (G.posture === 'stand') await xmSit(G, XMO_SEAT.G);      // (Gus sits back down first, out of the gap between the sofa and the table that Wendell walks through)
     xmUp(W); await goTo(W, 'kMid'); drawerCam(); SHOW.camLock = true; await dWalk(W, [LET.stand]); W.faceToward(LET.cx, 6.2); await sleep(trMs(300));
     await slideDrawer(W, -1, .22); dLook(W, D.obj);
     W.reach = { side: 1, on: true, grip: 1, target: LET.drawer.localToWorld(V(.02, .3, .8)), lean: .5 }; await sleep(trMs(600)); W.take('xm_driver', 1); W.reach.on = false;
@@ -495,8 +502,9 @@ async function xmPutUp(glowOnly) {
     await xmS('Gus', 'Here it is!', 'excited');
     // meanwhile Wendell has the poster ready, face down, held flat in front of him
     await goTo(W, 'sofa1'); await dWalk(W, [[1.95, 1.95]]); await dFace(W, 1.4, 1.95); twoHands(W, XMO.poster, XMO_POSTER.w / 2 - .02, -.01, 0, { lean: .6 }); await handsReady(XMO.poster);
+    await carryTo(XMO.poster, W, .28, .9, { q: XM_FLAT_Q }, 700);      // (and it goes with him: not left on the sofa, his hands stretched back to it)
     await goTo(W, 'records'); await dWalk(W, [[.95, .78]]); await dFace(W, .3, .78);
-    await tweenTo(XMO.poster, trP([.68, .62, .86], new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(0, 1, 0), V(1, 0, 0), V(0, 0, -1)))), trMs(700));
+    uncarry(XMO.poster); await tweenTo(XMO.poster, trP([.68, .62, .86], new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(0, 1, 0), V(1, 0, 0), V(0, 0, -1)))), trMs(700));
     await goTo(G, 'records'); G.hurry = 1; xmCam('corner'); await dWalk(G, [[1.0, .3]]); await dFace(G, .7, .55); dLook(G, XMO.poster);
   // a little piece on each back corner
   await xmS('Wendell', 'A little piece on each corner, on the back.', 'happy');
