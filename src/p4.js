@@ -363,7 +363,10 @@ class Puppet {
         const hw = this.headWorld(), loc = this.root.worldToLocal(root.localToWorld(tgt.clone()));
         const hl = this.root.worldToLocal(root.localToWorld(hw.clone()));
         const d = loc.sub(hl), yaw = Math.atan2(d.x, -d.y), pitch = Math.atan2(d.z, Math.hypot(d.x, d.y));
-        base.headZ += clamp(yaw, -1.1, 1.1); base.headX += clamp(-pitch * .8, -.5, .5);
+        // something right behind him: the head stays turned to the side it was already turned to (never whips across through
+        // the back of his neck as the thing passes straight behind)
+        let y = yaw; if (Math.abs(y) > 1.1) { if (!this._lookSide) this._lookSide = Math.sign(y); if (Math.abs(y) > 2.2) y = this._lookSide * 1.1; } else this._lookSide = 0;
+        base.headZ += clamp(y, -1.1, 1.1); base.headX += clamp(-pitch * .8, -.5, .5);
       }
     }
     // gesture overrides
@@ -494,7 +497,30 @@ class Puppet {
     const w = ep.x * side - sp.x * side;
     return Math.max(0, out - w) ** 2 + (max != null ? Math.max(0, w - max) ** 2 : 0);
   }
-  reachIK() { this.reachSolve('reach', false); this.reachSolve('reach2', !!(this.reach && this.reach.on)); }
+  // JOINT LIMITS: how a real shoulder and wrist move. Each one past its comfortable range costs the solver more the further it
+  // goes, and so does an elbow or hand swung round behind the back, so a reach always finds a natural pose: the arm comes
+  // forward and round to things, never twisted the wrong way or up over the head from behind.
+  // a = [torso lean, shoulder x (swing forward/back), shoulder y (swing out to the side/across), shoulder z (twist along the arm), elbow, wrist]
+  jointLimits(A, a, side) {
+    const over = (v, lo, hi) => v < lo ? lo - v : v > hi ? v - hi : 0;
+    let c = 0;
+    c += over(a[1], -2.8, .6) ** 2;                     // the arm swings forward and up (nearly straight overhead), only a little back
+    c += over(-side * a[2], -.7, 1.5) ** 2;             // it lifts out to the side, and crosses only so far over the front
+    c += over(a[3], -1.6, 1.6) ** 2;                    // the upper arm twists only so far
+    c += over(a[5], -1.1, 1.1) ** 2;                    // the wrist bends up or down, never folded right back
+    // nothing behind the back: the elbow and the hand stay in front of (or level with) the shoulder, front to back
+    const inv = _bodyInv.copy(this.torso.matrixWorld).invert(), sp = _bodyA.setFromMatrixPosition(A.sh.matrixWorld).applyMatrix4(inv);
+    const ep = _bodyB.setFromMatrixPosition(A.el.matrixWorld).applyMatrix4(inv), wp = _bodyC.setFromMatrixPosition(A.wr.matrixWorld).applyMatrix4(inv);
+    c += Math.max(0, (ep.y - sp.y) - .05) ** 2 * 8 + Math.max(0, (wp.y - sp.y) - .02) ** 2 * 8;   // (forward is -y, so behind is +y)
+    return c * .05;
+  }
+  reachIK() {
+    this.reachSolve('reach', false); this.reachSolve('reach2', !!(this.reach && this.reach.on));
+    // the bend shared down the body: when he leans in from the waist, his neck tips back by part of it, so his head stays
+    // up and back over his feet (his face never goes into the box he's reaching into) and still looks at what he's doing
+    const K = Math.max(this.reachK || 0, this.reach2K || 0), lean = Math.max(0, this.torso.rotation.x - (this.cur.torsoX || 0));
+    this.neck.rotation.x = K > .01 ? -lean * .5 * K : 0;
+  }
   reachSolve(key, lockTorso) {
     const R = this[key], now = performance.now(), dt = Math.min(.1, (now - (this[key + 'T'] || now)) / 1000); this[key + 'T'] = now;
     this[key + 'K'] = (this[key + 'K'] || 0) + (((R && R.on) ? 1 : 0) - (this[key + 'K'] || 0)) * (1 - Math.exp(-dt * 7));
@@ -515,7 +541,7 @@ class Puppet {
       if ((!lockTorso && (a[0] < 0 || a[0] > Math.max(.75, R.lean || 0))) || a[4] > .05 || a[4] < -2.4) return 1e9;   // (a deep bow only when asked for: into the trunk)
       apply(a); p.copy(tip).applyMatrix4(A.wr.matrixWorld); o.setFromMatrixPosition(A.wr.matrixWorld);
       d.copy(p).sub(o).normalize();
-      return p.distanceToSquared(R.target) + (R.wantW || .0006) * (1 - d.dot(want)) + .00008 * a[0] * a[0] + 40 * this.bodyHit(A) + (R.elbowW ?? 0) * this.elbowIn(A, R.side, R.elbowOut || 0, R.elbowMax);
+      return p.distanceToSquared(R.target) + (R.wantW || .0006) * (1 - d.dot(want)) + .00008 * a[0] * a[0] + 40 * this.bodyHit(A) + (R.elbowW ?? 0) * this.elbowIn(A, R.side, R.elbowOut || 0, R.elbowMax) + this.jointLimits(A, a, R.side);
     };
     const descend = (a, big) => { let e0 = err(a); for (let step = big ? .25 : .05; step > .003; step *= .5) for (let it = 0; it < 2; it++) for (let i = 1; i < 6; i++) for (const sg of [1, -1]) { a[i] += sg * step; const e = err(a); if (e < e0) e0 = e; else a[i] -= sg * step; } return e0; };
     let best = ang, e0 = descend(ang, !this[key + 'Ang']);

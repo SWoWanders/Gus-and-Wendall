@@ -360,6 +360,48 @@ async function tweenTo(o, B, ms, via, place) {
   const A = poseOf(o);
   return new Promise(res => { REC.tweens = REC.tweens.filter(t => t.o !== o); REC.tweens.push({ o, A, B, via, place, t: 0, dur: Math.max(.05, ms / 1000), res }); });
 }
+// SET DOWN PROPERLY: when something is put down, measure the surface right under it and sit it exactly on top, so it
+// never sinks into a cushion or a counter, or hangs a little above the shelf, because a height was typed in a touch wrong.
+// It looks straight down at four points under the thing (not its middle, so a record's spindle doesn't count), keeps the
+// height most of them agree on, and only nudges by a few centimetres: anything put somewhere on purpose stays put.
+// (userData.noSettle: leave this one exactly where the scene puts it)
+const SETTLE = { ray: new THREE.Raycaster(), solids: null, log: [] };
+function settleSolids() {
+  if (SETTLE.solids) return SETTLE.solids;
+  const out = [];
+  for (const k of ['arch', 'living', 'kitchen', 'bedroom', 'bath', 'props']) if (COLL[k]) COLL[k].traverse(o => { if (o.isMesh && !(o.material && o.material.transparent)) out.push(o); });
+  return SETTLE.solids = out;
+}
+function settleOnSurface(o) {
+  if (!o || o.userData.noSettle || !o.visible) return;
+  for (let q = o.parent; q; q = q.parent) if (q === WEN.root || q === GUS.root) return;    // (still in someone's hand)
+  root.updateMatrixWorld(true); o.updateMatrixWorld(true);
+  const wb = new THREE.Box3().setFromObject(o); if (wb.isEmpty()) return;
+  // its box in the house's own frame (z up): the room's turn is a quarter turn, so the corners give the box exactly
+  const lb = new THREE.Box3(); for (let i = 0; i < 8; i++) lb.expandByPoint(root.worldToLocal(V(i & 1 ? wb.max.x : wb.min.x, i & 2 ? wb.max.y : wb.min.y, i & 4 ? wb.max.z : wb.min.z)));
+  const sx = (lb.max.x - lb.min.x) * .3, sy = (lb.max.y - lb.min.y) * .3, cx = (lb.min.x + lb.max.x) / 2, cy = (lb.min.y + lb.max.y) / 2, bot = lb.min.z;
+  if (bot < .02) return;                                                                  // on the floor already
+  const mine = new Set(); o.traverse(m => mine.add(m));
+  const down = V(0, 0, -1).transformDirection(root.matrixWorld), hits = [];
+  // (not the tree: an ornament hung in the branches is meant to hang there, and a branch is no shelf)
+  const tree = new Set(typeof TREE !== 'undefined' ? [TREE.poleA, TREE.poleB, TREE.spike, ...(TREE.branches || [])].filter(Boolean) : []);
+  const inTree = m => { for (let q = m; q; q = q.parent) if (tree.has(q)) return true; return false; };
+  for (let q = o; q; q = q.parent) if (tree.has(q)) return;
+  const solids = settleSolids().filter(m => !mine.has(m) && m.visible && !inTree(m));
+  for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    SETTLE.ray.set(root.localToWorld(V(cx + dx * sx, cy + dy * sy, bot + .09)), down); SETTLE.ray.far = .2 * (root.scale.z || 1);
+    const h = SETTLE.ray.intersectObjects(solids, false).find(h => { let v = h.object; while (v) { if (!v.visible) return false; v = v.parent; } return true; });
+    if (h) hits.push(root.worldToLocal(h.point.clone()).z);
+  }
+  if (hits.length < 2) return;
+  hits.sort((a, b) => a - b); const top = hits[Math.floor(hits.length / 2)];            // (the median: one odd point doesn't decide)
+  const d = top - bot;
+  if (d < .003 && d > -.006) return;                                                     // sitting fine already
+  if (d > .08 || d < -.04) return;                                                       // too far off to be a slip: meant to be there
+  const w0 = o.getWorldPosition(V()), w1 = root.localToWorld(root.worldToLocal(w0.clone()).add(V(0, 0, d)));
+  o.position.add(o.parent.worldToLocal(w1.clone()).sub(o.parent.worldToLocal(w0.clone()))); o.updateMatrixWorld(true);
+  SETTLE.log.push({ what: o.name || '?', cm: +(d * 100).toFixed(1) }); if (SETTLE.log.length > 60) SETTLE.log.shift();
+}
 function holdOn(p, side, o, local, opt = {}) {
   const key = side === 1 ? 'reach' : 'reach2';
   REC.hands = REC.hands.filter(h => !(h.p === p && h.side === side));
@@ -397,7 +439,7 @@ function recPre(dt) {
     T.t += dt; const k = Math.min(1, T.t / T.dur), e = easeIO(k);
     if (T.via) { const m = T.via, u = 1 - e; T.o.position.set(0, 0, 0).addScaledVector(T.A.p, u * u).addScaledVector(m.p, 2 * u * e).addScaledVector(T.B.p, e * e); T.o.quaternion.copy(e < .5 ? T.A.q.clone().slerp(m.q, e * 2) : m.q.clone().slerp(T.B.q, e * 2 - 1)); }
     else { T.o.position.lerpVectors(T.A.p, T.B.p, e); T.o.quaternion.slerpQuaternions(T.A.q, T.B.q, e); }
-    if (k >= 1) { T.done = true; T.o.userData.lifted = !T.place; T.res(); }
+    if (k >= 1) { T.done = true; T.o.userData.lifted = !T.place; if (T.place) try { settleOnSurface(T.o); } catch (e) {} T.res(); }
   }
   REC.tweens = REC.tweens.filter(t => !t.done);
   recPost();

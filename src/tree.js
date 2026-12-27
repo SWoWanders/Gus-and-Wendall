@@ -403,11 +403,11 @@ function xmasAlbumSync() { const al = REC.byKey && REC.byKey.j7; if (!al) return
 // carried things: a pose kept in front of a puppet as he walks (hands follow it, as with everything else)
 function treeTick(dt) {
   if (!TREE.follow.length) return;
-  for (const F of TREE.follow) {
+  for (const F of TREE.follow) try {
     const p = F.p, h = p.heading, fw = V(Math.sin(h), -Math.cos(h), 0), left = V(Math.cos(h), Math.sin(h), 0), c = p.root.position;
     F.o.position.set(c.x, c.y, 0).addScaledVector(fw, F.fwd).addScaledVector(left, F.left || 0); F.o.position.z = F.z + (F.rel ? c.z : 0);
     F.o.quaternion.copy(trQ(0, 0, h + (F.yaw || 0))).multiply(F.q || new THREE.Quaternion());
-  }
+  } catch (e) { if (!F.err) { F.err = e.message; diag('Carry failed (' + (F.o && F.o.name) + '): ' + e.message); } }    // (one bad one doesn't stop the rest)
 }
 function carry(o, p, fwd, z, opt = {}) { TREE.follow = TREE.follow.filter(F => F.o !== o); TREE.follow.push({ o, p, fwd, z, left: opt.left || 0, yaw: opt.yaw || 0, q: opt.q || null, rel: opt.rel }); }
 function uncarry(o) { TREE.follow = TREE.follow.filter(F => F.o !== o); }
@@ -1337,6 +1337,7 @@ async function treePreview(kind) {
       if (kind === 'morning') { const al = REC.byKey.j7; recResetInstant(); al.jacket.visible = false; treeStanding(); xmDressTree(); giftShow(true); await xmasMorningSkit(); }
       if (kind === 'gift') { const al = REC.byKey.j7; recResetInstant(); al.jacket.visible = false; treeStanding(); giftShow(true); await xmasGiftSkit(); stopMusic(); }
     } catch (e) { diag('Preview recovered from: ' + (e && e.message)); }
+    TREE.previewRuns = (TREE.previewRuns || 0) + 1;      // (for testing: how many times the preview has played through)
     putterCleanup(); await sleep(4000);
   }
 }

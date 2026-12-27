@@ -2621,7 +2621,10 @@ class Puppet {
         const hw = this.headWorld(), loc = this.root.worldToLocal(root.localToWorld(tgt.clone()));
         const hl = this.root.worldToLocal(root.localToWorld(hw.clone()));
         const d = loc.sub(hl), yaw = Math.atan2(d.x, -d.y), pitch = Math.atan2(d.z, Math.hypot(d.x, d.y));
-        base.headZ += clamp(yaw, -1.1, 1.1); base.headX += clamp(-pitch * .8, -.5, .5);
+        // something right behind him: the head stays turned to the side it was already turned to (never whips across through
+        // the back of his neck as the thing passes straight behind)
+        let y = yaw; if (Math.abs(y) > 1.1) { if (!this._lookSide) this._lookSide = Math.sign(y); if (Math.abs(y) > 2.2) y = this._lookSide * 1.1; } else this._lookSide = 0;
+        base.headZ += clamp(y, -1.1, 1.1); base.headX += clamp(-pitch * .8, -.5, .5);
       }
     }
     // gesture overrides
@@ -2752,7 +2755,30 @@ class Puppet {
     const w = ep.x * side - sp.x * side;
     return Math.max(0, out - w) ** 2 + (max != null ? Math.max(0, w - max) ** 2 : 0);
   }
-  reachIK() { this.reachSolve('reach', false); this.reachSolve('reach2', !!(this.reach && this.reach.on)); }
+  // JOINT LIMITS: how a real shoulder and wrist move. Each one past its comfortable range costs the solver more the further it
+  // goes, and so does an elbow or hand swung round behind the back, so a reach always finds a natural pose: the arm comes
+  // forward and round to things, never twisted the wrong way or up over the head from behind.
+  // a = [torso lean, shoulder x (swing forward/back), shoulder y (swing out to the side/across), shoulder z (twist along the arm), elbow, wrist]
+  jointLimits(A, a, side) {
+    const over = (v, lo, hi) => v < lo ? lo - v : v > hi ? v - hi : 0;
+    let c = 0;
+    c += over(a[1], -2.8, .6) ** 2;                     // the arm swings forward and up (nearly straight overhead), only a little back
+    c += over(-side * a[2], -.7, 1.5) ** 2;             // it lifts out to the side, and crosses only so far over the front
+    c += over(a[3], -1.6, 1.6) ** 2;                    // the upper arm twists only so far
+    c += over(a[5], -1.1, 1.1) ** 2;                    // the wrist bends up or down, never folded right back
+    // nothing behind the back: the elbow and the hand stay in front of (or level with) the shoulder, front to back
+    const inv = _bodyInv.copy(this.torso.matrixWorld).invert(), sp = _bodyA.setFromMatrixPosition(A.sh.matrixWorld).applyMatrix4(inv);
+    const ep = _bodyB.setFromMatrixPosition(A.el.matrixWorld).applyMatrix4(inv), wp = _bodyC.setFromMatrixPosition(A.wr.matrixWorld).applyMatrix4(inv);
+    c += Math.max(0, (ep.y - sp.y) - .05) ** 2 * 8 + Math.max(0, (wp.y - sp.y) - .02) ** 2 * 8;   // (forward is -y, so behind is +y)
+    return c * .05;
+  }
+  reachIK() {
+    this.reachSolve('reach', false); this.reachSolve('reach2', !!(this.reach && this.reach.on));
+    // the bend shared down the body: when he leans in from the waist, his neck tips back by part of it, so his head stays
+    // up and back over his feet (his face never goes into the box he's reaching into) and still looks at what he's doing
+    const K = Math.max(this.reachK || 0, this.reach2K || 0), lean = Math.max(0, this.torso.rotation.x - (this.cur.torsoX || 0));
+    this.neck.rotation.x = K > .01 ? -lean * .5 * K : 0;
+  }
   reachSolve(key, lockTorso) {
     const R = this[key], now = performance.now(), dt = Math.min(.1, (now - (this[key + 'T'] || now)) / 1000); this[key + 'T'] = now;
     this[key + 'K'] = (this[key + 'K'] || 0) + (((R && R.on) ? 1 : 0) - (this[key + 'K'] || 0)) * (1 - Math.exp(-dt * 7));
@@ -2773,7 +2799,7 @@ class Puppet {
       if ((!lockTorso && (a[0] < 0 || a[0] > Math.max(.75, R.lean || 0))) || a[4] > .05 || a[4] < -2.4) return 1e9;   // (a deep bow only when asked for: into the trunk)
       apply(a); p.copy(tip).applyMatrix4(A.wr.matrixWorld); o.setFromMatrixPosition(A.wr.matrixWorld);
       d.copy(p).sub(o).normalize();
-      return p.distanceToSquared(R.target) + (R.wantW || .0006) * (1 - d.dot(want)) + .00008 * a[0] * a[0] + 40 * this.bodyHit(A) + (R.elbowW ?? 0) * this.elbowIn(A, R.side, R.elbowOut || 0, R.elbowMax);
+      return p.distanceToSquared(R.target) + (R.wantW || .0006) * (1 - d.dot(want)) + .00008 * a[0] * a[0] + 40 * this.bodyHit(A) + (R.elbowW ?? 0) * this.elbowIn(A, R.side, R.elbowOut || 0, R.elbowMax) + this.jointLimits(A, a, R.side);
     };
     const descend = (a, big) => { let e0 = err(a); for (let step = big ? .25 : .05; step > .003; step *= .5) for (let it = 0; it < 2; it++) for (let i = 1; i < 6; i++) for (const sg of [1, -1]) { a[i] += sg * step; const e = err(a); if (e < e0) e0 = e; else a[i] -= sg * step; } return e0; };
     let best = ang, e0 = descend(ang, !this[key + 'Ang']);
@@ -8972,6 +8998,48 @@ async function tweenTo(o, B, ms, via, place) {
   const A = poseOf(o);
   return new Promise(res => { REC.tweens = REC.tweens.filter(t => t.o !== o); REC.tweens.push({ o, A, B, via, place, t: 0, dur: Math.max(.05, ms / 1000), res }); });
 }
+// SET DOWN PROPERLY: when something is put down, measure the surface right under it and sit it exactly on top, so it
+// never sinks into a cushion or a counter, or hangs a little above the shelf, because a height was typed in a touch wrong.
+// It looks straight down at four points under the thing (not its middle, so a record's spindle doesn't count), keeps the
+// height most of them agree on, and only nudges by a few centimetres: anything put somewhere on purpose stays put.
+// (userData.noSettle: leave this one exactly where the scene puts it)
+const SETTLE = { ray: new THREE.Raycaster(), solids: null, log: [] };
+function settleSolids() {
+  if (SETTLE.solids) return SETTLE.solids;
+  const out = [];
+  for (const k of ['arch', 'living', 'kitchen', 'bedroom', 'bath', 'props']) if (COLL[k]) COLL[k].traverse(o => { if (o.isMesh && !(o.material && o.material.transparent)) out.push(o); });
+  return SETTLE.solids = out;
+}
+function settleOnSurface(o) {
+  if (!o || o.userData.noSettle || !o.visible) return;
+  for (let q = o.parent; q; q = q.parent) if (q === WEN.root || q === GUS.root) return;    // (still in someone's hand)
+  root.updateMatrixWorld(true); o.updateMatrixWorld(true);
+  const wb = new THREE.Box3().setFromObject(o); if (wb.isEmpty()) return;
+  // its box in the house's own frame (z up): the room's turn is a quarter turn, so the corners give the box exactly
+  const lb = new THREE.Box3(); for (let i = 0; i < 8; i++) lb.expandByPoint(root.worldToLocal(V(i & 1 ? wb.max.x : wb.min.x, i & 2 ? wb.max.y : wb.min.y, i & 4 ? wb.max.z : wb.min.z)));
+  const sx = (lb.max.x - lb.min.x) * .3, sy = (lb.max.y - lb.min.y) * .3, cx = (lb.min.x + lb.max.x) / 2, cy = (lb.min.y + lb.max.y) / 2, bot = lb.min.z;
+  if (bot < .02) return;                                                                  // on the floor already
+  const mine = new Set(); o.traverse(m => mine.add(m));
+  const down = V(0, 0, -1).transformDirection(root.matrixWorld), hits = [];
+  // (not the tree: an ornament hung in the branches is meant to hang there, and a branch is no shelf)
+  const tree = new Set(typeof TREE !== 'undefined' ? [TREE.poleA, TREE.poleB, TREE.spike, ...(TREE.branches || [])].filter(Boolean) : []);
+  const inTree = m => { for (let q = m; q; q = q.parent) if (tree.has(q)) return true; return false; };
+  for (let q = o; q; q = q.parent) if (tree.has(q)) return;
+  const solids = settleSolids().filter(m => !mine.has(m) && m.visible && !inTree(m));
+  for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    SETTLE.ray.set(root.localToWorld(V(cx + dx * sx, cy + dy * sy, bot + .09)), down); SETTLE.ray.far = .2 * (root.scale.z || 1);
+    const h = SETTLE.ray.intersectObjects(solids, false).find(h => { let v = h.object; while (v) { if (!v.visible) return false; v = v.parent; } return true; });
+    if (h) hits.push(root.worldToLocal(h.point.clone()).z);
+  }
+  if (hits.length < 2) return;
+  hits.sort((a, b) => a - b); const top = hits[Math.floor(hits.length / 2)];            // (the median: one odd point doesn't decide)
+  const d = top - bot;
+  if (d < .003 && d > -.006) return;                                                     // sitting fine already
+  if (d > .08 || d < -.04) return;                                                       // too far off to be a slip: meant to be there
+  const w0 = o.getWorldPosition(V()), w1 = root.localToWorld(root.worldToLocal(w0.clone()).add(V(0, 0, d)));
+  o.position.add(o.parent.worldToLocal(w1.clone()).sub(o.parent.worldToLocal(w0.clone()))); o.updateMatrixWorld(true);
+  SETTLE.log.push({ what: o.name || '?', cm: +(d * 100).toFixed(1) }); if (SETTLE.log.length > 60) SETTLE.log.shift();
+}
 function holdOn(p, side, o, local, opt = {}) {
   const key = side === 1 ? 'reach' : 'reach2';
   REC.hands = REC.hands.filter(h => !(h.p === p && h.side === side));
@@ -9009,7 +9077,7 @@ function recPre(dt) {
     T.t += dt; const k = Math.min(1, T.t / T.dur), e = easeIO(k);
     if (T.via) { const m = T.via, u = 1 - e; T.o.position.set(0, 0, 0).addScaledVector(T.A.p, u * u).addScaledVector(m.p, 2 * u * e).addScaledVector(T.B.p, e * e); T.o.quaternion.copy(e < .5 ? T.A.q.clone().slerp(m.q, e * 2) : m.q.clone().slerp(T.B.q, e * 2 - 1)); }
     else { T.o.position.lerpVectors(T.A.p, T.B.p, e); T.o.quaternion.slerpQuaternions(T.A.q, T.B.q, e); }
-    if (k >= 1) { T.done = true; T.o.userData.lifted = !T.place; T.res(); }
+    if (k >= 1) { T.done = true; T.o.userData.lifted = !T.place; if (T.place) try { settleOnSurface(T.o); } catch (e) {} T.res(); }
   }
   REC.tweens = REC.tweens.filter(t => !t.done);
   recPost();
@@ -10541,11 +10609,11 @@ function xmasAlbumSync() { const al = REC.byKey && REC.byKey.j7; if (!al) return
 // carried things: a pose kept in front of a puppet as he walks (hands follow it, as with everything else)
 function treeTick(dt) {
   if (!TREE.follow.length) return;
-  for (const F of TREE.follow) {
+  for (const F of TREE.follow) try {
     const p = F.p, h = p.heading, fw = V(Math.sin(h), -Math.cos(h), 0), left = V(Math.cos(h), Math.sin(h), 0), c = p.root.position;
     F.o.position.set(c.x, c.y, 0).addScaledVector(fw, F.fwd).addScaledVector(left, F.left || 0); F.o.position.z = F.z + (F.rel ? c.z : 0);
     F.o.quaternion.copy(trQ(0, 0, h + (F.yaw || 0))).multiply(F.q || new THREE.Quaternion());
-  }
+  } catch (e) { if (!F.err) { F.err = e.message; diag('Carry failed (' + (F.o && F.o.name) + '): ' + e.message); } }    // (one bad one doesn't stop the rest)
 }
 function carry(o, p, fwd, z, opt = {}) { TREE.follow = TREE.follow.filter(F => F.o !== o); TREE.follow.push({ o, p, fwd, z, left: opt.left || 0, yaw: opt.yaw || 0, q: opt.q || null, rel: opt.rel }); }
 function uncarry(o) { TREE.follow = TREE.follow.filter(F => F.o !== o); }
@@ -11475,6 +11543,7 @@ async function treePreview(kind) {
       if (kind === 'morning') { const al = REC.byKey.j7; recResetInstant(); al.jacket.visible = false; treeStanding(); xmDressTree(); giftShow(true); await xmasMorningSkit(); }
       if (kind === 'gift') { const al = REC.byKey.j7; recResetInstant(); al.jacket.visible = false; treeStanding(); giftShow(true); await xmasGiftSkit(); stopMusic(); }
     } catch (e) { diag('Preview recovered from: ' + (e && e.message)); }
+    TREE.previewRuns = (TREE.previewRuns || 0) + 1;      // (for testing: how many times the preview has played through)
     putterCleanup(); await sleep(4000);
   }
 }
@@ -11837,7 +11906,8 @@ async function dWalk(p, pts) {
 }
 async function dFace(p, x, y) { p.faceToward(x, y); const t0 = performance.now(); while (performance.now() - t0 < 900 && Math.abs(Math.atan2(Math.sin(p.heading - p.headingTarget), Math.cos(p.heading - p.headingTarget))) > .06) await sleep(50); }
 async function dToCloset(p, spot) { if (p.posture !== 'stand') p.stand(); await goTo(p, 'bBedDoor'); await goTo(p, 'closetIn'); await dWalk(p, [[7.75, 4.4], spot]); }
-async function dFromCloset(p) { await dWalk(p, [[7.75, 4.4]]); await goTo(p, 'closetIn'); await goTo(p, 'bBedDoor'); await goTo(p, 'lBedDoor'); }
+// (from wherever he is: still in the closet, straight down it to the doorway; already out of it, never back in)
+async function dFromCloset(p) { const c = p.pos(); if (c.y > 3.7) await dWalk(p, [[clamp(c.x, 7.5, 8.0), 3.5]]); await goTo(p, 'bBedDoor'); await goTo(p, 'lBedDoor'); }
 // pick a box up off the floor with both hands (crouching), and carry it in front
 async function dLiftBox(p, box, halfW, h, carryZ, fwd = .3) {
   const c = dAt(box); await dFace(p, c.x, c.y); dLook(p, box);
@@ -11996,11 +12066,12 @@ async function decorateSkit() { dNearOff();
     ['Wendell', 'For its ornaments. The boxes are in the closet.', 'nod'], ['Gus', "I'll get the lights. You get the breakable ones.", 'proud'], ['Wendell', 'A sensible plan.', 'happy']]); dChat(false);
   dCam('closet');
   { const T = REF.trunk;
-    await Promise.all([dToCloset(W, [T.x - .05, T.y - .58]), (async () => { await sleep(1200); await dToCloset(G, [T.x + .32, T.y - .98]); })()]);
+    await Promise.all([dToCloset(W, [T.x - .05, T.y - .58]), (async () => { await sleep(1200); await dToCloset(G, [T.x + .4, T.y - .98]); })()]);
     // Wendell opens the trunk and lifts the ornament box up out of it, then steps back out of Gus's way
     await trunkOpen(W); await dS('Wendell', 'Everything we need is in the trunk.', 'nod');
     await dTrunkLift(W, DEC.ornBox, [[1, [-DEC_ORN_BOX[0] / 2, 0, DEC_ORN_BOX[2] * .6]], [-1, [DEC_ORN_BOX[0] / 2, 0, DEC_ORN_BOX[2] * .6]]], null, { fwd: .37, z: .72 });
-    await dWalk(W, [[7.75, 4.4], [7.75, 3.45], [7.38, 3.28]]); await dFace(W, 7.0, 2.6);   // out of the closet, to wait in the bedroom (clear of the walls with the box)
+    await dWalk(W, [[7.55, 4.4], [7.6, 3.45], [7.38, 3.28]]);   // (down the far side of the closet from Gus, so the box passes clear of him)
+    await dFace(W, 7.0, 2.6);   // out of the closet, to wait in the bedroom (clear of the walls with the box)
     // Gus lifts out the light box, puts it down on the floor so he can shut the lid, and picks it up again
     await dWalk(G, [[T.x + .05, T.y - .58]]);
     await dTrunkLift(G, DEC.lightBox, [[1, [-.12, 0, .055]], [-1, [.12, 0, .055]]], null, { fwd: .35, z: .5 });
@@ -12010,7 +12081,8 @@ async function decorateSkit() { dNearOff();
     await dLiftBox(G, DEC.lightBox, .12, .09, .5, .35); }
   dCam('peninsula');
   await Promise.all([(async () => { await dFromCloset(W); await dWalk(W, [DEC_PEN.ornStand]); await dFace(W, DEC_PEN.orn[0], 5); await dSetBox(W, DEC.ornBox, DEC_PEN.orn); })(),
-    (async () => { await sleep(1500); await dFromCloset(G); await dWalk(G, [DEC_PEN.lightStand]); await dFace(G, DEC_PEN.lights[0], 5); await dSetBox(G, DEC.lightBox, DEC_PEN.lights); })()]);
+    (async () => { await sleep(1500); { const t0 = performance.now(); while (performance.now() - t0 < 9000 && W.pos().distanceTo(G.pos()) < 1.4) await sleep(100); } await dFromCloset(G);   // (once Wendell is well ahead)
+      await dWalk(G, [DEC_PEN.lightStand]); await dFace(G, DEC_PEN.lights[0], 5); await dSetBox(G, DEC.lightBox, DEC_PEN.lights); })()]);
   // the lid off the ornament box (set down on the counter behind it, clear of the box)
   dCam('penClose');
   { const lid = DEC.ornBox.userData.lid, c = dAt(DEC.ornBox); dLook(W, lid); holdOn(W, 1, lid, [-.2, 0, .03], { lean: .3 }); holdOn(W, -1, lid, [.2, 0, .03], { lean: .3 }); await handsReady(lid); dIn(lid); SFX.creak && SFX.creak();
@@ -12050,7 +12122,8 @@ async function decorateSkit() { dNearOff();
   await tweenTo(DEC.coil, trP(dAt(DEC.coil).add(V(0, 0, .22)), trQ(0, 0, G.heading)), trMs(650)); await dCarryTo(DEC.coil, G, .4, .66, { q: trQ(-1.2, 0, 0, 'XYZ') }, 500);
   await dL([['Gus', 'Bubble lights! Like the ones Grandpa had!', 'excited'], ['Wendell', 'The new kind. They light up with tiny bulbs that hardly get warm, so they are safe near the needles.', 'nod']]);
   // the test: Wendell takes the plug end to the outlet by the tree, and plugs it in while Gus holds the coil
-  await Promise.all([dWalk(G, [[3.5, 3.42]]).then(() => dFace(G, 4.2, 3.5)), dWalk(W, [[3.95, 3.05]])]);
+  // Wendell goes on ahead, then Gus follows with the coil (walking side by side, the coil swung into Wendell)
+  await dWalk(W, [[3.95, 3.05]]); await dWalk(G, [[3.5, 3.42]]); await dFace(G, 4.2, 3.5);
   dCam('outlet');
   { const plug = DEC.plug; plug.visible = true; plug.position.copy(dAt(DEC.coil).add(V(.05, 0, -.02))); plug.quaternion.identity(); DEC.cord = null;
     holdOn(W, 1, plug, [0, 0, -.005], { lean: .4 }); await handsReady(plug); await dFace(W, DEC_OUTLET[0], DEC_OUTLET[1]);
@@ -12064,13 +12137,14 @@ async function decorateSkit() { dNearOff();
     await dS('Gus', 'Let me try. Hold this a second?', 'silly');
     // Wendell takes the coil, Gus wiggles the dark bulb
     uncarry(DEC.coil); letGoAll(G); holdOn(W, 1, DEC.coil, [-.075, 0, 0], { lean: .3 }); holdOn(W, -1, DEC.coil, [.075, 0, 0], { lean: .3 }); await handsReady(DEC.coil); await dCarryTo(DEC.coil, W, .34, .88, { q: trQ(-1.2, 0, 0, 'XYZ') }, 400);
-    const bulb = DEC.coilBulbs[3]; await dWalk(G, [[W.pos().x + Math.sin(W.heading) * .62, W.pos().y - Math.cos(W.heading) * .62]]); await dFace(G, dAt(bulb).x, dAt(bulb).y); dLook(G, bulb);
+    const bulb = DEC.coilBulbs[3]; await dWalk(G, [[W.pos().x + Math.sin(W.heading) * .72, W.pos().y - Math.cos(W.heading) * .72]]); await dFace(G, dAt(bulb).x, dAt(bulb).y); dLook(G, bulb);
     await touchOn(G, 1, dAt(bulb), { ms: trMs(600), grip: .8, lean: .2 });
     for (let j = 0; j < 4; j++) { bulb.rotation.x = (j % 2 ? -1 : 1) * .25; await sleep(trMs(150)); } bulb.rotation.x = 0; bulb.userData.dead = false; touchOff(G, 1);
     dChat(); await dL([['Gus', 'Ta-da! It was just a little loose.', 'proud'], ['Wendell', 'Detective Gus solves another case.', 'happy']]); dChat(false);
-    // unplug, and the coil back to Gus
-    await dWalk(W, [[4.12, 3.52]]); await dFace(W, DEC_OUTLET[0], DEC_OUTLET[1]); dLook(W, plug); uncarry(DEC.coil); letGoAll(W);
+    // the coil back to Gus first (handed over where they stand, so Wendell isn't swinging it about as he walks), then unplug
+    await dFace(G, W.pos().x, W.pos().y); uncarry(DEC.coil); letGoAll(W);
     holdOn(G, 1, DEC.coil, [-.075, 0, 0], { lean: .3 }); holdOn(G, -1, DEC.coil, [.075, 0, 0], { lean: .3 }); await handsReady(DEC.coil); await dCarryTo(DEC.coil, G, .4, .66, { q: trQ(-1.2, 0, 0, 'XYZ') }, 400);
+    await dWalk(W, [[4.12, 3.52]]); await dFace(W, DEC_OUTLET[0], DEC_OUTLET[1]); dLook(W, plug);
     holdOn(W, 1, plug, [0, 0, -.005], { lean: .4 }); await handsReady(plug); SFX.click && SFX.click(); DEC.coilOn = false;
     await tweenTo(plug, trP(dWallPlug().add(V(-.07, 0, 0)), trQ(0, Math.PI / 2, 0, 'XYZ')), trMs(400)); await dCarryTo(plug, W, .22, .75, {}, 400); clearInterval(DEC.cordTick); DEC.cordTick = setInterval(() => { DEC.cord = decCord(DEC.cord, dAt(DEC.coil), dAt(plug), false); }, 120);
     clearInterval(cordTick);
@@ -12078,7 +12152,9 @@ async function decorateSkit() { dNearOff();
   // winding it on: the plug end starts at the bottom; Wendell walks it round the front, turning the tree as he goes,
   // while Gus feeds the string off the coil
   dCam('tree');
-  await Promise.all([dWalk(W, [TRK.wen()]).then(() => faceS(W)), dWalk(G, [[3.3, 3.25]]).then(() => faceS(G))]);
+  // Gus goes to his place first and turns the coil away from the tree, so Wendell can come round past him to his
+  await dWalk(G, [[3.3, 3.25]]); await dFace(G, 2.9, 3.0);
+  await dWalk(W, [[3.74, 3.56], TRK.wen()]); faceS(W); faceS(G); await sleep(trMs(300));
   await dS('Wendell', 'Now round and round, from the bottom up. You feed it to me, nice and slow.', 'nod');
   { const plug = DEC.plug; uncarry(plug); plug.visible = false; letGo(W, 1); clearInterval(DEC.cordTick); if (DEC.cord) { DEC.cord.parent.remove(DEC.cord); DEC.cord = null; }
     const steps = 14;
@@ -20996,6 +21072,9 @@ function frame() {
   if (REF.sky) { const sk = REF.sky; sk.k += (sk.target - sk.k) * (1 - Math.exp(-dt * 1.2)); sk.mat.opacity = sk.k * (.85 + Math.sin(t * .4) * .08); for (const m of sk.meshes) m.visible = sk.k > .01; SKY.update(dt, t, sk.k); }
   if (GUS.snoreT && performance.now() - GUS.snoreT < 1400) GUS.punch = Math.sin((performance.now() - GUS.snoreT) / 1400 * Math.PI) * .9;
   if (FANT.on || REC.busy || WEN.walking || GUS.walking || TALK.active || WEN.ukePlay || GUS.ukePlay || (WEN.reach && WEN.reach.on) || (GUS.reach && GUS.reach.on) || PEN.key || (MUSIC.playing && MUSIC.playing.kind === 'binder') || SHOW.mode !== 'day' || document.hidden) SHOW.lastAct = performance.now();
+  // last frame's eases (things nudged to the fingers or out of a body) are undone FIRST, so that carried things are then put
+  // where they're carried: undone after, a carried box was put back where it was nudged to, and crept into whoever held it
+  recSnapUndo();
   try { treeTick(dt); } catch {}
   try { decTick(dt); } catch {}
   try { xmTick(dt); } catch {}

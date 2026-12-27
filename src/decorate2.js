@@ -29,7 +29,8 @@ async function dWalk(p, pts) {
 }
 async function dFace(p, x, y) { p.faceToward(x, y); const t0 = performance.now(); while (performance.now() - t0 < 900 && Math.abs(Math.atan2(Math.sin(p.heading - p.headingTarget), Math.cos(p.heading - p.headingTarget))) > .06) await sleep(50); }
 async function dToCloset(p, spot) { if (p.posture !== 'stand') p.stand(); await goTo(p, 'bBedDoor'); await goTo(p, 'closetIn'); await dWalk(p, [[7.75, 4.4], spot]); }
-async function dFromCloset(p) { await dWalk(p, [[7.75, 4.4]]); await goTo(p, 'closetIn'); await goTo(p, 'bBedDoor'); await goTo(p, 'lBedDoor'); }
+// (from wherever he is: still in the closet, straight down it to the doorway; already out of it, never back in)
+async function dFromCloset(p) { const c = p.pos(); if (c.y > 3.7) await dWalk(p, [[clamp(c.x, 7.5, 8.0), 3.5]]); await goTo(p, 'bBedDoor'); await goTo(p, 'lBedDoor'); }
 // pick a box up off the floor with both hands (crouching), and carry it in front
 async function dLiftBox(p, box, halfW, h, carryZ, fwd = .3) {
   const c = dAt(box); await dFace(p, c.x, c.y); dLook(p, box);
@@ -188,11 +189,12 @@ async function decorateSkit() { dNearOff();
     ['Wendell', 'For its ornaments. The boxes are in the closet.', 'nod'], ['Gus', "I'll get the lights. You get the breakable ones.", 'proud'], ['Wendell', 'A sensible plan.', 'happy']]); dChat(false);
   dCam('closet');
   { const T = REF.trunk;
-    await Promise.all([dToCloset(W, [T.x - .05, T.y - .58]), (async () => { await sleep(1200); await dToCloset(G, [T.x + .32, T.y - .98]); })()]);
+    await Promise.all([dToCloset(W, [T.x - .05, T.y - .58]), (async () => { await sleep(1200); await dToCloset(G, [T.x + .4, T.y - .98]); })()]);
     // Wendell opens the trunk and lifts the ornament box up out of it, then steps back out of Gus's way
     await trunkOpen(W); await dS('Wendell', 'Everything we need is in the trunk.', 'nod');
     await dTrunkLift(W, DEC.ornBox, [[1, [-DEC_ORN_BOX[0] / 2, 0, DEC_ORN_BOX[2] * .6]], [-1, [DEC_ORN_BOX[0] / 2, 0, DEC_ORN_BOX[2] * .6]]], null, { fwd: .37, z: .72 });
-    await dWalk(W, [[7.75, 4.4], [7.75, 3.45], [7.38, 3.28]]); await dFace(W, 7.0, 2.6);   // out of the closet, to wait in the bedroom (clear of the walls with the box)
+    await dWalk(W, [[7.55, 4.4], [7.6, 3.45], [7.38, 3.28]]);   // (down the far side of the closet from Gus, so the box passes clear of him)
+    await dFace(W, 7.0, 2.6);   // out of the closet, to wait in the bedroom (clear of the walls with the box)
     // Gus lifts out the light box, puts it down on the floor so he can shut the lid, and picks it up again
     await dWalk(G, [[T.x + .05, T.y - .58]]);
     await dTrunkLift(G, DEC.lightBox, [[1, [-.12, 0, .055]], [-1, [.12, 0, .055]]], null, { fwd: .35, z: .5 });
@@ -202,7 +204,8 @@ async function decorateSkit() { dNearOff();
     await dLiftBox(G, DEC.lightBox, .12, .09, .5, .35); }
   dCam('peninsula');
   await Promise.all([(async () => { await dFromCloset(W); await dWalk(W, [DEC_PEN.ornStand]); await dFace(W, DEC_PEN.orn[0], 5); await dSetBox(W, DEC.ornBox, DEC_PEN.orn); })(),
-    (async () => { await sleep(1500); await dFromCloset(G); await dWalk(G, [DEC_PEN.lightStand]); await dFace(G, DEC_PEN.lights[0], 5); await dSetBox(G, DEC.lightBox, DEC_PEN.lights); })()]);
+    (async () => { await sleep(1500); { const t0 = performance.now(); while (performance.now() - t0 < 9000 && W.pos().distanceTo(G.pos()) < 1.4) await sleep(100); } await dFromCloset(G);   // (once Wendell is well ahead)
+      await dWalk(G, [DEC_PEN.lightStand]); await dFace(G, DEC_PEN.lights[0], 5); await dSetBox(G, DEC.lightBox, DEC_PEN.lights); })()]);
   // the lid off the ornament box (set down on the counter behind it, clear of the box)
   dCam('penClose');
   { const lid = DEC.ornBox.userData.lid, c = dAt(DEC.ornBox); dLook(W, lid); holdOn(W, 1, lid, [-.2, 0, .03], { lean: .3 }); holdOn(W, -1, lid, [.2, 0, .03], { lean: .3 }); await handsReady(lid); dIn(lid); SFX.creak && SFX.creak();
@@ -242,7 +245,8 @@ async function decorateSkit() { dNearOff();
   await tweenTo(DEC.coil, trP(dAt(DEC.coil).add(V(0, 0, .22)), trQ(0, 0, G.heading)), trMs(650)); await dCarryTo(DEC.coil, G, .4, .66, { q: trQ(-1.2, 0, 0, 'XYZ') }, 500);
   await dL([['Gus', 'Bubble lights! Like the ones Grandpa had!', 'excited'], ['Wendell', 'The new kind. They light up with tiny bulbs that hardly get warm, so they are safe near the needles.', 'nod']]);
   // the test: Wendell takes the plug end to the outlet by the tree, and plugs it in while Gus holds the coil
-  await Promise.all([dWalk(G, [[3.5, 3.42]]).then(() => dFace(G, 4.2, 3.5)), dWalk(W, [[3.95, 3.05]])]);
+  // Wendell goes on ahead, then Gus follows with the coil (walking side by side, the coil swung into Wendell)
+  await dWalk(W, [[3.95, 3.05]]); await dWalk(G, [[3.5, 3.42]]); await dFace(G, 4.2, 3.5);
   dCam('outlet');
   { const plug = DEC.plug; plug.visible = true; plug.position.copy(dAt(DEC.coil).add(V(.05, 0, -.02))); plug.quaternion.identity(); DEC.cord = null;
     holdOn(W, 1, plug, [0, 0, -.005], { lean: .4 }); await handsReady(plug); await dFace(W, DEC_OUTLET[0], DEC_OUTLET[1]);
@@ -256,13 +260,14 @@ async function decorateSkit() { dNearOff();
     await dS('Gus', 'Let me try. Hold this a second?', 'silly');
     // Wendell takes the coil, Gus wiggles the dark bulb
     uncarry(DEC.coil); letGoAll(G); holdOn(W, 1, DEC.coil, [-.075, 0, 0], { lean: .3 }); holdOn(W, -1, DEC.coil, [.075, 0, 0], { lean: .3 }); await handsReady(DEC.coil); await dCarryTo(DEC.coil, W, .34, .88, { q: trQ(-1.2, 0, 0, 'XYZ') }, 400);
-    const bulb = DEC.coilBulbs[3]; await dWalk(G, [[W.pos().x + Math.sin(W.heading) * .62, W.pos().y - Math.cos(W.heading) * .62]]); await dFace(G, dAt(bulb).x, dAt(bulb).y); dLook(G, bulb);
+    const bulb = DEC.coilBulbs[3]; await dWalk(G, [[W.pos().x + Math.sin(W.heading) * .72, W.pos().y - Math.cos(W.heading) * .72]]); await dFace(G, dAt(bulb).x, dAt(bulb).y); dLook(G, bulb);
     await touchOn(G, 1, dAt(bulb), { ms: trMs(600), grip: .8, lean: .2 });
     for (let j = 0; j < 4; j++) { bulb.rotation.x = (j % 2 ? -1 : 1) * .25; await sleep(trMs(150)); } bulb.rotation.x = 0; bulb.userData.dead = false; touchOff(G, 1);
     dChat(); await dL([['Gus', 'Ta-da! It was just a little loose.', 'proud'], ['Wendell', 'Detective Gus solves another case.', 'happy']]); dChat(false);
-    // unplug, and the coil back to Gus
-    await dWalk(W, [[4.12, 3.52]]); await dFace(W, DEC_OUTLET[0], DEC_OUTLET[1]); dLook(W, plug); uncarry(DEC.coil); letGoAll(W);
+    // the coil back to Gus first (handed over where they stand, so Wendell isn't swinging it about as he walks), then unplug
+    await dFace(G, W.pos().x, W.pos().y); uncarry(DEC.coil); letGoAll(W);
     holdOn(G, 1, DEC.coil, [-.075, 0, 0], { lean: .3 }); holdOn(G, -1, DEC.coil, [.075, 0, 0], { lean: .3 }); await handsReady(DEC.coil); await dCarryTo(DEC.coil, G, .4, .66, { q: trQ(-1.2, 0, 0, 'XYZ') }, 400);
+    await dWalk(W, [[4.12, 3.52]]); await dFace(W, DEC_OUTLET[0], DEC_OUTLET[1]); dLook(W, plug);
     holdOn(W, 1, plug, [0, 0, -.005], { lean: .4 }); await handsReady(plug); SFX.click && SFX.click(); DEC.coilOn = false;
     await tweenTo(plug, trP(dWallPlug().add(V(-.07, 0, 0)), trQ(0, Math.PI / 2, 0, 'XYZ')), trMs(400)); await dCarryTo(plug, W, .22, .75, {}, 400); clearInterval(DEC.cordTick); DEC.cordTick = setInterval(() => { DEC.cord = decCord(DEC.cord, dAt(DEC.coil), dAt(plug), false); }, 120);
     clearInterval(cordTick);
@@ -270,7 +275,9 @@ async function decorateSkit() { dNearOff();
   // winding it on: the plug end starts at the bottom; Wendell walks it round the front, turning the tree as he goes,
   // while Gus feeds the string off the coil
   dCam('tree');
-  await Promise.all([dWalk(W, [TRK.wen()]).then(() => faceS(W)), dWalk(G, [[3.3, 3.25]]).then(() => faceS(G))]);
+  // Gus goes to his place first and turns the coil away from the tree, so Wendell can come round past him to his
+  await dWalk(G, [[3.3, 3.25]]); await dFace(G, 2.9, 3.0);
+  await dWalk(W, [[3.74, 3.56], TRK.wen()]); faceS(W); faceS(G); await sleep(trMs(300));
   await dS('Wendell', 'Now round and round, from the bottom up. You feed it to me, nice and slow.', 'nod');
   { const plug = DEC.plug; uncarry(plug); plug.visible = false; letGo(W, 1); clearInterval(DEC.cordTick); if (DEC.cord) { DEC.cord.parent.remove(DEC.cord); DEC.cord = null; }
     const steps = 14;

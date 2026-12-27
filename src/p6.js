@@ -4266,6 +4266,9 @@ function frame() {
   if (REF.sky) { const sk = REF.sky; sk.k += (sk.target - sk.k) * (1 - Math.exp(-dt * 1.2)); sk.mat.opacity = sk.k * (.85 + Math.sin(t * .4) * .08); for (const m of sk.meshes) m.visible = sk.k > .01; SKY.update(dt, t, sk.k); }
   if (GUS.snoreT && performance.now() - GUS.snoreT < 1400) GUS.punch = Math.sin((performance.now() - GUS.snoreT) / 1400 * Math.PI) * .9;
   if (FANT.on || REC.busy || WEN.walking || GUS.walking || TALK.active || WEN.ukePlay || GUS.ukePlay || (WEN.reach && WEN.reach.on) || (GUS.reach && GUS.reach.on) || PEN.key || (MUSIC.playing && MUSIC.playing.kind === 'binder') || SHOW.mode !== 'day' || document.hidden) SHOW.lastAct = performance.now();
+  // last frame's eases (things nudged to the fingers or out of a body) are undone FIRST, so that carried things are then put
+  // where they're carried: undone after, a carried box was put back where it was nudged to, and crept into whoever held it
+  recSnapUndo();
   try { treeTick(dt); } catch {}
   try { decTick(dt); } catch {}
   try { xmTick(dt); } catch {}
