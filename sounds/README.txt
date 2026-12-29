@@ -25,3 +25,6 @@ The two openings (the seal letting go, turned up) and the two closings (the thum
 click.m4a (now): one flick of "Flip light switch.wav" by Keegan_Miner, Freesound #474582 (CC0), https://freesound.org/s/474582/, at half volume. The everyday click.
 light-switch.m4a: another flick from the same recording, at its own level. The wall light switch and the lamp switch.
 click-glass.m4a: the earlier click (the glass clink from Freesound #32912), kept in case it is wanted back.
+
+album-slide.m4a: "Cardboard_Slide_02.wav" by BenDrain, Freesound #487853 (CC0), https://freesound.org/s/487853/
+Levelled up (it was very quiet). An album sliding off the shelf; played backwards as one goes back in.

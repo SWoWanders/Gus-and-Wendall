@@ -9702,7 +9702,22 @@ function genCover() { if (!AC) return; genRub(0, .55, .09, 700, 1800, .7, [[.35,
 // the record turned in the hands: very quiet, just fingertips at the edge and the faintest air off the disc
 function genDisc(dur = 1.6) { if (!AC) return; genTap(.05, .07, 3400, .014); genRub(.2, Math.min(.9, dur * .5), .035, 2400, 1600, .9, [[.4, 1], [1, 0]]); genTap(dur * .6, .06, 3000, .014); }
 // an album sliding off (or back onto) the shelf between its neighbours: a long, slightly uneven card-on-card drag
+// an album sliding off the shelf, or back in: "Cardboard_Slide_02" by BenDrain on Freesound (freesound.org/s/487853, CC0), in
+// sounds/album-slide.m4a, sped or slowed to last as long as the slide. Going in it's played backwards (the rub building up as the
+// album goes home) with a soft knock as it bottoms out. If it can't load, the made-up rub below plays instead.
 function genShelfSlide(dur = 1.1, into = false) {
+  if (!AC) return;
+  sndBuf('album-slide').then(b => {
+    if (!b) return genShelfSlideSynth(dur, into);
+    let buf = b;
+    if (into) { buf = REC_SLIDE_REV || (REC_SLIDE_REV = (() => { const r = AC.createBuffer(b.numberOfChannels, b.length, b.sampleRate); for (let c = 0; c < b.numberOfChannels; c++) r.getChannelData(c).set(b.getChannelData(c).slice().reverse()); return r; })()); }
+    const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = buf; s.playbackRate.value = Math.min(1.4, Math.max(.75, b.duration / Math.max(.3, dur)));
+    g.gain.value = .9; s.connect(g); g.connect(sfxGain); s.start();
+    if (into) genTap(buf.duration / s.playbackRate.value - .03, .015, 700, .04);
+  });
+}
+let REC_SLIDE_REV = null;
+function genShelfSlideSynth(dur = 1.1, into = false) {
   if (!AC) return; const env = []; for (let k = 1; k <= 8; k++) env.push([k / 9, (k < 2 ? .7 : 1) * (.75 + Math.random() * .35)]); env.push([1, 0]);
   genRub(0, dur, .025, into ? 1300 : 1700, into ? 1800 : 1200, .8, env); genTap(into ? dur - .03 : .02, .015, 700, .04);   // the knock as it clears the shelf, or bottoms out going in
 }
