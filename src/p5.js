@@ -151,7 +151,7 @@ function initAudio() {
   master = AC.createGain(); master.connect(lim); lim.connect(AC.destination); masterLim = lim;
   musicGain = AC.createGain(); musicGain.gain.value = store.get('volM', .35); musicGain.connect(master);
   sfxGain = AC.createGain(); sfxGain.gain.value = store.get('volS', .6); sfxGain.connect(master);
-  setTimeout(() => { try { SFX.loadClick(); ['faucet-on', 'faucet-run', 'faucet-off', 'fridge-open-1', 'fridge-open-2', 'fridge-close-1', 'fridge-close-2'].forEach(sndBuf); } catch {} }, 0);      // (the click is the sound used most: have it ready)
+  setTimeout(() => { try { SFX.loadClick(); ['faucet-on', 'faucet-run', 'faucet-off', 'fridge-open-1', 'fridge-open-2', 'fridge-close-1', 'fridge-close-2', 'light-switch'].forEach(sndBuf); } catch {} }, 0);      // (the click is the sound used most: have it ready)
   setTimeout(() => LAUGH.load(), 1500);
   setTimeout(() => SNORE.load(), 2500);
 }
@@ -215,8 +215,8 @@ const SFX = {
   },
   sigh() { noise(.7, .07, 0, 700, 'bandpass'); },
   crunch() { for (let i = 0; i < 4; i++) noise(.05, .12, i * .12, 2500, 'highpass'); },
-  // the click: the last little clink of "glass being put down" by ToddBradley on Freesound (freesound.org/s/32912, CC0),
-  // cut to 0.2 s at half volume in sounds/click.m4a. Until it has loaded (or if it can't), the old synth beep plays.
+  // the click: one flick of "Flip light switch" by Keegan_Miner on Freesound (freesound.org/s/474582, CC0), at half volume,
+  // in sounds/click.m4a (the glass clink it replaced is kept as click-glass.m4a). Until it has loaded, the old synth beep plays.
   click() {
     const b = SFX._clickBuf;
     if (b && AC) { const s = AC.createBufferSource(); s.buffer = b; s.playbackRate.value = .96 + Math.random() * .08; s.connect(sfxGain); s.start(); return; }
@@ -229,6 +229,10 @@ const SFX = {
     if (b && AC) { const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = b; s.playbackRate.value = (kind === 'sash' ? .8 : 1) * (.94 + Math.random() * .12);
       g.gain.value = kind === 'sash' ? .9 : .8; s.connect(g); g.connect(sfxGain); s.start(); return; }
     SFX.loadClick(); SFX.creak();
+  },
+  // a light switch (or a lamp's switch): another flick from the same recording, at its own level (sounds/light-switch.m4a)
+  lightSwitch() {
+    if (!AC) return; sndBuf('light-switch').then(b => { if (!b) return SFX.click(); const s = AC.createBufferSource(); s.buffer = b; s.playbackRate.value = .97 + Math.random() * .06; s.connect(sfxGain); s.start(); });
   },
   loadClick() { if (SFX._clickP || !AC) return;
     fetch('sounds/creak.m4a').then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(a => AC.decodeAudioData(a)).then(b => SFX._hingeBuf = b).catch(() => {});

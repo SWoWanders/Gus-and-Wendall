@@ -581,7 +581,7 @@ async function decorateSkit() { dNearOff();
   await dS('Gus', 'Ohhh. Now the lights. Wendell, the big lights!', 'excited');
   // Wendell to the light switch on the wall by the tree
   await dWalk(W, [[4.1, 3.5]]); await dFace(W, DEC_SWITCH[0], DEC_SWITCH[1]); dLook(W, V(...DEC_SWITCH));
-  await touchOn(W, 1, V(...DEC_SWITCH).add(V(-.01, 0, 0)), { ms: trMs(600), grip: .3, lean: .05 }); SFX.click && SFX.click(); DEC.dimT = 1; touchOff(W, 1);
+  await touchOn(W, 1, V(...DEC_SWITCH).add(V(-.01, 0, 0)), { ms: trMs(600), grip: .3, lean: .05 }); SFX.lightSwitch(); DEC.dimT = 1; touchOff(W, 1);
   // the room goes dim and the colours roll round over the tree, coming from the wheel by the wall
   await sleep(trMs(600)); dCam('glow'); await sleep(trMs(6500));
   dCam('end');

@@ -524,11 +524,11 @@ async function xmPutUp(glowOnly) {
   await xmS('Wendell', 'For the black light! Gus, the big lights, please.', 'excited');
   // the room lights off (the switch on the wall by the tree), the black light on
   G.hurry = 1.6; await goTo(G, 'hub'); await dWalk(G, [[4.1, 3.5]]); await dFace(G, DEC_SWITCH[0], DEC_SWITCH[1]); dLook(G, V(...DEC_SWITCH));
-  await touchOn(G, 1, V(...DEC_SWITCH).add(V(-.01, 0, -.02)), { ms: trMs(500), grip: .3, lean: .1 }); SFX.click && SFX.click(); touchOff(G, 1);
+  await touchOn(G, 1, V(...DEC_SWITCH).add(V(-.01, 0, -.02)), { ms: trMs(500), grip: .3, lean: .1 }); SFX.lightSwitch(); touchOff(G, 1);
   if (typeof DEC !== 'undefined') DEC.dimT = 1; XMO.uvT = .35;      // (the lights down: just the daylight now, and not much of that)
   G.hurry = 1; await goTo(G, 'records'); await dWalk(G, [[1.72, .16]]); await dFace(G, XMO_WALL, .55); G.look = XMO.poster.position.clone();
   xmCam('wall'); await dWalk(W, [XMO_WSTAND]); await dFace(W, XMO_WALL, XMO_WSTAND[1]);
-  await touchOn(W, 1, root.worldToLocal(XMO.lamp.localToWorld(V(.17, -.016, .02))), { ms: trMs(600), grip: .3, lean: .45 }); SFX.click && SFX.click(); touchOff(W, 1);
+  await touchOn(W, 1, root.worldToLocal(XMO.lamp.localToWorld(V(.17, -.016, .02))), { ms: trMs(600), grip: .3, lean: .45 }); SFX.lightSwitch(); touchOff(W, 1);
   XMO.uvT = 1; dWalk(W, [[.95, 1.15]]).then(() => dFace(W, XMO_WALL, XMO_POSTER.y)).catch(() => {});
   await sleep(trMs(1200)); xmCam('wallClose'); await sleep(trMs(2200));
   xmCam('wall'); await xmL([['Gus', 'WHOA! It\'s ALIVE!', 'excited'], ['Gus', 'Look at the lightning! And the biscuit! It\'s GLOWING!', 'excited'],

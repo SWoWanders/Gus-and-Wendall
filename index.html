@@ -3225,7 +3225,7 @@ function initAudio() {
   master = AC.createGain(); master.connect(lim); lim.connect(AC.destination); masterLim = lim;
   musicGain = AC.createGain(); musicGain.gain.value = store.get('volM', .35); musicGain.connect(master);
   sfxGain = AC.createGain(); sfxGain.gain.value = store.get('volS', .6); sfxGain.connect(master);
-  setTimeout(() => { try { SFX.loadClick(); ['faucet-on', 'faucet-run', 'faucet-off', 'fridge-open-1', 'fridge-open-2', 'fridge-close-1', 'fridge-close-2'].forEach(sndBuf); } catch {} }, 0);      // (the click is the sound used most: have it ready)
+  setTimeout(() => { try { SFX.loadClick(); ['faucet-on', 'faucet-run', 'faucet-off', 'fridge-open-1', 'fridge-open-2', 'fridge-close-1', 'fridge-close-2', 'light-switch'].forEach(sndBuf); } catch {} }, 0);      // (the click is the sound used most: have it ready)
   setTimeout(() => LAUGH.load(), 1500);
   setTimeout(() => SNORE.load(), 2500);
 }
@@ -3289,8 +3289,8 @@ const SFX = {
   },
   sigh() { noise(.7, .07, 0, 700, 'bandpass'); },
   crunch() { for (let i = 0; i < 4; i++) noise(.05, .12, i * .12, 2500, 'highpass'); },
-  // the click: the last little clink of "glass being put down" by ToddBradley on Freesound (freesound.org/s/32912, CC0),
-  // cut to 0.2 s at half volume in sounds/click.m4a. Until it has loaded (or if it can't), the old synth beep plays.
+  // the click: one flick of "Flip light switch" by Keegan_Miner on Freesound (freesound.org/s/474582, CC0), at half volume,
+  // in sounds/click.m4a (the glass clink it replaced is kept as click-glass.m4a). Until it has loaded, the old synth beep plays.
   click() {
     const b = SFX._clickBuf;
     if (b && AC) { const s = AC.createBufferSource(); s.buffer = b; s.playbackRate.value = .96 + Math.random() * .08; s.connect(sfxGain); s.start(); return; }
@@ -3303,6 +3303,10 @@ const SFX = {
     if (b && AC) { const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = b; s.playbackRate.value = (kind === 'sash' ? .8 : 1) * (.94 + Math.random() * .12);
       g.gain.value = kind === 'sash' ? .9 : .8; s.connect(g); g.connect(sfxGain); s.start(); return; }
     SFX.loadClick(); SFX.creak();
+  },
+  // a light switch (or a lamp's switch): another flick from the same recording, at its own level (sounds/light-switch.m4a)
+  lightSwitch() {
+    if (!AC) return; sndBuf('light-switch').then(b => { if (!b) return SFX.click(); const s = AC.createBufferSource(); s.buffer = b; s.playbackRate.value = .97 + Math.random() * .06; s.connect(sfxGain); s.start(); });
   },
   loadClick() { if (SFX._clickP || !AC) return;
     fetch('sounds/creak.m4a').then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(a => AC.decodeAudioData(a)).then(b => SFX._hingeBuf = b).catch(() => {});
@@ -12516,7 +12520,7 @@ async function decorateSkit() { dNearOff();
   await dS('Gus', 'Ohhh. Now the lights. Wendell, the big lights!', 'excited');
   // Wendell to the light switch on the wall by the tree
   await dWalk(W, [[4.1, 3.5]]); await dFace(W, DEC_SWITCH[0], DEC_SWITCH[1]); dLook(W, V(...DEC_SWITCH));
-  await touchOn(W, 1, V(...DEC_SWITCH).add(V(-.01, 0, 0)), { ms: trMs(600), grip: .3, lean: .05 }); SFX.click && SFX.click(); DEC.dimT = 1; touchOff(W, 1);
+  await touchOn(W, 1, V(...DEC_SWITCH).add(V(-.01, 0, 0)), { ms: trMs(600), grip: .3, lean: .05 }); SFX.lightSwitch(); DEC.dimT = 1; touchOff(W, 1);
   // the room goes dim and the colours roll round over the tree, coming from the wheel by the wall
   await sleep(trMs(600)); dCam('glow'); await sleep(trMs(6500));
   dCam('end');
@@ -13123,11 +13127,11 @@ async function xmPutUp(glowOnly) {
   await xmS('Wendell', 'For the black light! Gus, the big lights, please.', 'excited');
   // the room lights off (the switch on the wall by the tree), the black light on
   G.hurry = 1.6; await goTo(G, 'hub'); await dWalk(G, [[4.1, 3.5]]); await dFace(G, DEC_SWITCH[0], DEC_SWITCH[1]); dLook(G, V(...DEC_SWITCH));
-  await touchOn(G, 1, V(...DEC_SWITCH).add(V(-.01, 0, -.02)), { ms: trMs(500), grip: .3, lean: .1 }); SFX.click && SFX.click(); touchOff(G, 1);
+  await touchOn(G, 1, V(...DEC_SWITCH).add(V(-.01, 0, -.02)), { ms: trMs(500), grip: .3, lean: .1 }); SFX.lightSwitch(); touchOff(G, 1);
   if (typeof DEC !== 'undefined') DEC.dimT = 1; XMO.uvT = .35;      // (the lights down: just the daylight now, and not much of that)
   G.hurry = 1; await goTo(G, 'records'); await dWalk(G, [[1.72, .16]]); await dFace(G, XMO_WALL, .55); G.look = XMO.poster.position.clone();
   xmCam('wall'); await dWalk(W, [XMO_WSTAND]); await dFace(W, XMO_WALL, XMO_WSTAND[1]);
-  await touchOn(W, 1, root.worldToLocal(XMO.lamp.localToWorld(V(.17, -.016, .02))), { ms: trMs(600), grip: .3, lean: .45 }); SFX.click && SFX.click(); touchOff(W, 1);
+  await touchOn(W, 1, root.worldToLocal(XMO.lamp.localToWorld(V(.17, -.016, .02))), { ms: trMs(600), grip: .3, lean: .45 }); SFX.lightSwitch(); touchOff(W, 1);
   XMO.uvT = 1; dWalk(W, [[.95, 1.15]]).then(() => dFace(W, XMO_WALL, XMO_POSTER.y)).catch(() => {});
   await sleep(trMs(1200)); xmCam('wallClose'); await sleep(trMs(2200));
   xmCam('wall'); await xmL([['Gus', 'WHOA! It\'s ALIVE!', 'excited'], ['Gus', 'Look at the lightning! And the biscuit! It\'s GLOWING!', 'excited'],
