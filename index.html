@@ -20373,7 +20373,7 @@ function gratitudeLines() {
   return [{ who: 'Wendell', say: `Thank you for today. For ${w}, and for my good friend Gus.`, e: 'happy' }, { who: 'Gus', say: `And thank you for ${g}, and for Wendell. And Sprocket. Amen.`, e: 'happy' }];
 }
 // Wendell's glasses live on the night table overnight, next to the alarm clock
-const GLASSES_SPOT = [8.22, 2.06, .6];      // well back from the edge, beside the lamp on Wendell's side
+const GLASSES_SPOT = [8.07, 1.93, .6];      // in the middle of the night table, in front of the lamp (between the star projector and the alarm clock)
 async function nightstandGlasses(p, on) {
   if (p !== WEN || !p.glasses) return;
   p.faceToward(8.2, 1.9); await sleep(300);
