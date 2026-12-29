@@ -110,7 +110,7 @@ async function letterStep(p, step) {
   const G = GUS;
   switch (step) {
     case 'leafup': {      // Sprig and Hazel hold up the leaf between them
-      lettersReset(); planterCam(); if (REF.sash && REF.sash.target < 1) { G.play('reach'); REF.sash.target = 1; SFX.creak && SFX.creak(); await sleep(900); }      // window up first
+      lettersReset(); planterCam(); if (REF.sash && REF.sash.target < 1) { G.play('reach'); REF.sash.target = 1; SFX.hinge('sash'); await sleep(900); }      // window up first
       const lf = ITEMS.leaf_letter, sp = famBy('Sprig'), hz = famBy('Hazel');
       // the two of them carry it over, right in front of Big Gus, and hold it up
       COLL.ext.add(lf.obj); lf.obj.visible = true; const x = sp.base.x - .035, yc = 3.36;
@@ -167,7 +167,7 @@ async function letterStep(p, step) {
     case 'deliver': {     // up at the window, sash up, and the letter handed to Fennel
       if (!ITEMS.letter_paper.holder) G.take('letter_paper', 1);
       await doAction(G, 'visit_planter'); planterCam();
-      if (REF.sash) REF.sash.target = 1; SFX.creak && SFX.creak(); await sleep(900);
+      if (REF.sash) REF.sash.target = 1; SFX.hinge('sash'); await sleep(900);
       const f = famBy('Fennel'); f.rot0 = f.rot0 ?? f.g.rotation.z; await famGo('Fennel', 3.33, 900, -.035);
       G.reach = { side: 1, on: true, grip: 1, target: RW(V(f.g.position.x, f.g.position.y, f.base.z).add(V(.07, 0, .14))), lean: .5 }; await sleep(900);
       famHold('Fennel', 'letter_paper', 1.25); G.reach.on = false; SFX.bubble && SFX.bubble();
@@ -176,7 +176,7 @@ async function letterStep(p, step) {
     }
     case 'tidy': {        // the letter is kept by the yogurt-cup house; the window goes down; the pen goes back in its drawer
       famKeep('letter_paper', .06); { const f = famBy('Fennel'); if (f && f.rot0 != null) f.g.rotation.z = f.rot0; } await famGo('Fennel', famBy('Fennel').home0 ?? 3.18, 900);
-      if (REF.sash) REF.sash.target = 0; SFX.creak && SFX.creak(); await sleep(700);
+      if (REF.sash) REF.sash.target = 0; SFX.hinge('sash'); await sleep(700);
       const pn = ITEMS.pen; if (!pn || pn.holder) return;
       camFree(); G.hurry = 1.6; if (SHOW.planter) await leavePlanter();
       await goTo(G, 'sofa1'); await G.walkPath([[2.12, 1.2], LET.tableStand]); G.faceToward(LET.table.x, LET.table.y + .5); G.play('reach'); await sleep(400); G.take('pen', 1);

@@ -1425,7 +1425,7 @@ async function waterFlowers() {
     // up the stepladder, window up
     await goTo(GUS, 'window'); await stepLadder(GUS, true); S.planter = true; if (S.story && S.story.element === 'planter') S.story.usedElement = true;
     if (store.get('cam', 'director') === 'director') DIRECTOR.shot('planter');
-    GUS.play('reach'); if (REF.sash) REF.sash.target = 1; SFX.creak && SFX.creak(); await sleep(900); WATER.sill = true; GUS.play('reach');
+    GUS.play('reach'); if (REF.sash) REF.sash.target = 1; SFX.hinge('sash'); await sleep(900); WATER.sill = true; GUS.play('reach');
     // pour: the Thimblewhistles pop their umbrellas open
     WATER.pour = 1; GUS.play('reach', 4); WATER.umbUntil = performance.now() + 9000; SFX.pour ? SFX.pour() : SFX.splash && SFX.splash();
     await sleep(700);
@@ -1442,7 +1442,7 @@ async function waterFlowers() {
       await L('Wendell', pickR(['I see flowers. Wet flowers.', 'Hmm. Very realistic flowers. No umbrellas.', 'Nothing there but a damp flower box, Gus.', 'Just wet flowers. And, for some reason, an old yogurt cup.']), 'prim'); WEN.look = lk;
     }
     await L('Gus', pickR(WATER_LINES.after), 'happy');
-    WATER.sill = false; if (REF.sash) REF.sash.target = 0; await sleep(700);
+    WATER.sill = false; if (REF.sash) { REF.sash.target = 0; SFX.hinge('sash'); } await sleep(700);
     // the can goes back where it lives
     await leavePlanter(); await goTo(GUS, 'sink'); GUS.faceToward(2.3, 6.12); GUS.play('reach'); await sleep(450); GUS.putBack('watering_can');
     MEM.journal.push({ t: Date.now(), note: 'Big Gus watered the flowers. We put our umbrellas up.' }); saveMem();
@@ -2123,7 +2123,7 @@ async function fridgeDoor(p, open) {
 }
 async function cupboardDoor(p, open) {
   const piv = KX.doorPiv; if (!piv || !KX.doorHandle) { KX.doorTarget = open ? 1 : 0; return; }
-  await swingWithHand(p, () => root.worldToLocal(piv.localToWorld(KX.doorHandle.clone())), () => { KX.doorTarget = open ? 1 : 0; if (open) SFX.creak && SFX.creak(); }, open ? 500 : 600);
+  await swingWithHand(p, () => root.worldToLocal(piv.localToWorld(KX.doorHandle.clone())), () => { KX.doorTarget = open ? 1 : 0; SFX.hinge('door'); }, open ? 500 : 600);
   await sleep(200);
 }
 // picking something up: the right hand goes to the thing itself, closes on it, and only then is it taken

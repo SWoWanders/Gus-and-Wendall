@@ -15,3 +15,6 @@ Cut to 0.2 s and turned down to half volume. The show's main click sound.
 
 faucet-on.m4a, faucet-run.m4a, faucet-off.m4a: "Faucet high to low" by jdh2024, Freesound #706384 (CC0), https://freesound.org/s/706384/
 Cut in three (turning on; the running water as a seamless loop; turning off to the last drips), mono, peak at 0.6. The kitchen tap, the bath tap and the bathroom sink.
+
+creak.m4a: the creak (before the door shuts) from "Closing Cabinet" by FaKexxChaos, Freesound #700419 (CC0), https://freesound.org/s/700419/
+0.35 s, rumble filtered out below 220 Hz. The window sash (played slower and lower) and the kitchen cupboard door.

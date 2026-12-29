@@ -541,7 +541,7 @@ async function xmWindow() {
   const W = WEN, G = GUS;
   await xmS('Gus', 'I have to say Merry Christmas to the Thimblewhistles!', 'excited');
   G.hurry = 1.5; await doAction(G, 'visit_planter'); G.hurry = 1; planterCam();
-  if (REF.sash) { REF.sash.target = 1; SFX.creak && SFX.creak(); await sleep(trMs(900)); }
+  if (REF.sash) { REF.sash.target = 1; SFX.hinge('sash'); await sleep(trMs(900)); }
   await xmS('Gus', 'Merry Christmas, everybody!', 'excited');
   await famSay('Sprig', 'Merry Christmas, Gus!'); await famSay('Clover', 'Merry Christmas! Come and see what we made!');
   // the camera down at their size: the parasol, folded down, with the tinsel wound round it like a tree
@@ -557,7 +557,7 @@ async function xmWindow() {
   await xmS('Gus', 'For me? Thank you, Sprig!', 'surprised');
   await famSay('Hazel', 'It\'s a piece of our tinsel. For YOUR tree.');
   await xmS('Gus', 'I\'ll hang it right at the front. Merry Christmas!', 'happy');
-  if (REF.sash) { REF.sash.target = 0; SFX.creak && SFX.creak(); await sleep(trMs(700)); }
+  if (REF.sash) { REF.sash.target = 0; SFX.hinge('sash'); await sleep(trMs(700)); }
   if (SHOW.planter) await leavePlanter();
   // the two of them, to everyone
   await Promise.all([dWalk(G, [[1.6, 3.25]]), dWalk(W, [[2.22, 3.2]])]);

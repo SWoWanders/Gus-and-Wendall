@@ -3289,7 +3289,17 @@ const SFX = {
     if (b && AC) { const s = AC.createBufferSource(); s.buffer = b; s.playbackRate.value = .96 + Math.random() * .08; s.connect(sfxGain); s.start(); return; }
     SFX.loadClick(); tone(1200, .03, 'square', .06);
   },
-  loadClick() { if (SFX._clickP || !AC) return; SFX._clickP = fetch('sounds/click.m4a').then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(a => AC.decodeAudioData(a)).then(b => SFX._clickBuf = b).catch(() => {}); },
+  // a hinge or a sash: the creak of "Closing Cabinet" by FaKexxChaos on Freesound (freesound.org/s/700419, CC0), just the creak,
+  // before the door shuts (sounds/creak.m4a). A little higher or lower each time; slower and lower for the big window sash.
+  hinge(kind = 'door') {
+    const b = SFX._hingeBuf;
+    if (b && AC) { const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = b; s.playbackRate.value = (kind === 'sash' ? .8 : 1) * (.94 + Math.random() * .12);
+      g.gain.value = kind === 'sash' ? .9 : .8; s.connect(g); g.connect(sfxGain); s.start(); return; }
+    SFX.loadClick(); SFX.creak();
+  },
+  loadClick() { if (SFX._clickP || !AC) return;
+    fetch('sounds/creak.m4a').then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(a => AC.decodeAudioData(a)).then(b => SFX._hingeBuf = b).catch(() => {});
+    SFX._clickP = fetch('sounds/click.m4a').then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(a => AC.decodeAudioData(a)).then(b => SFX._clickBuf = b).catch(() => {}); },
   // a cartoon blink: a tiny bright "plink" for each blink
   blink(when = 0) { tone(1700, .07, 'sine', .09, when, sfxGain, 2600); tone(3400, .04, 'sine', .025, when, sfxGain, 4200); },
   // the classic cartoon side-glance: a slow bowed cello note that creaks upward
@@ -8035,7 +8045,7 @@ async function sallyStep(p, step) {
     case 'fill': await underTap(G, .9, false); KX.lidWater.visible = true; SFX.splash && SFX.splash(); await sleep(200); return;
     case 'down': await stoolDown(G); await returnStool(G); return;
     case 'swap': {    // out of the window: the new bowl in, the old one out
-      await doAction(G, 'visit_planter'); if (REF.sash) REF.sash.target = 1; SFX.creak && SFX.creak(); await sleep(700);
+      await doAction(G, 'visit_planter'); if (REF.sash) REF.sash.target = 1; SFX.hinge('sash'); await sleep(700);
       ensureOldBowl(); const to = sallyBowlPos(), lid = ITEMS.jam_lid, ob = ITEMS.sally_old_bowl;
       // pick up the old bowl
       G.reach = { side: 1, on: true, grip: 0, target: RW(to.clone().add(V(0, 0, .06))), lean: .35 }; await sleep(700);
@@ -8372,7 +8382,7 @@ async function letterStep(p, step) {
   const G = GUS;
   switch (step) {
     case 'leafup': {      // Sprig and Hazel hold up the leaf between them
-      lettersReset(); planterCam(); if (REF.sash && REF.sash.target < 1) { G.play('reach'); REF.sash.target = 1; SFX.creak && SFX.creak(); await sleep(900); }      // window up first
+      lettersReset(); planterCam(); if (REF.sash && REF.sash.target < 1) { G.play('reach'); REF.sash.target = 1; SFX.hinge('sash'); await sleep(900); }      // window up first
       const lf = ITEMS.leaf_letter, sp = famBy('Sprig'), hz = famBy('Hazel');
       // the two of them carry it over, right in front of Big Gus, and hold it up
       COLL.ext.add(lf.obj); lf.obj.visible = true; const x = sp.base.x - .035, yc = 3.36;
@@ -8429,7 +8439,7 @@ async function letterStep(p, step) {
     case 'deliver': {     // up at the window, sash up, and the letter handed to Fennel
       if (!ITEMS.letter_paper.holder) G.take('letter_paper', 1);
       await doAction(G, 'visit_planter'); planterCam();
-      if (REF.sash) REF.sash.target = 1; SFX.creak && SFX.creak(); await sleep(900);
+      if (REF.sash) REF.sash.target = 1; SFX.hinge('sash'); await sleep(900);
       const f = famBy('Fennel'); f.rot0 = f.rot0 ?? f.g.rotation.z; await famGo('Fennel', 3.33, 900, -.035);
       G.reach = { side: 1, on: true, grip: 1, target: RW(V(f.g.position.x, f.g.position.y, f.base.z).add(V(.07, 0, .14))), lean: .5 }; await sleep(900);
       famHold('Fennel', 'letter_paper', 1.25); G.reach.on = false; SFX.bubble && SFX.bubble();
@@ -8438,7 +8448,7 @@ async function letterStep(p, step) {
     }
     case 'tidy': {        // the letter is kept by the yogurt-cup house; the window goes down; the pen goes back in its drawer
       famKeep('letter_paper', .06); { const f = famBy('Fennel'); if (f && f.rot0 != null) f.g.rotation.z = f.rot0; } await famGo('Fennel', famBy('Fennel').home0 ?? 3.18, 900);
-      if (REF.sash) REF.sash.target = 0; SFX.creak && SFX.creak(); await sleep(700);
+      if (REF.sash) REF.sash.target = 0; SFX.hinge('sash'); await sleep(700);
       const pn = ITEMS.pen; if (!pn || pn.holder) return;
       camFree(); G.hurry = 1.6; if (SHOW.planter) await leavePlanter();
       await goTo(G, 'sofa1'); await G.walkPath([[2.12, 1.2], LET.tableStand]); G.faceToward(LET.table.x, LET.table.y + .5); G.play('reach'); await sleep(400); G.take('pen', 1);
@@ -13123,7 +13133,7 @@ async function xmWindow() {
   const W = WEN, G = GUS;
   await xmS('Gus', 'I have to say Merry Christmas to the Thimblewhistles!', 'excited');
   G.hurry = 1.5; await doAction(G, 'visit_planter'); G.hurry = 1; planterCam();
-  if (REF.sash) { REF.sash.target = 1; SFX.creak && SFX.creak(); await sleep(trMs(900)); }
+  if (REF.sash) { REF.sash.target = 1; SFX.hinge('sash'); await sleep(trMs(900)); }
   await xmS('Gus', 'Merry Christmas, everybody!', 'excited');
   await famSay('Sprig', 'Merry Christmas, Gus!'); await famSay('Clover', 'Merry Christmas! Come and see what we made!');
   // the camera down at their size: the parasol, folded down, with the tinsel wound round it like a tree
@@ -13139,7 +13149,7 @@ async function xmWindow() {
   await xmS('Gus', 'For me? Thank you, Sprig!', 'surprised');
   await famSay('Hazel', 'It\'s a piece of our tinsel. For YOUR tree.');
   await xmS('Gus', 'I\'ll hang it right at the front. Merry Christmas!', 'happy');
-  if (REF.sash) { REF.sash.target = 0; SFX.creak && SFX.creak(); await sleep(trMs(700)); }
+  if (REF.sash) { REF.sash.target = 0; SFX.hinge('sash'); await sleep(trMs(700)); }
   if (SHOW.planter) await leavePlanter();
   // the two of them, to everyone
   await Promise.all([dWalk(G, [[1.6, 3.25]]), dWalk(W, [[2.22, 3.2]])]);
@@ -18280,7 +18290,7 @@ async function waterFlowers() {
     // up the stepladder, window up
     await goTo(GUS, 'window'); await stepLadder(GUS, true); S.planter = true; if (S.story && S.story.element === 'planter') S.story.usedElement = true;
     if (store.get('cam', 'director') === 'director') DIRECTOR.shot('planter');
-    GUS.play('reach'); if (REF.sash) REF.sash.target = 1; SFX.creak && SFX.creak(); await sleep(900); WATER.sill = true; GUS.play('reach');
+    GUS.play('reach'); if (REF.sash) REF.sash.target = 1; SFX.hinge('sash'); await sleep(900); WATER.sill = true; GUS.play('reach');
     // pour: the Thimblewhistles pop their umbrellas open
     WATER.pour = 1; GUS.play('reach', 4); WATER.umbUntil = performance.now() + 9000; SFX.pour ? SFX.pour() : SFX.splash && SFX.splash();
     await sleep(700);
@@ -18297,7 +18307,7 @@ async function waterFlowers() {
       await L('Wendell', pickR(['I see flowers. Wet flowers.', 'Hmm. Very realistic flowers. No umbrellas.', 'Nothing there but a damp flower box, Gus.', 'Just wet flowers. And, for some reason, an old yogurt cup.']), 'prim'); WEN.look = lk;
     }
     await L('Gus', pickR(WATER_LINES.after), 'happy');
-    WATER.sill = false; if (REF.sash) REF.sash.target = 0; await sleep(700);
+    WATER.sill = false; if (REF.sash) { REF.sash.target = 0; SFX.hinge('sash'); } await sleep(700);
     // the can goes back where it lives
     await leavePlanter(); await goTo(GUS, 'sink'); GUS.faceToward(2.3, 6.12); GUS.play('reach'); await sleep(450); GUS.putBack('watering_can');
     MEM.journal.push({ t: Date.now(), note: 'Big Gus watered the flowers. We put our umbrellas up.' }); saveMem();
@@ -18978,7 +18988,7 @@ async function fridgeDoor(p, open) {
 }
 async function cupboardDoor(p, open) {
   const piv = KX.doorPiv; if (!piv || !KX.doorHandle) { KX.doorTarget = open ? 1 : 0; return; }
-  await swingWithHand(p, () => root.worldToLocal(piv.localToWorld(KX.doorHandle.clone())), () => { KX.doorTarget = open ? 1 : 0; if (open) SFX.creak && SFX.creak(); }, open ? 500 : 600);
+  await swingWithHand(p, () => root.worldToLocal(piv.localToWorld(KX.doorHandle.clone())), () => { KX.doorTarget = open ? 1 : 0; SFX.hinge('door'); }, open ? 500 : 600);
   await sleep(200);
 }
 // picking something up: the right hand goes to the thing itself, closes on it, and only then is it taken

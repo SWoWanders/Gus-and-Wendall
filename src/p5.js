@@ -215,7 +215,17 @@ const SFX = {
     if (b && AC) { const s = AC.createBufferSource(); s.buffer = b; s.playbackRate.value = .96 + Math.random() * .08; s.connect(sfxGain); s.start(); return; }
     SFX.loadClick(); tone(1200, .03, 'square', .06);
   },
-  loadClick() { if (SFX._clickP || !AC) return; SFX._clickP = fetch('sounds/click.m4a').then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(a => AC.decodeAudioData(a)).then(b => SFX._clickBuf = b).catch(() => {}); },
+  // a hinge or a sash: the creak of "Closing Cabinet" by FaKexxChaos on Freesound (freesound.org/s/700419, CC0), just the creak,
+  // before the door shuts (sounds/creak.m4a). A little higher or lower each time; slower and lower for the big window sash.
+  hinge(kind = 'door') {
+    const b = SFX._hingeBuf;
+    if (b && AC) { const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = b; s.playbackRate.value = (kind === 'sash' ? .8 : 1) * (.94 + Math.random() * .12);
+      g.gain.value = kind === 'sash' ? .9 : .8; s.connect(g); g.connect(sfxGain); s.start(); return; }
+    SFX.loadClick(); SFX.creak();
+  },
+  loadClick() { if (SFX._clickP || !AC) return;
+    fetch('sounds/creak.m4a').then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(a => AC.decodeAudioData(a)).then(b => SFX._hingeBuf = b).catch(() => {});
+    SFX._clickP = fetch('sounds/click.m4a').then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(a => AC.decodeAudioData(a)).then(b => SFX._clickBuf = b).catch(() => {}); },
   // a cartoon blink: a tiny bright "plink" for each blink
   blink(when = 0) { tone(1700, .07, 'sine', .09, when, sfxGain, 2600); tone(3400, .04, 'sine', .025, when, sfxGain, 4200); },
   // the classic cartoon side-glance: a slow bowed cello note that creaks upward

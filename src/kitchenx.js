@@ -183,7 +183,7 @@ async function sallyStep(p, step) {
     case 'fill': await underTap(G, .9, false); KX.lidWater.visible = true; SFX.splash && SFX.splash(); await sleep(200); return;
     case 'down': await stoolDown(G); await returnStool(G); return;
     case 'swap': {    // out of the window: the new bowl in, the old one out
-      await doAction(G, 'visit_planter'); if (REF.sash) REF.sash.target = 1; SFX.creak && SFX.creak(); await sleep(700);
+      await doAction(G, 'visit_planter'); if (REF.sash) REF.sash.target = 1; SFX.hinge('sash'); await sleep(700);
       ensureOldBowl(); const to = sallyBowlPos(), lid = ITEMS.jam_lid, ob = ITEMS.sally_old_bowl;
       // pick up the old bowl
       G.reach = { side: 1, on: true, grip: 0, target: RW(to.clone().add(V(0, 0, .06))), lean: .35 }; await sleep(700);
