@@ -888,7 +888,7 @@ const GAGS = {
 function playGag(el) {
   switch (el) {
     case 'toaster': REF.toastSlices.visible = true; REF.toastPop = 1; toasterClip('pop'); setTimeout(() => { REF.toastSlices.visible = false; }, 1800); break;
-    case 'fridge': REF.fridgeTarget = 1; SFX.fridge(); setTimeout(() => { REF.fridgeTarget = 0; }, 4000); break;
+    case 'fridge': REF.fridgeTarget = 1; setTimeout(() => { REF.fridgeTarget = 0; }, 4000); break;
     case 'tv': TVS.show = 'kaboom'; TVS.t0 = clock.elapsedTime; SFX.boom(); break;
     case 'records': SFX.scratch(); REF.platterBoost = 3; break;
     case 'tub': REF.tubTarget = 1; REF.bubbleTarget = 200; BUB.escape = .6; REF.tapOn = 3; for (let i = 0; i < 6; i++) setTimeout(SFX.bubble, i * 180); break;
@@ -2106,6 +2106,15 @@ async function pasteCap(p, on) {
     cap.visible = true; PASTE.capOff = false; SFX.click && SFX.click(); touchOff(p, 1);
   }
 }
+// the doors' sounds follow the doors themselves, however they were opened or shut: the seal as a door starts to open,
+// and the thump as it actually swings home (not when it's told to close: the door takes a moment to get there)
+const FRSND = {};
+function fridgeSounds(k, target, open) {
+  const S = FRSND[k] = FRSND[k] || { t: 0, shut: true };
+  if (target > .5 && S.t <= .5) { SFX.fridgeDoor(true, k === 'freezer'); S.shut = false; }
+  if (target <= .5 && !S.shut && open < .1) { SFX.fridgeDoor(false, k === 'freezer'); S.shut = true; }
+  S.t = target;
+}
 // opening or closing the fridge (lower door) or the foil cupboard: the left hand takes the handle and goes with the door as it swings
 async function swingWithHand(p, ptFn, set, followMs) {
   await touchOn(p, -1, ptFn(), { ms: 550, grip: .85, lean: .35 }); set();
@@ -2113,12 +2122,12 @@ async function swingWithHand(p, ptFn, set, followMs) {
   touchOff(p, -1);
 }
 async function fridgeDoor(p, open) {
-  const piv = REF.fridgeDoors && REF.fridgeDoors[1]; if (!piv) { REF.fridgeTarget = open ? 1 : 0; SFX.fridge(); return; }
+  const piv = REF.fridgeDoors && REF.fridgeDoors[1]; if (!piv) { REF.fridgeTarget = open ? 1 : 0; return; }
   const z = p === GUS ? .62 : .8;
   // stand on the handle side, just clear of the door's swing, so the door opens past him rather than through him
   const spot = [3.6, 5.24]; if (Math.hypot(p.pos().x - spot[0], p.pos().y - spot[1]) > .08) await p.walkPath([spot]);
   p.faceToward(3.85, 5.95);
-  await swingWithHand(p, () => root.worldToLocal(piv.localToWorld(V(-.7, -.07, z))), () => { REF.fridgeTarget = open ? 1 : 0; SFX.fridge(); }, open ? 420 : 650);
+  await swingWithHand(p, () => root.worldToLocal(piv.localToWorld(V(-.7, -.07, z))), () => { REF.fridgeTarget = open ? 1 : 0; }, open ? 420 : 650);
   await sleep(open ? 250 : 150);
 }
 async function cupboardDoor(p, open) {
@@ -4325,6 +4334,7 @@ function frame() {
   REF.freezerOpen = (REF.freezerOpen || 0) + ((REF.freezerTarget || 0) - (REF.freezerOpen || 0)) * (1 - Math.exp(-dt * 4));
   // the bottom door is the fridge; the top door is the freezer, opened only for something that lives in the freezer
   REF.fridgeDoors.forEach((d, i) => d.rotation.z = (i === 0 ? REF.freezerOpen * 1.7 : REF.fridgeOpen * 1.6));
+  fridgeSounds('fridge', REF.fridgeTarget || 0, REF.fridgeOpen); fridgeSounds('freezer', REF.freezerTarget || 0, REF.freezerOpen);
   if (REF.toastPop > 0) { REF.toastPop = Math.max(0, REF.toastPop - dt * 1.5); REF.toastSlices.position.z = REF.toastZ + Math.sin((1 - REF.toastPop) * Math.PI) * .1 + (1 - REF.toastPop) * .02; }
   if (REF.flowers) { if (REF.flowerWobble > 0) { REF.flowerWobble -= dt; REF.flowers.position.y = Math.sin(t * 28) * .012 * Math.min(1, REF.flowerWobble); REF.flowers.position.z = Math.abs(Math.sin(t * 19)) * .008 * Math.min(1, REF.flowerWobble); } else REF.flowers.position.set(0, 0, 0); }
   bathTick(dt, t);                 // the tub: water, the tap stream, foam and floating bubbles (bath.js)

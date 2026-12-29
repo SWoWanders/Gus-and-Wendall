@@ -151,7 +151,7 @@ function initAudio() {
   master = AC.createGain(); master.connect(lim); lim.connect(AC.destination); masterLim = lim;
   musicGain = AC.createGain(); musicGain.gain.value = store.get('volM', .35); musicGain.connect(master);
   sfxGain = AC.createGain(); sfxGain.gain.value = store.get('volS', .6); sfxGain.connect(master);
-  setTimeout(() => { try { SFX.loadClick(); ['faucet-on', 'faucet-run', 'faucet-off'].forEach(sndBuf); } catch {} }, 0);      // (the click is the sound used most: have it ready)
+  setTimeout(() => { try { SFX.loadClick(); ['faucet-on', 'faucet-run', 'faucet-off', 'fridge-open-1', 'fridge-open-2', 'fridge-close-1', 'fridge-close-2'].forEach(sndBuf); } catch {} }, 0);      // (the click is the sound used most: have it ready)
   setTimeout(() => LAUGH.load(), 1500);
   setTimeout(() => SNORE.load(), 2500);
 }
@@ -174,6 +174,13 @@ const CREAK_OGG = 'data:audio/ogg;base64,T2dnUwACAAAAAAAAAABJbwYPAAAAALP8+ZoBE09
 const SFX = {
   pop() { noise(.08, .25, 0, 3000); tone(500, .12, 'square', .08, .02, sfxGain, 900); },
   fridge() { tone(60, .5, 'sine', .15); noise(.2, .1, 0, 400); },
+  // the fridge and freezer doors: "Fridge door1.wav" by babuhr on Freesound (freesound.org/s/513340, CC0), which opens and shuts
+  // the door twice: sounds/fridge-open-1/-2 (the seal letting go) and fridge-close-1/-2 (the thump shut), one of each pair at random.
+  // The freezer's are a touch higher. Played by fridgeSounds (p6.js), which watches the doors themselves.
+  fridgeDoor(open, freezer) {
+    if (!AC) return; const name = `fridge-${open ? 'open' : 'close'}-${1 + (Math.random() < .5 ? 1 : 0)}`;
+    sndBuf(name).then(b => { if (!b) return SFX.fridge(); const s = AC.createBufferSource(); s.buffer = b; s.playbackRate.value = (freezer ? 1.12 : 1) * (.97 + Math.random() * .06); s.connect(sfxGain); s.start(); });
+  },
   alarm() { for (let i = 0; i < 14; i++) tone(i % 2 ? 1900 : 2100, .09, 'square', .07, i * .11); },
   splash() { noise(.5, .25, 0, 1200); },
   // a far-off roll of thunder: low rumbles that swell and fade

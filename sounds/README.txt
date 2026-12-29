@@ -18,3 +18,6 @@ Cut in three (turning on; the running water as a seamless loop; turning off to t
 
 creak.m4a: the creak (before the door shuts) from "Closing Cabinet" by FaKexxChaos, Freesound #700419 (CC0), https://freesound.org/s/700419/
 0.35 s, rumble filtered out below 220 Hz. The window sash (played slower and lower) and the kitchen cupboard door.
+
+fridge-open-1.m4a, fridge-open-2.m4a, fridge-close-1.m4a, fridge-close-2.m4a: "Fridge door1.wav" by babuhr, Freesound #513340 (CC0), https://freesound.org/s/513340/
+The two openings (the seal letting go, turned up) and the two closings (the thump shut). The fridge and freezer doors.
