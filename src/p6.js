@@ -1280,7 +1280,7 @@ async function doAction(p, act) {
       const tapOn = async (ms, under) => {       // left hand on the tap handle (and the brush under the spout, when wetting or rinsing it)
         if (REF.sinkTap) await touchOn(p, -1, REF.sinkTap, { ms: 500, grip: .8 });
         if (under && REF.sinkSpout) touchOn(p, 1, REF.sinkSpout.clone().add(V(0, 0, -.05)), { ms: 300, grip: 1, lean: .25 });
-        await sleep(ms); touchOff(p, -1); if (under) touchOff(p, 1);
+        faucetSet('sink', true); await sleep(ms); faucetSet('sink', false); touchOff(p, -1); if (under) touchOff(p, 1);
       };
       // toothpaste first: one at a time at the tube. The first one takes the cap off and sets it on the ledge
       while (PASTE.busy) await sleep(250); PASTE.busy = true;
@@ -1296,16 +1296,16 @@ async function doAction(p, act) {
         touchOff(p, -1); p.putBack('toothpaste'); if (ITEMS.toothpaste.cap) ITEMS.toothpaste.cap.visible = !PASTE.capOff;
         PASTE.users++;
       } finally { PASTE.busy = false; }
-      // wet the brush under the tap (shelbyshark's CC0 recording: the faucet running and draining), then a good brush;
+      // wet the brush under the tap (the tap's own sound: faucetSet in tapOn), then a good brush;
       // each brother's brushing comes from a different part of the recording, so two at the sink never sound the same
-      sndClip('brush-water', { vol: .85 }).then(ok => ok || SFX.splash && SFX.splash()); await tapOn(2100, true);
+      await tapOn(2100, true);
       const bt = 6.5; p.play('brush', bt); sndClip('brush-scrub', { vol: .9, dur: bt + .2, rate: p === GUS ? 1.06 : .96 }).then(ok => ok || SFX.brush());
       setTimeout(() => { if (B.paste) B.paste.visible = false; }, 1500); await sleep(bt * 1000);
       // rinse and spit: a little water from the tap, a swish, and into the sink it goes
-      sndClip('brush-water', { vol: .6, off: .3, dur: 1.3 }); await tapOn(600); p.play('rinse', 1.8); await sleep(1900);
+      await tapOn(600); p.play('rinse', 1.8); await sleep(1900);
       p.play('spit', 1.2); await sleep(250); sndClip('brush-spit', { vol: .75, rate: p === GUS ? 1.08 : .95 }); await sleep(1300);
       // rinse the toothbrush under the tap, then a splash round the sink to rinse it clean
-      sndClip('brush-water', { vol: .7, off: .4, dur: 3.2 }); p.play('brush', 1.2); await tapOn(1500, true); await tapOn(1500);
+      p.play('brush', 1.2); await tapOn(1500, true); await tapOn(1500);
       if (REF.sinkBrushAt) { await touchOn(p, 1, REF.sinkBrushAt, { ms: 600 }); touchOff(p, 1); }
       p.putBack(tb);                                           // back in the glass, bristles up
       // the last one done puts the cap back on the toothpaste

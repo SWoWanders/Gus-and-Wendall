@@ -3225,7 +3225,7 @@ function initAudio() {
   master = AC.createGain(); master.connect(lim); lim.connect(AC.destination); masterLim = lim;
   musicGain = AC.createGain(); musicGain.gain.value = store.get('volM', .35); musicGain.connect(master);
   sfxGain = AC.createGain(); sfxGain.gain.value = store.get('volS', .6); sfxGain.connect(master);
-  setTimeout(() => { try { SFX.loadClick(); } catch {} }, 0);      // (the click is the sound used most: have it ready)
+  setTimeout(() => { try { SFX.loadClick(); ['faucet-on', 'faucet-run', 'faucet-off'].forEach(sndBuf); } catch {} }, 0);      // (the click is the sound used most: have it ready)
   setTimeout(() => LAUGH.load(), 1500);
   setTimeout(() => SNORE.load(), 2500);
 }
@@ -3920,6 +3920,39 @@ async function sndClip(name, { vol = 1, dur = 0, off = null, rate = 1 } = {}) {
   g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .08); g.gain.setValueAtTime(vol, t + Math.max(.1, len - .3)); g.gain.linearRampToValueAtTime(0, t + len);
   s.start(t, o, len); return true;
 }
+// ---- the taps: "Faucet high to low" by jdh2024 on Freesound (freesound.org/s/706384, CC0), cut in three in sounds/:
+// faucet-on (the handle and the first gush), faucet-run (the running water, a seamless loop) and faucet-off (down to the last drips).
+// Each tap ('kitchen', 'tub', 'sink') has its own. The kitchen and bath taps are heard whenever their water shows (REF.kTapOn,
+// REF.tapOn), however they were turned on; the bathroom sink is turned on and off by faucetSet. If the sounds can't load: a splash.
+const FAUCET = { taps: {}, vol: { kitchen: .75, tub: .8, sink: .7 } };
+function faucetSet(key, on) {
+  const T = FAUCET.taps[key] = FAUCET.taps[key] || { want: false, n: 0 };
+  T.n = Math.max(0, T.n + (on ? 1 : -1)); const want = T.n > 0;      // (counted: two at the sink, the water runs till both are done)
+  if (want !== T.want) { T.want = want; faucetGo(key); }
+}
+function faucetWatch(key, on) { const T = FAUCET.taps[key] = FAUCET.taps[key] || { want: false, n: 0 }; if (on !== T.want) { T.n = on ? 1 : 0; T.want = on; faucetGo(key); } }
+async function faucetGo(key) {
+  const T = FAUCET.taps[key]; if (!AC) return;
+  const [bOn, bRun, bOff] = await Promise.all([sndBuf('faucet-on'), sndBuf('faucet-run'), sndBuf('faucet-off')]);
+  if (!bOn || !bRun || !bOff) { if (T.want) SFX.splash && SFX.splash(); return; }
+  const t = AC.currentTime, X = .4, join = bOn.duration - X;          // (faucet-on's last .4 s is the same water faucet-run starts with)
+  if (T.want && !T.playing) {
+    const g = AC.createGain(); g.gain.value = FAUCET.vol[key] || .7; g.connect(sfxGain);
+    const a = AC.createBufferSource(), ag = AC.createGain(); a.buffer = bOn; a.connect(ag); ag.connect(g);
+    ag.gain.setValueAtTime(1, t + join); ag.gain.linearRampToValueAtTime(0, t + bOn.duration); a.start(t);
+    const r = AC.createBufferSource(), rg = AC.createGain(); r.buffer = bRun; r.loop = true; r.connect(rg); rg.connect(g);
+    rg.gain.setValueAtTime(0, t); rg.gain.setValueAtTime(0, t + join); rg.gain.linearRampToValueAtTime(1, t + bOn.duration); r.start(t + join);
+    T.playing = { g, a, r, rg, ag, t0: t };
+  } else if (!T.want && T.playing) {
+    const P = T.playing; T.playing = null; const F = .3;
+    for (const n of [P.ag, P.rg]) { n.gain.cancelScheduledValues(t); n.gain.setValueAtTime(n.gain.value, t); n.gain.linearRampToValueAtTime(0, t + F); }
+    try { P.a.stop(t + F + .05); } catch {} try { P.r.stop(t + F + .05); } catch {}
+    const o = AC.createBufferSource(), og = AC.createGain(); o.buffer = bOff; o.connect(og); og.connect(P.g);
+    og.gain.setValueAtTime(0, t); og.gain.linearRampToValueAtTime(1, t + F); o.start(t);
+    o.onended = () => { try { P.g.disconnect(); } catch {} };
+  }
+}
+setInterval(() => { if (!AC) return; faucetWatch('kitchen', (REF.kTapOn || 0) > 0); faucetWatch('tub', (REF.tapOn || 0) > 0); }, 100);
 // names the voices get wrong, spelled the way they are said (every voice, every path: lines, songs, prefetching)
 // Regina, Saskatchewan: rej-EYE-na (rhymes with vagina), never re-JEE-na
 // toque (and tuque, touque): /tuːk/, rhyming with Luke, never "toke"
@@ -7947,7 +7980,7 @@ async function kitchenTap(p, side, on) {
   holdOn(p, side, piv, [0, -.077, .02], { grip: .85, lean: .45 }); await handsReady(piv); await sleep(150);
   const from = piv.rotation.z, t0 = performance.now();
   while (performance.now() - t0 < 450) { piv.rotation.z = from + (to - from) * Math.min(1, (performance.now() - t0) / 450); await sleep(25); }
-  piv.rotation.z = to; REF.kTapOn = on ? 999 : 0; if (on) SFX.splash && SFX.splash();
+  piv.rotation.z = to; REF.kTapOn = on ? 999 : 0;      // (the water's sound follows REF.kTapOn: see faucetWatch)
   await sleep(200); letGo(p, side);
 }
 // hold a carried thing so that one point of it (a watering can's fill hole, the middle of a lid) sits right under
@@ -8530,7 +8563,7 @@ async function turnTaps(p, on) {
   const dir = on ? 1 : -1, t0 = performance.now();
   while (performance.now() - t0 < 1700) { const k = (performance.now() - t0) / 1700; L.rotation.z = (BATH.turn || 0) + dir * k * 1.4; R.rotation.z = -((BATH.turn || 0) + dir * k * 1.4); await sleep(30); }
   BATH.turn = (BATH.turn || 0) + dir * 1.4; L.rotation.z = BATH.turn; R.rotation.z = -BATH.turn;
-  if (on) { REF.tapOn = 99; SFX.splash && SFX.splash(); } else { REF.tapOn = 0; }
+  REF.tapOn = on ? 99 : 0;      // (the water's sound follows REF.tapOn: see faucetWatch)
   await sleep(250); letGoAll(p); await sleep(200);
 }
 // ---- bubble bath from the bottle into the running water ----
@@ -18102,7 +18135,7 @@ async function doAction(p, act) {
       const tapOn = async (ms, under) => {       // left hand on the tap handle (and the brush under the spout, when wetting or rinsing it)
         if (REF.sinkTap) await touchOn(p, -1, REF.sinkTap, { ms: 500, grip: .8 });
         if (under && REF.sinkSpout) touchOn(p, 1, REF.sinkSpout.clone().add(V(0, 0, -.05)), { ms: 300, grip: 1, lean: .25 });
-        await sleep(ms); touchOff(p, -1); if (under) touchOff(p, 1);
+        faucetSet('sink', true); await sleep(ms); faucetSet('sink', false); touchOff(p, -1); if (under) touchOff(p, 1);
       };
       // toothpaste first: one at a time at the tube. The first one takes the cap off and sets it on the ledge
       while (PASTE.busy) await sleep(250); PASTE.busy = true;
@@ -18118,16 +18151,16 @@ async function doAction(p, act) {
         touchOff(p, -1); p.putBack('toothpaste'); if (ITEMS.toothpaste.cap) ITEMS.toothpaste.cap.visible = !PASTE.capOff;
         PASTE.users++;
       } finally { PASTE.busy = false; }
-      // wet the brush under the tap (shelbyshark's CC0 recording: the faucet running and draining), then a good brush;
+      // wet the brush under the tap (the tap's own sound: faucetSet in tapOn), then a good brush;
       // each brother's brushing comes from a different part of the recording, so two at the sink never sound the same
-      sndClip('brush-water', { vol: .85 }).then(ok => ok || SFX.splash && SFX.splash()); await tapOn(2100, true);
+      await tapOn(2100, true);
       const bt = 6.5; p.play('brush', bt); sndClip('brush-scrub', { vol: .9, dur: bt + .2, rate: p === GUS ? 1.06 : .96 }).then(ok => ok || SFX.brush());
       setTimeout(() => { if (B.paste) B.paste.visible = false; }, 1500); await sleep(bt * 1000);
       // rinse and spit: a little water from the tap, a swish, and into the sink it goes
-      sndClip('brush-water', { vol: .6, off: .3, dur: 1.3 }); await tapOn(600); p.play('rinse', 1.8); await sleep(1900);
+      await tapOn(600); p.play('rinse', 1.8); await sleep(1900);
       p.play('spit', 1.2); await sleep(250); sndClip('brush-spit', { vol: .75, rate: p === GUS ? 1.08 : .95 }); await sleep(1300);
       // rinse the toothbrush under the tap, then a splash round the sink to rinse it clean
-      sndClip('brush-water', { vol: .7, off: .4, dur: 3.2 }); p.play('brush', 1.2); await tapOn(1500, true); await tapOn(1500);
+      p.play('brush', 1.2); await tapOn(1500, true); await tapOn(1500);
       if (REF.sinkBrushAt) { await touchOn(p, 1, REF.sinkBrushAt, { ms: 600 }); touchOff(p, 1); }
       p.putBack(tb);                                           // back in the glass, bristles up
       // the last one done puts the cap back on the toothpaste

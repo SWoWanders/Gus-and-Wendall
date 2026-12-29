@@ -151,7 +151,7 @@ function initAudio() {
   master = AC.createGain(); master.connect(lim); lim.connect(AC.destination); masterLim = lim;
   musicGain = AC.createGain(); musicGain.gain.value = store.get('volM', .35); musicGain.connect(master);
   sfxGain = AC.createGain(); sfxGain.gain.value = store.get('volS', .6); sfxGain.connect(master);
-  setTimeout(() => { try { SFX.loadClick(); } catch {} }, 0);      // (the click is the sound used most: have it ready)
+  setTimeout(() => { try { SFX.loadClick(); ['faucet-on', 'faucet-run', 'faucet-off'].forEach(sndBuf); } catch {} }, 0);      // (the click is the sound used most: have it ready)
   setTimeout(() => LAUGH.load(), 1500);
   setTimeout(() => SNORE.load(), 2500);
 }
@@ -846,6 +846,39 @@ async function sndClip(name, { vol = 1, dur = 0, off = null, rate = 1 } = {}) {
   g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .08); g.gain.setValueAtTime(vol, t + Math.max(.1, len - .3)); g.gain.linearRampToValueAtTime(0, t + len);
   s.start(t, o, len); return true;
 }
+// ---- the taps: "Faucet high to low" by jdh2024 on Freesound (freesound.org/s/706384, CC0), cut in three in sounds/:
+// faucet-on (the handle and the first gush), faucet-run (the running water, a seamless loop) and faucet-off (down to the last drips).
+// Each tap ('kitchen', 'tub', 'sink') has its own. The kitchen and bath taps are heard whenever their water shows (REF.kTapOn,
+// REF.tapOn), however they were turned on; the bathroom sink is turned on and off by faucetSet. If the sounds can't load: a splash.
+const FAUCET = { taps: {}, vol: { kitchen: .75, tub: .8, sink: .7 } };
+function faucetSet(key, on) {
+  const T = FAUCET.taps[key] = FAUCET.taps[key] || { want: false, n: 0 };
+  T.n = Math.max(0, T.n + (on ? 1 : -1)); const want = T.n > 0;      // (counted: two at the sink, the water runs till both are done)
+  if (want !== T.want) { T.want = want; faucetGo(key); }
+}
+function faucetWatch(key, on) { const T = FAUCET.taps[key] = FAUCET.taps[key] || { want: false, n: 0 }; if (on !== T.want) { T.n = on ? 1 : 0; T.want = on; faucetGo(key); } }
+async function faucetGo(key) {
+  const T = FAUCET.taps[key]; if (!AC) return;
+  const [bOn, bRun, bOff] = await Promise.all([sndBuf('faucet-on'), sndBuf('faucet-run'), sndBuf('faucet-off')]);
+  if (!bOn || !bRun || !bOff) { if (T.want) SFX.splash && SFX.splash(); return; }
+  const t = AC.currentTime, X = .4, join = bOn.duration - X;          // (faucet-on's last .4 s is the same water faucet-run starts with)
+  if (T.want && !T.playing) {
+    const g = AC.createGain(); g.gain.value = FAUCET.vol[key] || .7; g.connect(sfxGain);
+    const a = AC.createBufferSource(), ag = AC.createGain(); a.buffer = bOn; a.connect(ag); ag.connect(g);
+    ag.gain.setValueAtTime(1, t + join); ag.gain.linearRampToValueAtTime(0, t + bOn.duration); a.start(t);
+    const r = AC.createBufferSource(), rg = AC.createGain(); r.buffer = bRun; r.loop = true; r.connect(rg); rg.connect(g);
+    rg.gain.setValueAtTime(0, t); rg.gain.setValueAtTime(0, t + join); rg.gain.linearRampToValueAtTime(1, t + bOn.duration); r.start(t + join);
+    T.playing = { g, a, r, rg, ag, t0: t };
+  } else if (!T.want && T.playing) {
+    const P = T.playing; T.playing = null; const F = .3;
+    for (const n of [P.ag, P.rg]) { n.gain.cancelScheduledValues(t); n.gain.setValueAtTime(n.gain.value, t); n.gain.linearRampToValueAtTime(0, t + F); }
+    try { P.a.stop(t + F + .05); } catch {} try { P.r.stop(t + F + .05); } catch {}
+    const o = AC.createBufferSource(), og = AC.createGain(); o.buffer = bOff; o.connect(og); og.connect(P.g);
+    og.gain.setValueAtTime(0, t); og.gain.linearRampToValueAtTime(1, t + F); o.start(t);
+    o.onended = () => { try { P.g.disconnect(); } catch {} };
+  }
+}
+setInterval(() => { if (!AC) return; faucetWatch('kitchen', (REF.kTapOn || 0) > 0); faucetWatch('tub', (REF.tapOn || 0) > 0); }, 100);
 // names the voices get wrong, spelled the way they are said (every voice, every path: lines, songs, prefetching)
 // Regina, Saskatchewan: rej-EYE-na (rhymes with vagina), never re-JEE-na
 // toque (and tuque, touque): /tuːk/, rhyming with Luke, never "toke"

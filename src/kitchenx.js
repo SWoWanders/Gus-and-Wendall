@@ -128,7 +128,7 @@ async function kitchenTap(p, side, on) {
   holdOn(p, side, piv, [0, -.077, .02], { grip: .85, lean: .45 }); await handsReady(piv); await sleep(150);
   const from = piv.rotation.z, t0 = performance.now();
   while (performance.now() - t0 < 450) { piv.rotation.z = from + (to - from) * Math.min(1, (performance.now() - t0) / 450); await sleep(25); }
-  piv.rotation.z = to; REF.kTapOn = on ? 999 : 0; if (on) SFX.splash && SFX.splash();
+  piv.rotation.z = to; REF.kTapOn = on ? 999 : 0;      // (the water's sound follows REF.kTapOn: see faucetWatch)
   await sleep(200); letGo(p, side);
 }
 // hold a carried thing so that one point of it (a watering can's fill hole, the middle of a lid) sits right under

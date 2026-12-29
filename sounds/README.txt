@@ -12,3 +12,6 @@ holst-mars.m4a, holst-venus.m4a, holst-mercury.m4a, holst-jupiter.m4a, holst-ura
 
 click.m4a: the last clink of "glass being put down.wav" by ToddBradley, Freesound #32912 (CC0), https://freesound.org/s/32912/
 Cut to 0.2 s and turned down to half volume. The show's main click sound.
+
+faucet-on.m4a, faucet-run.m4a, faucet-off.m4a: "Faucet high to low" by jdh2024, Freesound #706384 (CC0), https://freesound.org/s/706384/
+Cut in three (turning on; the running water as a seamless loop; turning off to the last drips), mono, peak at 0.6. The kitchen tap, the bath tap and the bathroom sink.

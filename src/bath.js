@@ -109,7 +109,7 @@ async function turnTaps(p, on) {
   const dir = on ? 1 : -1, t0 = performance.now();
   while (performance.now() - t0 < 1700) { const k = (performance.now() - t0) / 1700; L.rotation.z = (BATH.turn || 0) + dir * k * 1.4; R.rotation.z = -((BATH.turn || 0) + dir * k * 1.4); await sleep(30); }
   BATH.turn = (BATH.turn || 0) + dir * 1.4; L.rotation.z = BATH.turn; R.rotation.z = -BATH.turn;
-  if (on) { REF.tapOn = 99; SFX.splash && SFX.splash(); } else { REF.tapOn = 0; }
+  REF.tapOn = on ? 99 : 0;      // (the water's sound follows REF.tapOn: see faucetWatch)
   await sleep(250); letGoAll(p); await sleep(200);
 }
 // ---- bubble bath from the bottle into the running water ----
