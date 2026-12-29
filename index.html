@@ -20106,7 +20106,13 @@ function drapeQuilt(q, dt) {
   for (let i = 0; i < q.n; i++) { const z = pos[i * 3 + 2], t = q.tg[i]; if (Math.abs(t - z) > 1e-5) { pos[i * 3 + 2] = t > z ? Math.max(z + (t - z) * a, t - .004) : z + (t - z) * a; changed = true; } }
   if (changed) { q.geo.attributes.position.needsUpdate = true; q.geo.computeVertexNormals(); }
 }
-function quilt(who, target, lift) { const q = REF.quilts && REF.quilts[BEDS[who].name]; if (q) { q.target = target; q.slideT = 0; q.before = null; if (lift != null) q.liftT = lift; } }
+// the covers: target is how much of the bed they cover (1 all of it, .82 up to the chin, .32 thrown back). Thrown back, they go
+// toward the FOOT of the bed, the way you push covers off to get out (or in): the quilt gathers there, its foot end staying put
+function quilt(who, target, lift) {
+  const q = REF.quilts && REF.quilts[BEDS[who].name]; if (!q) return;
+  q.target = target; q.before = null; if (lift != null) q.liftT = lift;
+  q.slideT = target < .6 ? (q.pivotY - (q.footY ?? -.975)) * (1 - target) : 0;      // (the quilt scales about the head end: slide it down by as much, and its foot end stays at the foot)
+}
 function capsOn(p, on) {
   p.cap.visible = on;
   if (p === GUS) { p.beanie.visible = !on; REF.standBeanie.visible = on; REF.standCapG.visible = !on; }
