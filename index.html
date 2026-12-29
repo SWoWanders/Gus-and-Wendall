@@ -3225,6 +3225,7 @@ function initAudio() {
   master = AC.createGain(); master.connect(lim); lim.connect(AC.destination); masterLim = lim;
   musicGain = AC.createGain(); musicGain.gain.value = store.get('volM', .35); musicGain.connect(master);
   sfxGain = AC.createGain(); sfxGain.gain.value = store.get('volS', .6); sfxGain.connect(master);
+  setTimeout(() => { try { SFX.loadClick(); } catch {} }, 0);      // (the click is the sound used most: have it ready)
   setTimeout(() => LAUGH.load(), 1500);
   setTimeout(() => SNORE.load(), 2500);
 }
@@ -3281,7 +3282,14 @@ const SFX = {
   },
   sigh() { noise(.7, .07, 0, 700, 'bandpass'); },
   crunch() { for (let i = 0; i < 4; i++) noise(.05, .12, i * .12, 2500, 'highpass'); },
-  click() { tone(1200, .03, 'square', .06); },
+  // the click: the last little clink of "glass being put down" by ToddBradley on Freesound (freesound.org/s/32912, CC0),
+  // cut to 0.2 s at half volume in sounds/click.m4a. Until it has loaded (or if it can't), the old synth beep plays.
+  click() {
+    const b = SFX._clickBuf;
+    if (b && AC) { const s = AC.createBufferSource(); s.buffer = b; s.playbackRate.value = .96 + Math.random() * .08; s.connect(sfxGain); s.start(); return; }
+    SFX.loadClick(); tone(1200, .03, 'square', .06);
+  },
+  loadClick() { if (SFX._clickP || !AC) return; SFX._clickP = fetch('sounds/click.m4a').then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(a => AC.decodeAudioData(a)).then(b => SFX._clickBuf = b).catch(() => {}); },
   // a cartoon blink: a tiny bright "plink" for each blink
   blink(when = 0) { tone(1700, .07, 'sine', .09, when, sfxGain, 2600); tone(3400, .04, 'sine', .025, when, sfxGain, 4200); },
   // the classic cartoon side-glance: a slow bowed cello note that creaks upward

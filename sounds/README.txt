@@ -9,3 +9,6 @@ holst-mars.m4a, holst-venus.m4a, holst-mercury.m4a, holst-jupiter.m4a, holst-ura
   Performed by The United States Air Force Heritage of America Band, recorded 1998: a work of the U.S. federal
   government made as part of official duties, so the recording is in the public domain. Supplied by Stephen;
   re-encoded to AAC 112 kbps. Used in "The Planets" skit (holst.js).
+
+click.m4a: the last clink of "glass being put down.wav" by ToddBradley, Freesound #32912 (CC0), https://freesound.org/s/32912/
+Cut to 0.2 s and turned down to half volume. The show's main click sound.
