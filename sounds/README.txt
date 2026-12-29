@@ -21,3 +21,7 @@ creak.m4a: the creak (before the door shuts) from "Closing Cabinet" by FaKexxCha
 
 fridge-open-1.m4a, fridge-open-2.m4a, fridge-close-1.m4a, fridge-close-2.m4a: "Fridge door1.wav" by babuhr, Freesound #513340 (CC0), https://freesound.org/s/513340/
 The two openings (the seal letting go, turned up) and the two closings (the thump shut). The fridge and freezer doors.
+
+click.m4a (now): one flick of "Flip light switch.wav" by Keegan_Miner, Freesound #474582 (CC0), https://freesound.org/s/474582/, at half volume. The everyday click.
+light-switch.m4a: another flick from the same recording, at its own level. The wall light switch and the lamp switch.
+click-glass.m4a: the earlier click (the glass clink from Freesound #32912), kept in case it is wanted back.
