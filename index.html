@@ -8030,7 +8030,7 @@ async function fillCanAtSink(p) {
   if (p.holding[-1] === 'watering_can') p.toRight('watering_can');
   GRIP_YAW.watering_can = Math.PI;           // turned round in the hand, so the fill hole is the near side of the tap
   tapCam(); p.look = KX.stream.clone(); const stop = holdUnderTap(p, 'watering_can', V(0, .02, .118), .99); await sleep(800);
-  await kitchenTap(p, -1, true); teaSFX.pour ? teaSFX.pour(2.4) : 0; await sleep(2600); await kitchenTap(p, -1, false);
+  await kitchenTap(p, -1, true); await sleep(2600); await kitchenTap(p, -1, false);
   await sleep(250); stop(); delete GRIP_YAW.watering_can;
 }
 
@@ -8169,7 +8169,13 @@ const teaSFX = {
   farWhistle() { if (!AC) return; tone(1650, 2.6, 'sine', .012, 0, sfxGain, 1900); tone(1660, 2.6, 'sine', .007, .08, sfxGain, 1920); noise(2.6, .006, 0, 2400, 'bandpass'); },   // the neighbour's kettle, through the wall: quieter and a little duller
   snip() { noise(.05, .25, 0, 4000, 'highpass'); noise(.05, .2, .12, 4000, 'highpass'); },
   tink() { tone(2600, .25, 'sine', .06); },
-  pour(secs = 1.5) { noise(secs, .08, 0, 900, 'bandpass'); }
+  // pouring (the kettle into the pot, the pot into the cups, the milk): "Pouring water into a mug" by augustclaire2211 on Freesound
+  // (freesound.org/s/624776, CC0) in sounds/tea-pour.m4a, cut to the length of the pour. Short pours (milk, a cup) take a later,
+  // fuller-sounding stretch of it, as a cup filling up sounds. If it can't load, the made-up hiss.
+  pour(secs = 1.5) {
+    const off = secs > 2 ? 0 : Math.min(4.5, 1.2 + Math.random() * 2.5);
+    sndClip('tea-pour', { vol: 1, dur: secs + .25, off }).then(ok => ok || noise(secs, .08, 0, 900, 'bandpass'));
+  }
 };
 function spoutOf(key, out = .15) { const v = V(0, -out, .12); ITEMS[key].obj.updateWorldMatrix(true, false); return root.worldToLocal(ITEMS[key].obj.localToWorld(v)); }
 function teaCam() { if (store.get('cam', 'director') === 'director') { const ph = camera.aspect < 1; DIRECTOR.set(ph ? V(3.05, 5.95, 2.0) : V(2.45, 5.6, 1.78), V(.72, 4.95, .85), false); SHOW.camLock = true; KX.cam = true; } }
@@ -8185,7 +8191,7 @@ async function teaStep(p, step) {
     case 'kettle': await (TEA.kettleP || teaStep(p, 'kettle_do')); TEA.kettleP = null; return;
     case 'kettle_do': {  // Wendell fills the kettle at the sink and puts it on the stove
       await goTo(W, 'stove'); W.faceToward(S.burner.x, S.burner.y); W.play('reach'); await sleep(450); W.take('kettle', 1); SFX.click();
-      await goTo(W, 'sink'); W.faceToward(KX.stream.x, KX.stream.y + .2); W.look = KX.stream.clone(); { const stop = holdUnderTap(W, 'kettle', V(0, 0, .16), 1.0); await sleep(600); await kitchenTap(W, -1, true); teaSFX.pour(2.2); await sleep(2200); await kitchenTap(W, -1, false); stop(); }
+      await goTo(W, 'sink'); W.faceToward(KX.stream.x, KX.stream.y + .2); W.look = KX.stream.clone(); { const stop = holdUnderTap(W, 'kettle', V(0, 0, .16), 1.0); await sleep(600); await kitchenTap(W, -1, true); await sleep(2200); await kitchenTap(W, -1, false); stop(); }
       await goTo(W, 'stove'); W.faceToward(S.burner.x, S.burner.y); W.play('reach'); await sleep(400); W.putBack('kettle'); SFX.click();
       W.play('reach'); await sleep(300); SFX.click(); S.burnerOn = true; burnerGlow(true); await sleep(300);
       await W.walkPath([S.wenAt]); W.faceToward(S.station.x, S.station.y); return;
