@@ -60,6 +60,8 @@ let fixPutter = false;
 let fixToque = false;
 let fixVeg = false;
 let fixOnt = false;
+let fixWound = false;
+const WOUND_PS = /wˈ?(?:oʊ|aʊ|əʊ|ɑʊ|ʌʊ|ɔʊ|o|ɔ|u|uː)ʊ?n[d]/g;   // "wownd" (wound, as in wound the clock): said w-OW-nd, rhyming with round
 // "one.", "turn.", "then." at the end of a sentence came out as "ones", "turnd", "thend": the voice made a little extra sound as it
 // stopped on the n. Ending those on a comma (a softer stop) instead.
 const END_N = /(wˈ?ʌn|tˈ?(?:ɜː|ɜɹ|ɝ)n|ðˈ?ɛn) *[.!?]/g;
@@ -71,7 +73,7 @@ const TOQUE_PS = /tˈ?j?ˈ?(?:uː|u|ʊ|ju)k/g;
 const PUTTER_PS = /ˈ?pˈ?(?:ʌ|ʊ|uː|u)[tɾ](?:əɹ|ɚ|ə|ɜː?|ɐ)/g;   // whatever the voice made of it, the cup vowel or the 'foot' one ("pooter"), stress mark before or after the p
 function patchPutter() {
   const t0 = tts.tokenizer; if (typeof t0 !== 'function' || t0.__putter) return;
-  const px = new Proxy(t0, { apply(target, self, args) { if (typeof args[0] === 'string') { if (fixPutter) args[0] = args[0].replace(PUTTER_PS, 'pˈʌɾəɹ'); if (fixToque) args[0] = args[0].replace(TOQUE_PS, 'tˈuk'); if (fixVeg) args[0] = args[0].replace(VEG_PS, 'vˈɛʤ tʌbʊl'); if (fixOnt) args[0] = args[0].replace(ONT_PS, 'ɑntˈɛɹioʊ'); args[0] = args[0].replace(END_N, '$1,').replace(END_N2, 'n,'); } return Reflect.apply(target, self, args); } });
+  const px = new Proxy(t0, { apply(target, self, args) { if (typeof args[0] === 'string') { if (fixPutter) args[0] = args[0].replace(PUTTER_PS, 'pˈʌɾəɹ'); if (fixToque) args[0] = args[0].replace(TOQUE_PS, 'tˈuk'); if (fixVeg) args[0] = args[0].replace(VEG_PS, 'vˈɛʤ tʌbʊl'); if (fixOnt) args[0] = args[0].replace(ONT_PS, 'ɑntˈɛɹioʊ'); if (fixWound) args[0] = args[0].replace(WOUND_PS, 'wˈaʊnd'); args[0] = args[0].replace(END_N, '$1,').replace(END_N2, 'n,'); } return Reflect.apply(target, self, args); } });
   px.__putter = true; tts.tokenizer = px;
 }
 function patch() {
@@ -115,8 +117,8 @@ async function handle(m) {
     } else if (m.type === 'say') {
       const parts = m.parts.filter(p => p.w > 0), main = parts.slice().sort((a, b) => b.w - a.w)[0].id;
       current = parts.length > 1 ? await blend(parts) : null;
-      fixPutter = /putter/i.test(m.text); fixToque = /\btukes?\b/i.test(m.text); fixVeg = /vegetable/i.test(m.text); fixOnt = /ontario/i.test(m.text);
-      const a = await tts.generate(m.text, { voice: main, speed: m.speed }); fixPutter = fixToque = fixVeg = fixOnt = false;
+      fixPutter = /putter/i.test(m.text); fixToque = /\btukes?\b/i.test(m.text); fixVeg = /vegetable/i.test(m.text); fixOnt = /ontario/i.test(m.text); fixWound = /wownd/i.test(m.text);
+      const a = await tts.generate(m.text, { voice: main, speed: m.speed }); fixPutter = fixToque = fixVeg = fixOnt = fixWound = false;
       current = null;
       const data = new Float32Array(a.audio);
       postMessage({ type: 'audio', id: m.id, data, sr: a.sampling_rate || 24000, blended: parts.length > 1 ? blendWorks : null }, [data.buffer]);

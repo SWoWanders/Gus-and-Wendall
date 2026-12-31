@@ -912,6 +912,10 @@ function speechText(text) {
   // clock times: 4:07 -> four oh seven, 4:00 -> four o'clock, 4:15 -> four fifteen
   t = t.replace(/\b(1[0-2]|[1-9]):([0-5]\d)\b/g, (m, h, mm) => { const n = +mm; return NUM_ONES[+h] + (n === 0 ? " o'clock" : n < 10 ? ' oh ' + NUM_ONES[n] : ' ' + twoDigits(n)); });
   t = sayNames(t);
+  // "wound" as in winding a clock (rhymes with round), not a wound that hurts (rhymes with moon): the voices pick the hurt one,
+  // so it's sent as "wownd", and Kokoro gets its sounds set by hand (kokoro.js). Only "a/the/his... wound" (the hurt) is left alone.
+  t = t.replace(/\b(a|an|the|his|her|my|your|our|their|its|this|that|no|old|deep|fresh|open|nasty|little|bad)\s+wound\b/gi, '$1 \u0001')
+       .replace(/\b([Ww])ound\b/g, '$1ownd').replace(/\u0001/g, 'wound');
   t = t.replace(/pâté chinois/gi, 'pah-tay sheen-wah');
   t = t.replace(/\b([Bb])rr+\b/g, '$1urr');
   t = t.replace(/\bclock\.\.\. ?work\.\.\. ?dino-mo\?/gi, 'clock... work, dye-no-mo?');   // Gus's try at "clockwork dynamo": a plain pause after "work", so it isn't heard as "works"
