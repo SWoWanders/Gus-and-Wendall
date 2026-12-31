@@ -714,6 +714,7 @@ function recWorkFocus(p) { const f = REC.lookAt.get(p); if (f) { try { return f(
 function recAtWork(p) { const had = REC.atWork.has(p); REC.atWork.add(p); p.look = recWorkFocus(p); REC.faceWork.set(p, [.3, p.pos().y]); return () => { REC.faceWork.delete(p); if (!had) REC.atWork.delete(p); }; }
 async function playRecordCareful(p, key, opts = {}) {
   const al = REC.byKey[key]; if (!al) return false; const q = opts.quick;
+  await handsFreeForRecords(p);
   REC.busy = true; REC.manual = true; const off = recAtWork(p);
   try {
     if (REC.onPlatter && REC.onPlatter !== al) await putRecordAway(p, { quick: q });
@@ -734,8 +735,15 @@ async function playRecordCareful(p, key, opts = {}) {
   return true;
 }
 // lift the arm with the cue lever, back to its rest, stop the platter (the record stays on, ready for later)
+// hands free before handling records: whatever they're holding goes back where it lives first (a record is a two-hand job),
+// then back to the record corner
+async function handsFreeForRecords(p) {
+  if (!p.holding || (!p.holding[1] && !p.holding[-1])) return;
+  try { await putAwayHeld(p); await goTo(p, 'records'); } catch (e) { diag('Hands free for the records: ' + e.message); }
+}
 async function stopRecordCareful(p, opts = {}) {
   const q = opts.quick; if (!REC.needle && REC.arm.yaw === 0) { stopMusic(); return; }
+  if (!opts.handsFree) await handsFreeForRecords(p);
   REC.busy = true; const off = recAtWork(p);
   try {
     await stepTo(p, RC.gusAt.deck);
@@ -771,9 +779,10 @@ async function recFlip(p, quick) {
 // take the record off (edges and label) into its own inner sleeve; the sleeve into its own jacket with its opening facing up; back on the shelf
 async function putRecordAway(p, opts = {}) {
   const al = REC.onPlatter; if (!al) return; const q = opts.quick, D = al.disc, I = al.inner, J = al.jacket;
+  await handsFreeForRecords(p);
   REC.busy = true; const off = recAtWork(p);
   try {
-    if (REC.needle || MUSIC.playing) await stopRecordCareful(p, opts);
+    if (REC.needle || MUSIC.playing) await stopRecordCareful(p, { ...opts, handsFree: true });
     while (REC.spin > .15) await sleep(150);                      // wait for the platter to stop turning
     // its own inner sleeve first: picked up off the pile and held open
     await stepTo(p, RC.gusAt.shelf); await sleeveUp(p, I, q);
