@@ -11,7 +11,7 @@ const SBR = {
   chair: { x: 3.25, y: .75, h: -147 * Math.PI / 180 },
   stand: [3.86, 1.21],                   // in front of the storybooks on the shelf
   toChair: [[3.65, 1.55], [3.2, 1.45]],   // round the front of the chair, clear of the coffee table
-  gusWait: [3.5, 2.6], gusVia: [[3.72, 2.25], [3.68, 1.62]], gusSpot: [3.83, 1.18]
+  gusWait: [3.5, 2.6], gusVia: [[3.72, 2.25], [3.68, 1.62]], gusSpot: [3.78, 1.17]      // (his big head clear of the bookshelf, his hips clear of the chair)
 };
 // a point beside the chair, in the chair's own frame (x across the seat, y front (-) to back (+)), as a spot in the room
 function sbChair(lx, ly) { const { x, y, h } = SBR.chair, c = Math.cos(h), s = Math.sin(h); return [x + lx * c - ly * s, y + lx * s + ly * c]; }

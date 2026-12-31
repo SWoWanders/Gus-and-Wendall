@@ -942,10 +942,12 @@ const PLACE_NODE = { sofa: 'sofa2', window: 'windowStool', planter: 'windowStool
 const other = p => p === WEN ? GUS : WEN;
 // ---- personal space: the two never stand inside each other ----
 const PERSONAL = .62;
+// (only in the same room: a spot that's near as the crow flies but through a wall, in the closet next door, say, is no good)
 function freeSpotNear(x, y, avoid, minD = PERSONAL, maxR = .9) {
+  const room = roomOf(x, y);
   for (let d = 0; d <= maxR; d += .1) for (let i = 0; i < (d ? 16 : 1); i++) {
     const a = i * Math.PI / 8, px = x + Math.cos(a) * d, py = y + Math.sin(a) * d;
-    if ((!avoid || Math.hypot(px - avoid.x, py - avoid.y) >= minD) && clearAt(px, py, .16)) return [px, py];
+    if ((!avoid || Math.hypot(px - avoid.x, py - avoid.y) >= minD) && clearAt(px, py, .16) && roomOf(px, py) === room) return [px, py];
   }
   return null;
 }
@@ -1080,7 +1082,7 @@ function keepApart() {
   let ax = m.x - op.x, ay = m.y - op.y, L = Math.hypot(ax, ay) || 1; ax /= L; ay /= L;
   if (o.move) { const t = o.move.pts[o.move.i]; const tx = t[0] - op.x, ty = t[1] - op.y, tl = Math.hypot(tx, ty) || 1; const side = (ax * -ty + ay * tx) >= 0 ? 1 : -1; ax = -ty / tl * side; ay = tx / tl * side; }
   let spot = null;
-  for (const step of [.45, .6, .8]) { for (const da of [0, .5, -.5, 1, -1, 1.6, -1.6]) { const c = Math.cos(da), sn = Math.sin(da), dx = ax * c - ay * sn, dy = ax * sn + ay * c, px = m.x + dx * step, py = m.y + dy * step; if (clearAt(px, py, .16) && Math.hypot(px - op.x, py - op.y) >= PERSONAL) { spot = [px, py]; break; } } if (spot) break; }
+  for (const step of [.45, .6, .8]) { for (const da of [0, .5, -.5, 1, -1, 1.6, -1.6]) { const c = Math.cos(da), sn = Math.sin(da), dx = ax * c - ay * sn, dy = ax * sn + ay * c, px = m.x + dx * step, py = m.y + dy * step; if (clearAt(px, py, .16) && roomOf(px, py) === roomOf(m.x, m.y) && Math.hypot(px - op.x, py - op.y) >= PERSONAL) { spot = [px, py]; break; } } if (spot) break; }
   if (!spot) spot = freeSpotNear(m.x, m.y, op);
   mover.asideUntil = now + 1500;
   if (spot) mover.walkPath([spot]).then(() => { mover.faceToward(o.pos().x, o.pos().y); });
