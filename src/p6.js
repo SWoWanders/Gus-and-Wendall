@@ -4021,7 +4021,7 @@ async function runEpisode() {
 }
 // ---- Puttering Time: one activity in the middle of every episode (chess, ukuleles, Art Corner, Map Time, Reading Time...) ----
 function putterCleanup() {
-  try { stopAllDancing(); } catch {}
+  try { stopAllDancing(); } catch {} try { kettleSnd.off(); } catch {}
   SHOW.sceneCam = null; standsHome(); try { resetBinders(); } catch {} try { refCleanup(); } catch {}
   // if an art session was cut short: smocks back on their hooks, tools back on the cart
   for (const q of [WEN, GUS]) { if (q.smock && q.smock.wear.visible) { q.smock.wear.visible = false; q.smock.wear.position.z = 0; q.smock.sleeves.forEach(x => x.visible = false); q.smock.hang.visible = true; if (q.cravat) q.cravat.visible = true; } q.__smockOffLater = false; if (q.reach) q.reach.on = false; }

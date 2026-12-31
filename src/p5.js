@@ -151,7 +151,7 @@ function initAudio() {
   master = AC.createGain(); master.connect(lim); lim.connect(AC.destination); masterLim = lim;
   musicGain = AC.createGain(); musicGain.gain.value = store.get('volM', .35); musicGain.connect(master);
   sfxGain = AC.createGain(); sfxGain.gain.value = store.get('volS', .6); sfxGain.connect(master);
-  setTimeout(() => { try { SFX.loadClick(); ['faucet-on', 'faucet-run', 'faucet-off', 'fridge-open-1', 'fridge-open-2', 'fridge-close-1', 'fridge-close-2', 'light-switch'].forEach(sndBuf); } catch {} }, 0);      // (the click is the sound used most: have it ready)
+  setTimeout(() => { try { SFX.loadClick(); ['faucet-on', 'faucet-run', 'faucet-off', 'fridge-open-1', 'fridge-open-2', 'fridge-close-1', 'fridge-close-2', 'light-switch', 'kettle-whistle-start', 'kettle-whistle', 'kettle-off'].forEach(sndBuf); } catch {} }, 0);      // (the click is the sound used most: have it ready)
   setTimeout(() => LAUGH.load(), 1500);
   setTimeout(() => SNORE.load(), 2500);
 }

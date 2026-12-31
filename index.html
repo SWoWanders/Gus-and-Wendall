@@ -3233,7 +3233,7 @@ function initAudio() {
   master = AC.createGain(); master.connect(lim); lim.connect(AC.destination); masterLim = lim;
   musicGain = AC.createGain(); musicGain.gain.value = store.get('volM', .35); musicGain.connect(master);
   sfxGain = AC.createGain(); sfxGain.gain.value = store.get('volS', .6); sfxGain.connect(master);
-  setTimeout(() => { try { SFX.loadClick(); ['faucet-on', 'faucet-run', 'faucet-off', 'fridge-open-1', 'fridge-open-2', 'fridge-close-1', 'fridge-close-2', 'light-switch'].forEach(sndBuf); } catch {} }, 0);      // (the click is the sound used most: have it ready)
+  setTimeout(() => { try { SFX.loadClick(); ['faucet-on', 'faucet-run', 'faucet-off', 'fridge-open-1', 'fridge-open-2', 'fridge-close-1', 'fridge-close-2', 'light-switch', 'kettle-whistle-start', 'kettle-whistle', 'kettle-off'].forEach(sndBuf); } catch {} }, 0);      // (the click is the sound used most: have it ready)
   setTimeout(() => LAUGH.load(), 1500);
   setTimeout(() => SNORE.load(), 2500);
 }
@@ -8178,9 +8178,48 @@ function steamPuff(at, n = 10) {
     const t0 = performance.now(); const tick = () => { const k = (performance.now() - t0) / 1400; if (k > 1) { root.remove(s); return; } s.position.z = at.z + k * .18; s.position.x = at.x + Math.sin(k * 6 + i) * .02; s.scale.setScalar(1 + k * 2.5); s.material.opacity = .5 * (1 - k); requestAnimationFrame(tick); }; tick();
   }, i * 140);
 }
+// ---- the kettle: "Kettle Whistle 01" by aglinder on Freesound (freesound.org/s/264475, CC0), cut in five in sounds/:
+// kettle-heat (warming up, the rumble building), kettle-boil (on the boil, looped), kettle-whistle-start and kettle-whistle
+// (the whistle, looped for as long as it sings) and kettle-off (off the heat, dying away). Each one joins on to the next.
+// heat() when the burner goes on, sing() when it whistles, off() when the burner goes off (burnerGlow(false) calls it).
+const KETTLE = { stage: null, nodes: [] };
+const kettleSnd = {
+  async _play(name, { loop = false, at = 0, fade = 0, vol = 1 } = {}) {
+    const b = await sndBuf(name); if (!b || !AC) return null;
+    const s = AC.createBufferSource(), g = AC.createGain(), t = AC.currentTime + at; s.buffer = b; s.loop = loop; s.connect(g); g.connect(sfxGain);
+    if (fade) { g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + fade); } else g.gain.value = vol;
+    s.start(t); const n = { s, g, b, t }; KETTLE.nodes.push(n); return n;
+  },
+  _stopAll(fade = .3) { const t = AC ? AC.currentTime : 0; for (const n of KETTLE.nodes) { try { n.g.gain.cancelScheduledValues(t); n.g.gain.setValueAtTime(n.g.gain.value, t); n.g.gain.linearRampToValueAtTime(0, t + fade); n.s.stop(t + fade + .05); } catch {} } KETTLE.nodes = []; },
+  async heat() {
+    if (!AC || KETTLE.stage) return; KETTLE.stage = 'heat';
+    const h = await kettleSnd._play('kettle-heat', { fade: .5 }); if (!h || KETTLE.stage !== 'heat') return;
+    const boil = await sndBuf('kettle-boil'); if (!boil || KETTLE.stage !== 'heat') return;
+    const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = boil; s.loop = true; s.connect(g); g.connect(sfxGain); s.start(h.t + h.b.duration); KETTLE.nodes.push({ s, g, b: boil, t: h.t + h.b.duration });
+    KETTLE.auto = setTimeout(() => { if (KETTLE.stage === 'heat') kettleSnd.off(); }, 240000);      // (never left boiling forever)
+  },
+  async sing() {
+    if (!AC) return false; if (KETTLE.stage === 'sing') return true;
+    const st = await sndBuf('kettle-whistle-start'), lp = await sndBuf('kettle-whistle'); if (!st || !lp) return false;
+    kettleSnd._stopAll(.35); KETTLE.stage = 'sing';
+    const a = await kettleSnd._play('kettle-whistle-start'); if (!a) return false;
+    const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = lp; s.loop = true; s.connect(g); g.connect(sfxGain); s.start(a.t + a.b.duration); KETTLE.nodes.push({ s, g, b: lp, t: a.t + a.b.duration });
+    clearTimeout(KETTLE.auto); KETTLE.auto = setTimeout(() => { if (KETTLE.stage === 'sing') kettleSnd.off(); }, 60000);
+    return true;
+  },
+  off() {
+    if (!KETTLE.stage) return; const was = KETTLE.stage; KETTLE.stage = null; clearTimeout(KETTLE.auto);
+    kettleSnd._stopAll(was === 'sing' ? .25 : .8);
+    if (was === 'sing') sndBuf('kettle-off').then(b => { if (!b || !AC) return; const s = AC.createBufferSource(); s.buffer = b; s.connect(sfxGain); s.start(); });
+  }
+};
 const teaSFX = {
-  whistle() { if (!AC) return; tone(1800, 2.2, 'sine', .05, 0, sfxGain, 2300); tone(1810, 2.2, 'sine', .03, .05, sfxGain, 2320); noise(2.2, .03, 0, 3000, 'bandpass'); },
-  farWhistle() { if (!AC) return; tone(1650, 2.6, 'sine', .012, 0, sfxGain, 1900); tone(1660, 2.6, 'sine', .007, .08, sfxGain, 1920); noise(2.6, .006, 0, 2400, 'bandpass'); },   // the neighbour's kettle, through the wall: quieter and a little duller
+  // the kettle sings (the recording, if it loaded; the made-up whistle if not)
+  whistle() { if (!AC) return; kettleSnd.sing().then(ok => { if (ok) return; tone(1800, 2.2, 'sine', .05, 0, sfxGain, 2300); tone(1810, 2.2, 'sine', .03, .05, sfxGain, 2320); noise(2.2, .03, 0, 3000, 'bandpass'); }); },
+  farWhistle() {      // the neighbour's kettle, far off through the wall: the same whistle, quiet and muffled (the made-up one if it can't load)
+    if (!AC) return; sndBuf('kettle-whistle').then(b => { if (!b) { tone(1650, 2.6, 'sine', .012, 0, sfxGain, 1900); tone(1660, 2.6, 'sine', .007, .08, sfxGain, 1920); noise(2.6, .006, 0, 2400, 'bandpass'); return; }
+      const s = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain(), t = AC.currentTime; s.buffer = b; s.loop = true; s.playbackRate.value = .93; f.type = 'lowpass'; f.frequency.value = 1400;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.07, t + .4); g.gain.setValueAtTime(.07, t + 2.2); g.gain.linearRampToValueAtTime(0, t + 2.8); s.connect(f); f.connect(g); g.connect(sfxGain); s.start(t); s.stop(t + 2.9); }); },
   snip() { noise(.05, .25, 0, 4000, 'highpass'); noise(.05, .2, .12, 4000, 'highpass'); },
   tink() { tone(2600, .25, 'sine', .06); },
   // pouring (the kettle into the pot, the pot into the cups, the milk): "Pouring water into a mug" by augustclaire2211 on Freesound
@@ -8207,7 +8246,7 @@ async function teaStep(p, step) {
       await goTo(W, 'stove'); W.faceToward(S.burner.x, S.burner.y); W.play('reach'); await sleep(450); W.take('kettle', 1); SFX.click();
       await goTo(W, 'sink'); W.faceToward(KX.stream.x, KX.stream.y + .2); W.look = KX.stream.clone(); { const stop = holdUnderTap(W, 'kettle', V(0, 0, .16), 1.0); await sleep(600); await kitchenTap(W, -1, true); await sleep(2200); await kitchenTap(W, -1, false); stop(); }
       await goTo(W, 'stove'); W.faceToward(S.burner.x, S.burner.y); W.play('reach'); await sleep(400); W.putBack('kettle'); SFX.click();
-      W.play('reach'); await sleep(300); SFX.click(); S.burnerOn = true; burnerGlow(true); await sleep(300);
+      W.play('reach'); await sleep(300); SFX.click(); S.burnerOn = true; burnerGlow(true); kettleSnd.heat(); await sleep(300);
       await W.walkPath([S.wenAt]); W.faceToward(S.station.x, S.station.y); return;
     }
     case 'bags': {    // Wendell: one tea bag for his cup, and one for the pot (Gus watches)
@@ -8300,6 +8339,7 @@ async function teaStep(p, step) {
 function burnerGlow(on) {
   if (!TEA.glow) { const g = new THREE.Mesh(new THREE.TorusGeometry(.06, .008, 6, 24), mat('BurnerGlow', '#FF5A1F', .4, 0, { emissive: '#FF3A0A', ei: 2 })); g.position.set(TEA.burner.x, TEA.burner.y, TEA.burner.z - .002); COLL.kitchen.add(g); TEA.glow = g; }
   TEA.glow.visible = on;
+  if (!on) kettleSnd.off();         // (off the heat: the kettle quietens)
 }
 // ============================================================================
 // LETTERS: the Thimblewhistles' letter on a leaf (too small for Gus to read, so Fennel reads it out), and Gus's
@@ -21027,7 +21067,7 @@ async function runEpisode() {
 }
 // ---- Puttering Time: one activity in the middle of every episode (chess, ukuleles, Art Corner, Map Time, Reading Time...) ----
 function putterCleanup() {
-  try { stopAllDancing(); } catch {}
+  try { stopAllDancing(); } catch {} try { kettleSnd.off(); } catch {}
   SHOW.sceneCam = null; standsHome(); try { resetBinders(); } catch {} try { refCleanup(); } catch {}
   // if an art session was cut short: smocks back on their hooks, tools back on the cart
   for (const q of [WEN, GUS]) { if (q.smock && q.smock.wear.visible) { q.smock.wear.visible = false; q.smock.wear.position.z = 0; q.smock.sleeves.forEach(x => x.visible = false); q.smock.hang.visible = true; if (q.cravat) q.cravat.visible = true; } q.__smockOffLater = false; if (q.reach) q.reach.on = false; }

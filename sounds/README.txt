@@ -31,3 +31,6 @@ Levelled up (it was very quiet). An album sliding off the shelf; played backward
 
 tea-pour.m4a: "Pouring water into a mug" by augustclaire2211, Freesound #624776 (CC0), https://freesound.org/s/624776/
 Levelled up, low rumble filtered out. The kettle into the teapot, the teapot into the cups, the milk.
+
+kettle-heat.m4a, kettle-boil.m4a, kettle-whistle-start.m4a, kettle-whistle.m4a, kettle-off.m4a: "Kettle Whistle 01" by aglinder, Freesound #264475 (CC0), https://freesound.org/s/264475/
+Cut in five that join on: warming up, on the boil (looped), the whistle starting, whistling (looped), and dying away off the heat. The kettle in the tea skits, and (quiet and muffled) the neighbour's kettle.
