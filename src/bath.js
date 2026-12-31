@@ -217,3 +217,69 @@ async function bathPrivacy() {
   WEN.look = V(6.0, 3.8, 1.2); await sleep(400);
   if (cam) SHOW.camLock = false;
 }
+
+// ---- while Gus has his bath (about ten minutes, door shut): Wendell's own quiet time ----
+// He puts a record on, takes his rock book (Rocks and Minerals) off the bookshelf, settles in the reading chair, and turns
+// through it, reading out the bits he likes and adding things he knows, until Gus comes out of the bathroom all clean.
+// (true facts, said simply; the book's own page for each rock is read first)
+const ROCK_ASIDES = {
+  granite: 'The Canadian Shield, the huge rocky land all around Hudson Bay, is made of some of the oldest rock in the world.',
+  obsidian: 'Most obsidian is black. But some has a golden shimmer, or even a rainbow, when the light catches it just so.',
+  pumice: 'Some people scrub their feet with a pumice stone, to make rough skin smooth. A rock for the bath! Gus would like that.',
+  geode: 'Some geodes are as small as a walnut. And some are big enough for a person to climb inside!',
+  amethyst: 'If amethyst sits in bright sunshine for a very long time, its purple slowly fades.',
+  sandstone: 'Sandstone often has stripes. Each stripe was once a different layer of sand.',
+  limestone: 'Many caves are made in limestone. Water trickles through, and very slowly dissolves the stone away.',
+  marble: 'One of the most famous marble buildings in the world is the Taj Mahal, in India. It is all white marble.',
+  slate: 'Slate is so flat and smooth that the tops of the very best pool tables are made of it.',
+  quartz: 'Lots of watches have a tiny piece of quartz inside. It wiggles very, very fast and steadily, and helps the watch keep time.',
+  mica: 'The sparkle in some paints, and in glittery make-up, comes from mica.',
+  sodalite: 'And here is a surprise. Under a special purple light, some kinds of sodalite glow orange!'
+};
+const ROCK_TALK = {
+  open: ['Now then. A record, a comfy chair, and Rocks and Minerals.', 'Gus has his bubbles. I have my rocks. Everybody is happy.', 'A little quiet time with my rock book, I think.'],
+  between: ['The rocks under our feet are always changing. Melted, worn into sand, pressed back into stone, and melted again. It is called the rock cycle, and it takes millions and millions of years.',
+    'Scientists who study rocks are called geologists. They can read rocks the way we read a book.',
+    'Some of the oldest rocks ever found on Earth are about four billion years old. And they were found here in Canada, in the Northwest Territories.',
+    'Every grain of sand on a beach was once part of a bigger rock, broken down by wind and water.',
+    'Minerals are the ingredients. Rocks are the recipes. Granite, for example, is a recipe of quartz, feldspar and mica.',
+    'Rocks are sorted by how hard they are, from soft talc, which you can scratch with a fingernail, all the way up to diamond, the hardest of all.'],
+  splash: ['That sounds like a happy bath.', 'Splishing and splashing. Good.', 'I do believe someone is making a bubble beard.']
+};
+async function wendellWhileGusBathes(totalMs = (window.__BATH_MS || 10 * 60 * 1000)) {
+  const t0 = performance.now(), left = () => totalMs - (performance.now() - t0), aborted = () => typeof ABORT !== 'undefined' && ABORT.on;
+  const say = async (text, e = 'happy') => { if (aborted()) return; await performLine({ who: 'Wendell', say: text, e, scripted: true }); };
+  const nap = async ms => { const end = performance.now() + ms; while (performance.now() < end && !aborted()) { SHOW.lastAct = performance.now(); await sleep(250); } };
+  let splashT = performance.now() + 50000;
+  const splash = async () => { if (performance.now() < splashT) return; splashT = performance.now() + 60000 + Math.random() * 50000; SFX.splash && SFX.splash(); await nap(900); if (Math.random() < .5) await say(pickR(ROCK_TALK.splash)); };
+  try {
+    // a record on first (Wendell's own: some jazz), then over to the bookshelf for the rock book
+    try { await withTimeout(doAction(WEN, 'play_jazz'), 120000); } catch (e) { diag('Bath-time record: ' + e.message); }
+    if (aborted()) return;
+    await refOpen('rocks', false);
+    await say(pickR(ROCK_TALK.open));
+    const pages = ROCKS.map(r => r.k); let i = 0, between = ROCK_TALK.between.slice().sort(() => Math.random() - .5), b = 0;
+    // the first page: the three families of rocks
+    await refTurnTo(2); sbCam('page', -1); await nap(1500); await say(ROCK_KINDS); await nap(5000);
+    while (left() > 45000 && !aborted() && i < pages.length) {
+      const k = pages[i], r = ROCKS.find(x => x.k === k), n = rockPage(k); i++;
+      if (n >= 0) { await refTurnTo(n); const side = n % 2 ? 1 : -1; sbCam('page', side); WEN.look = sbAtBook(V(side * SBR.W / 2, 0, 0)); }
+      await nap(1800); await say(`${r.name}. ${r.facts}`); await nap(4000 + Math.random() * 3000);
+      if (ROCK_ASIDES[k] && i <= pages.length) { await say(ROCK_ASIDES[k], 'thinking'); await nap(5000 + Math.random() * 4000); }
+      await splash();
+      if (i % 3 === 0 && b < between.length) { sbCam('two'); await say(between[b++], 'thinking'); await nap(6000); }
+    }
+    // to the end of the book with time to spare: the rest of what he knows, with long quiet looks in between
+    while (left() > 30000 && !aborted()) { await nap(15000 + Math.random() * 10000); await splash(); if (b < between.length && left() > 30000) { sbCam('two'); await say(between[b++], 'thinking'); } else await nap(10000); }
+    while (left() > 0 && !aborted()) { await nap(Math.min(left(), 5000)); await splash(); }
+    if (aborted()) return;
+    // Gus comes out, all clean
+    await say('I do believe I hear the bath draining.', 'happy');
+    await refClose();
+    if (typeof bathDoor === 'function') await bathDoor(true, GUS);
+    await GUS.walkPath([[6.0, 3.6]]).catch(() => {}); await goTo(GUS, 'hub').catch(() => {});
+    WEN.faceToward(GUS.pos().x, GUS.pos().y); GUS.faceToward(WEN.pos().x, WEN.pos().y);
+    await performLine({ who: 'Gus', say: pickR(['All clean! I am as shiny as a bubble.', 'Squeaky clean! Ten whole minutes of bubbles!', 'I am all clean! And a little bit wrinkly.']), e: 'happy', scripted: true });
+    await say(pickR(['Welcome back, little brother. I learned all about rocks.', 'Welcome back. While you were splashing, I was reading about rocks.', 'Just in time. I was about to tell you about geodes.']), 'happy');
+  } catch (e) { diag('While Gus bathes: ' + e.message); }
+}

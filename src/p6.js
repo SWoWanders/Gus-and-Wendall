@@ -1265,7 +1265,7 @@ async function doAction(p, act) {
       else if (arg === 'off') { await turnTaps(p, false); }
       else if (arg === 'bubbles') { REF.tubTarget = Math.max(REF.tubTarget || 0, .8); await pourBubbleBath(p, 1); }
       else if (arg === 'lots') { REF.tubTarget = Math.max(REF.tubTarget || 0, .8); await pourBubbleBath(p, 3); REF.bubbleTarget = BUB.max; BUB.escape = 1; }
-      else if (arg === 'privacy') { await bathPrivacy(); }
+      else if (arg === 'privacy') { await bathPrivacy(); await wendellWhileGusBathes(); }      // (then Wendell's own quiet time with his rock book, until Gus comes out)
       else if (arg === 'some') {   // pull the plug for a moment: some of the water (and the extra bubbles) goes, then the plug goes back in
         await goTo(p, 'tub'); p.faceToward(BATH.c.x, BATH.c.y); p.look = V(BATH.c.x - .3, BATH.c.y, .3);
         p.reach = { side: 1, on: true, grip: 1, target: RW(V(BATH.c.x - .32, BATH.c.y - .22, .62)), lean: .5 }; await sleep(800); SFX.splash && SFX.splash();
@@ -1695,7 +1695,7 @@ async function performLine(L) {
   SHOW.recentSay = [...(SHOW.recentSay || []).slice(-3), L.say || ''];
   KOKO.prefetch([L]);                 // start making the voice now, while any walking or action before the line happens
   const actor = p || (famIdx >= 0 && L.a ? GUS : null);      // a Thimblewhistle's line can move a prop too (Gus does the walking)
-  if (L.a && actor) { try { await withTimeout(trackAct(doAction(actor, L.a)), /^(holst|lair)_/.test(L.a) ? 900000 : /^(play|stop|rec|sb|tea|bath|letter|chart|map|dance|stage|italian|rocks)_/.test(L.a) ? 300000 : 25000); } catch (e) { diag(`Action ${L.a} failed: ${e.message}`); } }
+  if (L.a && actor) { try { await withTimeout(trackAct(doAction(actor, L.a)), /^(holst|lair)_|^bath_privacy$/.test(L.a) ? 900000 : /^(play|stop|rec|sb|tea|bath|letter|chart|map|dance|stage|italian|rocks)_/.test(L.a) ? 300000 : 25000); } catch (e) { diag(`Action ${L.a} failed: ${e.message}`); } }
   if (famIdx >= 0 && !SHOW.planter) { SHOW.planter = true; if (GUS.pos().z < .3) await withTimeout(doAction(GUS, 'visit_planter'), 15000); }
   const listener = p ? other(p) : GUS;
   if (p) {
