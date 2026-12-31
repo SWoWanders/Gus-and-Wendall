@@ -2586,11 +2586,24 @@ function improvise(prog, bars, style = 'careful', rnd = Math.random) {
   }
   return out;
 }
+// a musical question: two bars that rise at the end and finish on the highest note of the whole phrase, held
+function askingPhrase(prog) {
+  const q = improvise(prog, 2, 'careful'); q[13] = q[14] = q[15] = 0;
+  const hi = Math.max(...q.slice(0, 12).filter(Boolean), 67);
+  const top = PENTA.find(n => n > hi) || PENTA[PENTA.length - 1];
+  for (let i = 0; i < 12; i++) if (q[i] >= top) q[i] = PENTA[PENTA.indexOf(top) - 1];          // (nothing before it as high)
+  // the last few notes step up to it: three rising notes leading to the top one
+  const ti = PENTA.indexOf(top); q[8] = PENTA[Math.max(0, ti - 3)]; q[9] = 0; q[10] = PENTA[Math.max(0, ti - 2)]; q[11] = PENTA[Math.max(0, ti - 1)]; q[12] = top;
+  return q;
+}
 // play a tune with chords underneath: melody on one ukulele, chords strummed on the other
-async function playTune(melody, prog, melodyBy = 'Wendell', bpm = 96, oops = -1) {
+// (solo: only the one playing the tune plays: a soft chord of his own on the first beat of each bar, and the other one listens)
+async function playTune(melody, prog, melodyBy = 'Wendell', bpm = 96, oops = -1, solo = false) {
   const eighth = 60 / bpm / 2, mel = melodyBy === 'Wendell' ? WEN : GUS, str = melodyBy === 'Wendell' ? GUS : WEN, mu = melodyBy === 'Wendell' ? 'uke_w' : 'uke_g', su = melodyBy === 'Wendell' ? 'uke_g' : 'uke_w';
+  if (solo) { str.look = mel; mel.look = null; }
   for (let i = 0; i < melody.length; i++) {
-    if (i % 2 === 0) { str.strumK = 1; UKE.strum(su, prog[Math.floor(i / 8) % prog.length], i % 4 === 0, .16); }
+    if (solo) { if (i % 8 === 0) UKE.strum(mu, prog[Math.floor(i / 8) % prog.length], true, .09); }
+    else if (i % 2 === 0) { str.strumK = 1; UKE.strum(su, prog[Math.floor(i / 8) % prog.length], i % 4 === 0, .16); }
     let n = melody[i]; if (i === oops && n) n += 1;   // one wrong, crunchy note
     if (n) { mel.strumK = 1; UKE.note(mu, n, .42); }
     await sleep(eighth * 1000);
@@ -2681,8 +2694,12 @@ const JAMS = {
     await sayC('Gus', 'How does music ask a question?', { e: 'thinking' });
     await sayC('Wendell', 'A question ends up high, like your voice does when you ask something. An answer comes back down home.', { e: 'prim' });
     for (let k = 0; k < 2; k++) {
-      const q = improvise(prog.slice(0, 2), 2, 'careful'); q[12] = 72; q[13] = q[14] = q[15] = 0; two(); await playTune(q, prog.slice(0, 2), 'Wendell', 96);
-      const ans = improvise(prog.slice(2), 2, 'bold'); two(); await playTune(ans, prog.slice(2), 'Gus', 96);
+      // Wendell's question, on his own: it climbs at the end and finishes on its highest note, left hanging in the air
+      const q = askingPhrase(prog.slice(0, 2)); two(); await playTune(q, prog.slice(0, 2), 'Wendell', 96, -1, true);
+      await sleep(500);          // (a breath: the question hangs there, then Gus answers it)
+      // Gus's answer, on his own: it comes back down and lands home, on the low C
+      const ans = improvise(prog.slice(2), 2, 'bold'); ans[12] = 60; ans[13] = ans[14] = ans[15] = 0; if (ans[11] && ans[11] < 62) ans[11] = 64;
+      two(); await playTune(ans, prog.slice(2), 'Gus', 96, -1, true);
       if (!k) await sayC('Gus', 'Ooh, ask me another one!', { e: 'excited' });
     }
     await sayC('Wendell', 'Lots of songs do that. One part asks, the next part answers. Like a chat, but with notes.', { e: 'happy' });
