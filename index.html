@@ -8220,7 +8220,9 @@ const teaSFX = {
     if (!AC) return; sndBuf('kettle-whistle').then(b => { if (!b) { tone(1650, 2.6, 'sine', .012, 0, sfxGain, 1900); tone(1660, 2.6, 'sine', .007, .08, sfxGain, 1920); noise(2.6, .006, 0, 2400, 'bandpass'); return; }
       const s = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain(), t = AC.currentTime; s.buffer = b; s.loop = true; s.playbackRate.value = .93; f.type = 'lowpass'; f.frequency.value = 1400;
       g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.07, t + .4); g.gain.setValueAtTime(.07, t + 2.2); g.gain.linearRampToValueAtTime(0, t + 2.8); s.connect(f); f.connect(g); g.connect(sfxGain); s.start(t); s.stop(t + 2.9); }); },
-  snip() { noise(.05, .25, 0, 4000, 'highpass'); noise(.05, .2, .12, 4000, 'highpass'); },
+  // a snip of the scissors (the corner off the milk bag, a tea bag packet): one of three snips from "Snip with scissor" by PanosA
+  // on Freesound (freesound.org/s/546366, CC0), sounds/snip-1..3, each the blades closing and then opening again
+  snip() { if (!AC) return; sndBuf('snip-' + (1 + Math.floor(Math.random() * 3))).then(b => { if (!b) { noise(.05, .25, 0, 4000, 'highpass'); noise(.05, .2, .12, 4000, 'highpass'); return; } const s = AC.createBufferSource(); s.buffer = b; s.playbackRate.value = .97 + Math.random() * .06; s.connect(sfxGain); s.start(); }); },   // (played straight, no fade-in: a snip is all in its first moment)
   tink() { tone(2600, .25, 'sine', .06); },
   // pouring (the kettle into the pot, the pot into the cups, the milk): "Pouring water into a mug" by augustclaire2211 on Freesound
   // (freesound.org/s/624776, CC0) in sounds/tea-pour.m4a, cut to the length of the pour. Short pours (milk, a cup) take a later,

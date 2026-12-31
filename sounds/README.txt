@@ -34,3 +34,6 @@ Levelled up, low rumble filtered out. The kettle into the teapot, the teapot int
 
 kettle-heat.m4a, kettle-boil.m4a, kettle-whistle-start.m4a, kettle-whistle.m4a, kettle-off.m4a: "Kettle Whistle 01" by aglinder, Freesound #264475 (CC0), https://freesound.org/s/264475/
 Cut in five that join on: warming up, on the boil (looped), the whistle starting, whistling (looped), and dying away off the heat. The kettle in the tea skits, and (quiet and muffled) the neighbour's kettle.
+
+snip-1.m4a, snip-2.m4a, snip-3.m4a: three snips from "Snip with scissor.wav" by PanosA, Freesound #546366 (CC0), https://freesound.org/s/546366/
+Each the blades closing and opening again. The scissors in the tea skit (the corner off the milk bag), one at random.
