@@ -2652,7 +2652,10 @@ class Puppet {
     this.torso.rotation.x = C.torsoX; this.torso.rotation.y = C.torsoY;
     const hx = C.headX + (this.speaking ? -talk * .12 : 0);
     // Gus's jaw stops before the top of his tummy could show inside his mouth: less room when his head is nodded down or tipped sideways
-    const jawLim = s.jawMax ? Math.max(.1, s.jawMax - Math.max(0, hx) * 1.5 - Math.abs(C.headY) * .9) : .7;
+    // Wendell's opens less wide the further his head is bowed (nodding, leaning over, looking down at his hands), so the white of
+    // his cravat never shows through the back of his mouth
+    const down = Math.max(0, hx + Math.max(0, this.torso.rotation.x) + (this.neck ? this.neck.rotation.x : 0));
+    const jawLim = s.jawMax ? Math.max(.1, s.jawMax - Math.max(0, hx) * 1.5 - Math.abs(C.headY) * .9) : Math.max(.22, .7 - down * 1.1);
     this.jawPivot.rotation.x = clamp(C.jaw + talk * .55, 0, jawLim);
     this.head.rotation.set(hx, C.headY, C.headZ);
     
