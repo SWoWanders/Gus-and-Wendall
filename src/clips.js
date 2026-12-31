@@ -77,12 +77,14 @@ function clipGuard(dt) {
         if (!worst || hit.depth > worst.depth) worst = { depth: hit.depth, ball };
       }
     }
-    if (worst) {
+    // (eased: it glides out of the body over a few frames, and back when it's clear, instead of jumping each frame)
+    const off = easeOff(o, 'push', push, dt, 18);
+    if (off.lengthSq() > 1e-8) {
       if (!REC.snapB.has(o)) REC.snapB.set(o, o.position.clone());
-      const wp = o.getWorldPosition(V()), a = o.parent.worldToLocal(wp.clone()), b2 = o.parent.worldToLocal(root.localToWorld(root.worldToLocal(wp.clone()).add(push)));
+      const wp = o.getWorldPosition(V()), a = o.parent.worldToLocal(wp.clone()), b2 = o.parent.worldToLocal(root.localToWorld(root.worldToLocal(wp.clone()).add(off)));
       o.position.add(b2.sub(a)); o.updateMatrixWorld(true);
-      if (worst.depth > .03) clipNote('prop', clipName(o), `${worst.ball.p.name}'s ${worst.ball.part}`, worst.depth, worst.ball.c);
     }
+    if (worst && worst.depth > .03) clipNote('prop', clipName(o), `${worst.ball.p.name}'s ${worst.ball.part}`, worst.depth, worst.ball.c);
   }
   CLIPS.t += dt; if (CLIPS.t < .2) return; CLIPS.t = 0;
   // props into the furniture (written down only)

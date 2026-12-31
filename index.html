@@ -2785,7 +2785,7 @@ class Puppet {
   reachSolve(key, lockTorso) {
     const R = this[key], now = performance.now(), dt = Math.min(.1, (now - (this[key + 'T'] || now)) / 1000); this[key + 'T'] = now;
     this[key + 'K'] = (this[key + 'K'] || 0) + (((R && R.on) ? 1 : 0) - (this[key + 'K'] || 0)) * (1 - Math.exp(-dt * 7));
-    if (!R || this[key + 'K'] < .01) { this[key + 'Ang'] = null; if (R && !R.on) this[key] = null; return; }
+    if (!R || this[key + 'K'] < .01) { this[key + 'Ang'] = null; this[key + 'Disp'] = null; if (R && !R.on) this[key] = null; return; }
     const A = this.arm[R.side], s = this.s, k = this[key + 'K'];
     const tip = new THREE.Vector3(0, 0, -s.palm[2] - s.finger * .75);
     const fw = new THREE.Vector3(Math.sin(this.heading), -Math.cos(this.heading), 0);
@@ -2813,7 +2813,12 @@ class Puppet {
     ang.splice(0, 6, ...best);
     this[key + 'Ang'] = ang; this[key + 'Err'] = Math.sqrt(Math.max(0, e0));
     if (this[key + 'Err'] > .05) this[key + 'Ang'] = null;          // stuck in an awkward fold: start afresh next frame (big steps from the plain pose)
-    apply(base.map((b, i) => b + (ang[i] - b) * k)); this.torso.updateWorldMatrix(false, true);
+    // SMOOTH: the arm follows the answer at a natural pace (about a tenth of a second behind, and never faster than a quick
+    // human reach), so when the solver flips between two ways of reaching the same spot the arm glides, it doesn't snap
+    const dk = key + 'Disp'; if (!this[dk]) this[dk] = base.slice();
+    { const D = this[dk], mix = 1 - Math.exp(-dt * 16), cap = 7 * Math.max(dt, .016);
+      for (let i = 0; i < 6; i++) { const step = clamp((ang[i] - D[i]) * mix, -cap, cap); D[i] += step; } }
+    apply(base.map((b, i) => b + (this[dk][i] - b) * k)); this.torso.updateWorldMatrix(false, true);
     // fingers: open as the hand arrives, then pinch round the piece
     const cu = .15 + (R.grip || 0) * .45, ix = R.side === 1 ? 0 : 3;
     // pointing: the index finger straight out, the others and the thumb curled in
@@ -9167,7 +9172,17 @@ function recPre(dt) {
 const _tipL = new THREE.Vector3();
 REC.snapB = new Map();
 function recSnapUndo() { for (const [o, b] of REC.snapB) o.position.copy(b); REC.snapB.clear(); }
+// SMOOTH: the little corrections that keep a held thing in the fingers (recSnap) and out of a body (clipGuard) are eased, each
+// object remembering how far it was moved last frame and gliding toward this frame's amount, instead of jumping the whole way
+// (or not at all) every frame. Jumping made things in the hands flicker back and forth whenever the two corrections disagreed.
+const EASE_OFF = new Map();
+function easeOff(o, kind, want, dt, rate = 14) {
+  let E = EASE_OFF.get(o); if (!E) EASE_OFF.set(o, E = { snap: V(), push: V() });
+  return E[kind].lerp(want, 1 - Math.exp(-Math.min(.1, dt) * rate));
+}
+const SNAP_T = { t: 0 };
 function recSnap() {
+  const now = performance.now(), dt = SNAP_T.t ? (now - SNAP_T.t) / 1000 : .016; SNAP_T.t = now;
   const acc = new Map(), carried = o => typeof TREE !== 'undefined' && TREE.follow && TREE.follow.some(F => F.o === o);
   for (const h of REC.hands) {
     const o = h.o; if (o.userData.noSnap || (typeof TREE !== 'undefined' && o === TREE.g)) continue;
@@ -9177,13 +9192,16 @@ function recSnap() {
     const w = (T && T.place ? 1 - Math.pow(Math.min(1, T.t / T.dur), 3) : 1) * Math.min(1, (K - .5) * 2.5); if (w < .02) continue;
     const A = p.arm[h.side]; A.wr.updateMatrixWorld(true);
     const tip = _tipL.set(0, 0, -p.s.palm[2] - p.s.finger * .75).applyMatrix4(A.wr.matrixWorld).clone();
-    o.updateMatrixWorld(true); const d = tip.sub(o.localToWorld(h.local.clone()));
-    if (d.length() > .14) continue;
-    const e = acc.get(o) || { d: V(), n: 0, w, held }; e.d.add(d); e.n++; acc.set(o, e);
+    o.updateMatrixWorld(true); const d = tip.sub(o.localToWorld(h.local.clone())), dl = d.length();
+    const f = dl <= .06 ? 1 : dl >= .14 ? 0 : 1 - (dl - .06) / .08;          // (fading out toward the edge of its reach, not cut off there)
+    const e = acc.get(o) || { d: V(), n: 0, w, held }; e.d.addScaledVector(d, f); e.n++; acc.set(o, e);
   }
+  // (and anything that was being pulled last frame but isn't now eases back, so letting go never makes it jump)
+  for (const [o, E] of EASE_OFF) if (!acc.has(o) && E.snap.lengthSq() > 1e-8) { if (REC.hands.some(h => h.o === o)) acc.set(o, { d: V(), n: 1, w: 1, held: !!o.userData.lifted }); else E.snap.set(0, 0, 0); }
   for (const [o, e] of acc) {
+    const off = easeOff(o, 'snap', e.d.multiplyScalar(e.w / e.n), dt, 16); if (off.lengthSq() < 1e-10) continue;
     if (e.held && !REC.snapB.has(o)) REC.snapB.set(o, o.position.clone());
-    const wp = o.getWorldPosition(V()), a = o.parent.worldToLocal(wp.clone()), b = o.parent.worldToLocal(wp.add(e.d.multiplyScalar(e.w / e.n)));
+    const wp = o.getWorldPosition(V()), a = o.parent.worldToLocal(wp.clone()), b = o.parent.worldToLocal(wp.add(off));
     o.position.add(b.sub(a)); o.updateMatrixWorld(true);
   }
   if (REC.discIn) applyPose(REC.discIn.d, poseOf(REC.discIn.o));
@@ -16898,12 +16916,14 @@ function clipGuard(dt) {
         if (!worst || hit.depth > worst.depth) worst = { depth: hit.depth, ball };
       }
     }
-    if (worst) {
+    // (eased: it glides out of the body over a few frames, and back when it's clear, instead of jumping each frame)
+    const off = easeOff(o, 'push', push, dt, 18);
+    if (off.lengthSq() > 1e-8) {
       if (!REC.snapB.has(o)) REC.snapB.set(o, o.position.clone());
-      const wp = o.getWorldPosition(V()), a = o.parent.worldToLocal(wp.clone()), b2 = o.parent.worldToLocal(root.localToWorld(root.worldToLocal(wp.clone()).add(push)));
+      const wp = o.getWorldPosition(V()), a = o.parent.worldToLocal(wp.clone()), b2 = o.parent.worldToLocal(root.localToWorld(root.worldToLocal(wp.clone()).add(off)));
       o.position.add(b2.sub(a)); o.updateMatrixWorld(true);
-      if (worst.depth > .03) clipNote('prop', clipName(o), `${worst.ball.p.name}'s ${worst.ball.part}`, worst.depth, worst.ball.c);
     }
+    if (worst && worst.depth > .03) clipNote('prop', clipName(o), `${worst.ball.p.name}'s ${worst.ball.part}`, worst.depth, worst.ball.c);
   }
   CLIPS.t += dt; if (CLIPS.t < .2) return; CLIPS.t = 0;
   // props into the furniture (written down only)

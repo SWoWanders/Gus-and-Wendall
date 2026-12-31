@@ -452,7 +452,17 @@ function recPre(dt) {
 const _tipL = new THREE.Vector3();
 REC.snapB = new Map();
 function recSnapUndo() { for (const [o, b] of REC.snapB) o.position.copy(b); REC.snapB.clear(); }
+// SMOOTH: the little corrections that keep a held thing in the fingers (recSnap) and out of a body (clipGuard) are eased, each
+// object remembering how far it was moved last frame and gliding toward this frame's amount, instead of jumping the whole way
+// (or not at all) every frame. Jumping made things in the hands flicker back and forth whenever the two corrections disagreed.
+const EASE_OFF = new Map();
+function easeOff(o, kind, want, dt, rate = 14) {
+  let E = EASE_OFF.get(o); if (!E) EASE_OFF.set(o, E = { snap: V(), push: V() });
+  return E[kind].lerp(want, 1 - Math.exp(-Math.min(.1, dt) * rate));
+}
+const SNAP_T = { t: 0 };
 function recSnap() {
+  const now = performance.now(), dt = SNAP_T.t ? (now - SNAP_T.t) / 1000 : .016; SNAP_T.t = now;
   const acc = new Map(), carried = o => typeof TREE !== 'undefined' && TREE.follow && TREE.follow.some(F => F.o === o);
   for (const h of REC.hands) {
     const o = h.o; if (o.userData.noSnap || (typeof TREE !== 'undefined' && o === TREE.g)) continue;
@@ -462,13 +472,16 @@ function recSnap() {
     const w = (T && T.place ? 1 - Math.pow(Math.min(1, T.t / T.dur), 3) : 1) * Math.min(1, (K - .5) * 2.5); if (w < .02) continue;
     const A = p.arm[h.side]; A.wr.updateMatrixWorld(true);
     const tip = _tipL.set(0, 0, -p.s.palm[2] - p.s.finger * .75).applyMatrix4(A.wr.matrixWorld).clone();
-    o.updateMatrixWorld(true); const d = tip.sub(o.localToWorld(h.local.clone()));
-    if (d.length() > .14) continue;
-    const e = acc.get(o) || { d: V(), n: 0, w, held }; e.d.add(d); e.n++; acc.set(o, e);
+    o.updateMatrixWorld(true); const d = tip.sub(o.localToWorld(h.local.clone())), dl = d.length();
+    const f = dl <= .06 ? 1 : dl >= .14 ? 0 : 1 - (dl - .06) / .08;          // (fading out toward the edge of its reach, not cut off there)
+    const e = acc.get(o) || { d: V(), n: 0, w, held }; e.d.addScaledVector(d, f); e.n++; acc.set(o, e);
   }
+  // (and anything that was being pulled last frame but isn't now eases back, so letting go never makes it jump)
+  for (const [o, E] of EASE_OFF) if (!acc.has(o) && E.snap.lengthSq() > 1e-8) { if (REC.hands.some(h => h.o === o)) acc.set(o, { d: V(), n: 1, w: 1, held: !!o.userData.lifted }); else E.snap.set(0, 0, 0); }
   for (const [o, e] of acc) {
+    const off = easeOff(o, 'snap', e.d.multiplyScalar(e.w / e.n), dt, 16); if (off.lengthSq() < 1e-10) continue;
     if (e.held && !REC.snapB.has(o)) REC.snapB.set(o, o.position.clone());
-    const wp = o.getWorldPosition(V()), a = o.parent.worldToLocal(wp.clone()), b = o.parent.worldToLocal(wp.add(e.d.multiplyScalar(e.w / e.n)));
+    const wp = o.getWorldPosition(V()), a = o.parent.worldToLocal(wp.clone()), b = o.parent.worldToLocal(wp.add(off));
     o.position.add(b.sub(a)); o.updateMatrixWorld(true);
   }
   if (REC.discIn) applyPose(REC.discIn.d, poseOf(REC.discIn.o));

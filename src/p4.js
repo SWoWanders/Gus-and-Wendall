@@ -527,7 +527,7 @@ class Puppet {
   reachSolve(key, lockTorso) {
     const R = this[key], now = performance.now(), dt = Math.min(.1, (now - (this[key + 'T'] || now)) / 1000); this[key + 'T'] = now;
     this[key + 'K'] = (this[key + 'K'] || 0) + (((R && R.on) ? 1 : 0) - (this[key + 'K'] || 0)) * (1 - Math.exp(-dt * 7));
-    if (!R || this[key + 'K'] < .01) { this[key + 'Ang'] = null; if (R && !R.on) this[key] = null; return; }
+    if (!R || this[key + 'K'] < .01) { this[key + 'Ang'] = null; this[key + 'Disp'] = null; if (R && !R.on) this[key] = null; return; }
     const A = this.arm[R.side], s = this.s, k = this[key + 'K'];
     const tip = new THREE.Vector3(0, 0, -s.palm[2] - s.finger * .75);
     const fw = new THREE.Vector3(Math.sin(this.heading), -Math.cos(this.heading), 0);
@@ -555,7 +555,12 @@ class Puppet {
     ang.splice(0, 6, ...best);
     this[key + 'Ang'] = ang; this[key + 'Err'] = Math.sqrt(Math.max(0, e0));
     if (this[key + 'Err'] > .05) this[key + 'Ang'] = null;          // stuck in an awkward fold: start afresh next frame (big steps from the plain pose)
-    apply(base.map((b, i) => b + (ang[i] - b) * k)); this.torso.updateWorldMatrix(false, true);
+    // SMOOTH: the arm follows the answer at a natural pace (about a tenth of a second behind, and never faster than a quick
+    // human reach), so when the solver flips between two ways of reaching the same spot the arm glides, it doesn't snap
+    const dk = key + 'Disp'; if (!this[dk]) this[dk] = base.slice();
+    { const D = this[dk], mix = 1 - Math.exp(-dt * 16), cap = 7 * Math.max(dt, .016);
+      for (let i = 0; i < 6; i++) { const step = clamp((ang[i] - D[i]) * mix, -cap, cap); D[i] += step; } }
+    apply(base.map((b, i) => b + (this[dk][i] - b) * k)); this.torso.updateWorldMatrix(false, true);
     // fingers: open as the hand arrives, then pinch round the piece
     const cu = .15 + (R.grip || 0) * .45, ix = R.side === 1 ? 0 : 3;
     // pointing: the index finger straight out, the others and the thumb curled in
