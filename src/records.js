@@ -1021,8 +1021,8 @@ function genShelfSlide(dur = 1.1, into = false) {
     let buf = b;
     if (into) { buf = REC_SLIDE_REV || (REC_SLIDE_REV = (() => { const r = AC.createBuffer(b.numberOfChannels, b.length, b.sampleRate); for (let c = 0; c < b.numberOfChannels; c++) r.getChannelData(c).set(b.getChannelData(c).slice().reverse()); return r; })()); }
     const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = buf; s.playbackRate.value = Math.min(1.4, Math.max(.75, b.duration / Math.max(.3, dur)));
-    g.gain.value = .9; s.connect(g); g.connect(sfxGain); s.start();
-    if (into) genTap(buf.duration / s.playbackRate.value - .03, .015, 700, .04);
+    g.gain.value = .28; s.connect(g); g.connect(sfxGain); s.start();      // (quiet: a soft card rub, well under the talking)
+    if (into) genTap(buf.duration / s.playbackRate.value - .03, .008, 700, .04);
   });
 }
 let REC_SLIDE_REV = null;
