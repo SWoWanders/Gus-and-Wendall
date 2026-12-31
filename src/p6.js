@@ -1957,6 +1957,7 @@ const STORY_BRIDGES = [
 ];
 async function runStoryline(st) {
   await settleActs();
+  try { stopAllDancing(); } catch {}      // (nobody still dancing from the skit before)
   SHOW.story = st; st.usedElement = false; st.usedProp = false;
   if (!PREVIEW) MEM.log.push({ t: Date.now(), title: st.title, premise: st.premise, lesson: st.lesson, element: st.element, prop: st.prop, script: st.script || null, score: 0, src: st.src });
   if (MEM.log.length > 200) MEM.log.splice(0, MEM.log.length - 200); saveMem();
@@ -4001,6 +4002,7 @@ async function runEpisode() {
 }
 // ---- Puttering Time: one activity in the middle of every episode (chess, ukuleles, Art Corner, Map Time, Reading Time...) ----
 function putterCleanup() {
+  try { stopAllDancing(); } catch {}
   SHOW.sceneCam = null; standsHome(); try { resetBinders(); } catch {} try { refCleanup(); } catch {}
   // if an art session was cut short: smocks back on their hooks, tools back on the cart
   for (const q of [WEN, GUS]) { if (q.smock && q.smock.wear.visible) { q.smock.wear.visible = false; q.smock.wear.position.z = 0; q.smock.sleeves.forEach(x => x.visible = false); q.smock.hang.visible = true; if (q.cravat) q.cravat.visible = true; } q.__smockOffLater = false; if (q.reach) q.reach.on = false; }

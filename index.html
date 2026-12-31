@@ -16427,6 +16427,8 @@ function startDance(p, delay = 0) {
   return loadDance().then(() => { p.dance = { t0: performance.now() + delay * 1000, stopAt: 0, ankle0: null }; p.look = null; });
 }
 function stopDance(p) { if (p.dance && !p.dance.stopAt) p.dance.stopAt = performance.now(); }
+// between skits (and whenever a skit is cut short): nobody is still dancing when the next thing starts
+function stopAllDancing() { SHOW.dancing = false; for (const p of [WEN, GUS]) if (p.dance) endDance(p); }
 function endDance(p) {
   p.dance = null; p.hips.position.x = p.hips.position.y = 0; p.hips.rotation.set(0, 0, 0);
   for (const side of [-1, 1]) { const A = p.arm[side], L = p.leg[side]; A.sh.rotation.set(0, 0, 0); A.el.rotation.set(0, 0, 0); L.hip.rotation.set(0, 0, 0); L.knee.rotation.set(0, 0, 0); L.ankle.rotation.set(0, 0, 0); }
@@ -16468,6 +16470,8 @@ async function danceToTheEnd() {
   // until the music ends (or stops), or the dance runs out, whichever is first
   while (SHOW.dancing && performance.now() - t0 < DANCE.data.dur * 1000 - 1500) {
     if (!el || el.paused || el.ended || !(MUSIC.playing && MUSIC.playing.real)) break;
+    if (typeof ABORT !== 'undefined' && ABORT.on) break;          // the skit is being stopped: the dancing stops with it
+    SHOW.lastAct = performance.now();                              // (dancing is something happening: the watchdog mustn't think they're stuck)
     await sleep(100);
   }
   SHOW.dancing = false; stopDance(WEN); stopDance(GUS);
@@ -16773,6 +16777,7 @@ function vcrShow() {
 function vcrAutoStart(kind, name) { if (store.get('vcrAuto', 'off') !== kind || VCR.on) return; VCR.auto = kind; vcrStart(name).catch(e => diag('Recorder: ' + e.message)); }
 function vcrAutoStop(kind) { if (VCR.auto !== kind) return; VCR.auto = null; vcrStop(true).catch(e => diag('Recorder: ' + e.message)); }
 async function vcrPart(name, fn) {
+  try { stopAllDancing(); } catch {}      // (a dance from the skit before never carries on into this one)
   const mine = store.get('vcrAuto', 'off') === 'skit' && !VCR.on;
   if (mine) vcrAutoStart('skit', name);
   try { return await fn(); } finally { if (mine) vcrAutoStop('skit'); }
@@ -18860,6 +18865,7 @@ const STORY_BRIDGES = [
 ];
 async function runStoryline(st) {
   await settleActs();
+  try { stopAllDancing(); } catch {}      // (nobody still dancing from the skit before)
   SHOW.story = st; st.usedElement = false; st.usedProp = false;
   if (!PREVIEW) MEM.log.push({ t: Date.now(), title: st.title, premise: st.premise, lesson: st.lesson, element: st.element, prop: st.prop, script: st.script || null, score: 0, src: st.src });
   if (MEM.log.length > 200) MEM.log.splice(0, MEM.log.length - 200); saveMem();
@@ -20904,6 +20910,7 @@ async function runEpisode() {
 }
 // ---- Puttering Time: one activity in the middle of every episode (chess, ukuleles, Art Corner, Map Time, Reading Time...) ----
 function putterCleanup() {
+  try { stopAllDancing(); } catch {}
   SHOW.sceneCam = null; standsHome(); try { resetBinders(); } catch {} try { refCleanup(); } catch {}
   // if an art session was cut short: smocks back on their hooks, tools back on the cart
   for (const q of [WEN, GUS]) { if (q.smock && q.smock.wear.visible) { q.smock.wear.visible = false; q.smock.wear.position.z = 0; q.smock.sleeves.forEach(x => x.visible = false); q.smock.hang.visible = true; if (q.cravat) q.cravat.visible = true; } q.__smockOffLater = false; if (q.reach) q.reach.on = false; }

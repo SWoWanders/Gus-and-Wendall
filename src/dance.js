@@ -65,6 +65,8 @@ function startDance(p, delay = 0) {
   return loadDance().then(() => { p.dance = { t0: performance.now() + delay * 1000, stopAt: 0, ankle0: null }; p.look = null; });
 }
 function stopDance(p) { if (p.dance && !p.dance.stopAt) p.dance.stopAt = performance.now(); }
+// between skits (and whenever a skit is cut short): nobody is still dancing when the next thing starts
+function stopAllDancing() { SHOW.dancing = false; for (const p of [WEN, GUS]) if (p.dance) endDance(p); }
 function endDance(p) {
   p.dance = null; p.hips.position.x = p.hips.position.y = 0; p.hips.rotation.set(0, 0, 0);
   for (const side of [-1, 1]) { const A = p.arm[side], L = p.leg[side]; A.sh.rotation.set(0, 0, 0); A.el.rotation.set(0, 0, 0); L.hip.rotation.set(0, 0, 0); L.knee.rotation.set(0, 0, 0); L.ankle.rotation.set(0, 0, 0); }
@@ -106,6 +108,8 @@ async function danceToTheEnd() {
   // until the music ends (or stops), or the dance runs out, whichever is first
   while (SHOW.dancing && performance.now() - t0 < DANCE.data.dur * 1000 - 1500) {
     if (!el || el.paused || el.ended || !(MUSIC.playing && MUSIC.playing.real)) break;
+    if (typeof ABORT !== 'undefined' && ABORT.on) break;          // the skit is being stopped: the dancing stops with it
+    SHOW.lastAct = performance.now();                              // (dancing is something happening: the watchdog mustn't think they're stuck)
     await sleep(100);
   }
   SHOW.dancing = false; stopDance(WEN); stopDance(GUS);

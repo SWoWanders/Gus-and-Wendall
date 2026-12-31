@@ -111,6 +111,7 @@ function vcrShow() {
 function vcrAutoStart(kind, name) { if (store.get('vcrAuto', 'off') !== kind || VCR.on) return; VCR.auto = kind; vcrStart(name).catch(e => diag('Recorder: ' + e.message)); }
 function vcrAutoStop(kind) { if (VCR.auto !== kind) return; VCR.auto = null; vcrStop(true).catch(e => diag('Recorder: ' + e.message)); }
 async function vcrPart(name, fn) {
+  try { stopAllDancing(); } catch {}      // (a dance from the skit before never carries on into this one)
   const mine = store.get('vcrAuto', 'off') === 'skit' && !VCR.on;
   if (mine) vcrAutoStart('skit', name);
   try { return await fn(); } finally { if (mine) vcrAutoStop('skit'); }
