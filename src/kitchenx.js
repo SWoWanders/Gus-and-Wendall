@@ -172,7 +172,9 @@ async function sallyStep(p, step) {
     }
     case 'unscrew': { // hold the jar, twist the lid off with the other hand
       G.look = itemSpot('jam'); const lid = ITEMS.jam_lid.obj;
-      G.play('reach'); for (let i = 0; i < 14; i++) { lid.rotation.z += .45; if (i % 4 === 0) SFX.click(); await sleep(70); }
+      // the twist matches the sound: the lid turns for as long as the grinding of the thread lasts
+      G.play('reach'); const d = await SFX.jar(true), n = d ? Math.max(6, Math.round(d * 1000 / 45)) : 14;
+      for (let i = 0; i < n; i++) { lid.rotation.z += 6.3 / n; if (!d && i % 4 === 0) SFX.click(); await sleep(d ? 45 : 70); }
       G.take('jam_lid', -1); SFX.pop && SFX.pop(); await sleep(300); return;
     }
     case 'stool': {   // jar down on the counter, footstool over to the sink, and up he goes

@@ -230,6 +230,12 @@ const SFX = {
       g.gain.value = kind === 'sash' ? .9 : .8; s.connect(g); g.connect(sfxGain); s.start(); return; }
     SFX.loadClick(); SFX.creak();
   },
+  // a jar lid twisted off or back on: "Opening & closing the lid on a glass jar 3" by randbsoundbites on Freesound
+  // (freesound.org/s/829781, CC0), sounds/jar-open and jar-close. Returns how long it lasts (0 if it couldn't play).
+  jar(open = true) {
+    if (!AC) return Promise.resolve(0);
+    return sndBuf(open ? 'jar-open' : 'jar-close').then(b => { if (!b) { SFX.click(); return 0; } const s = AC.createBufferSource(); s.buffer = b; s.playbackRate.value = .97 + Math.random() * .06; s.connect(sfxGain); s.start(); return b.duration; });
+  },
   // a light switch (or a lamp's switch): another flick from the same recording, at its own level (sounds/light-switch.m4a)
   lightSwitch() {
     if (!AC) return; sndBuf('light-switch').then(b => { if (!b) return SFX.click(); const s = AC.createBufferSource(); s.buffer = b; s.playbackRate.value = .97 + Math.random() * .06; s.connect(sfxGain); s.start(); });

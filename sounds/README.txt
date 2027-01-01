@@ -40,3 +40,6 @@ Each the blades closing and opening again. The scissors in the tea skit (the cor
 
 spoon-stir.m4a, spoon-tap.m4a: "A teaspoon tapping and stirring a china mug" by piego, Freesound #450769 (CC0), https://freesound.org/s/450769/
 Three seconds of stirring, and one clean tap on the rim (the loud tap in the recording clips, so the quieter one is used). The teaspoon in the tea skit.
+
+jar-open.m4a, jar-close.m4a: "Opening & closing the lid on a glass jar 3" by randbsoundbites, Freesound #829781 (CC0), https://freesound.org/s/829781/
+The lid twisting off, and twisting back on. The jam jar (Sally's new bowl is its lid).
