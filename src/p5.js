@@ -84,7 +84,18 @@ function updatePrecip(dt) {
 }
 // ---- the sound of rain, and lightning with thunder in a storm ----
 const STORM = { src: null, gain: null, next: 6, flash: 0, light: null };
+// the rain and the thunder are "Rain and Thunders" by humanoide9000 on Freesound (freesound.org/s/324588, CC0):
+// sounds/rain-loop (two stretches of plain rain, joined and looped seamlessly) and thunder-1..4 (one at random)
 function rainSound() {
+  if (!AC || STORM.src || STORM.loading) return;
+  STORM.loading = true;
+  sndBuf('rain-loop').then(b => {
+    if (!b) { STORM.loading = false; STORM.synth = true; return rainSynth(); }
+    const src = AC.createBufferSource(); src.buffer = b; src.loop = true; const g = AC.createGain(); g.gain.value = 0;
+    src.connect(g); g.connect(sfxGain); src.start(); STORM.src = src; STORM.gain = g; STORM.loading = false;
+  });
+}
+function rainSynth() {
   if (!AC || STORM.src) return;
   const len = AC.sampleRate * 3, b = AC.createBuffer(2, len, AC.sampleRate);
   for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); let last = 0; for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; last = last * .55 + w * .45; d[i] = last + (Math.random() < .0009 ? (Math.random() - .5) * 1.6 : 0); } }
@@ -105,7 +116,7 @@ function updateStorm(dt) {
   const k = WX.kind, wet = WET[k] || 0;
   rainSound();
   const away = typeof FANT !== 'undefined' && FANT.on;      // off in space (or any dream): the rain on the apartment fades right away to nothing
-  if (STORM.gain) STORM.gain.gain.setTargetAtTime(wet && !away ? (k === 'drizzle' ? .025 : k === 'rain' ? .055 : .08) : 0, AC.currentTime, .8);
+  if (STORM.gain) STORM.gain.gain.setTargetAtTime(wet && !away ? (STORM.synth ? (k === 'drizzle' ? .025 : k === 'rain' ? .055 : .08) : (k === 'drizzle' ? .35 : k === 'rain' ? .7 : 1.05)) : 0, AC.currentTime, .8);
   if (k === 'storm' && !away) { STORM.next -= dt; if (STORM.next <= 0) { lightning(false); STORM.next = 9 + Math.random() * 22; } }
   if (STORM.light) {
     if (STORM.flash > 0) {
@@ -186,7 +197,10 @@ const SFX = {
   alarm() { if (!AC) return; sndBuf('alarm-clock').then(b => { if (!b) { for (let i = 0; i < 14; i++) tone(i % 2 ? 1900 : 2100, .09, 'square', .07, i * .11); return; } const s = AC.createBufferSource(); s.buffer = b; s.connect(sfxGain); s.start(); }); },
   splash() { noise(.5, .25, 0, 1200); },
   // a far-off roll of thunder: low rumbles that swell and fade
-  thunder() { noise(2.8, .45, 0, 140); noise(1.6, .3, .25, 260); noise(2.2, .22, .6, 90); },
+  thunder() {
+    const synth = () => { noise(2.8, .45, 0, 140); noise(1.6, .3, .25, 260); noise(2.2, .22, .6, 90); };
+    if (!AC) return; sndBuf('thunder-' + (1 + Math.floor(Math.random() * 4))).then(b => { if (!b) return synth(); const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = b; s.playbackRate.value = .9 + Math.random() * .15; g.gain.value = .8 + Math.random() * .3; s.connect(g).connect(sfxGain); s.start(); });
+  },
   bubble() { tone(600 + Math.random() * 600, .08, 'sine', .07, 0, sfxGain, 1400); },
   // a proper cartoon snore: a long rumbly breath in, then a soft whistle out
   snore() { if (SNORE.play()) return; this.snoreSynth(); },
