@@ -959,6 +959,15 @@ async function faucetGo(key) {
     o.onended = () => { try { P.g.disconnect(); } catch {} };
   }
 }
+// the watering can pouring onto the flower box: "Watering Plants" by Ultra-Edward on Freesound (freesound.org/s/839096,
+// CC0), sounds/watering (two pours joined into a seamless loop), heard for as long as the can is tipped (WATER.pour)
+const WATERSND = { src: null, g: null };
+function wateringWatch() {
+  const on = typeof WATER !== 'undefined' && WATER.pour > 0;
+  if (on && !WATERSND.src && !WATERSND.loading) { WATERSND.loading = true; sndBuf('watering').then(b => { WATERSND.loading = false; if (!b) return; const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = b; s.loop = true; g.gain.setValueAtTime(0, AC.currentTime); g.gain.linearRampToValueAtTime(.9, AC.currentTime + .25); s.connect(g).connect(sfxGain); s.start(0, Math.random() * b.duration); WATERSND.src = s; WATERSND.g = g; }); }
+  if (!on && WATERSND.src) { const { src, g } = WATERSND, t = AC.currentTime; g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + .35); src.stop(t + .4); WATERSND.src = null; }
+}
+setInterval(() => { if (!AC) return; try { wateringWatch(); } catch {} }, 100);
 setInterval(() => { if (!AC) return; faucetWatch('kitchen', (REF.kTapOn || 0) > 0); faucetWatch('tub', (REF.tapOn || 0) > 0); }, 100);
 // names the voices get wrong, spelled the way they are said (every voice, every path: lines, songs, prefetching)
 // Regina, Saskatchewan: rej-EYE-na (rhymes with vagina), never re-JEE-na

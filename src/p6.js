@@ -1452,11 +1452,11 @@ async function waterFlowers() {
     if (store.get('cam', 'director') === 'director') DIRECTOR.shot('planter');
     GUS.play('reach'); if (REF.sash) REF.sash.target = 1; SFX.hinge('sash'); await sleep(900); WATER.sill = true; GUS.play('reach');
     // pour: the Thimblewhistles pop their umbrellas open
-    WATER.pour = 1; GUS.play('reach', 4); WATER.umbUntil = performance.now() + 9000; SFX.pour ? SFX.pour() : SFX.splash && SFX.splash();
+    WATER.pour = 1; GUS.play('reach', 4); WATER.umbUntil = performance.now() + 9000;      // (the pouring is heard for as long as the can is tipped: wateringWatch)
     await sleep(700);
     const fam = [...WATER_LINES.fam].sort(() => Math.random() - .5).slice(0, 2 + (Math.random() < .5 ? 1 : 0));
     await famSay(...fam[0]); WATER.pour = 0; await sleep(300);
-    await L('Gus', pickR(WATER_LINES.gus), 'happy'); WATER.pour = 1; GUS.play('reach', 4); WATER.umbUntil = performance.now() + 8000; SFX.splash && SFX.splash();
+    await L('Gus', pickR(WATER_LINES.gus), 'happy'); WATER.pour = 1; GUS.play('reach', 4); WATER.umbUntil = performance.now() + 8000;
     for (const f of fam.slice(1)) await famSay(...f);
     WATER.pour = 0; MEM.lastWatered = Date.now(); saveMem();
     // Wendell's doubt: he turns to look, and they are gone (umbrellas and all)

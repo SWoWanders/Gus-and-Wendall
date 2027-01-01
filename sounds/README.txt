@@ -64,3 +64,6 @@ Six single squishes, one each time the potato masher presses into the shepherd's
 
 pencil.m4a: "Pencil write words" by Trtle.T, Freesound #809941 (CC0), https://freesound.org/s/809941/
 A pencil writing on paper (the pause in the middle taken out): the pencil sketch and markers at the easel, the leaf letter, and (a little higher) the marker on the whiteboard.
+
+watering.m4a: "Watering Plants" by Ultra-Edward, Freesound #839096 (CC0), https://freesound.org/s/839096/
+Two pours joined into a seamless loop: heard for as long as Gus tips the watering can over the flower box.
