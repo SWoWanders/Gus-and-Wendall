@@ -1172,7 +1172,7 @@ async function doAction(p, act) {
     }
     case 'eat': {
       const key = [p.holding[1], p.holding[-1]].find(k => k && k in EDIBLE); if (!key) return;
-      p.toRight(key); p.play('eat'); SFX.crunch(); await sleep(1400);
+      p.toRight(key); p.play('eat'); if (['toast', 'apple', 'carrot', 'cookie'].includes(key)) SFX.bite(); else SFX.crunch(); await sleep(1400);
       bites[key] = (bites[key] || 0) + 1; usedProp(key);
       if (key === 'toast') { const tm = ITEMS.toast.obj.children.find(m => m.material === M.Toast); if (tm) tm.scale.setScalar(Math.max(.01, 1 - bites.toast / EDIBLE.toast)); if (bites.toast >= 4 && tm) tm.visible = false; }
       else if (bites[key] >= EDIBLE[key]) { ITEMS[key].obj.visible = false; ITEMS[key].gone = true; p.dropRef(key); ITEMS[key].holder = null; }

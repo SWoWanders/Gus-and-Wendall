@@ -43,3 +43,6 @@ Three seconds of stirring, and one clean tap on the rim (the loud tap in the rec
 
 jar-open.m4a, jar-close.m4a: "Opening & closing the lid on a glass jar 3" by randbsoundbites, Freesound #829781 (CC0), https://freesound.org/s/829781/
 The lid twisting off, and twisting back on. The jam jar (Sally's new bowl is its lid).
+
+bite-1.m4a, bite-2.m4a, bite-3.m4a, jam-spread.m4a: "toast spread chomp" by spanrucker, Freesound #272231 (CC0), https://freesound.org/s/272231/
+Three crunchy bites of toast (eating toast, apples, carrots and cookies), and a knife spreading jam (kept for a jam-spreading moment).
