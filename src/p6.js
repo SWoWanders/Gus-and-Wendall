@@ -2093,6 +2093,7 @@ async function runStoryline(st) {
     if (SHOW.planter) await leavePlanter();
   }
   if (REF.fridgeTarget) REF.fridgeTarget = 0; SHOW.sceneCam = null; try { refCleanup(); } catch {}
+  if (SHOW.mode === 'day' && !st.cut && KDIRTY.size) { try { await withTimeout(washUp(), 600000); } catch (e) { diag('Washing-up: ' + e.message); } }     // used dishes: washed, dried and put away, unhurried
   if (SHOW.mode === 'day' && !st.cut && st.withSong && store.get('song', 'on') === 'on') {   // (stories and skits never end in a song of their own: only a whole episode does)
      try { const song = st.song ? st.song : await waitWithBusiness(st.songP || writeSong(st), 20000); await singSong(song || templateSong(st)); } catch (e) { diag('Song skipped: ' + e.message); songBacking(false); } }
   if (st.planterUsed || st.element === 'planter') MEM.journal.push({ t: Date.now(), note: `Big Gus visited about "${st.title}".` });

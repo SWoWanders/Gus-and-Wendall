@@ -12,7 +12,7 @@ function buildFood() {
     .build('kitchen', { loc: [hp.x - .13, hp.y - .03, hp.z + .006] });
   k.rotation.z = Math.PI - .2;      // (handle toward the plate, the blade pointing away from it) regItem('butter_knife', k, 'the butter knife'); ITEMS.butter_knife.home.quat.copy(k.quaternion);
   FOOD.jamMat = mat('JamSpread', '#A3122A', .22);
-  buildAppleCutting(); buildMilkGlass(); buildStove(); buildFishNet(); buildParade();
+  buildAppleCutting(); buildMilkGlass(); buildStove(); buildFishNet(); buildParade(); buildWashing(); kStoreAll();
 }
 // the toast on the plate (one mesh for all four squares)
 function toastMesh() { return ITEMS.toast && ITEMS.toast.obj.children.find(m => m.material === M.Toast); }
@@ -68,6 +68,7 @@ async function jamStep(p, kind) {
   // the toast has to be made, and on its plate
   for (let i = 0; i < 45 && (REF.toastSlices.visible || !(toastMesh() && toastMesh().visible)); i++) await sleep(200);
   const tm = toastMesh(); if (!tm || !tm.visible) return;
+  await kFetch(p, ['butter_knife']);
   const hp = homeLocal('toast'), h = it.holder;
   // whoever is holding the plate puts it down on the counter first
   if (h) { await goTo(h, nearestNode(hp.x, hp.y)); await putWithHand(h, 'toast', hp, () => h.putBack('toast')); }
@@ -98,7 +99,7 @@ async function jamStep(p, kind) {
   if (blob) blob.scale.setScalar(1);
   p.reach.target = RW(hp.clone().add(V(0, .05, .14))); await sleep(300);
   // the knife down, the jar closed, and back in the fridge it goes (the plate goes back to whoever had it)
-  await putWithHand(p, 'butter_knife', homeLocal('butter_knife'), () => p.putBack('butter_knife'));
+  await putWithHand(p, 'butter_knife', homeLocal('butter_knife'), () => p.putBack('butter_knife')); kUsed('butter_knife');
   await closeJar(p, jarAt, how);
   await takeWithHand(p, 'jam'); p.look = null; if (watcher) watcher.look = null;
   await Promise.all([doAction(p, 'put_back'), h && h !== p ? doAction(h, 'take_toast') : null]);
@@ -131,10 +132,11 @@ function appleWhole(whole) {
   const a = ITEMS.apple.obj; a.children.forEach(c => { c.visible = c === FOOD.appleHalf ? !whole : whole; });
   const h = ITEMS.apple_half; if (h && whole) { if (h.holder) h.holder.dropRef('apple_half'); h.holder = null; h.obj.visible = false; h.gone = true; h.home.parent.add(h.obj); h.obj.position.copy(h.home.pos); h.obj.quaternion.copy(h.home.quat); h.obj.scale.set(1, 1, 1); }
 }
-function foodMorning() { try { clearToastJam(); appleWhole(true); milkLevel(0); potReset(); if (FOOD.extra) { FOOD.extra.forEach(m => m.parent && m.parent.remove(m)); FOOD.extra = []; } fishCloud(0); if (ITEMS.mixing_bowl) ITEMS.mixing_bowl.tilt = 0; if (FOOD.hat && FOOD.hat.parent) { FOOD.hat.parent.remove(FOOD.hat); hazelCap(true); } const g = ITEMS.milk_glass; if (g && g.holder) g.holder.putBack('milk_glass'); } catch {} }
+function foodMorning() { try { clearToastJam(); appleWhole(true); milkLevel(0); potReset(); kStoreAll(); if (ITEMS.leftovers) ITEMS.leftovers.stored = false; if (FOOD.extra) { FOOD.extra.forEach(m => m.parent && m.parent.remove(m)); FOOD.extra = []; } fishCloud(0); if (ITEMS.mixing_bowl) ITEMS.mixing_bowl.tilt = 0; if (FOOD.hat && FOOD.hat.parent) { FOOD.hat.parent.remove(FOOD.hat); hazelCap(true); } const g = ITEMS.milk_glass; if (g && g.holder) g.holder.putBack('milk_glass'); } catch {} }
 async function appleCut(p) {
   const A = ITEMS.apple; if (!A || A.gone) return;
   if (FOOD.appleHalf && FOOD.appleHalf.visible) return;            // already cut
+  await kFetch(p, ['board', 'paring_knife']);
   if (A.holder && A.holder !== p) { await goTo(p, nearestNode(A.holder.pos().x, A.holder.pos().y)); A.holder.giveTo(p, 'apple'); }
   if (A.holder !== p) { await putAwayHeld(p); await doAction(p, 'take_apple'); }
   if (A.holder !== p) return;
@@ -152,7 +154,7 @@ async function appleCut(p) {
   // two halves: the stem half stays where the apple was, the other rolls a little to the side
   appleWhole(false); const h = ITEMS.apple_half; h.gone = false; h.obj.visible = true; setDown(p, 'apple_half', at.clone().add(V(.055, 0, 0)), .4);
   A.obj.position.x -= .03; await sleep(400);
-  await putWithHand(p, 'paring_knife', homeLocal('paring_knife'), () => p.putBack('paring_knife'));
+  await putWithHand(p, 'paring_knife', homeLocal('paring_knife'), () => p.putBack('paring_knife')); kUsed('board', 'paring_knife');
   // pick both halves up: the one with the stem in the right hand, the other in the left
   await takeWithHand(p, 'apple'); p.take('apple_half', -1); SFX.click(); await sleep(250);
   p.look = null; if (o) o.look = null;
@@ -170,7 +172,7 @@ function buildMilkGlass() {
 function milkLevel(f) { const m = FOOD.milkIn; if (!m) return; m.visible = f > .02; m.scale.z = Math.max(.001, f); }
 async function milkGlass(p) {
   const S = TEA, jug = ITEMS.milk_jug, gl = ITEMS.milk_glass; if (!jug || !gl) return;
-  await putAwayHeld(p);
+  await putAwayHeld(p); await kFetch(p, ['milk_glass']); kUsed('milk_glass');
   // the jug from the fridge
   if (!jug.holder) { await goTo(p, 'fridge'); p.faceToward(3.95, 6.0); await fridgeDoor(p, true); await takeWithHand(p, 'milk_jug'); await fridgeDoor(p, false); }
   const at = itemSpot('milk_glass'), stand = [at.x - .04, at.y + .44];
@@ -210,6 +212,7 @@ async function drinkMilk(p) {
 // ---- cheese on toast: slices cut from the block, laid on the warm toast, and melting ----
 async function cheeseToast(p) {
   const C = ITEMS.cheese; if (!C || C.gone) return;
+  await kFetch(p, ['board', 'paring_knife']);
   if (C.holder && C.holder !== p) { await goTo(p, nearestNode(C.holder.pos().x, C.holder.pos().y)); C.holder.faceToward(p.pos().x, p.pos().y); C.holder.giveTo(p, 'cheese'); SFX.click(); }
   if (C.holder !== p) { await putAwayHeld(p); await doAction(p, 'take_cheese'); }
   if (C.holder !== p) return;
@@ -222,7 +225,7 @@ async function cheeseToast(p) {
     p.reach = { side: 1, on: true, grip: 1, target: RW(at.clone().add(V(-.04, .02, .15))), lean: .45 }; await sleep(300);
     p.reach.target = RW(at.clone().add(V(-.04, .02, .08))); await sleep(260); SFX.click(); C.obj.scale.multiplyScalar(.9); await sleep(150);
   }
-  await putWithHand(p, 'paring_knife', homeLocal('paring_knife'), () => p.putBack('paring_knife'));
+  await putWithHand(p, 'paring_knife', homeLocal('paring_knife'), () => p.putBack('paring_knife')); kUsed('board', 'paring_knife');
   await takeWithHand(p, 'cheese'); p.toLeft && p.toLeft('cheese');
   // onto the toast (it has to be made and on its plate)
   for (let i = 0; i < 45 && (REF.toastSlices.visible || !(toastMesh() && toastMesh().visible)); i++) await sleep(200);
@@ -303,6 +306,10 @@ async function stewWarm(p) {
   if (L.holder && L.holder !== p) { await goTo(p, nearestNode(L.holder.pos().x, L.holder.pos().y)); L.holder.giveTo(p, 'leftovers'); }
   if (L.holder !== p) { await putAwayHeld(p); await doAction(p, 'take_leftovers'); }
   if (L.holder !== p) return;
+  if (kStored('pot') || kStored('ladle')) {    // (the stew set down on the counter while the saucepan and ladle come out of the cupboard)
+    await goTo(p, 'kMid'); await p.walkPath([[2.45, 5.57]]); p.faceToward(2.45, 6.02); await putWithHand(p, 'leftovers', V(2.45, 6.02, .92), () => setDown(p, 'leftovers', V(2.45, 6.02, .92)));
+    await kFetch(p, ['pot', 'ladle']); await goTo(p, 'kMid'); await p.walkPath([[2.45, 5.57]]); p.faceToward(2.45, 6.02); await takeWithHand(p, 'leftovers'); }
+  kUsed('pot', 'ladle', 'leftovers');
   stoveCam(); await atStove(p); p.look = FOOD.burner.clone(); SHOW.lastAct = performance.now();
   p.toRight('leftovers'); p.reach = { side: 1, on: true, grip: 1, target: RW(FOOD.burner.clone().add(V(-.06, -.05, .25))), lean: .45 }; await sleep(700);
   for (let k = 0; k <= 10; k++) { L.tilt = k * .1; await sleep(50); }
@@ -316,8 +323,8 @@ async function stewWarm(p) {
 // into the bowls (from the pot, or from the pie dish), one for each
 async function serveBowls(p, fromPie) {
   stoveCam(); SHOW.lastAct = performance.now();
-  // the two bowls over to the stove
-  await putAwayHeld(p); await goTo(p, nearestNode(FOOD.bowlsAt[0].x, FOOD.bowlsAt[0].y + .45)); await p.walkPath([[FOOD.bowlsAt[0].x + .09, FOOD.bowlsAt[0].y + .45]]); p.faceToward(FOOD.bowlsAt[0].x + .09, FOOD.bowlsAt[0].y);
+  // the two bowls out of the cupboard, then over to the stove
+  await putAwayHeld(p); await kFetch(p, ['bowl_w', 'bowl_g', 'ladle']); kUsed('bowl_w', 'bowl_g', 'ladle', fromPie ? 'pot' : 'pot'); await goTo(p, nearestNode(FOOD.bowlsAt[0].x, FOOD.bowlsAt[0].y + .45)); await p.walkPath([[FOOD.bowlsAt[0].x + .09, FOOD.bowlsAt[0].y + .45]]); p.faceToward(FOOD.bowlsAt[0].x + .09, FOOD.bowlsAt[0].y);
   await takeWithHand(p, 'bowl_g'); p.take('bowl_w', -1); SFX.click(); await sleep(200);
   await atStove(p);
   const spots = [V(2.78, 6.25, .93), V(3.12, 6.25, .93)];
@@ -360,7 +367,7 @@ async function openOven(p, open) {
 }
 // ---- shepherd's pie: peel the potatoes, into the pot of water, boil ----
 async function pieBoil(p) {
-  await basketDown(); stoveCam(); SHOW.lastAct = performance.now();
+  await basketDown(); await kFetch(p, ['pot']); kUsed('pot'); stoveCam(); SHOW.lastAct = performance.now();
   const bk = V(2.36, 6.05, .92);
   // water in the pan first (it lives on the stove: a jug of water from the tap would be next)
   FOOD.potWater.visible = true;
@@ -484,7 +491,7 @@ function drumBeat(p, n = 1) {
   setTimeout(() => { if (p.reach) p.reach.target = RW(at.clone().add(V(0, 0, .09))); tone(150, .35, 'triangle', .12); tone(300, .2, 'sine', .05); noise(.05, .12, 0, 900, 'lowpass'); }, 120);
 }
 async function paradeDrum(p) {
-  await putAwayHeld(p); const at = itemSpot('mixing_bowl'); await goTo(p, nearestNode(at.x, at.y + .45)); await p.walkPath([[at.x, at.y + .45]]); p.faceToward(at.x, at.y);
+  await putAwayHeld(p); await kFetch(p, ['mixing_bowl', 'wooden_spoon']); kUsed('mixing_bowl', 'wooden_spoon'); const at = itemSpot('mixing_bowl'); await goTo(p, nearestNode(at.x, at.y + .45)); await p.walkPath([[at.x, at.y + .45]]); p.faceToward(at.x, at.y);
   await takeWithHand(p, 'mixing_bowl'); p.holding[-1] = 'mixing_bowl'; p.holding[1] = null; await takeWithHand(p, 'wooden_spoon');
   ITEMS.mixing_bowl.tilt = Math.PI;      // upside down, for a drum
   for (let i = 0; i < 3; i++) { drumBeat(p); await sleep(520); }
@@ -525,4 +532,129 @@ async function hatStep(step) {
     await fwalk('Sprig', 'tulip'); await fhop('Sprig', 3); hatOn('Sprig'); SFX.pop && SFX.pop();
     await fwalk('Sprig', 'near:Hazel'); flook('Sprig', 'Hazel'); flook('Hazel', 'Sprig'); await sleep(300); hatOn('Hazel'); SFX.click(); await fhop('Hazel', 1);
   }
+}
+
+// ============================================================================
+// THE KITCHEN THINGS LIVE IN THE CUPBOARD (the one beside the sink), and come out only when they are needed:
+// the chopping board and the kitchen knife, the butter knife, the milk glass, the two bowls, the saucepan and the ladle,
+// the mixing bowl and the wooden spoon. After they have been used, the washing-up happens properly and without any
+// hurry: Wendell runs warm water and washes each thing with the sponge, Gus dries it with the tea towel and puts it
+// away in the cupboard. (Nothing in this show is rushed.)
+// ============================================================================
+const KSTORE = ['board', 'paring_knife', 'butter_knife', 'milk_glass', 'bowl_w', 'bowl_g', 'pot', 'ladle', 'mixing_bowl', 'wooden_spoon'];
+const KDIRTY = new Set();          // used, and still to be washed (or just put away, for the ones that stay clean)
+const KCLEAN_OK = new Set(['mixing_bowl', 'wooden_spoon']);      // (the pot-lid drum never touched food: dusted off, not washed)
+const CUPK = { stand: () => [KX.foilHome.x + .05, KX.foilHome.y - .45], inside: () => V(KX.foilHome.x + .05, KX.foilHome.y + .03, .45) };
+function kStored(k) { return !!(ITEMS[k] && ITEMS[k].stored); }
+function kStoreNow(k) { const it = ITEMS[k]; if (!it) return; if (it.holder) it.holder.putBack(k); else { it.home.parent.add(it.obj); it.obj.position.copy(it.home.pos); it.obj.quaternion.copy(it.home.quat); } it.obj.visible = false; it.stored = true; it.tilt = 0; }
+function kStoreAll() { for (const k of KSTORE) kStoreNow(k); KDIRTY.clear(); }
+function kUsed(...keys) { for (const k of keys) if (ITEMS[k]) KDIRTY.add(k); }
+async function kToCupboard(p) { if (p.posture !== 'stand') p.stand(); await goTo(p, 'kMid'); await p.walkPath([CUPK.stand()]); p.faceToward(KX.foilHome.x, KX.foilHome.y); await sleep(300); }
+// out of the cupboard, two at a time (one in each hand), and over to where each one is used
+async function kFetch(p, keys) {
+  keys = keys.filter(kStored); if (!keys.length) return;
+  await putAwayHeld(p); SHOW.lastAct = performance.now();
+  for (let i = 0; i < keys.length; i += 2) {
+    const two = keys.slice(i, i + 2);
+    await kToCupboard(p); await cupboardDoor(p, true); p.look = CUPK.inside();
+    for (const [j, k] of two.entries()) { p.play('reach'); await sleep(550); const it = ITEMS[k]; it.obj.visible = true; it.stored = false; p.take(k, j ? -1 : 1); SFX.click(); await sleep(350); }
+    await cupboardDoor(p, false); p.look = null;
+    for (const k of two) {
+      const h = homeLocal(k); await goTo(p, nearestNode(h.x, h.y)); if (h.y > 5.6) await p.walkPath([[h.x, Math.min(h.y - .45, 5.6)]]); else await p.walkPath([[h.x + .04, h.y + .44]]);
+      if (p.holding[-1] === k) p.toRight(k); await putWithHand(p, k, h, () => p.putBack(k)); await sleep(250);
+    }
+  }
+}
+// a sponge by the sink and a tea towel hanging on the oven door handle
+function buildWashing() {
+  const sp = new Part('Dish_Sponge', .001).box([0, 0, .012], [.07, .045, .016], mat('SpongeYellow', '#F2D04A', .95)).box([0, 0, .023], [.07, .045, .006], mat('SpongeGreen', '#3E8E4A', .9))
+    .build('kitchen', { loc: [1.6, 6.37, .92] });
+  regItem('sponge', sp, 'the sponge');
+  const tw = new Part('Tea_Towel', .001).box([0, 0, -.1], [.2, .006, .22], labelMat(128, 128, (c, W, H) => { c.fillStyle = '#F5F1E6'; c.fillRect(0, 0, W, H); c.fillStyle = '#C8342E'; for (let i = 0; i < 4; i++) c.fillRect(0, 14 + i * 30, W, 8); c.fillStyle = '#2F5FB5'; c.fillRect(0, 0, 10, H); c.fillRect(W - 10, 0, 10, H); }))
+    .build('kitchen', { loc: [REF.ovenAt.x + .12, REF.ovenAt.y - .375, .74] });
+  regItem('dish_towel', tw, 'the tea towel');
+  // the board was part of the counter: now it's a thing of its own, kept in the cupboard
+  const b = COLL.kitchen.getObjectByName('Chopping_Board'); if (b) { regItem('board', b, 'the chopping board'); }
+}
+function kClean(k) {                  // the food on it is washed away
+  if (k === 'pot') { FOOD.potWater.visible = FOOD.potStew.visible = false; FOOD.potSpuds.forEach(s => s.visible = false); }
+  if (FOOD.bowlFill[k]) { FOOD.bowlFill[k].f.visible = FOOD.bowlFill[k].top.visible = false; FOOD.bowlFill[k].f.scale.set(1, 1, 1); FOOD.bowlFill[k].top.scale.set(1, .35, 1); }
+  if (k === 'milk_glass') milkLevel(0);
+}
+const WASH_SPOT = V(1.8, 6.06, 1.0), DRY_SPOTS = [V(2.22, 6.02, .92), V(2.36, 6.02, .92), V(2.22, 6.16, .92), V(2.36, 6.16, .92)];
+const WASH_TALK = {
+  start: [[['Wendell', 'Now, the washing-up. Warm water, a little soap, and no hurry.'], ['Gus', 'I will dry! I am an excellent dryer.']],
+    [['Gus', 'Dishes time! You wash, I dry?'], ['Wendell', 'A fine arrangement. Slow and careful, so nothing slips.']],
+    [['Wendell', 'Before anything else, we wash what we used.'], ['Gus', 'And put it all back where it lives!']]],
+  end: [[['Wendell', 'There. Everything clean, and everything in its place.'], ['Gus', 'Teamwork!']],
+    [['Gus', 'All dry, all away!'], ['Wendell', 'Thank you, Gus. I like a tidy kitchen.']],
+    [['Wendell', 'Clean and put away. Ready for next time.'], ['Gus', 'The cupboard says thank you.']]]
+};
+let WASH_BUSY = false;
+async function washUp() {
+  if (WASH_BUSY || !KDIRTY.size || SHOW.mode !== 'day') return; WASH_BUSY = true;
+  const W = WEN, G = GUS, keys = [...KDIRTY].filter(k => ITEMS[k] && !kStored(k)); KDIRTY.clear();
+  try {
+    const say = (who, s) => performLine({ who, say: s, e: 'happy', scripted: true });
+    for (const [who, s] of pickR(WASH_TALK.start)) await say(who, s);
+    await Promise.all([putAwayHeld(W), sleep(400).then(() => putAwayHeld(G))]);
+    const dirty = keys.filter(k => !KCLEAN_OK.has(k)), clean = keys.filter(k => KCLEAN_OK.has(k));
+    if (store.get('cam', 'director') === 'director') { DIRECTOR.set(V(1.95, 4.75, 1.5), V(2.0, 6.0, .9), false); SHOW.camLock = true; }
+    // Wendell brings each thing to the sink and washes it; Gus dries each one as it is done and puts it away
+    const ready = [], done = { w: false };
+    const washer = (async () => {
+      if (!dirty.length) { done.w = true; return; }
+      await goTo(W, 'sink'); W.faceToward(KX.stream.x, KX.stream.y + .2); await kitchenTap(W, -1, true);
+      await takeWithHand(W, 'sponge'); W.toRight && W.toRight('sponge');
+      let slot = 0;
+      for (const k of dirty) {
+        SHOW.lastAct = performance.now();
+        // fetch it (wherever it was left), one thing at a time, then back to the sink
+        const at = itemSpot(k); if (ITEMS[k].holder && ITEMS[k].holder !== W) { ITEMS[k].holder.putBack(k); }
+        if (Math.hypot(at.x - 1.75, at.y - 5.62) > .7) { await goTo(W, nearestNode(at.x, at.y)); }
+        await W.walkPath([[at.x, at.y > 5.6 ? at.y - .45 : at.y + .44]]); W.faceToward(at.x, at.y); W.play('reach'); await sleep(500); W.take(k, -1); SFX.click(); await sleep(250);
+        await goTo(W, 'sink'); W.faceToward(KX.stream.x, KX.stream.y + .2); W.look = KX.stream.clone().add(V(0, 0, -.1));
+        // held right under the running water, the sponge going round and round, then a rinse
+        const stopTap = holdUnderTap(W, k, V(0, 0, .02), .98, .01); await sleep(700);
+        kClean(k);
+        for (let s = 0; s < 10; s++) { const a = s * 1.3; W.reach = { side: 1, on: true, grip: 1, target: RW(WASH_SPOT.clone().add(V(Math.cos(a) * .05, -.05 + Math.sin(a) * .03, .04))), lean: .4 }; noise(.22, .035, 0, 1800, 'bandpass'); await sleep(260); SHOW.lastAct = performance.now(); }
+        W.reach.on = false; await sleep(1100);              // the rinse
+        stopTap();
+        // onto the draining spot beside the sink, for Gus
+        const spot = DRY_SPOTS[slot++ % DRY_SPOTS.length]; W.look = spot.clone(); W.reach2 = { side: -1, on: true, grip: 1, target: RW(spot.clone().add(V(0, 0, .12))), lean: .4 }; await sleep(700);
+        setDown(W, k, spot.clone()); W.reach2.on = false; SFX.click(); ready.push(k); await sleep(400);
+        W.faceToward(1.8, 6.1);
+      }
+      await putWithHand(W, 'sponge', homeLocal('sponge'), () => W.putBack('sponge')); await kitchenTap(W, -1, false); W.look = null; done.w = true;
+    })();
+    const dryer = (async () => {
+      await sleep(1500); await goTo(G, 'stove'); await G.walkPath([[REF.ovenAt.x + .12, REF.ovenAt.y - .8]]); G.faceToward(REF.ovenAt.x + .12, REF.ovenAt.y); G.play('reach'); await sleep(500); G.take('dish_towel', 1); SFX.click();
+      await G.walkPath([[2.32, 5.55]]); G.faceToward(2.3, 6.1);
+      while (!(done.w && !ready.length)) {
+        if (!ready.length) { await sleep(300); SHOW.lastAct = performance.now(); continue; }
+        const k = ready.shift(), at = itemSpot(k); G.look = at.clone(); G.faceToward(at.x, at.y); G.play('reach'); await sleep(500); G.take(k, -1); await sleep(200);
+        // dried all over with the tea towel, slowly
+        const held = () => itemSpot(k);
+        for (let s = 0; s < 9; s++) { const a = s * 1.5, c = held(); G.reach = { side: 1, on: true, grip: .7, target: RW(c.clone().add(V(Math.cos(a) * .04, Math.sin(a) * .03, .02))), lean: .25 }; noise(.25, .02, 0, 900, 'lowpass'); await sleep(280); }
+        G.reach.on = false; await sleep(300);
+        // and away in the cupboard
+        await G.walkPath([CUPK.stand()]); G.faceToward(KX.foilHome.x, KX.foilHome.y); await cupboardDoor(G, true); G.look = CUPK.inside();
+        G.reach2 = { side: -1, on: true, grip: 1, target: RW(CUPK.inside()), lean: .4 }; await sleep(650); kStoreNow(k); SFX.click(); G.reach2.on = false; await sleep(300);
+        await cupboardDoor(G, false); await G.walkPath([[2.32, 5.55]]); G.faceToward(2.3, 6.1); G.look = null;
+      }
+      // the things that only needed putting away
+      for (const k of clean) {
+        if (kStored(k)) continue; const at = itemSpot(k); if (ITEMS[k].holder) ITEMS[k].holder.putBack(k);
+        await goTo(G, nearestNode(at.x, at.y)); await G.walkPath([[at.x, at.y > 5.6 ? at.y - .45 : at.y + .44]]); G.faceToward(at.x, at.y); G.play('reach'); await sleep(500); G.take(k, -1);
+        await kToCupboard(G); await cupboardDoor(G, true); G.reach2 = { side: -1, on: true, grip: 1, target: RW(CUPK.inside()), lean: .4 }; await sleep(650); kStoreNow(k); G.reach2.on = false; SFX.click(); await cupboardDoor(G, false);
+      }
+      // the tea towel back on the oven handle
+      await goTo(G, 'stove'); await G.walkPath([[REF.ovenAt.x + .12, REF.ovenAt.y - .8]]); G.faceToward(REF.ovenAt.x + .12, REF.ovenAt.y); await putWithHand(G, 'dish_towel', homeLocal('dish_towel'), () => G.putBack('dish_towel'));
+    })();
+    await Promise.all([washer, dryer]);
+    SHOW.camLock = false;
+    await Promise.all([goTo(W, 'kMid'), sleep(500).then(() => goTo(G, 'stove'))]); W.faceToward(G.pos().x, G.pos().y); G.faceToward(W.pos().x, W.pos().y);
+    for (const [who, s] of pickR(WASH_TALK.end)) await say(who, s);
+  } catch (e) { diag('Washing-up: ' + e.message); for (const k of keys) if (!kStored(k)) kStoreNow(k); }
+  WASH_BUSY = false;
 }
