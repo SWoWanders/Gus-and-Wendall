@@ -462,13 +462,13 @@ const SCRIPTS = [
     S('Wendell', 'Breakfast is the first meal of the day. It gives you energy for playing and thinking.', 'adjust_glasses', 'make_toast'),
     S('Gus', 'Toast! Can it be toast soldiers?', 'jump', null, 'excited'), S('Wendell', 'Toast soldiers. Cut into long strips, all standing in a row.', 'nod', 'take_toast', 'happy'),
     S('Gus', 'Ten-hut! Attention, soldiers! Into my mouth, march!', 'clap', 'eat', 'silly'), S('Wendell', 'Chew, Gus. Soldiers must be chewed.', 'facepalm'),
-    S('Gus', 'A little jam on this one. For bravery.', 'point', 'jam_smear', 'happy'), S('Wendell', 'And a glass of milk, for strong bones.', 'nod', 'take_milk', 'happy'),
+    S('Gus', 'A little jam on this one. For bravery.', 'point', 'jam_smear', 'happy'), S('Wendell', 'And a glass of milk, for strong bones.', 'nod', 'milk_glass', 'happy'),
     S('Gus', 'Full tummy. Happy Gus. Ready for the whole day!', 'cheer', 'put_back', 'happy'), S('Wendell', 'Good morning, everybody. Have a lovely breakfast.', 'turn_to_camera', null, 'happy')] },
   { id: 'meal_rainbow', meal: 'breakfast', title: 'Breakfast Time: Eat a Rainbow', premise: 'Breakfast time: Gus wants to eat a rainbow', lesson: 'colourful healthy food', element: 'fridge', prop: 'apple', lines: [
     S('Gus', 'Wendell, today I want to eat a rainbow for breakfast.', 'cheer', 'go_kitchen', 'excited'), S('Wendell', 'A rainbow. That is a tall order, even for you.', 'thinking', 'go_kitchen'),
     S('Wendell', 'But I know what you mean. Lots of different coloured foods. That is very good for you.', 'nod', 'open_fridge', 'happy'),
     S('Gus', 'Red! A shiny red apple!', 'point', 'take_apple', 'happy'), S('Wendell', 'Orange. A crunchy carrot. Yes, for breakfast. Why not?', 'nod', 'take_carrot', 'happy'),
-    S('Gus', 'Yellow! The cheese is yellow!', 'jump', null, 'excited'), S('Wendell', 'And white, the milk. Is white in the rainbow, Gus?', 'thinking', null, 'thinking'),
+    S('Gus', 'Yellow! The cheese is yellow!', 'jump', 'take_cheese', 'excited'), S('Wendell', 'And white, the milk. Is white in the rainbow, Gus?', 'thinking', 'take_milk', 'thinking'),
     S('Gus', 'Hmm. White light is ALL the colours squished together. So it counts double!', 'shrug', null, 'silly'), S('Wendell', 'Goodness. That is actually true.', 'double_take', 'close_fridge', 'surprised'),
     S('Gus', 'Crunch! Red is my favourite flavour.', 'cheer', 'eat', 'happy'), S('Wendell', 'Eat the colours, everybody. Your body loves them.', 'turn_to_camera', null, 'happy')] },
   { id: 'meal_stew', meal: 'lunch', title: 'Lunch Time: Yesterday\'s Stew', premise: 'Lunch time: leftover stew, and why stew tastes better the next day', lesson: 'leftovers and not wasting food', element: 'fridge', prop: 'leftovers', lines: [
@@ -511,7 +511,7 @@ const SCRIPTS = [
   { id: 'meal_cheesetoast', meal: 'supper', title: 'Supper Time: Cheese on Toast', premise: 'Supper time: Wendell makes cheese on toast and Gus helps', lesson: 'helping in the kitchen', element: 'toaster', prop: 'cheese', lines: [
     S('Gus', 'Wendell, what is for supper?', 'thinking', 'go_kitchen', 'thinking'), S('Wendell', 'Something warm and simple. Cheese on toast.', 'nod', 'go_kitchen', 'happy'),
     S('Gus', 'Can I help? I am a VERY good helper.', 'point', null, 'excited'), S('Wendell', 'You can fetch the cheese from the fridge. I will do the toaster.', 'nod', 'make_toast', 'happy'),
-    S('Gus', 'One block of cheese, coming up!', 'cheer', 'take_cheese', 'happy'), S('Wendell', 'Thank you, Gus. A good helper makes supper twice as nice.', 'nod', null, 'happy'),
+    S('Gus', 'One block of cheese, coming up!', 'cheer', 'take_cheese', 'happy'), S('Wendell', 'Thank you, Gus. A good helper makes supper twice as nice.', 'nod', 'cheese_toast', 'happy'),
     S('Gus', 'The cheese goes all melty and stretchy!', 'jump', null, 'excited'), S('Wendell', 'Heat melts cheese. It goes soft and gooey.', 'adjust_glasses', 'take_toast'),
     S('Gus', 'Yum. Gooey supper is the best supper.', 'cheer', 'eat', 'happy'), S('Wendell', 'Good night soon, everybody. Enjoy your supper.', 'turn_to_camera', 'put_back', 'happy')] },
   { id: 'canadaday', title: 'The Canada Day Kitchen Parade', premise: 'A Canada Day kitchen parade', lesson: 'Canadian celebrations', element: 'toaster', prop: 'toast', when: 'canadaday', lines: [
@@ -1137,7 +1137,9 @@ async function doAction(p, act) {
     case 'sb': await sallyStep(p, arg); return;
     case 'tea': await teaStep(p, arg); return;
     case 'jam': await jamStep(p, arg); return;
-    case 'apple': if (arg === 'cut') await appleCut(p); return;      // cut in half on the chopping board (food.js)        // jam on the toast, done properly (food.js): jam_dot, jam_smear, jam_leaf
+    case 'apple': if (arg === 'cut') await appleCut(p); return;
+    case 'milk': if (arg === 'glass') await milkGlass(p); return;     // a glass of milk, poured from the jug (food.js)
+    case 'cheese': if (arg === 'toast') await cheeseToast(p); return;  // slices of cheese on the warm toast, melting (food.js)      // cut in half on the chopping board (food.js)        // jam on the toast, done properly (food.js): jam_dot, jam_smear, jam_leaf
     case 'italian': await italianDemo(arg); return;
     case 'rocks': await rockStep(arg); return;            // Wendell's rock book, open in the lounge chair       // The Italian Game: Wendell shows it on the real chessboard              // Gus Makes a Cup of Tea, step by step      // Sally's Bigger Bowl, step by step
     case 'beanie': if (GUS.beanie) { GUS.beanie.visible = arg !== 'off'; if (arg !== 'off') SFX.click(); } return;   // the missing-toque story
@@ -1702,7 +1704,7 @@ async function performLine(L) {
   SHOW.recentSay = [...(SHOW.recentSay || []).slice(-3), L.say || ''];
   KOKO.prefetch([L]);                 // start making the voice now, while any walking or action before the line happens
   const actor = p || (famIdx >= 0 && L.a ? GUS : null);      // a Thimblewhistle's line can move a prop too (Gus does the walking)
-  if (L.a && actor) { try { await withTimeout(trackAct(doAction(actor, L.a)), /^(holst|lair)_|^bath_privacy$/.test(L.a) ? 900000 : /^(play|stop|rec|sb|tea|jam|apple|bath|letter|chart|map|dance|stage|italian|rocks)_/.test(L.a) ? 300000 : 25000); } catch (e) { diag(`Action ${L.a} failed: ${e.message}`); } }
+  if (L.a && actor) { try { await withTimeout(trackAct(doAction(actor, L.a)), /^(holst|lair)_|^bath_privacy$/.test(L.a) ? 900000 : /^(play|stop|rec|sb|tea|jam|apple|milk|cheese|bath|letter|chart|map|dance|stage|italian|rocks)_/.test(L.a) ? 300000 : 25000); } catch (e) { diag(`Action ${L.a} failed: ${e.message}`); } }
   if (famIdx >= 0 && !SHOW.planter) { SHOW.planter = true; if (GUS.pos().z < .3) await withTimeout(doAction(GUS, 'visit_planter'), 15000); }
   const listener = p ? other(p) : GUS;
   if (p) {

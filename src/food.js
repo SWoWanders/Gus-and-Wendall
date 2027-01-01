@@ -12,7 +12,7 @@ function buildFood() {
     .build('kitchen', { loc: [hp.x - .13, hp.y - .03, hp.z + .006] });
   k.rotation.z = Math.PI - .2;      // (handle toward the plate, the blade pointing away from it) regItem('butter_knife', k, 'the butter knife'); ITEMS.butter_knife.home.quat.copy(k.quaternion);
   FOOD.jamMat = mat('JamSpread', '#A3122A', .22);
-  buildAppleCutting();
+  buildAppleCutting(); buildMilkGlass();
 }
 // the toast on the plate (one mesh for all four squares)
 function toastMesh() { return ITEMS.toast && ITEMS.toast.obj.children.find(m => m.material === M.Toast); }
@@ -131,7 +131,7 @@ function appleWhole(whole) {
   const a = ITEMS.apple.obj; a.children.forEach(c => { c.visible = c === FOOD.appleHalf ? !whole : whole; });
   const h = ITEMS.apple_half; if (h && whole) { if (h.holder) h.holder.dropRef('apple_half'); h.holder = null; h.obj.visible = false; h.gone = true; h.home.parent.add(h.obj); h.obj.position.copy(h.home.pos); h.obj.quaternion.copy(h.home.quat); h.obj.scale.set(1, 1, 1); }
 }
-function foodMorning() { try { clearToastJam(); appleWhole(true); } catch {} }
+function foodMorning() { try { clearToastJam(); appleWhole(true); milkLevel(0); const g = ITEMS.milk_glass; if (g && g.holder) g.holder.putBack('milk_glass'); } catch {} }
 async function appleCut(p) {
   const A = ITEMS.apple; if (!A || A.gone) return;
   if (FOOD.appleHalf && FOOD.appleHalf.visible) return;            // already cut
@@ -155,5 +155,90 @@ async function appleCut(p) {
   await putWithHand(p, 'paring_knife', homeLocal('paring_knife'), () => p.putBack('paring_knife'));
   // pick both halves up: the one with the stem in the right hand, the other in the left
   await takeWithHand(p, 'apple'); p.take('apple_half', -1); SFX.click(); await sleep(250);
+  p.look = null; if (o) o.look = null;
+}
+
+// ---- a glass of milk, poured from the bagged-milk jug ----
+function buildMilkGlass() {
+  const hp = homeLocal('toast'), at = V(hp.x + .27, hp.y - .06, hp.z);
+  const g = new Part('Milk_Glass', .001).cyl([0, 0, .05], .03, .1, M.Glass, { segs: 20, r2: .034, caps: false }).cyl([0, 0, .002], .03, .004, M.Glass, { segs: 20 })
+    .build('kitchen', { loc: [at.x, at.y, at.z] });
+  regItem('milk_glass', g, 'a glass of milk');
+  const milk = new THREE.Mesh(new THREE.CylinderGeometry(.031, .028, .085, 20), mat('MilkInGlass', '#FAFAF4', .35)); milk.rotation.x = Math.PI / 2;
+  const mg = new THREE.Group(); mg.position.z = .004; milk.position.z = .0425; mg.add(milk); mg.scale.z = .001; mg.visible = false; g.add(mg); FOOD.milkIn = mg;
+}
+function milkLevel(f) { const m = FOOD.milkIn; if (!m) return; m.visible = f > .02; m.scale.z = Math.max(.001, f); }
+async function milkGlass(p) {
+  const S = TEA, jug = ITEMS.milk_jug, gl = ITEMS.milk_glass; if (!jug || !gl) return;
+  await putAwayHeld(p);
+  // the jug from the fridge
+  if (!jug.holder) { await goTo(p, 'fridge'); p.faceToward(3.95, 6.0); await fridgeDoor(p, true); await takeWithHand(p, 'milk_jug'); await fridgeDoor(p, false); }
+  const at = itemSpot('milk_glass'), stand = [at.x - .04, at.y + .44];
+  await goTo(p, nearestNode(stand[0], stand[1])); await p.walkPath([stand]); p.faceToward(at.x, at.y);
+  const o = other(p); if (o) o.look = at.clone(); p.look = at.clone(); SHOW.lastAct = performance.now();
+  // a fresh bag: snip its corner first, with the kitchen scissors
+  if (S.cut && !S.cut.visible) {
+    const js = at.clone().add(V(.16, .05, 0)); await putWithHand(p, 'milk_jug', js, () => setDown(p, 'milk_jug', js.clone(), Math.PI));
+    await p.walkPath([[1.25, 5.45]]); p.faceToward(S.crock.x, S.crock.y); p.play('reach'); await sleep(400); p.take('scissors', 1); SFX.click();
+    await p.walkPath([stand]); p.faceToward(at.x, at.y);
+    p.reach = { side: 1, on: true, grip: 1, target: RW(jug.obj.position.clone().add(V(0, -.04, .26))), lean: .35 }; await sleep(700);
+    teaSFX.snip(); S.cut.visible = true; await sleep(450); p.reach.on = false;
+    await p.walkPath([[1.25, 5.45]]); p.faceToward(S.crock.x, S.crock.y); p.play('reach'); await sleep(400); p.putBack('scissors'); SFX.click();
+    await p.walkPath([stand]); p.faceToward(at.x, at.y); await takeWithHand(p, 'milk_jug');
+  }
+  // pour: over the glass, tip, and the milk rises as it pours
+  p.toRight('milk_jug'); p.reach = { side: 1, on: true, grip: 1, target: RW(at.clone().add(V(0, .09, .24))), lean: .4 }; await sleep(700);
+  for (let k = 0; k <= 8; k++) { jug.tilt = k * .09; await sleep(40); }
+  teaSFX.pour(1.6); teaStream(spoutOf('milk_jug', .05), at.clone().add(V(0, 0, .09)), 1.6, '#FFFFFF');
+  for (let k = 1; k <= 16; k++) { milkLevel(k / 16 * .85); await sleep(100); }
+  for (let k = 8; k >= 0; k--) { jug.tilt = k * .09; await sleep(30); }
+  p.reach.on = false; await sleep(200);
+  // the jug back in the fridge, then the glass to whoever it is for
+  await doAction(p, 'put_back');
+  await goTo(p, nearestNode(stand[0], stand[1])); await p.walkPath([stand]); await takeWithHand(p, 'milk_glass');
+  if (o) { p.toRight('milk_glass'); await doAction(p, 'give'); p.look = null; if (ITEMS.milk_glass.holder === o) await drinkMilk(o); }
+  else await drinkMilk(p);
+  p.look = null; if (o) o.look = null;
+}
+// a big gulp or two from the glass
+async function drinkMilk(p) {
+  const gl = ITEMS.milk_glass; if (gl.holder !== p) return;
+  p.toRight('milk_glass'); p.play('eat');
+  for (let i = 0; i < 2; i++) { await sleep(500); noise(.09, .16, 0, 520, 'lowpass'); noise(.07, .1, .16, 480, 'lowpass'); milkLevel(Math.max(.15, FOOD.milkIn.scale.z - .3)); await sleep(500); }
+}
+
+// ---- cheese on toast: slices cut from the block, laid on the warm toast, and melting ----
+async function cheeseToast(p) {
+  const C = ITEMS.cheese; if (!C || C.gone) return;
+  if (C.holder && C.holder !== p) { await goTo(p, nearestNode(C.holder.pos().x, C.holder.pos().y)); C.holder.faceToward(p.pos().x, p.pos().y); C.holder.giveTo(p, 'cheese'); SFX.click(); }
+  if (C.holder !== p) { await putAwayHeld(p); await doAction(p, 'take_cheese'); }
+  if (C.holder !== p) return;
+  const B = FOOD.board, stand = [B.x + .04, B.y + .44];
+  await goTo(p, nearestNode(stand[0], stand[1])); await p.walkPath([stand]); p.faceToward(B.x, B.y);
+  const o = other(p); if (o) o.look = B.clone(); p.look = B.clone(); SHOW.lastAct = performance.now();
+  const at = B.clone().add(V(0, .01, .014)); p.toRight('cheese'); await putWithHand(p, 'cheese', at, () => setDown(p, 'cheese', at.clone()));
+  await takeWithHand(p, 'paring_knife');
+  for (let s = 0; s < 4; s++) {        // four thin slices, one for each square of toast
+    p.reach = { side: 1, on: true, grip: 1, target: RW(at.clone().add(V(-.04, .02, .15))), lean: .45 }; await sleep(300);
+    p.reach.target = RW(at.clone().add(V(-.04, .02, .08))); await sleep(260); SFX.click(); C.obj.scale.multiplyScalar(.9); await sleep(150);
+  }
+  await putWithHand(p, 'paring_knife', homeLocal('paring_knife'), () => p.putBack('paring_knife'));
+  await takeWithHand(p, 'cheese'); p.toLeft && p.toLeft('cheese');
+  // onto the toast (it has to be made and on its plate)
+  for (let i = 0; i < 45 && (REF.toastSlices.visible || !(toastMesh() && toastMesh().visible)); i++) await sleep(200);
+  const tm = toastMesh(), T = ITEMS.toast; if (!tm || !tm.visible) return;
+  if (T.holder && T.holder !== p) { const h = T.holder, hp0 = homeLocal('toast'); await goTo(h, nearestNode(hp0.x, hp0.y)); await putWithHand(h, 'toast', hp0, () => h.putBack('toast')); }
+  const hp = homeLocal('toast'), st2 = [hp.x + .06, hp.y + .44]; await goTo(p, nearestNode(st2[0], st2[1])); await p.walkPath([st2]); p.faceToward(hp.x, hp.y);
+  if (p.holding[1] === 'cheese') { const h1 = p.holding[1]; p.holding[1] = p.holding[-1]; p.holding[-1] = h1; }
+  if (!FOOD.jam) { FOOD.jam = new THREE.Group(); FOOD.jam.name = 'Toast_Topping'; tm.add(FOOD.jam); }
+  const cm = mat('CheeseMelt', '#F4D35E', .45).clone(), slices = [];
+  for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    p.reach = { side: 1, on: true, grip: .6, target: RW(toastPt(V(a * .028, b * .028, .06))), lean: .45 }; await sleep(380);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(.044, .044, .003), cm); m.position.set(a * .028, b * .028, .0245); FOOD.jam.add(m); slices.push(m); SFX.click(); await sleep(150);
+  }
+  p.reach.on = false;
+  // the warm toast melts it: the slices sag, spread, and turn golden
+  const c0 = new THREE.Color('#F4D35E'), c1 = new THREE.Color('#E9A829');
+  for (let k = 1; k <= 20; k++) { const f = k / 20; slices.forEach(m => { m.scale.set(1 + f * .1, 1 + f * .1, 1 - f * .5); }); cm.color.copy(c0).lerp(c1, f); await sleep(100); }
   p.look = null; if (o) o.look = null;
 }
