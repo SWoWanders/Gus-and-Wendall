@@ -3301,14 +3301,14 @@ async function hatSwap(p, on) {
 async function intoBed(p) {
   const B = BEDS[p.name];
   await p.walkPath([[B.sitX, B.standY]]); p.faceToward(B.sitX, B.y);
-  p.play('reach'); await sleep(400); quilt(p.name, .32, 0); await sleep(900);                    // pull back the covers
+  p.play('reach'); await sleep(400); quilt(p.name, .32, 0); SFX.sheets(true); await sleep(900);    // pull back the covers
   p.sit(B.sitX, B.edgeY, B.face, .58); await sleep(1100);                                         // sit on the edge
   await p.toLie(LIE_X, B.y, LIE_Z, 2.4);                                                          // swing round and lie down
-  quilt(p.name, .82, .2); await sleep(600);                                                       // covers up to the chin
+  quilt(p.name, .82, .2); SFX.sheets(false); await sleep(600);                                    // covers up to the chin
 }
 async function outOfBed(p) {
   const B = BEDS[p.name];
-  quilt(p.name, .32, 0); await sleep(700);
+  quilt(p.name, .32, 0); SFX.sheets(true); await sleep(700);
   await p.fromLie(B.sitX, B.edgeY, B.face, .58, 2.4); await sleep(700);
   p.stand(); p.setPlace(B.sitX, B.standY, B.face); p.posture = 'stand';
 }
@@ -3681,7 +3681,7 @@ async function morningWake() {
     await performLine({ who: 'Gus', say: 'Morning, toque! I missed you.', g: 'hat', e: 'happy' });
     await goTo(WEN, 'night'); await nightstandGlasses(WEN, true);
     await performLine({ who: 'Wendell', say: pickR(['Glasses on. Ah. There you are, morning.', 'Much better. Everything has edges again.', 'Good morning, glasses. Not a single bend.']), e: 'happy' });
-    for (const p of [WEN, GUS]) { await p.walkPath([[BEDS[p.name].sitX, BEDS[p.name].standY]]); p.faceToward(BEDS[p.name].sitX, BEDS[p.name].y); p.play('reach'); quilt(p.name, 1, 0); await sleep(700); }
+    for (const p of [WEN, GUS]) { await p.walkPath([[BEDS[p.name].sitX, BEDS[p.name].standY]]); p.faceToward(BEDS[p.name].sitX, BEDS[p.name].y); p.play('reach'); quilt(p.name, 1, 0); SFX.sheets(false); await sleep(700); }
   } catch (e) { diag('Morning: ' + e.message); }
   for (const p of [WEN, GUS]) { if (p.posture !== 'stand') { p.trans = null; p.stand(); p.root.quaternion.identity(); p.setPlace(BEDS[p.name].sitX, BEDS[p.name].standY, BEDS[p.name].face); p.posture = 'stand'; } capsOn(p, false); p.asleep = false; }
   quilt('Gus', 1, 0); quilt('Wendell', 1, 0); REF.sky.target = 0; WEN.putOnGlasses();

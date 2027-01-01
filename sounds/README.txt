@@ -49,3 +49,6 @@ Three crunchy bites of toast (eating toast, apples, carrots and cookies), and a 
 
 alarm-clock.m4a: "Digital Alarm Clock Sound Effect" by israra, Freesound #434055 (CC0), https://freesound.org/s/434055/
 Seven beeps, for the bedside alarm clock.
+
+sheets-throw.m4a, sheets-slide.m4a: "Bedsheets (Getting Out of Bed)" by Ultra-Edward, Freesound #815472 (CC0), https://freesound.org/s/815472/
+The covers thrown back or pulled back (throw), and a soft slide when they are pulled up or straightened (slide).

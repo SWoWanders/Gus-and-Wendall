@@ -151,7 +151,7 @@ function initAudio() {
   master = AC.createGain(); master.connect(lim); lim.connect(AC.destination); masterLim = lim;
   musicGain = AC.createGain(); musicGain.gain.value = store.get('volM', .35); musicGain.connect(master);
   sfxGain = AC.createGain(); sfxGain.gain.value = store.get('volS', .6); sfxGain.connect(master);
-  setTimeout(() => { try { SFX.loadClick(); ['bite-1', 'bite-2', 'bite-3', 'faucet-on', 'faucet-run', 'faucet-off', 'fridge-open-1', 'fridge-open-2', 'fridge-close-1', 'fridge-close-2', 'light-switch', 'kettle-whistle-start', 'kettle-whistle', 'kettle-off'].forEach(sndBuf); } catch {} }, 0);      // (the click is the sound used most: have it ready)
+  setTimeout(() => { try { SFX.loadClick(); ['sheets-throw', 'sheets-slide', 'bite-1', 'bite-2', 'bite-3', 'faucet-on', 'faucet-run', 'faucet-off', 'fridge-open-1', 'fridge-open-2', 'fridge-close-1', 'fridge-close-2', 'light-switch', 'kettle-whistle-start', 'kettle-whistle', 'kettle-off'].forEach(sndBuf); } catch {} }, 0);      // (the click is the sound used most: have it ready)
   setTimeout(() => LAUGH.load(), 1500);
   setTimeout(() => SNORE.load(), 2500);
 }
@@ -238,6 +238,12 @@ const SFX = {
     if (!AC) return;
     const k = 1 + Math.floor(Math.random() * 3);
     sndBuf('bite-' + k).then(b => { if (!b) { SFX.crunch(); return; } const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = b; s.playbackRate.value = .94 + Math.random() * .12; g.gain.value = .8; s.connect(g).connect(sfxGain); s.start(); });
+  },
+  // bedsheets and blankets: "Bedsheets (Getting Out of Bed)" by Ultra-Edward on Freesound (freesound.org/s/815472, CC0).
+  // throw: the covers thrown back (or pulled back to get in); slide: a soft slide (covers pulled up, or straightened)
+  sheets(big = false) {
+    if (!AC) return;
+    sndBuf(big ? 'sheets-throw' : 'sheets-slide').then(b => { if (!b) { noise(big ? .5 : .8, big ? .06 : .03, 0, 2500, 'bandpass'); return; } const s = AC.createBufferSource(); s.buffer = b; s.playbackRate.value = .93 + Math.random() * .14; s.connect(sfxGain); s.start(); });
   },
   // a jar lid twisted off or back on: "Opening & closing the lid on a glass jar 3" by randbsoundbites on Freesound
   // (freesound.org/s/829781, CC0), sounds/jar-open and jar-close. Returns how long it lasts (0 if it couldn't play).

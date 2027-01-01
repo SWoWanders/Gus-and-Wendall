@@ -3268,7 +3268,7 @@ function initAudio() {
   master = AC.createGain(); master.connect(lim); lim.connect(AC.destination); masterLim = lim;
   musicGain = AC.createGain(); musicGain.gain.value = store.get('volM', .35); musicGain.connect(master);
   sfxGain = AC.createGain(); sfxGain.gain.value = store.get('volS', .6); sfxGain.connect(master);
-  setTimeout(() => { try { SFX.loadClick(); ['bite-1', 'bite-2', 'bite-3', 'faucet-on', 'faucet-run', 'faucet-off', 'fridge-open-1', 'fridge-open-2', 'fridge-close-1', 'fridge-close-2', 'light-switch', 'kettle-whistle-start', 'kettle-whistle', 'kettle-off'].forEach(sndBuf); } catch {} }, 0);      // (the click is the sound used most: have it ready)
+  setTimeout(() => { try { SFX.loadClick(); ['sheets-throw', 'sheets-slide', 'bite-1', 'bite-2', 'bite-3', 'faucet-on', 'faucet-run', 'faucet-off', 'fridge-open-1', 'fridge-open-2', 'fridge-close-1', 'fridge-close-2', 'light-switch', 'kettle-whistle-start', 'kettle-whistle', 'kettle-off'].forEach(sndBuf); } catch {} }, 0);      // (the click is the sound used most: have it ready)
   setTimeout(() => LAUGH.load(), 1500);
   setTimeout(() => SNORE.load(), 2500);
 }
@@ -3355,6 +3355,12 @@ const SFX = {
     if (!AC) return;
     const k = 1 + Math.floor(Math.random() * 3);
     sndBuf('bite-' + k).then(b => { if (!b) { SFX.crunch(); return; } const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = b; s.playbackRate.value = .94 + Math.random() * .12; g.gain.value = .8; s.connect(g).connect(sfxGain); s.start(); });
+  },
+  // bedsheets and blankets: "Bedsheets (Getting Out of Bed)" by Ultra-Edward on Freesound (freesound.org/s/815472, CC0).
+  // throw: the covers thrown back (or pulled back to get in); slide: a soft slide (covers pulled up, or straightened)
+  sheets(big = false) {
+    if (!AC) return;
+    sndBuf(big ? 'sheets-throw' : 'sheets-slide').then(b => { if (!b) { noise(big ? .5 : .8, big ? .06 : .03, 0, 2500, 'bandpass'); return; } const s = AC.createBufferSource(); s.buffer = b; s.playbackRate.value = .93 + Math.random() * .14; s.connect(sfxGain); s.start(); });
   },
   // a jar lid twisted off or back on: "Opening & closing the lid on a glass jar 3" by randbsoundbites on Freesound
   // (freesound.org/s/829781, CC0), sounds/jar-open and jar-close. Returns how long it lasts (0 if it couldn't play).
@@ -20935,14 +20941,14 @@ async function hatSwap(p, on) {
 async function intoBed(p) {
   const B = BEDS[p.name];
   await p.walkPath([[B.sitX, B.standY]]); p.faceToward(B.sitX, B.y);
-  p.play('reach'); await sleep(400); quilt(p.name, .32, 0); await sleep(900);                    // pull back the covers
+  p.play('reach'); await sleep(400); quilt(p.name, .32, 0); SFX.sheets(true); await sleep(900);    // pull back the covers
   p.sit(B.sitX, B.edgeY, B.face, .58); await sleep(1100);                                         // sit on the edge
   await p.toLie(LIE_X, B.y, LIE_Z, 2.4);                                                          // swing round and lie down
-  quilt(p.name, .82, .2); await sleep(600);                                                       // covers up to the chin
+  quilt(p.name, .82, .2); SFX.sheets(false); await sleep(600);                                    // covers up to the chin
 }
 async function outOfBed(p) {
   const B = BEDS[p.name];
-  quilt(p.name, .32, 0); await sleep(700);
+  quilt(p.name, .32, 0); SFX.sheets(true); await sleep(700);
   await p.fromLie(B.sitX, B.edgeY, B.face, .58, 2.4); await sleep(700);
   p.stand(); p.setPlace(B.sitX, B.standY, B.face); p.posture = 'stand';
 }
@@ -21315,7 +21321,7 @@ async function morningWake() {
     await performLine({ who: 'Gus', say: 'Morning, toque! I missed you.', g: 'hat', e: 'happy' });
     await goTo(WEN, 'night'); await nightstandGlasses(WEN, true);
     await performLine({ who: 'Wendell', say: pickR(['Glasses on. Ah. There you are, morning.', 'Much better. Everything has edges again.', 'Good morning, glasses. Not a single bend.']), e: 'happy' });
-    for (const p of [WEN, GUS]) { await p.walkPath([[BEDS[p.name].sitX, BEDS[p.name].standY]]); p.faceToward(BEDS[p.name].sitX, BEDS[p.name].y); p.play('reach'); quilt(p.name, 1, 0); await sleep(700); }
+    for (const p of [WEN, GUS]) { await p.walkPath([[BEDS[p.name].sitX, BEDS[p.name].standY]]); p.faceToward(BEDS[p.name].sitX, BEDS[p.name].y); p.play('reach'); quilt(p.name, 1, 0); SFX.sheets(false); await sleep(700); }
   } catch (e) { diag('Morning: ' + e.message); }
   for (const p of [WEN, GUS]) { if (p.posture !== 'stand') { p.trans = null; p.stand(); p.root.quaternion.identity(); p.setPlace(BEDS[p.name].sitX, BEDS[p.name].standY, BEDS[p.name].face); p.posture = 'stand'; } capsOn(p, false); p.asleep = false; }
   quilt('Gus', 1, 0); quilt('Wendell', 1, 0); REF.sky.target = 0; WEN.putOnGlasses();
