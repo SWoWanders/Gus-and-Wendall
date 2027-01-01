@@ -95,10 +95,10 @@ function rainSound() {
   src.connect(hp); hp.connect(lp); lp.connect(g); g.connect(sfxGain); src.start();
   STORM.src = src; STORM.gain = g;
 }
-function lightning(force) {
+function lightning(force, secs) {
   if (!STORM.light) { STORM.light = new THREE.AmbientLight('#dfe8ff', 0); scene.add(STORM.light); STORM.dir = new THREE.DirectionalLight('#e6eeff', 0); STORM.dir.position.set(-6, 8, 4); scene.add(STORM.dir); }
   STORM.flash = 1; STORM.flashT = 0;
-  const far = force ? .9 : 1 + Math.random() * 3;                 // seconds until the thunder arrives
+  const far = secs || (force ? .9 : 1 + Math.random() * 3);                 // seconds until the thunder arrives
   setTimeout(() => { if (SFX.thunder) SFX.thunder(); }, far * 1000);
 }
 function updateStorm(dt) {

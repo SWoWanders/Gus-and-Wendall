@@ -131,7 +131,7 @@ function appleWhole(whole) {
   const a = ITEMS.apple.obj; a.children.forEach(c => { c.visible = c === FOOD.appleHalf ? !whole : whole; });
   const h = ITEMS.apple_half; if (h && whole) { if (h.holder) h.holder.dropRef('apple_half'); h.holder = null; h.obj.visible = false; h.gone = true; h.home.parent.add(h.obj); h.obj.position.copy(h.home.pos); h.obj.quaternion.copy(h.home.quat); h.obj.scale.set(1, 1, 1); }
 }
-function foodMorning() { try { clearToastJam(); appleWhole(true); milkLevel(0); potReset(); if (FOOD.extra) { FOOD.extra.forEach(m => m.parent && m.parent.remove(m)); FOOD.extra = []; } fishCloud(0); if (ITEMS.mixing_bowl) ITEMS.mixing_bowl.tilt = 0; const g = ITEMS.milk_glass; if (g && g.holder) g.holder.putBack('milk_glass'); } catch {} }
+function foodMorning() { try { clearToastJam(); appleWhole(true); milkLevel(0); potReset(); if (FOOD.extra) { FOOD.extra.forEach(m => m.parent && m.parent.remove(m)); FOOD.extra = []; } fishCloud(0); if (ITEMS.mixing_bowl) ITEMS.mixing_bowl.tilt = 0; if (FOOD.hat && FOOD.hat.parent) { FOOD.hat.parent.remove(FOOD.hat); hazelCap(true); } const g = ITEMS.milk_glass; if (g && g.holder) g.holder.putBack('milk_glass'); } catch {} }
 async function appleCut(p) {
   const A = ITEMS.apple; if (!A || A.gone) return;
   if (FOOD.appleHalf && FOOD.appleHalf.visible) return;            // already cut
@@ -496,4 +496,33 @@ async function paradeMarch(lead) {
   for (const n of route) { await Promise.all([goTo(lead, n), sleep(700).then(() => goTo(f, n))]); lead.play('conduct'); await sleep(300); }
   on = false; for (const p of [lead, f]) if (p.reach) p.reach.on = false;
   if (ITEMS.mixing_bowl.holder) ITEMS.mixing_bowl.tilt = 0;
+}
+// ---- Hazel's yellow hat: blown onto the tall tulip; Sprig climbs up, brings it back, and it goes back on her head ----
+// (her yellow hat is the yellow cap she always wears: that is what blows away)
+function hazelCap(show) { const f = famBy('Hazel'); if (f) f.g.traverse(o => { if (o.isMesh && o.material === M.CapHazel) o.visible = show; }); }
+function hazelHat() {
+  if (FOOD.hat) return FOOD.hat; const hz = famBy('Hazel'); if (!hz) return null; const s = hz.h || .06;
+  const g = new THREE.SphereGeometry(s * .24, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2); g.rotateX(Math.PI / 2);
+  FOOD.hat = new THREE.Mesh(g, M.CapHazel || mat('HazelHat', '#E8C547', .6)); FOOD.hat.name = 'Hazels_Hat'; return FOOD.hat;
+}
+// the hat on someone's head: on Hazel it is simply her cap again; on Sprig it sits on top of his own
+function hatOn(k) {
+  const f = famBy(k), h = hazelHat(); if (!f || !h) return;
+  if (k === 'Hazel') { h.parent && h.parent.remove(h); hazelCap(true); return; }
+  f.g.add(h); h.position.set(0, 0, (f.h || .07) * 1.0); h.rotation.set(0, 0, 0);
+}
+async function hatStep(step) {
+  const h = hazelHat(); if (!h) return;
+  if (step === 'tulip') {          // it is up on a tulip petal: blown there by the wind
+    // (it was on her head; a puff of wind lifts it off and carries it up onto the tulip)
+    const hz = famBy('Hazel'), sp = fnSpot('tulip', hz), z = hz.g.position.z + (hz.h || .06) * 1.9;
+    hz.g.updateWorldMatrix(true, true); const from = root.worldToLocal(hz.g.localToWorld(V(0, 0, (hz.h || .06) * .8))); hazelCap(false); COLL.props.add(h); h.position.copy(from);
+    const to = V(sp[0] + .012, sp[1], z); noise(1.1, .07, 0, 900, 'bandpass');
+    for (let k = 1; k <= 30; k++) { const f = k / 30; h.position.copy(from).lerp(to, f); h.position.z += Math.sin(f * Math.PI) * .09; h.rotation.set(Math.sin(f * 9) * .5, f * 2, f * 4); await sleep(35); }
+    h.rotation.set(.35, .2, 0); return;
+  }
+  if (step === 'find') {           // Sprig up the ladder to the tulip, and back to Hazel with it
+    await fwalk('Sprig', 'tulip'); await fhop('Sprig', 3); hatOn('Sprig'); SFX.pop && SFX.pop();
+    await fwalk('Sprig', 'near:Hazel'); flook('Sprig', 'Hazel'); flook('Hazel', 'Sprig'); await sleep(300); hatOn('Hazel'); SFX.click(); await fhop('Hazel', 1);
+  }
 }

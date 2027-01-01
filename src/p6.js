@@ -253,9 +253,9 @@ const SCRIPTS = [
   { id: 'hat', title: "Hazel's Hat", lesson: 'helping each other', element: 'planter', prop: 'sprocket', lines: [
     S('Gus', "I'll be right back, Wendell!", 'wave', 'visit_planter'), S('Wendell', "Don't climb anything wobbly, Gus.", 'point', 'read'),
     S('Clover', 'Big Gus! Big trouble!'), S('Gus', "What's wrong, Clover?", 'thinking', null, 'worried'),
-    S('Hazel', 'My yellow hat blew away!'), S('Sprig', "I'll find it! I'm the best climber!"), S('Clover', 'Sprig. Ladder. Slowly.'),
+    S('Hazel', 'My yellow hat blew away!', null, 'hat_tulip'), S('Sprig', "I'll find it! I'm the best climber!"), S('Clover', 'Sprig. Ladder. Slowly.'),
     S('Gus', "Let's look together. Which way did the wind go?", 'point'), S('Fennel', 'Toward the tall red tulip, I think.'),
-    S('Sprig', 'Found it! It was sitting on a petal!'), S('Hazel', 'Hee hee! My hat! Thank you, Sprig!'),
+    S('Sprig', 'Found it! It was sitting on a petal!', null, 'hat_find'), S('Hazel', 'Hee hee! My hat! Thank you, Sprig!'),
     S('Gus', 'Teamwork! Everybody did a little bit.', 'cheer', null, 'happy'), S('Nub', 'Squeak!'),
     S('Wendell', 'Gus? Who are you talking to?', 'double_take', 'go_window', 'surprised'), S('Gus', 'Uh... the flowers. They are very chatty today.', 'shrug', null, 'silly')] },
   { id: 'sleeve', title: 'The Wrong Sleeve', premise: "Wendell's Mozart sleeve holds Gus's Lightning Biscuit record, and Mozart is in Gus's", lesson: 'counting and sorting', element: 'records', prop: 'book', lines: [], run: () => wrongSleeveSkit() },
@@ -317,7 +317,7 @@ const SCRIPTS = [
     S('Gus', 'Can thunder come inside?', 'shrug', null, 'worried'), S('Wendell', "No. Thunder is only a sound. We're safe in here.", 'hug'),
     S('Gus', 'But what makes such a big sound?', 'thinking'), S('Wendell', 'Lightning heats the air very fast, and the air goes boom.', 'point'),
     S('Gus', 'So thunder is the sound lightning makes!', 'point', null, 'excited'), S('Wendell', 'Exactly. And we can count to see how far away it is.', 'nod'),
-    S('Wendell', 'After the flash, start counting. Three seconds is about one kilometre.', 'thinking'), S('Gus', 'One... two... three... four... five... six...', 'thinking', 'thunder'),
+    S('Wendell', 'After the flash, start counting. Three seconds is about one kilometre.', 'thinking'), S('Gus', 'One... two... three... four... five... six...', 'thinking', 'thunder_count'),
     S('Wendell', 'Six seconds. So the storm is about two kilometres away.', 'nod'), S('Gus', 'Two kilometres! That is far, far away.', 'cheer', null, 'happy'),
     S('Wendell', 'And next time we count, it will be even farther.', 'nod', null, 'happy'), S('Gus', 'Bye, storm! Thanks for the science lesson!', 'wave', null, 'happy')] },
   { id: 'carrot', title: 'Gus Adopts a Carrot', premise: 'Gus wants a pet too and adopts a carrot', lesson: 'caring for pets', element: 'fridge', prop: 'carrot', lines: [
@@ -1128,7 +1128,7 @@ async function doAction(p, act) {
   const [verb, ...rest] = act.split('_'), arg = rest.join('_');
   const story = SHOW.story;
   // Gus is up on the step at the window: he climbs down before going anywhere else
-  if (p === GUS && SHOW.planter && !['visit', 'beanie', 'hum', 'gag', 'sb', 'letter'].includes(verb) && !(verb === 'go' && (arg === 'window' || arg === 'planter'))) await leavePlanter();
+  if (p === GUS && SHOW.planter && !['visit', 'beanie', 'hum', 'gag', 'sb', 'letter', 'hat', 'whistle'].includes(verb) && !(verb === 'go' && (arg === 'window' || arg === 'planter'))) await leavePlanter();
   const used = el => { if (story && story.element === el) story.usedElement = true; };
   const usedProp = it => { if (story && story.prop === it) story.usedProp = true; };
   switch (verb) {
@@ -1142,7 +1142,9 @@ async function doAction(p, act) {
     case 'jam': await jamStep(p, arg); return;
     case 'apple': if (arg === 'cut') await appleCut(p); return;
     case 'fish': if (arg === 'scoop') await fishScoop(p); return;             // the little net, for the extra flakes (food.js)
-    case 'whistle': await whistleAct(p, arg); return;                         // whistle_squeak, whistle_tiny, whistle_two
+    case 'whistle': await whistleAct(p, arg); return;
+    case 'hat': await hatStep(arg); return;                                   // Hazel's hat: hat_tulip, hat_find (food.js)
+    case 'thunder': if (arg === 'count') { lightning(true, 6.3); await sleep(300); return; } lightning(true); await sleep(400); return;   // thunder_count: the flash, then the boom six seconds later (while Gus counts)                         // whistle_squeak, whistle_tiny, whistle_two
     case 'parade': if (arg === 'drum') await paradeDrum(p); else if (arg === 'march') await paradeMarch(p); return;
     case 'milk': if (arg === 'glass') await milkGlass(p); return;     // a glass of milk, poured from the jug (food.js)
     case 'cheese': if (arg === 'toast') await cheeseToast(p); return;
@@ -1355,7 +1357,6 @@ async function doAction(p, act) {
     case 'water': if (p === GUS) await waterFlowers(); else { await goTo(p, 'window'); p.faceToward(0, 3.5); p.play('point'); } return;
     case 'hum': p.play('nod'); if (p !== GUS) SFX.hum && SFX.hum(); return;      // Gus's hum is his line itself, from a real recording
     case 'letter': await letterStep(p, arg); used('planter'); return;
-    case 'thunder': lightning(true); await sleep(400); return;
   }
 }
 
