@@ -296,7 +296,7 @@ function decHome() {
   P(DEC.bowl, [1.86, 4.36, .8]); P(DEC.cran, [2.04, 4.34, .8]); P(DEC.needle, [1.96, 4.24, .802], trQ(0, Math.PI / 2, .3, 'XYZ'));
   P(DEC.tinselB, [T.x, T.y, .15], trQ(0, Math.PI / 2, .4, 'XYZ')); deep(DEC.tinselB);
   P(DEC.tin, [2.3, 4.57, .8]); P(DEC.sign, [2.42, 4.73, .801], trQ(-Math.PI / 2, 0, 0, 'XYZ'));
-  DEC.food.forEach((f, i) => P(f, i < 4 ? [2.33 + i * .075, 5.93, .92] : [2.36 + (i - 4) * .1, 6.03, .92], trQ(0, 0, i * .7)));
+  DEC.food.forEach((f, i) => { P(f, CUP_IN().toArray(), trQ(0, 0, i * .7)); f.visible = false; f.userData.inCupboard = true; });      // the groceries: in the kitchen cupboard
   for (const k of DEC.corn) k.visible = true; decSignDraw(0);
   decStoreNow();       // (the popcorn, cranberries, needle, crayon tin and card wait in the kitchen cupboard until they're needed)
   decStool(false);    // (the east stool is only tucked away by the window while the decorating is going on)

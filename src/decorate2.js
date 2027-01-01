@@ -381,8 +381,8 @@ async function decorateSkit() { dNearOff();
   dCam('peninsula');
   await Promise.all([dWalk(W, [[DEC_PEN.lightStand[0] + .5, DEC_PEN.lightStand[1] - .05]]).then(() => dFace(W, DEC_PEN.lights[0], 5)), dWalk(G, [[DEC_PEN.lightStand[0] - .15, DEC_PEN.lightStand[1]]]).then(() => dFace(G, DEC_PEN.lights[0], 5))]);
   dChat(); await dL([['Gus', 'Wendell, how do we be generous? I am just a little guy. I do not have a sleigh.', 'thinking'], ['Wendell', 'You do not need a sleigh. Let us think small. What do we have right here?', 'happy']]); dChat(false);
-  dLook(G, V(2.45, 5.95, .95)); dCam('counter');
-  await dS('Gus', 'We have... the shopping for tomorrow. Soup. Beans. Corn. Rice. And that extra box of crackers we did not open.', 'thinking');
+  dLook(G, CUP_IN()); dCam('counter');
+  await dS('Gus', 'We have... the shopping for tomorrow, in the cupboard. Soup. Beans. Corn. Rice. And that extra box of crackers we did not open.', 'thinking');
   dLook(W, G);
   await dL([['Wendell', 'Exactly. Right here in Ottawa, there are food cupboards: places where families can go if they need a little extra food. One of them is the Ottawa Food Bank, and there are lots of neighbourhood food cupboards too.', 'nod'],
     ['Gus', 'Food cupboards? Like a cupboard full of food for everyone?', 'surprised'],
@@ -412,15 +412,20 @@ async function decorateSkit() { dNearOff();
       ['Gus', 'Peanut butter is my favourite. So it is the best thing to give!', 'proud'], ['Wendell', 'Things in tins and jars that do not need the fridge.', 'nod'], ['Gus', 'And the crackers. Goodbye, crackers. Be delicious.', 'silly']];
     const order = [0, 1, 2, 5, 4, 3, 6]; dCam('peninsula');
     const fetch = async (j, fi) => {
-      const p = j % 2 ? W : G, f = DEC.food[fi], fa = dAt(f), side = 1;
+      const p = j % 2 ? W : G, f = DEC.food[fi], side = 1;
+      // out of the kitchen cupboard (the door stands open while they take the things out), one at a time
+      if (f.userData.inCupboard) { dIn(f); f.position.copy(CUP_IN()).add(V((j % 3 - 1) * .06, 0, 0)); f.visible = true; f.userData.inCupboard = false; }
+      const fa = dAt(f);
       await goTo(p, 'kMid'); await dWalk(p, [[fa.x + (p === WEN ? .32 : -.28), 5.5]]); await dFace(p, fa.x, fa.y); dLook(p, f);
-      holdOn(p, side, f, [0, 0, .05], { lean: .45 }); await handsReady(f); dIn(f); await tweenTo(f, trP(fa.clone().add(V(0, -.08, .06)), f.quaternion), trMs(350)); await dCarryTo(f, p, p === WEN ? .3 : .36, p === WEN ? .95 : .7, { left: .12 }, 500);
+      holdOn(p, side, f, [0, 0, .05], { lean: .45 }); await handsReady(f); dIn(f); await tweenTo(f, trP(fa.clone().add(V(0, -.12, .1)), f.quaternion), trMs(500)); await dCarryTo(f, p, p === WEN ? .3 : .36, p === WEN ? .95 : .7, { left: .12 }, 500);
       await goTo(p, 'kMid'); await dWalk(p, [[2.36 + (j % 2 ? .25 : -.25), 4.0]]); await dFace(p, DEC_PEN.lights[0], 5); dLook(p, DEC.lightBox); uncarry(f);
       const inBox = dAt(DEC.lightBox).add(V(-.07 + (j % 3) * .07, -.04 + Math.floor(j / 3) * .045, .012));
       await tweenTo(f, trP(inBox.clone().add(V(0, 0, .16)), new THREE.Quaternion()), trMs(500)); await tweenTo(f, trP(inBox, new THREE.Quaternion()), trMs(400), null, true); letGo(p, side); DEC.lightBox.attach(f);
     };
+    await dS('Gus', 'I will open the cupboard!', 'happy'); await toCupboard(G); await cupboardDoor(G, true);
     for (let j = 0; j < order.length; j += 2) { await Promise.all([fetch(j, order[j]), j + 1 < order.length ? sleep(2600).then(() => fetch(j + 1, order[j + 1])) : null]); await dS(...lines[j]); if (lines[j + 1] && j + 1 < order.length) await dS(...lines[j + 1]); }
   }
+  { await toCupboard(W); await cupboardDoor(W, false); dCam('peninsula'); await dWalk(W, [[DEC_PEN.lightStand[0] + .5, DEC_PEN.lightStand[1] - .05]]); await dFace(W, DEC_PEN.lights[0], 5); }     // (the cupboard closed again)
   await dL([['Gus', 'Should we put in a toy, too? For a kid who might feel sad?', 'thinking'], ['Wendell', 'That is very kind, Gus. Lots of food cupboards collect toys and warm socks and mittens in winter. But the most important thing is food.', 'happy']]);
   // Gus to the audience
   await dToCam(G);
@@ -706,7 +711,7 @@ function decSync() {
   g.attach(DEC.topper); { const top = dAt(g).add(V(0, 0, TR_TOP + .08)); TREE.g0.attach(DEC.topper); DEC.topper.position.copy(top); DEC.topper.quaternion.identity(); g.attach(DEC.topper); }
   DEC.coil.visible = false; decString(1); DEC.cord = decCord(DEC.cord, dSpiralFlat(0), dWallPlug(), true);
   DEC.lightBox.position.set(...DEC_DOORBOX); DEC.lightBox.quaternion.copy(trQ(0, 0, Math.PI / 2)); for (const f of DEC.lightBox.userData.flaps) f.rotation.x = (f === DEC.lightBox.userData.flaps[0] ? 1 : -1) * 2.6;
-  DEC.food.forEach((f, j) => { DEC.lightBox.add(f); f.position.set(-.07 + (j % 3) * .07, -.04 + Math.floor(j / 3) * .045, .012); f.quaternion.identity(); });
+  DEC.food.forEach((f, j) => { DEC.lightBox.add(f); f.visible = true; f.userData.inCupboard = false; f.position.set(-.07 + (j % 3) * .07, -.04 + Math.floor(j / 3) * .045, .012); f.quaternion.identity(); });
   DEC.lightBox.add(DEC.sign); DEC.sign.scale.setScalar(.6); DEC.sign.position.set(0, -.104, .045); DEC.sign.quaternion.identity(); decSignDraw(1); if (!DEC.doodles) decBoxDoodles();
   { const T = REF.trunk; DEC.ornBox.position.set(T.x, T.y, .135); DEC.ornBox.visible = false; DEC.tinselB.visible = false; }
   const yaw = Math.atan2(TREE.spot[1] - DEC_WHEEL_AT[1], TREE.spot[0] - DEC_WHEEL_AT[0]) + Math.PI / 2; DEC.wheelG.position.set(...DEC_WHEEL_AT, 0); DEC.wheelG.rotation.set(0, 0, yaw);
@@ -734,6 +739,6 @@ function decQuick(at, used) {
   DEC.coil.visible = false; decString(1); DEC.cord = decCord(DEC.cord, dSpiralFlat(0), dWallPlug(), true); DEC.lightsOn = true; for (const b of DEC.bulbs) b.userData.warm = 0;
   const hang = (k, ri, want) => { const m = DEC.orn[k], kk = dBranchFor(ri, want, used); TREE.g0.attach(m); m.position.copy(dTip(ri, kk)).add(V(0, 0, .012)); m.quaternion.identity(); TREE.g.attach(m); m.userData.hung = [ri, kk]; };
   [['sun', 0, -2.3], ['star', 1, -1.6], ['fir', 2, -2.0], ['nick', 3, -2.25], ['bird', 2, -2.6], ['cone', 0, -1.4], ['expo', 1, -2.7], ['snow', 1, -1.25], ['leaf', 3, -1.9], ['b1', 0, -1.75], ['b2', 0, -1.75], ['b3', 0, -1.75], ['b4', 2, -1.5], ['b5', 0, -2.1], ['b6', 3, -2.6]].forEach(a => hang(...a));
-  if (at === 'tinsel' || at === 'star' || at === 'wheel') { DEC.lightBox.position.set(...DEC_DOORBOX); DEC.lightBox.quaternion.copy(trQ(0, 0, Math.PI / 2)); DEC.food.forEach((f, j) => { DEC.lightBox.add(f); f.position.set(-.07 + (j % 3) * .07, -.04 + Math.floor(j / 3) * .045, .012); f.quaternion.identity(); }); }
+  if (at === 'tinsel' || at === 'star' || at === 'wheel') { DEC.lightBox.position.set(...DEC_DOORBOX); DEC.lightBox.quaternion.copy(trQ(0, 0, Math.PI / 2)); DEC.food.forEach((f, j) => { DEC.lightBox.add(f); f.visible = true; f.userData.inCupboard = false; f.position.set(-.07 + (j % 3) * .07, -.04 + Math.floor(j / 3) * .045, .012); f.quaternion.identity(); }); }
   WEN.setPlace(...atS(-2.2, .95), 0); GUS.setPlace(...atS(-1.5, .95), 0);
 }
