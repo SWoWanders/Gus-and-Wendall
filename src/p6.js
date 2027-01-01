@@ -1728,6 +1728,8 @@ function chatFitsNow(c) {
   const txt = c.map(l => l[1]).join(' '), h = ottawaNow().hf, ss = WX.sunset || 17;
   if (/light is changing|sun is going lower/i.test(txt) && !(h > ss - 1.5 && h < ss && SHOW.mode === 'day')) return false;
   if (/dark earlier in winter/i.test(txt) && ![10, 11, 0, 1].includes(new Date().getMonth())) return false;
+  if (/does not have a name/i.test(txt) && MEM.plantNamed) return false;            // the plant on the dresser is named once; after that he's Captain Gerald Leafy
+  if (/Good morning, Captain Gerald Leafy/i.test(txt) && !MEM.plantNamed) return false;
   if (/frost on the window/i.test(txt) && !(WX.temp != null ? WX.temp <= -3 : [11, 0, 1].includes(new Date().getMonth()))) return false;   // only on a freezing day
   if (/rain on the window/i.test(txt) && !isRainy()) return false;                                                              // only when it's raining
   if (/radiator is ticking/i.test(txt) && !(WX.temp != null ? WX.temp < 8 : [9, 10, 11, 0, 1, 2, 3].includes(new Date().getMonth()))) return false;  // the heat is on
@@ -3874,7 +3876,9 @@ const PUTTER_CHATS = [
   [['Gus', 'Wendell, what is your favourite sound?'], ['Wendell', 'A record, just before the music starts. That little crackle.'], ['Gus', 'Mine is the toaster going pop!'], ['Wendell', 'That is a very cheerful sound.'], ['Gus', 'It means toast is ready. Best sound ever.']],
   [['Wendell', 'Do you remember when Sprocket first came to live here?'], ['Gus', 'He was so shiny!'], ['Wendell', 'And so squeaky.'], ['Gus', 'He is still squeaky. That is how I know he is happy.'], ['Wendell', 'A happy squeak. I can live with that.']],
   [['Wendell', 'Mr. Fennimore looks very content today.', { look: 'fish' }], ['Gus', 'He did three loops this morning. I counted.'], ['Wendell', 'Three loops is a good mood, for a fish.'], ['Gus', 'Maybe tomorrow he will do four.']],
-  [['Gus', 'What should we name the little plant on the dresser?', { look: 'plant', g: 'point' }], ['Wendell', 'Something sensible. Like Gerald.'], ['Gus', 'Gerald? How about Captain Leafy?'], ['Wendell', 'Captain Gerald Leafy. A fair compromise.'], ['Gus', 'He looks like a captain already.']],
+  [['Gus', 'Wendell, the little plant on the dresser has lived here for ages, and it still does not have a name!', { look: 'plant', g: 'point' }], ['Wendell', 'Hmm. You are right. Something sensible. Like Gerald.'], ['Gus', 'Gerald? How about Captain Leafy?'], ['Wendell', 'Captain Gerald Leafy. A fair compromise.'], ['Gus', 'He looks like a captain already.']],
+  // (only once he has his name)
+  [['Gus', 'Good morning, Captain Gerald Leafy!', { look: 'plant', g: 'wave' }], ['Wendell', 'Are you saluting the plant?'], ['Gus', 'He is a captain. Captains get saluted.'], ['Wendell', 'Then... carry on, Captain.']],
   [['Wendell', 'I like it when the flat is quiet like this.'], ['Gus', 'I like it when it is noisy.'], ['Wendell', 'Then we take turns.'], ['Gus', 'Quiet now, noisy later?'], ['Wendell', 'Quiet now. Noisy... a little later.']]
 ];
 // each episode's title: a written story's own title, or the one the writers' room gives an idea; a plain one otherwise
@@ -4165,7 +4169,7 @@ async function putterChat(beats = 1) {
     let ls = null; try { ls = await withTimeout(writeBeat(st, 0, SHOW.history.slice()), 25000); } catch (e) { ls = null; }
     if (!ls || !ls.length) {
       const recent = MEM.recentChats || [], fits = PUTTER_CHATS.map((c, i) => i).filter(i => chatFitsNow(PUTTER_CHATS[i])), pool = fits.filter(i => !recent.includes(i)), i = pickR(pool.length ? pool : fits);
-      MEM.recentChats = [...recent, i].slice(-6); ls = (PUTTER_CHATS[i] === 'FAV' ? favouriteChat() : PUTTER_CHATS[i]).map(([who, say, st]) => ({ who, say, scripted: true, stage: st }));
+      MEM.recentChats = [...recent, i].slice(-6); if (Array.isArray(PUTTER_CHATS[i]) && /does not have a name/.test(PUTTER_CHATS[i][0][1])) { MEM.plantNamed = true; saveMem(); } ls = (PUTTER_CHATS[i] === 'FAV' ? favouriteChat() : PUTTER_CHATS[i]).map(([who, say, st]) => ({ who, say, scripted: true, stage: st }));
     }
     for (const raw of ls.slice(0, 6)) { const L = guardLine(raw, null); if (L) await performLine(L); }
   }
