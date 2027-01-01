@@ -61,3 +61,6 @@ A minute of steady rain (loudness evened out, ends crossfaded into a seamless lo
 
 mash-1.m4a .. mash-6.m4a: "Mac&cheese" by wmaresco, Freesound #459552 (CC0), https://freesound.org/s/459552/
 Six single squishes, one each time the potato masher presses into the shepherd's pie potatoes.
+
+pencil.m4a: "Pencil write words" by Trtle.T, Freesound #809941 (CC0), https://freesound.org/s/809941/
+A pencil writing on paper (the pause in the middle taken out): the pencil sketch and markers at the easel, the leaf letter, and (a little higher) the marker on the whiteboard.

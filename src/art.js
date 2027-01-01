@@ -576,7 +576,7 @@ async function drawOut(p, strokes, secsPer = .5, neat = true) {
     const [u0, v0] = strokePoint(s, 0);
     if (key && s.t === 'splat') { await penTo(u0 + 20, v0 - 50, .12, 200); await penTo(u0, v0, .05, 90); }     // a flick of the wrist
     else if (key) { await penTo(u0, v0, .035, 260 + Math.random() * 120); await penTo(u0, v0, 0, 110); }       // over to the start, then down onto the paper
-    if (s.t !== 'dab' && Math.random() < .3 && s.t === 'pencil') SFX.scratch && SFX.scratch();
+    const penSnd = (s.t === 'pencil' || s.marker) && SFX.pencil ? SFX.pencil(dur + .05, s.t === 'pencil' ? .7 : .45, s.t === 'pencil' ? 1 : .85) : null;     // the pencil (or marker) on the paper
     const t0 = performance.now(), snap = ART.R.snap || (ART.R.snap = document.createElement('canvas'));
     snap.width = 384; snap.height = 512; snap.getContext('2d').drawImage(ART.R.paperCv, 0, 0);
     if (s.onStart) s.onStart();
@@ -584,6 +584,7 @@ async function drawOut(p, strokes, secsPer = .5, neat = true) {
       c.save(); c.globalCompositeOperation = 'copy'; c.drawImage(snap, 0, 0); c.restore(); c.save(); drawStroke(c, s, f, neat); c.restore(); ART.R.paperTex.needsUpdate = true;
       if (key) { const [u, v] = strokePoint(s, f); PEN.u = u; PEN.v = v; PEN.lift = s.t === 'splat' ? .05 : 0; placePen(); }
       if (f >= 1) res(); else requestAnimationFrame(step); }; step(); });
+    if (penSnd) penSnd();
     if (key) await penTo(PEN.u, PEN.v, .03, 120);                                                          // lift off
   }
 }

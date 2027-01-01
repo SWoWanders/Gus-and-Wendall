@@ -3284,7 +3284,7 @@ function initAudio() {
   master = AC.createGain(); master.connect(lim); lim.connect(AC.destination); masterLim = lim;
   musicGain = AC.createGain(); musicGain.gain.value = store.get('volM', .35); musicGain.connect(master);
   sfxGain = AC.createGain(); sfxGain.gain.value = store.get('volS', .6); sfxGain.connect(master);
-  setTimeout(() => { try { SFX.loadClick(); ['sheets-throw', 'sheets-slide', 'bite-1', 'bite-2', 'bite-3', 'faucet-on', 'faucet-run', 'faucet-off', 'fridge-open-1', 'fridge-open-2', 'fridge-close-1', 'fridge-close-2', 'light-switch', 'kettle-whistle-start', 'kettle-whistle', 'kettle-off'].forEach(sndBuf); } catch {} }, 0);      // (the click is the sound used most: have it ready)
+  setTimeout(() => { try { SFX.loadClick(); ['pencil', 'sheets-throw', 'sheets-slide', 'bite-1', 'bite-2', 'bite-3', 'faucet-on', 'faucet-run', 'faucet-off', 'fridge-open-1', 'fridge-open-2', 'fridge-close-1', 'fridge-close-2', 'light-switch', 'kettle-whistle-start', 'kettle-whistle', 'kettle-off'].forEach(sndBuf); } catch {} }, 0);      // (the click is the sound used most: have it ready)
   setTimeout(() => LAUGH.load(), 1500);
   setTimeout(() => SNORE.load(), 2500);
 }
@@ -3386,6 +3386,20 @@ const SFX = {
   mash() {
     if (!AC) return;
     sndBuf('mash-' + (1 + Math.floor(Math.random() * 6))).then(b => { if (!b) { noise(.12, .05, 0, 500, 'lowpass'); return; } const s = AC.createBufferSource(); s.buffer = b; s.playbackRate.value = .9 + Math.random() * .2; s.connect(sfxGain); s.start(); });
+  },
+  // a pencil (or marker) on paper for as long as the writing or drawing lasts: "Pencil write words" by Trtle.T on Freesound
+  // (freesound.org/s/809941, CC0), sounds/pencil (nine seconds of writing), played from a random point so no two strokes
+  // sound alike. rate: a touch higher for a marker on the whiteboard. Returns a stop() for when the pen lifts.
+  pencil(secs = 1, vol = .7, rate = 1) {
+    if (!AC) return () => {};
+    let s = null, g = null, stopped = false;
+    sndBuf('pencil').then(b => {
+      if (!b || stopped) return; const d = Math.min(secs, b.duration - .2), off = Math.random() * Math.max(0, b.duration - d - .1), t = AC.currentTime;
+      s = AC.createBufferSource(); g = AC.createGain(); s.buffer = b; s.playbackRate.value = rate * (.94 + Math.random() * .12); s.connect(g).connect(sfxGain);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .03); g.gain.setValueAtTime(vol, t + Math.max(.04, d - .05)); g.gain.linearRampToValueAtTime(0, t + d);
+      s.start(t, off); s.stop(t + d + .05);
+    });
+    return () => { stopped = true; if (s && g) { const t = AC.currentTime; g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + .04); try { s.stop(t + .06); } catch {} } };
   },
   // a jar lid twisted off or back on: "Opening & closing the lid on a glass jar 3" by randbsoundbites on Freesound
   // (freesound.org/s/829781, CC0), sounds/jar-open and jar-close. Returns how long it lasts (0 if it couldn't play).
@@ -5662,7 +5676,7 @@ async function drawOut(p, strokes, secsPer = .5, neat = true) {
     const [u0, v0] = strokePoint(s, 0);
     if (key && s.t === 'splat') { await penTo(u0 + 20, v0 - 50, .12, 200); await penTo(u0, v0, .05, 90); }     // a flick of the wrist
     else if (key) { await penTo(u0, v0, .035, 260 + Math.random() * 120); await penTo(u0, v0, 0, 110); }       // over to the start, then down onto the paper
-    if (s.t !== 'dab' && Math.random() < .3 && s.t === 'pencil') SFX.scratch && SFX.scratch();
+    const penSnd = (s.t === 'pencil' || s.marker) && SFX.pencil ? SFX.pencil(dur + .05, s.t === 'pencil' ? .7 : .45, s.t === 'pencil' ? 1 : .85) : null;     // the pencil (or marker) on the paper
     const t0 = performance.now(), snap = ART.R.snap || (ART.R.snap = document.createElement('canvas'));
     snap.width = 384; snap.height = 512; snap.getContext('2d').drawImage(ART.R.paperCv, 0, 0);
     if (s.onStart) s.onStart();
@@ -5670,6 +5684,7 @@ async function drawOut(p, strokes, secsPer = .5, neat = true) {
       c.save(); c.globalCompositeOperation = 'copy'; c.drawImage(snap, 0, 0); c.restore(); c.save(); drawStroke(c, s, f, neat); c.restore(); ART.R.paperTex.needsUpdate = true;
       if (key) { const [u, v] = strokePoint(s, f); PEN.u = u; PEN.v = v; PEN.lift = s.t === 'splat' ? .05 : 0; placePen(); }
       if (f >= 1) res(); else requestAnimationFrame(step); }; step(); });
+    if (penSnd) penSnd();
     if (key) await penTo(PEN.u, PEN.v, .03, 120);                                                          // lift off
   }
 }
@@ -7908,6 +7923,7 @@ async function wbWrite(p, text) {
   const c = WB.ctx; c.font = WB_FONT(size);
   for (const r of rows) {
     const y = 30 + (WB.lines + .8) * size * 1.18, wTot = c.measureText(r).width, t0 = performance.now(), ms = 260 + r.length * 120;
+    const penSnd = SFX.pencil ? SFX.pencil(ms / 1000, .5, 1.2) : null;         // the marker squeaking along the line
     const off = document.createElement('canvas'); off.width = WB.W; off.height = Math.ceil(size * 1.4); const oc = off.getContext('2d'); oc.font = WB_FONT(size); oc.fillStyle = '#16181C'; oc.fillText(r, 28, size * 1.05);
     let shown = 0;
     while (true) {
@@ -7916,7 +7932,7 @@ async function wbWrite(p, text) {
       wbHand(p, x / WB.W, (y - size * .3 + Math.sin(k * r.length * 2.2) * size * .18) / WB.H);
       if (k >= 1) break; await sleep(40);
     }
-    WB.lines++; wbHand(p, (28 + wTot) / WB.W, (y - size * .3) / WB.H, false); await sleep(150);
+    if (penSnd) penSnd(); WB.lines++; wbHand(p, (28 + wTot) / WB.W, (y - size * .3) / WB.H, false); await sleep(150);
   }
   MEM.board = [...(MEM.board || []), { t: 'text', s: text, size }]; saveMem(); WB.stamp = SHOW.story || null;
   await wbDone(p);
@@ -7931,12 +7947,14 @@ async function wbDraw(p, shape) {
   const c = WB.ctx; c.strokeStyle = '#16181C'; c.lineWidth = 7; c.lineCap = c.lineJoin = 'round';
   for (const s of wbShape(shape, cx, cy, R)) {
     wbHand(p, s[0][0] / WB.W, s[0][1] / WB.H, false); await sleep(160);
+    let segs = 0; for (let i = 1; i < s.length; i++) segs += Math.max(1, Math.ceil(Math.hypot(s[i][0] - s[i - 1][0], s[i][1] - s[i - 1][1]) / 14));
+    const penSnd = SFX.pencil ? SFX.pencil(segs * .034 + .1, .5, 1.2) : null;
     for (let i = 1; i < s.length; i++) {
       const [x0, y0] = s[i - 1], [x1, y1] = s[i], n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 14));
       for (let j = 1; j <= n; j++) { const a = (j - 1) / n, b = j / n; c.beginPath(); c.moveTo(x0 + (x1 - x0) * a, y0 + (y1 - y0) * a); c.lineTo(x0 + (x1 - x0) * b, y0 + (y1 - y0) * b); c.stroke(); WB.tex.needsUpdate = true;
         wbHand(p, (x0 + (x1 - x0) * b) / WB.W, (y0 + (y1 - y0) * b) / WB.H); await sleep(28); }
     }
-    wbHand(p, s[s.length - 1][0] / WB.W, s[s.length - 1][1] / WB.H, false); await sleep(120);
+    if (penSnd) penSnd(); wbHand(p, s[s.length - 1][0] / WB.W, s[s.length - 1][1] / WB.H, false); await sleep(120);
   }
   WB.stamp = SHOW.story || null; MEM.board = [...(MEM.board || []), { t: 'draw', shape, cx, cy, r: R }]; WB.lines += Math.ceil((R * 2 + 30) / (44 * 1.18)); saveMem();
   await wbDone(p);
@@ -9118,9 +9136,10 @@ async function letterStep(p, step) {
       const want = () => V(P.x + (at[0] - .5) * NOTE.W, P.y + (.5 - at[1]) * NOTE.H, P.z + .0012 + lift);       // the pen's tip right on the paper, at the end of the writing
       const stop = steerHeld(G2, 'pen', V(0, 0, 0), want, .6, .4);
       await sleep(700);
-      const scr = setInterval(() => { if (Math.random() < .5) SFX.click && SFX.click(); }, 380);
+      // the pen on the paper: a word at a time, a little pause between words
+      let penSnd = null; const scr = setInterval(() => { if (penSnd) penSnd(); penSnd = null; if (Math.random() < .8 && SFX.pencil) penSnd = SFX.pencil(.32, .55); }, 380);
       while (n < total) { n++; at = drawPaper(n); lift = (n % 3 === 0) ? .006 : 0; const ch = NOTE.lines.join('')[n - 1]; await sleep(ch === ' ' ? 60 : 135); if (NOTE.lines.slice(0, -1).reduce((a, l, i) => (a.push((a[i - 1] || 0) + l.length), a), []).includes(n)) { lift = .02; await sleep(260); } }
-      clearInterval(scr); lift = .03; await sleep(400); stop(); G2.emotion = 'happy'; camFree(); return;
+      clearInterval(scr); if (penSnd) penSnd(); lift = .03; await sleep(400); stop(); G2.emotion = 'happy'; camFree(); return;
     }
     case 'putpen': {      // pen down beside the paper; the letter picked up
       G.play('reach'); await sleep(300); setDown(G, 'pen', V(LET.table.x + .13, LET.table.y, .445), .3); SFX.click && SFX.click();

@@ -167,7 +167,7 @@ function initAudio() {
   master = AC.createGain(); master.connect(lim); lim.connect(AC.destination); masterLim = lim;
   musicGain = AC.createGain(); musicGain.gain.value = store.get('volM', .35); musicGain.connect(master);
   sfxGain = AC.createGain(); sfxGain.gain.value = store.get('volS', .6); sfxGain.connect(master);
-  setTimeout(() => { try { SFX.loadClick(); ['sheets-throw', 'sheets-slide', 'bite-1', 'bite-2', 'bite-3', 'faucet-on', 'faucet-run', 'faucet-off', 'fridge-open-1', 'fridge-open-2', 'fridge-close-1', 'fridge-close-2', 'light-switch', 'kettle-whistle-start', 'kettle-whistle', 'kettle-off'].forEach(sndBuf); } catch {} }, 0);      // (the click is the sound used most: have it ready)
+  setTimeout(() => { try { SFX.loadClick(); ['pencil', 'sheets-throw', 'sheets-slide', 'bite-1', 'bite-2', 'bite-3', 'faucet-on', 'faucet-run', 'faucet-off', 'fridge-open-1', 'fridge-open-2', 'fridge-close-1', 'fridge-close-2', 'light-switch', 'kettle-whistle-start', 'kettle-whistle', 'kettle-off'].forEach(sndBuf); } catch {} }, 0);      // (the click is the sound used most: have it ready)
   setTimeout(() => LAUGH.load(), 1500);
   setTimeout(() => SNORE.load(), 2500);
 }
@@ -269,6 +269,20 @@ const SFX = {
   mash() {
     if (!AC) return;
     sndBuf('mash-' + (1 + Math.floor(Math.random() * 6))).then(b => { if (!b) { noise(.12, .05, 0, 500, 'lowpass'); return; } const s = AC.createBufferSource(); s.buffer = b; s.playbackRate.value = .9 + Math.random() * .2; s.connect(sfxGain); s.start(); });
+  },
+  // a pencil (or marker) on paper for as long as the writing or drawing lasts: "Pencil write words" by Trtle.T on Freesound
+  // (freesound.org/s/809941, CC0), sounds/pencil (nine seconds of writing), played from a random point so no two strokes
+  // sound alike. rate: a touch higher for a marker on the whiteboard. Returns a stop() for when the pen lifts.
+  pencil(secs = 1, vol = .7, rate = 1) {
+    if (!AC) return () => {};
+    let s = null, g = null, stopped = false;
+    sndBuf('pencil').then(b => {
+      if (!b || stopped) return; const d = Math.min(secs, b.duration - .2), off = Math.random() * Math.max(0, b.duration - d - .1), t = AC.currentTime;
+      s = AC.createBufferSource(); g = AC.createGain(); s.buffer = b; s.playbackRate.value = rate * (.94 + Math.random() * .12); s.connect(g).connect(sfxGain);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .03); g.gain.setValueAtTime(vol, t + Math.max(.04, d - .05)); g.gain.linearRampToValueAtTime(0, t + d);
+      s.start(t, off); s.stop(t + d + .05);
+    });
+    return () => { stopped = true; if (s && g) { const t = AC.currentTime; g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + .04); try { s.stop(t + .06); } catch {} } };
   },
   // a jar lid twisted off or back on: "Opening & closing the lid on a glass jar 3" by randbsoundbites on Freesound
   // (freesound.org/s/829781, CC0), sounds/jar-open and jar-close. Returns how long it lasts (0 if it couldn't play).

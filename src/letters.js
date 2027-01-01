@@ -156,9 +156,10 @@ async function letterStep(p, step) {
       const want = () => V(P.x + (at[0] - .5) * NOTE.W, P.y + (.5 - at[1]) * NOTE.H, P.z + .0012 + lift);       // the pen's tip right on the paper, at the end of the writing
       const stop = steerHeld(G2, 'pen', V(0, 0, 0), want, .6, .4);
       await sleep(700);
-      const scr = setInterval(() => { if (Math.random() < .5) SFX.click && SFX.click(); }, 380);
+      // the pen on the paper: a word at a time, a little pause between words
+      let penSnd = null; const scr = setInterval(() => { if (penSnd) penSnd(); penSnd = null; if (Math.random() < .8 && SFX.pencil) penSnd = SFX.pencil(.32, .55); }, 380);
       while (n < total) { n++; at = drawPaper(n); lift = (n % 3 === 0) ? .006 : 0; const ch = NOTE.lines.join('')[n - 1]; await sleep(ch === ' ' ? 60 : 135); if (NOTE.lines.slice(0, -1).reduce((a, l, i) => (a.push((a[i - 1] || 0) + l.length), a), []).includes(n)) { lift = .02; await sleep(260); } }
-      clearInterval(scr); lift = .03; await sleep(400); stop(); G2.emotion = 'happy'; camFree(); return;
+      clearInterval(scr); if (penSnd) penSnd(); lift = .03; await sleep(400); stop(); G2.emotion = 'happy'; camFree(); return;
     }
     case 'putpen': {      // pen down beside the paper; the letter picked up
       G.play('reach'); await sleep(300); setDown(G, 'pen', V(LET.table.x + .13, LET.table.y, .445), .3); SFX.click && SFX.click();

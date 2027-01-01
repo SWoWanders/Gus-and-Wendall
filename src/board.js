@@ -104,6 +104,7 @@ async function wbWrite(p, text) {
   const c = WB.ctx; c.font = WB_FONT(size);
   for (const r of rows) {
     const y = 30 + (WB.lines + .8) * size * 1.18, wTot = c.measureText(r).width, t0 = performance.now(), ms = 260 + r.length * 120;
+    const penSnd = SFX.pencil ? SFX.pencil(ms / 1000, .5, 1.2) : null;         // the marker squeaking along the line
     const off = document.createElement('canvas'); off.width = WB.W; off.height = Math.ceil(size * 1.4); const oc = off.getContext('2d'); oc.font = WB_FONT(size); oc.fillStyle = '#16181C'; oc.fillText(r, 28, size * 1.05);
     let shown = 0;
     while (true) {
@@ -112,7 +113,7 @@ async function wbWrite(p, text) {
       wbHand(p, x / WB.W, (y - size * .3 + Math.sin(k * r.length * 2.2) * size * .18) / WB.H);
       if (k >= 1) break; await sleep(40);
     }
-    WB.lines++; wbHand(p, (28 + wTot) / WB.W, (y - size * .3) / WB.H, false); await sleep(150);
+    if (penSnd) penSnd(); WB.lines++; wbHand(p, (28 + wTot) / WB.W, (y - size * .3) / WB.H, false); await sleep(150);
   }
   MEM.board = [...(MEM.board || []), { t: 'text', s: text, size }]; saveMem(); WB.stamp = SHOW.story || null;
   await wbDone(p);
@@ -127,12 +128,14 @@ async function wbDraw(p, shape) {
   const c = WB.ctx; c.strokeStyle = '#16181C'; c.lineWidth = 7; c.lineCap = c.lineJoin = 'round';
   for (const s of wbShape(shape, cx, cy, R)) {
     wbHand(p, s[0][0] / WB.W, s[0][1] / WB.H, false); await sleep(160);
+    let segs = 0; for (let i = 1; i < s.length; i++) segs += Math.max(1, Math.ceil(Math.hypot(s[i][0] - s[i - 1][0], s[i][1] - s[i - 1][1]) / 14));
+    const penSnd = SFX.pencil ? SFX.pencil(segs * .034 + .1, .5, 1.2) : null;
     for (let i = 1; i < s.length; i++) {
       const [x0, y0] = s[i - 1], [x1, y1] = s[i], n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 14));
       for (let j = 1; j <= n; j++) { const a = (j - 1) / n, b = j / n; c.beginPath(); c.moveTo(x0 + (x1 - x0) * a, y0 + (y1 - y0) * a); c.lineTo(x0 + (x1 - x0) * b, y0 + (y1 - y0) * b); c.stroke(); WB.tex.needsUpdate = true;
         wbHand(p, (x0 + (x1 - x0) * b) / WB.W, (y0 + (y1 - y0) * b) / WB.H); await sleep(28); }
     }
-    wbHand(p, s[s.length - 1][0] / WB.W, s[s.length - 1][1] / WB.H, false); await sleep(120);
+    if (penSnd) penSnd(); wbHand(p, s[s.length - 1][0] / WB.W, s[s.length - 1][1] / WB.H, false); await sleep(120);
   }
   WB.stamp = SHOW.story || null; MEM.board = [...(MEM.board || []), { t: 'draw', shape, cx, cy, r: R }]; WB.lines += Math.ceil((R * 2 + 30) / (44 * 1.18)); saveMem();
   await wbDone(p);
