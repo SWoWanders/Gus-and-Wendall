@@ -58,3 +58,6 @@ Four thunderclaps (one at random, after each flash of lightning).
 
 rain-loop.m4a, rain-loop2.m4a (replacing the earlier short rain loop): "Medium Rain Ambience" by visionear, Freesound #573336 (CC0), https://freesound.org/s/573336/
 A minute of steady rain (loudness evened out, ends crossfaded into a seamless loop), plus a quieter 24-second stretch of the same recording layered underneath so the two never line up the same way for long. Thunder still comes from humanoide9000 (above).
+
+mash-1.m4a .. mash-6.m4a: "Mac&cheese" by wmaresco, Freesound #459552 (CC0), https://freesound.org/s/459552/
+Six single squishes, one each time the potato masher presses into the shepherd's pie potatoes.

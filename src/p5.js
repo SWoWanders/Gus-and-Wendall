@@ -264,6 +264,12 @@ const SFX = {
     if (!AC) return;
     sndBuf(big ? 'sheets-throw' : 'sheets-slide').then(b => { if (!b) { noise(big ? .5 : .8, big ? .06 : .03, 0, 2500, 'bandpass'); return; } const s = AC.createBufferSource(); s.buffer = b; s.playbackRate.value = .93 + Math.random() * .14; s.connect(sfxGain); s.start(); });
   },
+  // the potato masher pressing down into soft potato: "Mac&cheese" by wmaresco on Freesound (freesound.org/s/459552, CC0),
+  // six single squishes (sounds/mash-1..6), one at random each press
+  mash() {
+    if (!AC) return;
+    sndBuf('mash-' + (1 + Math.floor(Math.random() * 6))).then(b => { if (!b) { noise(.12, .05, 0, 500, 'lowpass'); return; } const s = AC.createBufferSource(); s.buffer = b; s.playbackRate.value = .9 + Math.random() * .2; s.connect(sfxGain); s.start(); });
+  },
   // a jar lid twisted off or back on: "Opening & closing the lid on a glass jar 3" by randbsoundbites on Freesound
   // (freesound.org/s/829781, CC0), sounds/jar-open and jar-close. Returns how long it lasts (0 if it couldn't play).
   jar(open = true) {

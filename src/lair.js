@@ -420,9 +420,13 @@ async function piePass() {
 }
 async function pieMash() {
   if (!PIE.layers) return; await pieStand(); pieShot();
-  for (let i = 0; i < 8; i++) {
-    WEN.reach = { side: 1, on: true, grip: .6, target: RW(PIE_AT.clone().add(V((i % 3 - 1) * .07, 0, i % 2 ? .28 : .16))), lean: .3 }; await sleep(320);
-    if (i === 1) PIE.layers.mash.visible = true; if (i % 2 === 0) { try { noise(.12, .05, 0, 500, 'lowpass'); } catch {} }
+  // up and down across the dish: a squish each time the masher presses into the potato
+  for (let i = 0; i < 12; i++) {
+    const down = i % 2 === 0;
+    WEN.reach = { side: 1, on: true, grip: .6, target: RW(PIE_AT.clone().add(V((Math.floor(i / 2) % 3 - 1) * .07, ((Math.floor(i / 2) % 2) - .5) * .04, down ? .16 : .28))), lean: .3 };
+    if (down) setTimeout(() => { try { SFX.mash(); } catch {} }, 170);
+    await sleep(down ? 340 : 300);
+    if (i === 1) PIE.layers.mash.visible = true;
   }
   if (WEN.reach) WEN.reach.on = false; await sleep(300);
   setItemAt(WEN, 'masher', PIE_AT.x + .3, PIE_AT.y + .05, .92);
