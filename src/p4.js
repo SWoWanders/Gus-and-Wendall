@@ -752,8 +752,8 @@ const EMO = {
   sad: { brow: -.2, tilt: .8, lid: .3, headX: .15 }, sorry: { brow: -.1, tilt: .7, lid: .2, headX: .18 }, worried: { brow: .4, tilt: .8 },
   surprised: { brow: 1.2, jaw: .25 }, sleepy: { lid: .5, headX: .12 }, thinking: { brow: .3, tilt: -.2, headX: -.1, headY: .1 }
 };
-const GEST_DUR = { rinse: 1.8, spit: 1.2, wave: 2, shrug: 1.4, point: 1.6, facepalm: 2, clap: 1.6, arms_crossed: 3, hand_on_hip: 3, nod: 1, head_shake: 1.2, thinking: 2.6, jump: .6, hug: 2.4, double_take: 1.2, turn_to_camera: 1.8, air_guitar: 3, conduct: 3, eat: 2.2, read: 4, cheer: 1.8, hat: 1.4, slow_burn: 2.4, adjust_glasses: 1.5, fidget: 2, wind: 2.2, reach: 1.2, brush: 3, splash: 2 };
-const GEST_USES = { rinse: [1], spit: [], hat: [-1, 1], adjust_glasses: [1], wave: [1], point: [1], facepalm: [1], clap: [-1, 1], arms_crossed: [-1, 1], hand_on_hip: [-1, 1], thinking: [1], hug: [-1, 1], air_guitar: [-1, 1], conduct: [1], eat: [1], read: [-1, 1], cheer: [-1, 1], wind: [-1, 1], reach: [1], brush: [1], splash: [-1, 1] };
+const GEST_DUR = { yawn: 2.4, snap: 1.8, rinse: 1.8, spit: 1.2, wave: 2, shrug: 1.4, point: 1.6, facepalm: 2, clap: 1.6, arms_crossed: 3, hand_on_hip: 3, nod: 1, head_shake: 1.2, thinking: 2.6, jump: .6, hug: 2.4, double_take: 1.2, turn_to_camera: 1.8, air_guitar: 3, conduct: 3, eat: 2.2, read: 4, cheer: 1.8, hat: 1.4, slow_burn: 2.4, adjust_glasses: 1.5, fidget: 2, wind: 2.2, reach: 1.2, brush: 3, splash: 2 };
+const GEST_USES = { yawn: [1], snap: [1], rinse: [1], spit: [], hat: [-1, 1], adjust_glasses: [1], wave: [1], point: [1], facepalm: [1], clap: [-1, 1], arms_crossed: [-1, 1], hand_on_hip: [-1, 1], thinking: [1], hug: [-1, 1], air_guitar: [-1, 1], conduct: [1], eat: [1], read: [-1, 1], cheer: [-1, 1], wind: [-1, 1], reach: [1], brush: [1], splash: [-1, 1] };
 const GEST = {
   wave(b, k, t) { b.shX1 = -.3; b.shY1 = -1.6 * env(k); b.elX1 = -1.2 + Math.sin(t * 12) * .35; b.curl1 = 0; },
   shrug(b, k) { const e = env(k); for (const s of [-1, 1]) { b['shY' + s] = -s * .5 * e; b['elX' + s] = -1.3 * e; b['curl' + s] = 0; } b.headZ += .2 * e; b.headX -= .05 * e; },
@@ -763,6 +763,10 @@ const GEST = {
   arms_crossed(b, k) { const e = env(k); for (const s of [-1, 1]) { b['shX' + s] = -.6 * e; b['shY' + s] = s * .6 * e; b['elX' + s] = -1.9 * e; } b.headX -= .06 * e; },
   hand_on_hip(b, k) { const e = env(k); for (const s of [-1, 1]) { b['shY' + s] = -s * .55 * e; b['elX' + s] = -.4; b['shZ' + s] = s * .8 * e; } },
   nod(b, k, t) { b.headX += Math.sin(t * 12) * .18 * env(k); },
+  // a big yawn: the head tips back, the mouth opens wide, a hand comes up in front of it
+  yawn(b, k) { const e = env(k), m = Math.sin(Math.min(1, k) * Math.PI); b.headX -= .22 * m; b.jaw = .55 * m; b.shX1 = -1.2 * e; b.shY1 = .35 * e; b.elX1 = -1.95 * e; b.curl1 = .2; },
+  // trying to snap his fingers: the hand up by the shoulder, a little flick or two
+  snap(b, k, t) { const e = env(k); b.shX1 = -1.1 * e; b.shY1 = -.2 * e; b.elX1 = -1.7 * e; b.curl1 = .4 + Math.max(0, Math.sin(t * 9)) * .5; },
   // rinse: a cupped hand of water up to the mouth, a swish; spit: a quick lean down over the sink
   rinse(b, k, t) { const e = env(k); b.shX1 = -1.1 * e; b.shY1 = .25 * e; b.elX1 = -1.9 * e; b.curl1 = .5 * e; b.headX += .12 * e + Math.sin(t * 14) * .04 * e; },
   spit(b, k) { const e = Math.sin(Math.min(1, k) * Math.PI); b.headX += .5 * e; },

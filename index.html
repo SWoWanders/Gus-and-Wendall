@@ -3045,8 +3045,8 @@ const EMO = {
   sad: { brow: -.2, tilt: .8, lid: .3, headX: .15 }, sorry: { brow: -.1, tilt: .7, lid: .2, headX: .18 }, worried: { brow: .4, tilt: .8 },
   surprised: { brow: 1.2, jaw: .25 }, sleepy: { lid: .5, headX: .12 }, thinking: { brow: .3, tilt: -.2, headX: -.1, headY: .1 }
 };
-const GEST_DUR = { rinse: 1.8, spit: 1.2, wave: 2, shrug: 1.4, point: 1.6, facepalm: 2, clap: 1.6, arms_crossed: 3, hand_on_hip: 3, nod: 1, head_shake: 1.2, thinking: 2.6, jump: .6, hug: 2.4, double_take: 1.2, turn_to_camera: 1.8, air_guitar: 3, conduct: 3, eat: 2.2, read: 4, cheer: 1.8, hat: 1.4, slow_burn: 2.4, adjust_glasses: 1.5, fidget: 2, wind: 2.2, reach: 1.2, brush: 3, splash: 2 };
-const GEST_USES = { rinse: [1], spit: [], hat: [-1, 1], adjust_glasses: [1], wave: [1], point: [1], facepalm: [1], clap: [-1, 1], arms_crossed: [-1, 1], hand_on_hip: [-1, 1], thinking: [1], hug: [-1, 1], air_guitar: [-1, 1], conduct: [1], eat: [1], read: [-1, 1], cheer: [-1, 1], wind: [-1, 1], reach: [1], brush: [1], splash: [-1, 1] };
+const GEST_DUR = { yawn: 2.4, snap: 1.8, rinse: 1.8, spit: 1.2, wave: 2, shrug: 1.4, point: 1.6, facepalm: 2, clap: 1.6, arms_crossed: 3, hand_on_hip: 3, nod: 1, head_shake: 1.2, thinking: 2.6, jump: .6, hug: 2.4, double_take: 1.2, turn_to_camera: 1.8, air_guitar: 3, conduct: 3, eat: 2.2, read: 4, cheer: 1.8, hat: 1.4, slow_burn: 2.4, adjust_glasses: 1.5, fidget: 2, wind: 2.2, reach: 1.2, brush: 3, splash: 2 };
+const GEST_USES = { yawn: [1], snap: [1], rinse: [1], spit: [], hat: [-1, 1], adjust_glasses: [1], wave: [1], point: [1], facepalm: [1], clap: [-1, 1], arms_crossed: [-1, 1], hand_on_hip: [-1, 1], thinking: [1], hug: [-1, 1], air_guitar: [-1, 1], conduct: [1], eat: [1], read: [-1, 1], cheer: [-1, 1], wind: [-1, 1], reach: [1], brush: [1], splash: [-1, 1] };
 const GEST = {
   wave(b, k, t) { b.shX1 = -.3; b.shY1 = -1.6 * env(k); b.elX1 = -1.2 + Math.sin(t * 12) * .35; b.curl1 = 0; },
   shrug(b, k) { const e = env(k); for (const s of [-1, 1]) { b['shY' + s] = -s * .5 * e; b['elX' + s] = -1.3 * e; b['curl' + s] = 0; } b.headZ += .2 * e; b.headX -= .05 * e; },
@@ -3056,6 +3056,10 @@ const GEST = {
   arms_crossed(b, k) { const e = env(k); for (const s of [-1, 1]) { b['shX' + s] = -.6 * e; b['shY' + s] = s * .6 * e; b['elX' + s] = -1.9 * e; } b.headX -= .06 * e; },
   hand_on_hip(b, k) { const e = env(k); for (const s of [-1, 1]) { b['shY' + s] = -s * .55 * e; b['elX' + s] = -.4; b['shZ' + s] = s * .8 * e; } },
   nod(b, k, t) { b.headX += Math.sin(t * 12) * .18 * env(k); },
+  // a big yawn: the head tips back, the mouth opens wide, a hand comes up in front of it
+  yawn(b, k) { const e = env(k), m = Math.sin(Math.min(1, k) * Math.PI); b.headX -= .22 * m; b.jaw = .55 * m; b.shX1 = -1.2 * e; b.shY1 = .35 * e; b.elX1 = -1.95 * e; b.curl1 = .2; },
+  // trying to snap his fingers: the hand up by the shoulder, a little flick or two
+  snap(b, k, t) { const e = env(k); b.shX1 = -1.1 * e; b.shY1 = -.2 * e; b.elX1 = -1.7 * e; b.curl1 = .4 + Math.max(0, Math.sin(t * 9)) * .5; },
   // rinse: a cupped hand of water up to the mouth, a swish; spit: a quick lean down over the sink
   rinse(b, k, t) { const e = env(k); b.shX1 = -1.1 * e; b.shY1 = .25 * e; b.elX1 = -1.9 * e; b.curl1 = .5 * e; b.headX += .12 * e + Math.sin(t * 14) * .04 * e; },
   spit(b, k) { const e = Math.sin(Math.min(1, k) * Math.PI); b.headX += .5 * e; },
@@ -15939,7 +15943,7 @@ const moonWords = () => { const m = typeof SKY !== 'undefined' && SKY.moonNow; i
 const FAM_NIGHT = [
   { id: 'roof', cast: ['Fennel', 'Clover'], run: async () => {
     await fwalk('Fennel', 'door'); flook('Fennel', 'door'); await fsay('Fennel', 'Roof check. Very important. Roofs are sneaky at night.');
-    await fin('Fennel'); await fwait(1500); await fout('Fennel');
+    await fin('Fennel'); for (let k = 0; k < 6; k++) { setTimeout(() => tone(900 + Math.random() * 300, .04, 'triangle', .05), k * 240 + Math.random() * 60); } await fwait(1700); await fout('Fennel');
     await fsay('Fennel', 'Roof is fixed. Mostly.'); await fwalk('Clover', 'near:Fennel'); flook('Clover', 'Fennel');
     await fsay('Clover', 'Mostly?'); await fsay('Fennel', 'Mostly mostly.'); await fhop('Fennel', 1); } },
   { id: 'sallyWiggle', cast: ['Hazel', 'Nub', 'Clover'], run: async () => {
@@ -15994,7 +15998,9 @@ const FAM_NIGHT = [
     await fsay('Fennel', 'Second item. It was a very good seed. Meeting over.'); } },
   { id: 'snack', cast: ['Clover', 'Sprig', 'Hazel'], run: async () => {
     await fin('Clover'); await fwait(1500); await fout('Clover'); await fsay('Clover', 'Midnight snack! One crumb of Big Gus\'s toast each.');
-    await fall(fwalk('Sprig', 'near:Clover'), fwalk('Hazel', 'near:Clover')); await fall(fhop('Sprig'), fhop('Hazel')); await fsay('Hazel', 'Crunchy! My favourite crumb ever.'); } },
+    await fall(fwalk('Sprig', 'near:Clover'), fwalk('Hazel', 'near:Clover')); await fall(fhop('Sprig'), fhop('Hazel'));
+    if (AC) sndBuf('bite-' + (1 + Math.floor(Math.random() * 3))).then(b => { if (!b) return; const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = b; s.playbackRate.value = 1.9; g.gain.value = .25; s.connect(g).connect(sfxGain); s.start(); });     // a teeny crunch
+    await fsay('Hazel', 'Crunchy! My favourite crumb ever.'); } },
   { id: 'goodnightGus', cast: ['Hazel', 'Clover'], run: async () => {
     await fwalk('Hazel', 'window'); flook('Hazel', 'window'); await fsay('Hazel', 'The Great Indoors is all dark. Goodnight, Big Gus.');
     await fsay('Clover', 'He can\'t hear you, sweet pea.'); await fsay('Hazel', 'He can hear it in his dreams.'); } },
@@ -19416,10 +19422,40 @@ function chatFitsNow(c) {
   const txt = c.map(l => l[1]).join(' '), h = ottawaNow().hf, ss = WX.sunset || 17;
   if (/light is changing|sun is going lower/i.test(txt) && !(h > ss - 1.5 && h < ss && SHOW.mode === 'day')) return false;
   if (/dark earlier in winter/i.test(txt) && ![10, 11, 0, 1].includes(new Date().getMonth())) return false;
+  if (/frost on the window/i.test(txt) && !(WX.temp != null ? WX.temp <= -3 : [11, 0, 1].includes(new Date().getMonth()))) return false;   // only on a freezing day
+  if (/rain on the window/i.test(txt) && !isRainy()) return false;                                                              // only when it's raining
+  if (/radiator is ticking/i.test(txt) && !(WX.temp != null ? WX.temp < 8 : [9, 10, 11, 0, 1, 2, 3].includes(new Date().getMonth()))) return false;  // the heat is on
+
   return true;
+}
+// what a chat line says is shown too (each chat line can carry a third part, its staging): where both of them look,
+// a gesture, a little sound, an action
+const STAGE_LOOK = { window: () => V(.02, 3.5, 1.45), planter: () => V(-.2, 3.5, 1.72), fish: () => V(...REF.fishCenter), plant: () => V(4.85, .6, 1.0),
+  gusShirt: () => GUS.headWorld().add(V(0, 0, -.2)), gusToque: () => GUS.headWorld().add(V(0, 0, .1)) };
+function applyStage(L) {
+  const st = L.stage; if (!st) return;
+  if (st.look && STAGE_LOOK[st.look]) L.lookAt = STAGE_LOOK[st.look]();
+  if (st.g && !L.g) L.g = st.g; if (st.a && !L.a) L.a = st.a;
+  if (st.sfx === 'radiator') for (let k = 0; k < 5; k++) setTimeout(() => tone(2400 + Math.random() * 900, .03, 'square', .018), 200 + k * (380 + Math.random() * 260));
+  if (st.sfx === 'snapfail') setTimeout(() => { noise(.05, .04, 0, 2500, 'bandpass'); setTimeout(() => noise(.05, .03, 0, 2500, 'bandpass'), 420); }, 350);
+  if (st.sfx === 'jamspot') jamSpot(true);
+}
+// a little jam spot on Gus's shirt (Wendell notices it with his clean glasses); gone again in a minute
+function jamSpot(on) {
+  if (!FOOD.jamSpot) { FOOD.jamSpot = new THREE.Mesh(new THREE.CircleGeometry(.009, 12), FOOD.jamMat || new THREE.MeshStandardMaterial({ color: '#A3122A' })); }
+  const m = FOOD.jamSpot; if (!on) { m.parent && m.parent.remove(m); return; }
+  // find the front of his shirt: a ray from in front of him, back towards his middle, to where it meets his body
+  const h = GUS.headWorld(), f = GUS.forward(), from = root.localToWorld(h.clone().add(V(f.x * .6, f.y * .6, -.2))), to = root.localToWorld(h.clone().add(V(0, 0, -.2)));
+  const rc = new THREE.Raycaster(from, to.clone().sub(from).normalize(), 0, 1); GUS.root.updateWorldMatrix(true, true);
+  const hit = rc.intersectObject(GUS.torso, true).find(x => x.object !== m && x.object.visible); if (!hit) return;
+  const n = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : from.clone().sub(to).normalize();
+  GUS.torso.add(m); GUS.torso.updateWorldMatrix(true, false); m.position.copy(GUS.torso.worldToLocal(hit.point.clone().add(n.clone().multiplyScalar(.0015))));
+  m.lookAt(hit.point.clone().add(n));
+  clearTimeout(FOOD.jamSpotT); FOOD.jamSpotT = setTimeout(() => jamSpot(false), 60000);
 }
 async function performLine(L) {
   if (ABORT.on) throw new Error('stopped by the watchdog');
+  applyStage(L);
   if (!L || !L.say) return;
   L.say = tidySay(brotherly(L.who, timeFit(String(L.say).replace(/\{now\}/g, clockNow())))); if (!L.say) return;     // {now}: the clock time in Ottawa as the line is said
   const p = L.who === 'Wendell' ? WEN : L.who === 'Gus' ? GUS : null, famIdx = FAMILY.findIndex(f => f.key === L.who);
@@ -20383,6 +20419,35 @@ FORMAT: first row TITLE: the title. Then one line per row: W: (Wendell), G: (Gus
   } catch (e) { diag('Own song: ' + e.message); }
   const s = pickR(OWN_SONGS); return { title: s.title, lines: s.lines, topic: null };
 }
+// writing the new song down on the sheet music, line by line (a pencil in the hand, the pencil sound, the page filling
+// in from the top), and Gus's smiley face in the corner afterwards
+function sheetPencil(p, on) {
+  if (!FOOD.sheetPen) { const g = new THREE.Group(); const b = new THREE.Mesh(new THREE.CylinderGeometry(.0035, .0035, .09, 6), mat('PencilYellow', '#E8B630', .6)); b.rotation.x = Math.PI / 2; g.add(b); const tip = new THREE.Mesh(new THREE.ConeGeometry(.0035, .012, 6), mat('PencilWood', '#E3C9A0', .8)); tip.rotation.x = -Math.PI / 2; tip.position.z = -.051; g.add(tip); FOOD.sheetPen = g; }
+  const g = FOOD.sheetPen; if (!on) { g.parent && g.parent.remove(g); return; } p.arm[1].grip.add(g); g.position.set(0, -.01, -.02); g.rotation.set(0, 0, 0);
+}
+function sheetPoint(u, v) { const o = ITEMS.sheet_music && ITEMS.sheet_music.obj; if (!o) return null; o.updateWorldMatrix(true, true); const bb = new THREE.Box3().setFromObject(o), c = bb.getCenter(V()), sz = bb.getSize(V()); return root.worldToLocal(V(c.x + (u - .5) * sz.x, c.y + (u - .5) * sz.y, c.z + (.5 - v) * sz.z)); }
+async function writeOwnSheet(p, song) {
+  if (!REF.sheet) return; const full = ownSheet(song), blank = canvasTex(256, 340); blank.ctx.fillStyle = '#FBF8EE'; blank.ctx.fillRect(0, 0, 256, 340);
+  REF.sheet.mat.map = blank.tex; REF.sheet.mat.needsUpdate = true;
+  const at = sheetPoint(.5, .5); if (at) { p.faceToward(at.x, at.y); p.look = at; }
+  sheetPencil(p, true); const stop = SFX.pencil ? SFX.pencil(3.4, .6) : null;
+  for (let k = 1; k <= 24; k++) {
+    const y = Math.round(340 * k / 24); blank.ctx.drawImage(full.image, 0, 0, 256, y, 0, 0, 256, y); blank.tex.needsUpdate = true;
+    const q = sheetPoint(.2 + (k % 6) * .12, k / 24); if (q) p.reach = { side: 1, on: true, grip: 1, target: RW(q.add(V(0, 0, 0))), lean: .3 };
+    await sleep(140);
+  }
+  if (stop) stop(); REF.sheet.mat.map = full; REF.sheet.mat.needsUpdate = true; REF.sheet.own = full;
+  if (p.reach) p.reach.on = false; sheetPencil(p, false); p.look = null; await sleep(200);
+}
+async function smileyOnSheet(p) {
+  const T = REF.sheet && REF.sheet.own; if (!T || !T.image) return; const c = T.image.getContext('2d');
+  const at = sheetPoint(.85, .85); if (at) { p.faceToward(at.x, at.y); p.look = at; }
+  sheetPencil(p, true); const stop = SFX.pencil ? SFX.pencil(1.5, .6) : null;
+  c.strokeStyle = '#2B2B2B'; c.lineWidth = 2.5; c.lineCap = 'round';
+  const cx = 222, cy = 310, r = 16, parts = [() => { c.beginPath(); c.arc(cx, cy, r, 0, 6.29); c.stroke(); }, () => { c.beginPath(); c.arc(cx - 6, cy - 5, 1.6, 0, 6.29); c.arc(cx + 6, cy - 5, 1.6, 0, 6.29); c.fillStyle = '#2B2B2B'; c.fill(); }, () => { c.beginPath(); c.arc(cx, cy + 1, 9, .3, Math.PI - .3); c.stroke(); }];
+  for (let k = 0; k < parts.length; k++) { const q = sheetPoint(.84 + Math.cos(k * 2) * .04, .88 + Math.sin(k * 2) * .03); if (q) p.reach = { side: 1, on: true, grip: 1, target: RW(q), lean: .3 }; await sleep(420); parts[k](); T.needsUpdate = true; }
+  if (stop) stop(); if (p.reach) p.reach.on = false; sheetPencil(p, false); p.look = null; await sleep(200);
+}
 function ownSheet(song) {
   const { ctx: c, tex } = canvasTex(256, 340);
   c.fillStyle = '#FBF8EE'; c.fillRect(0, 0, 256, 340); c.fillStyle = '#222'; c.textAlign = 'center'; c.font = '700 18px Georgia,serif'; c.fillText(song.title, 128, 30);
@@ -20510,9 +20575,10 @@ async function makeOwnSong(sayC, two) {
   if (lines.length < 4) lines.splice(0, lines.length, ...pickR(OWN_SONGS).lines);
   const song = { title: s.title, prog, melody: pick, lines, t: Date.now() };
   await sayC('Gus', s.topic ? `A song about ${s.topic.split(':')[0]}! And it's called... ${song.title}!` : `I know! It's called... ${song.title}!`, { e: 'excited' });
-  await sayC('Wendell', 'I will write it down neatly, so we never forget it.', { e: 'prim', g: 'read' });
-  if (REF.sheet) { REF.sheet.mat.map = ownSheet(song); REF.sheet.mat.needsUpdate = true; }
+  await sayC('Wendell', 'I will write it down neatly, so we never forget it.', { e: 'prim' });
+  await writeOwnSheet(WEN, song);
   await sayC('Gus', 'And I will draw a smiley face on it.', { e: 'silly' });
+  await smileyOnSheet(GUS);
   await sayC('Wendell', 'Ready? One, two, three...', { e: 'happy' });
   two(); await singOwn(song);
   await sayC('Gus', 'We made a real song! Out of nothing!', { e: 'excited', g: 'cheer' });
@@ -20709,7 +20775,8 @@ const UKE_TUNINGS = {
   // tuning by ear: the "wobble" (beats) between two notes that are nearly the same
   async wobble(sayC) {
     await sayC('Gus', 'Wendell, when I play my string with yours, it goes wah-wah-wah.', { e: 'thinking' });
-    await sayC('Wendell', 'That wobble means the two notes are almost the same, but not quite. Listen while I turn the peg.', { e: 'prim' });
+    await sayC('Wendell', 'That wobble means the two notes are almost the same, but not quite. Turn your peg, slowly, and listen.', { e: 'prim' });
+    GUS.play('wind', 5.4);        // his fingers turning the tuning peg
     const tn = UKE.tune.uke_g, from = tn[2] || 30; for (let k = 0; k <= 3; k++) { tn[2] = from * (1 - k / 3); WEN.strumK = 1; UKE.pluck(64, 0, .3, 0); GUS.strumK = 1; UKE.pluck(64, .01, .3, tn[2]); await sleep(1300); }
     await sayC('Gus', 'The wobble went slower and slower... and stopped!', { e: 'excited' });
     await sayC('Wendell', 'When the wobble stops, the notes match. That is how you can tune just by listening.', { e: 'happy' });
@@ -21456,13 +21523,13 @@ const COUCH_OPENERS = [
   [['Wendell', 'I counted the books on our shelf this morning.'], ['Gus', 'How many?'], ['Wendell', 'Forty-two. And one bookmark.'], ['Gus', 'The bookmark counts double.']],
   [['Gus', 'If you could be any vegetable, what would you be?'], ['Wendell', 'A carrot. Orderly. Pointy. Reliable.'], ['Gus', "I'd be a pea. A happy little pea."], ['Wendell', 'Hmm. That suits you.']],
   [['Wendell', 'I found a button under the couch this morning.'], ['Gus', 'Is it mine? I lose buttons all the time.'], ['Wendell', 'It is blue. So, probably yours.'], ['Gus', "I'll keep it safe. In my pocket. With the other buttons."]],
-  [['Gus', 'Wendell, why do we yawn?'], ['Wendell', 'Hmm. When we are tired, I think, or bored.'], ['Gus', 'Then why did I just yawn when you yawned?'], ['Wendell', 'Yawns are catching. Like giggles.'], ['Gus', 'I like catching giggles better.']],
+  [['Gus', 'Wendell, why do we yawn?'], ['Wendell', 'Hmm. When we are tired, I think, or bored.', { g: 'yawn' }], ['Gus', 'Hmmm... aaahh.', { g: 'yawn' }], ['Gus', 'Then why did I just yawn when you yawned?'], ['Wendell', 'Yawns are catching. Like giggles.'], ['Gus', 'I like catching giggles better.']],
   [['Wendell', 'I tidied the spice jars by size this morning.'], ['Gus', 'Big ones at the back?'], ['Wendell', 'Big ones at the back, small ones at the front.'], ['Gus', 'Like a class photo for spices!'], ['Wendell', 'Exactly like that.']],
-  [['Gus', "I've been thinking about the Thimblewhistles."], ['Wendell', 'The what?'], ['Gus', 'Um. The... flowers. In the window box.'], ['Wendell', 'They do look happy today.'], ['Gus', 'Very happy. And very, very small.']],
+  [['Gus', "I've been thinking about the Thimblewhistles."], ['Wendell', 'The what?'], ['Gus', 'Um. The... flowers. In the window box.'], ['Wendell', 'They do look happy today.', { look: 'planter' }], ['Gus', 'Very happy. And very, very small.']],
   [['Gus', 'Wendell, which way is up for a fish?'], ['Wendell', 'Towards the air, I suppose. Where the light comes from.'], ['Gus', 'Mr. Fennimore did a loop. So for a second, up was down.'], ['Wendell', 'That is a very deep thought for a Tuesday.'], ['Gus', "It's not Tuesday."], ['Wendell', 'Then it is a very deep thought for any day.']],
-  [['Wendell', 'I polished my glasses this morning.'], ['Gus', 'Can you see better?'], ['Wendell', 'Much. I can see a jam spot on your sleeve.'], ['Gus', 'That is a snack for later.'], ['Wendell', 'Please do not eat your sleeve.']],
+  [['Wendell', 'I polished my glasses this morning.'], ['Gus', 'Can you see better?'], ['Wendell', 'Much. I can see a jam spot on your shirt.', { look: 'gusShirt', g: 'point', sfx: 'jamspot' }], ['Gus', 'That is a snack for later.'], ['Wendell', 'Please do not eat your sleeve.']],
   [['Gus', 'If you had a tail, what kind would it be?'], ['Wendell', 'I would rather not have a tail.'], ['Gus', 'But if you HAD to.'], ['Wendell', 'Hmm. A neat one. A squirrel tail, brushed.'], ['Gus', "Mine would be a dog tail. So everyone knows when I'm happy."], ['Wendell', 'Gus, everyone already knows when you are happy.']],
-  [['Wendell', 'The radiator is ticking again.'], ['Gus', 'Tick, tick, tink. It sounds like it wants to say something.'], ['Wendell', 'It is the metal getting warm. Warm metal grows a tiny bit bigger.'], ['Gus', 'So the radiator is growing?'], ['Wendell', 'Only a teeny bit. And it shrinks again when it cools.'], ['Gus', 'A breathing radiator. Cosy.']],
+  [['Wendell', 'The radiator is ticking again.', { sfx: 'radiator' }], ['Gus', 'Tick, tick, tink. It sounds like it wants to say something.', { sfx: 'radiator' }], ['Wendell', 'It is the metal getting warm. Warm metal grows a tiny bit bigger.'], ['Gus', 'So the radiator is growing?'], ['Wendell', 'Only a teeny bit. And it shrinks again when it cools.'], ['Gus', 'A breathing radiator. Cosy.']],
   [['Gus', 'I tried to count my freckles.'], ['Wendell', 'You do not have freckles.'], ['Gus', "That's why it was so quick!"], ['Wendell', 'An excellent use of a morning.']],
   [['Wendell', 'Did you know a snail can sleep for a very long time? Sometimes for months, if it is too dry.'], ['Gus', 'Months! What about breakfast?'], ['Wendell', 'It waits. Snails are very patient.'], ['Gus', 'I could never be a snail. I would miss toast.']],
   [['Gus', 'Wendell, what is your favourite letter?'], ['Wendell', 'W, naturally.'], ['Gus', 'Mine is O. Because it looks like a donut.'], ['Wendell', 'And a wheel. And the moon.'], ['Gus', 'O is the best. W is second best.'], ['Wendell', 'I will take second best.']],
@@ -21470,17 +21537,17 @@ const COUCH_OPENERS = [
   [['Gus', 'My toque is the best toque in Ottawa.'], ['Wendell', 'It is certainly the greenest.'], ['Gus', 'Do you want to try it on?'], ['Wendell', 'Perhaps another time. It would not go with my cravat.'], ['Gus', 'Everything goes with a toque.']],
   [['Wendell', 'When I was small, in England, we called this a settee.'], ['Gus', 'A settee! That sounds like a little bird.'], ['Wendell', 'Some people say sofa. And here in Canada, most people say couch.'], ['Gus', 'Couch, sofa, settee. Three names for one comfy thing!'], ['Wendell', 'And it is comfy by any name.']],
   [['Gus', 'Wendell, do you think Sprocket dreams?'], ['Wendell', 'He does hum a little when his battery is charging.'], ['Gus', 'Maybe he dreams about gears.'], ['Wendell', 'Or about polishing.'], ['Gus', 'Polish dreams. Shiny ones.']],
-  [['Wendell', 'Look at the frost on the window. Like little ferns.'], ['Gus', 'Who drew them?'], ['Wendell', 'The cold did. Water in the air freezes on the glass, a bit at a time, into those feathery shapes.'], ['Gus', 'The cold is an artist!'], ['Wendell', 'A very chilly one.']],
+  [['Wendell', 'Look at the frost on the window. Like little ferns.', { look: 'window', g: 'point' }], ['Gus', 'Who drew them?'], ['Wendell', 'The cold did. Water in the air freezes on the glass, a bit at a time, into those feathery shapes.'], ['Gus', 'The cold is an artist!'], ['Wendell', 'A very chilly one.']],
   [['Gus', "I'm thinking of a number."], ['Wendell', 'Is it seven?'], ['Gus', 'How did you know?!'], ['Wendell', 'It is always seven, Gus.'], ['Gus', 'Next time I will think of eight.']],
-  [['Wendell', 'I like the sound of rain on the window.'], ['Gus', 'It sounds like tiny fingers drumming.'], ['Wendell', 'Pitter, patter.'], ['Gus', 'Pitter, patter, PLOP!'], ['Wendell', 'That was a big drop.'], ['Gus', 'That was me.']],
+  [['Wendell', 'I like the sound of rain on the window.', { look: 'window' }], ['Gus', 'It sounds like tiny fingers drumming.'], ['Wendell', 'Pitter, patter.'], ['Gus', 'Pitter, patter, PLOP!'], ['Wendell', 'That was a big drop.'], ['Gus', 'That was me.']],
   [['Gus', 'Why do we have two eyes and only one nose?'], ['Wendell', 'Two eyes help us tell how far away things are.'], ['Gus', 'And one nose is enough to smell toast.'], ['Wendell', 'From anywhere in the flat, apparently.']],
   [['Wendell', 'I wrote a list of things to be grateful for.'], ['Gus', 'Am I on it?'], ['Wendell', 'Number one.'], ['Gus', 'What is number two?'], ['Wendell', 'Tea.'], ['Gus', "That's fair. Tea is very good."]],
   [['Gus', 'Wendell, how do birds know where to fly in the fall?'], ['Wendell', 'Some use the sun and the stars, and some can even feel which way is north.'], ['Gus', 'Like a compass inside them?'], ['Wendell', 'Something like that. Scientists are still finding out how it works.'], ['Gus', 'I need a compass inside me. I always get lost in the hallway.']],
-  [['Wendell', 'Your shoelace is undone.'], ['Gus', 'I know. It is having a rest.'], ['Wendell', 'Shoelaces do not rest.'], ['Gus', 'This one does. It worked very hard yesterday.'], ['Wendell', 'Tie it after its rest, then.']],
+  [['Wendell', 'Your toque is a bit crooked.', { look: 'gusToque', g: 'point' }], ['Gus', 'I know. It is having a rest.'], ['Wendell', 'Toques do not rest.'], ['Gus', 'This one does. It worked very hard yesterday.'], ['Wendell', 'Straighten it after its rest, then.'], ['Gus', 'Rest is over. There. Straight.', { g: 'hat' }]],
   [['Gus', 'I saw a cloud shaped like a teapot.'], ['Wendell', 'Was there a cloud shaped like a cup?'], ['Gus', 'No. Just the teapot.'], ['Wendell', 'Then where does the tea go?'], ['Gus', 'It rains! Tea rain!'], ['Wendell', 'I would bring a very big cup.']],
   [['Wendell', 'Did you know the Rideau Canal turns into a skateway in the winter?'], ['Gus', 'A whole canal for skating?'], ['Wendell', 'Nearly eight kilometres of it, right through Ottawa.'], ['Gus', 'I would skate all the way and get a hot chocolate at the end.'], ['Wendell', 'And I would wobble behind you, holding on to my hat.']],
   [['Gus', 'Wendell, what did you want to be when you were little?'], ['Wendell', 'A librarian. Everything in its place.'], ['Gus', 'I wanted to be a trampoline.'], ['Wendell', 'A trampoline?'], ['Gus', 'Everybody is happy on a trampoline.'], ['Wendell', 'Hmm. That is actually quite lovely.']],
-  [['Wendell', 'The flower box needs watering today.'], ['Gus', 'I will do it! Gently. Not like last time.'], ['Wendell', 'Last time was a small flood.'], ['Gus', 'A small, happy flood.'], ['Wendell', 'Gently, Gus.']],
+  [['Wendell', 'The flower box needs watering today.'], ['Gus', 'I will do it! Gently. Not like last time.'], ['Wendell', 'Last time was a small flood.'], ['Gus', 'A small, happy flood.'], ['Wendell', 'Gently, Gus.'], ['Gus', 'Gently. Like a little rain cloud.', { a: 'water' }]],
   [['Gus', 'Do you think the moon is lonely?'], ['Wendell', 'I think the moon has lots of company. All the stars, and us looking up.'], ['Gus', 'I wave at it sometimes.'], ['Wendell', 'Then it is certainly not lonely.']],
   [['Wendell', 'I tried a new tea this morning. Peppermint.'], ['Gus', 'Was it nice?'], ['Wendell', 'It made my mouth feel cold and warm at the same time.'], ['Gus', 'Like winter and summer having a party!'], ['Wendell', 'In a cup. Yes.']],
   [['Gus', 'If you could talk to one animal, which one?'], ['Wendell', 'An owl. I expect they know a great deal.'], ['Gus', 'I would talk to a squirrel. To ask where they hide all the nuts.'], ['Wendell', 'Squirrels forget where they hide lots of them, you know. Some of those nuts grow into trees.'], ['Gus', 'Forgetting makes trees? I forget things all the time! Where are my trees?']],
@@ -21489,19 +21556,19 @@ const COUCH_OPENERS = [
   [['Wendell', 'Do you smell that? Someone downstairs is baking bread.'], ['Gus', 'Can we go and smell closer?'], ['Wendell', 'We can smell from here. That is the nice thing about bread.'], ['Gus', 'Smelling is almost as good as eating.'], ['Wendell', 'Almost.']],
   [['Gus', 'I have a riddle! What has hands but cannot clap?'], ['Wendell', 'Hmm. A clock.'], ['Gus', 'You always get them!'], ['Wendell', 'My turn. What gets wetter the more it dries?'], ['Gus', 'Ummm... a fish?'], ['Wendell', 'A towel.'], ['Gus', 'Ohhh! Good one.']],
   [['Wendell', 'In the fall, the leaves on the maple outside turn red and orange.'], ['Gus', 'Why do they change colour?'], ['Wendell', 'The green fades away as the days get shorter, and the yellows and oranges that were hiding underneath show through. The reds are made new, every fall.'], ['Gus', 'The leaves had secret colours all along!'], ['Wendell', 'All summer long.']],
-  [['Gus', 'Wendell, I learned to snap my fingers.'], ['Wendell', 'Show me.'], ['Gus', '...fff. Fff.'], ['Wendell', 'Very nearly.'], ['Gus', 'It works better when nobody is looking.']],
-  [['Wendell', 'The Thimblewhistles... I mean, the flowers in the window box look very perky today.'], ['Gus', 'Did you say Thimblewhistles?'], ['Wendell', 'Did I? Must be the tea.'], ['Gus', 'Must be the tea.']]
+  [['Gus', 'Wendell, I learned to snap my fingers.'], ['Wendell', 'Show me.'], ['Gus', '...fff. Fff.', { g: 'snap', sfx: 'snapfail' }], ['Wendell', 'Very nearly.'], ['Gus', 'It works better when nobody is looking.']],
+  [['Wendell', 'The Thimblewhistles... I mean, the flowers in the window box look very perky today.', { look: 'planter' }], ['Gus', 'Did you say Thimblewhistles?'], ['Wendell', 'Did I? Must be the tea.'], ['Gus', 'Must be the tea.']]
 ];
 // relaxed little conversations for Puttering Time when no writer is online: each one goes somewhere and finishes
 const PUTTER_CHATS = [
   'FAV',          // "what was your favourite part of today?": built from what really happened today (favouriteChat)
   [['Wendell', 'Tomorrow I would like to sort the bookshelf by colour.'], ['Gus', 'Can I help? I know all the colours.'], ['Wendell', 'You may do the blue ones.'], ['Gus', 'Blue is my best colour!'], ['Wendell', 'Then it is settled.']],
   [['Gus', 'If you could have any snack right now, what would it be?'], ['Wendell', 'A plain cracker. With a little cheese.'], ['Gus', 'I would have toast with jam. With more jam.'], ['Wendell', 'That is mostly jam, Gus.'], ['Gus', 'That is the best part!']],
-  [['Wendell', 'Look out the window. The light is changing.'], ['Gus', 'The sun is going lower!'], ['Wendell', 'In Ottawa it gets dark earlier in winter.'], ['Gus', 'More time for stars, then.'], ['Wendell', 'I suppose that is one way to see it.']],
+  [['Wendell', 'Look out the window. The light is changing.', { look: 'window', g: 'point' }], ['Gus', 'The sun is going lower!', { look: 'window' }], ['Wendell', 'In Ottawa it gets dark earlier in winter.'], ['Gus', 'More time for stars, then.'], ['Wendell', 'I suppose that is one way to see it.']],
   [['Gus', 'Wendell, what is your favourite sound?'], ['Wendell', 'A record, just before the music starts. That little crackle.'], ['Gus', 'Mine is the toaster going pop!'], ['Wendell', 'That is a very cheerful sound.'], ['Gus', 'It means toast is ready. Best sound ever.']],
   [['Wendell', 'Do you remember when Sprocket first came to live here?'], ['Gus', 'He was so shiny!'], ['Wendell', 'And so squeaky.'], ['Gus', 'He is still squeaky. That is how I know he is happy.'], ['Wendell', 'A happy squeak. I can live with that.']],
-  [['Wendell', 'Mr. Fennimore looks very content today.'], ['Gus', 'He did three loops this morning. I counted.'], ['Wendell', 'Three loops is a good mood, for a fish.'], ['Gus', 'Maybe tomorrow he will do four.']],
-  [['Gus', 'What should we name the new plant?'], ['Wendell', 'Something sensible. Like Gerald.'], ['Gus', 'Gerald? How about Captain Leafy?'], ['Wendell', 'Captain Gerald Leafy. A fair compromise.'], ['Gus', 'He looks like a captain already.']],
+  [['Wendell', 'Mr. Fennimore looks very content today.', { look: 'fish' }], ['Gus', 'He did three loops this morning. I counted.'], ['Wendell', 'Three loops is a good mood, for a fish.'], ['Gus', 'Maybe tomorrow he will do four.']],
+  [['Gus', 'What should we name the little plant on the dresser?', { look: 'plant', g: 'point' }], ['Wendell', 'Something sensible. Like Gerald.'], ['Gus', 'Gerald? How about Captain Leafy?'], ['Wendell', 'Captain Gerald Leafy. A fair compromise.'], ['Gus', 'He looks like a captain already.']],
   [['Wendell', 'I like it when the flat is quiet like this.'], ['Gus', 'I like it when it is noisy.'], ['Wendell', 'Then we take turns.'], ['Gus', 'Quiet now, noisy later?'], ['Wendell', 'Quiet now. Noisy... a little later.']]
 ];
 // each episode's title: a written story's own title, or the one the writers' room gives an idea; a plain one otherwise
@@ -21524,7 +21591,7 @@ async function openingChat(r) {
   if ((!lines || lines.length < 3) && localReady('Gus')) { try { lines = parseLines(await localChat('Gus', [{ role: 'system', content: 'You write a relaxed couch chat between two gentle puppet best friends, Wendell (tidy) and Gus (playful). Lines like W: ... and G: ...' }, { role: 'user', content: `6 short lines of chat on the couch, leading into: ${r.title}` }], 140, .9)); } catch (e) { } }
   if (!lines || lines.length < 3) {
     const recent = MEM.recentOpeners || [], fits = COUCH_OPENERS.map((c, i) => i).filter(i => chatFitsNow(COUCH_OPENERS[i])), pool = fits.filter(i => !recent.includes(i)), i = pickR(pool.length ? pool : fits);
-    MEM.recentOpeners = [...recent, i].slice(-25); lines = COUCH_OPENERS[i].map(([who, say]) => who === 'SFX' ? { sfx: say } : { who, say, scripted: true });
+    MEM.recentOpeners = [...recent, i].slice(-25); lines = COUCH_OPENERS[i].map(([who, say, st]) => who === 'SFX' ? { sfx: say } : { who, say, scripted: true, stage: st });
   }
   for (const raw of lines.slice(0, 10)) { if (SHOW.mode !== 'day') break; if (raw.sfx) { if (raw.sfx === 'kettleFar') { try { teaSFX.farWhistle(); } catch {} await sleep(2400); } continue; } const L = guardLine(raw, null); if (L) await performLine(L); }
   lines = lines.filter(l => !l.sfx); S.couchChat = lines.map(l => `${l.who}: ${l.say}`).slice(0, 8);
@@ -21792,7 +21859,7 @@ async function putterChat(beats = 1) {
     let ls = null; try { ls = await withTimeout(writeBeat(st, 0, SHOW.history.slice()), 25000); } catch (e) { ls = null; }
     if (!ls || !ls.length) {
       const recent = MEM.recentChats || [], fits = PUTTER_CHATS.map((c, i) => i).filter(i => chatFitsNow(PUTTER_CHATS[i])), pool = fits.filter(i => !recent.includes(i)), i = pickR(pool.length ? pool : fits);
-      MEM.recentChats = [...recent, i].slice(-6); ls = (PUTTER_CHATS[i] === 'FAV' ? favouriteChat() : PUTTER_CHATS[i]).map(([who, say]) => ({ who, say, scripted: true }));
+      MEM.recentChats = [...recent, i].slice(-6); ls = (PUTTER_CHATS[i] === 'FAV' ? favouriteChat() : PUTTER_CHATS[i]).map(([who, say, st]) => ({ who, say, scripted: true, stage: st }));
     }
     for (const raw of ls.slice(0, 6)) { const L = guardLine(raw, null); if (L) await performLine(L); }
   }

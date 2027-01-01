@@ -218,7 +218,7 @@ const moonWords = () => { const m = typeof SKY !== 'undefined' && SKY.moonNow; i
 const FAM_NIGHT = [
   { id: 'roof', cast: ['Fennel', 'Clover'], run: async () => {
     await fwalk('Fennel', 'door'); flook('Fennel', 'door'); await fsay('Fennel', 'Roof check. Very important. Roofs are sneaky at night.');
-    await fin('Fennel'); await fwait(1500); await fout('Fennel');
+    await fin('Fennel'); for (let k = 0; k < 6; k++) { setTimeout(() => tone(900 + Math.random() * 300, .04, 'triangle', .05), k * 240 + Math.random() * 60); } await fwait(1700); await fout('Fennel');
     await fsay('Fennel', 'Roof is fixed. Mostly.'); await fwalk('Clover', 'near:Fennel'); flook('Clover', 'Fennel');
     await fsay('Clover', 'Mostly?'); await fsay('Fennel', 'Mostly mostly.'); await fhop('Fennel', 1); } },
   { id: 'sallyWiggle', cast: ['Hazel', 'Nub', 'Clover'], run: async () => {
@@ -273,7 +273,9 @@ const FAM_NIGHT = [
     await fsay('Fennel', 'Second item. It was a very good seed. Meeting over.'); } },
   { id: 'snack', cast: ['Clover', 'Sprig', 'Hazel'], run: async () => {
     await fin('Clover'); await fwait(1500); await fout('Clover'); await fsay('Clover', 'Midnight snack! One crumb of Big Gus\'s toast each.');
-    await fall(fwalk('Sprig', 'near:Clover'), fwalk('Hazel', 'near:Clover')); await fall(fhop('Sprig'), fhop('Hazel')); await fsay('Hazel', 'Crunchy! My favourite crumb ever.'); } },
+    await fall(fwalk('Sprig', 'near:Clover'), fwalk('Hazel', 'near:Clover')); await fall(fhop('Sprig'), fhop('Hazel'));
+    if (AC) sndBuf('bite-' + (1 + Math.floor(Math.random() * 3))).then(b => { if (!b) return; const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = b; s.playbackRate.value = 1.9; g.gain.value = .25; s.connect(g).connect(sfxGain); s.start(); });     // a teeny crunch
+    await fsay('Hazel', 'Crunchy! My favourite crumb ever.'); } },
   { id: 'goodnightGus', cast: ['Hazel', 'Clover'], run: async () => {
     await fwalk('Hazel', 'window'); flook('Hazel', 'window'); await fsay('Hazel', 'The Great Indoors is all dark. Goodnight, Big Gus.');
     await fsay('Clover', 'He can\'t hear you, sweet pea.'); await fsay('Hazel', 'He can hear it in his dreams.'); } },
