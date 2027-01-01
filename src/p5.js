@@ -181,7 +181,9 @@ const SFX = {
     if (!AC) return; const name = `fridge-${open ? 'open' : 'close'}-${1 + (Math.random() < .5 ? 1 : 0)}`;
     sndBuf(name).then(b => { if (!b) return SFX.fridge(); const s = AC.createBufferSource(); s.buffer = b; s.playbackRate.value = (freezer ? 1.12 : 1) * (.97 + Math.random() * .06); s.connect(sfxGain); s.start(); });
   },
-  alarm() { for (let i = 0; i < 14; i++) tone(i % 2 ? 1900 : 2100, .09, 'square', .07, i * .11); },
+  // the digital alarm clock beeping: "Digital Alarm Clock Sound Effect" by israra on Freesound (freesound.org/s/434055, CC0),
+  // seven beeps (sounds/alarm-clock.m4a); the made-up beeps if it can't load
+  alarm() { if (!AC) return; sndBuf('alarm-clock').then(b => { if (!b) { for (let i = 0; i < 14; i++) tone(i % 2 ? 1900 : 2100, .09, 'square', .07, i * .11); return; } const s = AC.createBufferSource(); s.buffer = b; s.connect(sfxGain); s.start(); }); },
   splash() { noise(.5, .25, 0, 1200); },
   // a far-off roll of thunder: low rumbles that swell and fade
   thunder() { noise(2.8, .45, 0, 140); noise(1.6, .3, .25, 260); noise(2.2, .22, .6, 90); },

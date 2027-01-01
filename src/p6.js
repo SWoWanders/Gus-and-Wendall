@@ -897,7 +897,7 @@ function playGag(el) {
     case 'tub': REF.tubTarget = 1; REF.bubbleTarget = 200; BUB.escape = .6; REF.tapOn = 3; for (let i = 0; i < 6; i++) setTimeout(SFX.bubble, i * 180); break;
     case 'fish': SFX.splash(); REF.fishFed = 1.5; break;
     case 'planter': REF.flowerWobble = 2.5; SFX.drum(); break;
-    case 'alarm': REF.alarmRing = 3; SFX.alarm(); break;
+    case 'alarm': REF.alarmRing = 3.5; SFX.alarm(); break;
   }
 }
 const ELEMENT_ACT = { fridge: 'open_fridge', toaster: 'make_toast', tv: 'tv_news', records: 'play_classical', tub: 'bath_bubbles', fish: 'feed_fish', planter: 'visit_planter', alarm: 'go_nightstand', laptop: 'use_laptop' };
@@ -3661,7 +3661,7 @@ async function nightLoop() {
 }
 async function morningWake() {
   fnMorning();      // the Thimblewhistles back in their places, Sally back in her hole
-  SHOW.ritual = true; REF.alarmRing = 3; SFX.alarm();
+  SHOW.ritual = true; REF.alarmRing = 3.5; SFX.alarm();
   for (const k of ['carrot', 'cheese', 'apple', 'leftovers']) { const it = ITEMS[k]; it.gone = false; it.obj.visible = true; it.obj.scale.set(1, 1, 1); if (it.holder) it.holder.dropRef(k); it.holder = null; it.home.parent.add(it.obj); it.obj.position.copy(it.home.pos); it.obj.quaternion.copy(it.home.quat); }
   for (const k in bites) bites[k] = 0;
   foodMorning();     // the apple whole again, no jam on the toast
@@ -4394,7 +4394,7 @@ function frame() {
   if (REF.toastPop > 0) { REF.toastPop = Math.max(0, REF.toastPop - dt * 1.5); REF.toastSlices.position.z = REF.toastZ + Math.sin((1 - REF.toastPop) * Math.PI) * .1 + (1 - REF.toastPop) * .02; }
   if (REF.flowers) { if (REF.flowerWobble > 0) { REF.flowerWobble -= dt; REF.flowers.position.y = Math.sin(t * 28) * .012 * Math.min(1, REF.flowerWobble); REF.flowers.position.z = Math.abs(Math.sin(t * 19)) * .008 * Math.min(1, REF.flowerWobble); } else REF.flowers.position.set(0, 0, 0); }
   bathTick(dt, t);                 // the tub: water, the tap stream, foam and floating bubbles (bath.js)
-  if (REF.alarmRing > 0) { REF.alarmRing -= dt; REF.alarm.rotation.x = Math.sin(t * 60) * .08; } else REF.alarm.rotation.x = 0;
+  if (REF.alarmRing > 0) REF.alarmRing -= dt; drawAlarmFace();     // (a digital clock doesn't shake: its display flashes while it beeps)
   REF.portrait.rotation.x = REF.portraitTilt;
   const o = ottawaNow(); REF.minHand.rotation.x = -(o.m / 60) * Math.PI * 2; REF.hourHand.rotation.x = -((o.h % 12) / 12 + o.m / 720) * Math.PI * 2;
   tvT += dt; if (tvT > .1) { tvT = 0; drawTV(t); }

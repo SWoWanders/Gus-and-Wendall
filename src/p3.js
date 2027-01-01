@@ -396,14 +396,9 @@ function buildBedroom() {
   for (const a of [-1, 1]) for (const b of [-1, 1]) ns.cyl([a * .2, b * .15, .05], .015, .1, M.Walnut, { segs: 10 });
   ns.build('bedroom', { loc: [8.2, 1.9, 0], rotZ: -90 });
   buildTableLamp('Lamp_Bedroom', 'bedroom', 8.3, 1.92, .6, M.CeramicOrange, .8);
-  new Part('Water_Glass').cyl([8.1, 1.76, .66], .03, .12, M.Glass, { segs: 16 }).build('props', { shadow: false });
-  // twin-bell alarm clock
-  const ac = new Part('Alarm_Clock');
-  ac.cyl([0, 0, .05], .045, .025, M.TinRed, { segs: 24, rot: [0, 90, 0] }); ac.cyl([.013, 0, .05], .038, .002, M.Ivory, { segs: 24, rot: [0, 90, 0] });
-  for (const s of [-1, 1]) ac.sphere([-.005, s * .028, .098], .02, M.Brass, { upper: true, segs: 12, rings: 6 });
-  ac.rod([-.005, -.03, .12], [-.005, .03, .12], .003, M.Brass, 6);
-  for (const s of [-1, 1]) ac.rod([0, s * .025, .015], [0, s * .035, 0], .004, M.Brass, 6);
-  REF.alarm = ac.build('bedroom', { loc: [8.08, 1.75, .6] }); REF.alarm.rotation.z = Math.PI;
+  new Part('Water_Glass').cyl([8.25, 1.74, .66], .03, .12, M.Glass, { segs: 16 }).build('props', { shadow: false });
+  // a digital alarm clock (models/alarm-clock.glb), its amber display showing the real time in Ottawa
+  REF.alarm = new THREE.Group(); REF.alarm.name = 'Alarm_Clock'; REF.alarm.position.set(8.05, 1.72, .6); COLL.bedroom.add(REF.alarm); buildAlarmClock();
   buildBedtimeThings();
   // dresser + photo strip
   const dloc = [4.81, 1.0, 0];
@@ -922,6 +917,37 @@ function rect(c, x, y, w, h, col) { c.fillStyle = col; c.fillRect(x, y, w, h); }
 function tri(c, x1, y1, x2, y2, x3, y3, col) { c.fillStyle = col; c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.lineTo(x3, y3); c.closePath(); c.fill(); }
 function dot(c, x, y, r, col) { c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }
 function hills(c, w, base, amp, col, seed) { c.fillStyle = col; c.beginPath(); c.moveTo(0, base + 60); for (let x = 0; x <= w; x += 8) c.lineTo(x, base - amp * (.5 + .5 * Math.sin(x * .013 + seed) * Math.cos(x * .007 + seed * 2))); c.lineTo(w, base + 300); c.lineTo(0, base + 300); c.fill(); }
+// ---- the digital alarm clock: "Universal home" electronics model (CC0, supplied by Stephen), with its own fixed amber
+// segments hidden and a drawn seven-segment display on top that shows the real Ottawa time (12-hour, a dot for PM),
+// the colon blinking each second, and the whole display flashing while the alarm rings ----
+function buildAlarmClock() {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 112; const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  REF.alarmFace = { c, tex, key: '' };
+  new GLTFLoader().load('models/alarm-clock.glb', gl => {
+    const s = gl.scene; s.traverse(o => { if (o.isMesh) { if (/^(Light_guide|Light guide|Spindle)/.test(o.name)) o.visible = false; o.castShadow = true; } });
+    const disp = new THREE.Mesh(new THREE.PlaneGeometry(.142, .064), new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false })); disp.position.set(0, .064, .0589); s.add(disp);
+    s.rotation.x = Math.PI / 2; const w = new THREE.Group(); w.add(s); w.rotation.z = -Math.PI / 2; w.scale.setScalar(.55); REF.alarm.add(w); drawAlarmFace();
+  }, undefined, e => diag('Alarm clock: ' + (e && e.message)));
+}
+const SEG7 = { 0: 'abcdef', 1: 'bc', 2: 'abdeg', 3: 'abcdg', 4: 'bcfg', 5: 'acdfg', 6: 'acdefg', 7: 'abc', 8: 'abcdefg', 9: 'abcdfg' };
+function drawAlarmFace() {
+  const F = REF.alarmFace; if (!F) return;
+  const o = ottawaNow(), h12 = (o.h % 12) || 12, pm = o.h >= 12, sec = new Date().getSeconds(), ring = REF.alarmRing > 0;
+  const flashOff = ring && Math.floor(performance.now() / 250) % 2, key = h12 + ':' + o.m + (sec % 2) + pm + flashOff;
+  if (key === F.key) return; F.key = key;
+  const g = F.c.getContext('2d'), W = F.c.width, H = F.c.height; g.clearRect(0, 0, W, H);
+  const digits = [h12 >= 10 ? 1 : null, h12 % 10, Math.floor(o.m / 10), o.m % 10], xs = [22, 72, 142, 192], dw = 40, dh = 76, y0 = 18, t = 8;
+  const seg = (x, y, l, vert) => { g.beginPath(); if (vert) { g.moveTo(x, y); g.lineTo(x + t / 2, y + t / 2); g.lineTo(x + t / 2, y + l - t / 2); g.lineTo(x, y + l); g.lineTo(x - t / 2, y + l - t / 2); g.lineTo(x - t / 2, y + t / 2); } else { g.moveTo(x, y); g.lineTo(x + t / 2, y - t / 2); g.lineTo(x + l - t / 2, y - t / 2); g.lineTo(x + l, y); g.lineTo(x + l - t / 2, y + t / 2); g.lineTo(x + t / 2, y + t / 2); } g.closePath(); g.fill(); };
+  const drawDigit = (x, d, lit) => {
+    const on = d == null ? '' : SEG7[d], P = { a: [x, y0, dw, 0], b: [x + dw, y0, dh / 2, 1], c: [x + dw, y0 + dh / 2, dh / 2, 1], d: [x, y0 + dh, dw, 0], e: [x, y0 + dh / 2, dh / 2, 1], f: [x, y0, dh / 2, 1], g: [x, y0 + dh / 2, dw, 0] };
+    for (const k in P) { const lt = lit && on.includes(k); g.fillStyle = lt ? '#FFB23A' : 'rgba(255,170,60,.07)'; g.shadowColor = '#FF8A1A'; g.shadowBlur = lt ? 10 : 0; const [a, b, l, v] = P[k]; seg(a, b, l, v); }
+  };
+  digits.forEach((d, i) => drawDigit(xs[i], d, !flashOff));
+  g.shadowBlur = 8; g.fillStyle = (sec % 2 && !flashOff) ? '#FFB23A' : 'rgba(255,170,60,.07)';
+  g.beginPath(); g.arc(124, y0 + dh * .3, 5, 0, 7); g.arc(124, y0 + dh * .7, 5, 0, 7); g.fill();
+  g.fillStyle = pm && !flashOff ? '#FFB23A' : 'rgba(255,170,60,.07)'; g.beginPath(); g.arc(10, y0 + dh - 4, 4, 0, 7); g.fill();     // the PM dot
+  F.tex.needsUpdate = true;
+}
 function parliament(c, cx, base, s, col, glow) {        // a simple Gothic-revival silhouette with a central clock tower
   rect(c, cx - 150 * s, base - 50 * s, 300 * s, 50 * s, col);
   for (let i = -6; i <= 6; i++) tri(c, cx + i * 24 * s - 9 * s, base - 50 * s, cx + i * 24 * s + 9 * s, base - 50 * s, cx + i * 24 * s, base - 64 * s, col);
