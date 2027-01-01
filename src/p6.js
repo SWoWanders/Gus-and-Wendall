@@ -1703,10 +1703,37 @@ function brotherly(who, s) {
   if (a !== s) return a;
   return s.replace(new RegExp(', ' + name + '([.!?])'), ', ' + as + '$1');
 }
+// ---- time words that fit the real time of day (Ottawa). Any skit or chat can play at almost any hour, so a line
+// written as "Good morning" becomes "Good afternoon" or "Good evening" when that's what it is, "all morning" is
+// "all day" after noon, a "cozy afternoon" is whatever part of the day it really is, and "this morning" just after
+// getting up (when there hasn't been a morning yet to do things in) is "yesterday". "Lunch" in a passing line
+// becomes the next meal that is really coming.
+function partOfDay(h = ottawaNow().hf) { return h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'; }
+function nextMeal(h = ottawaNow().hf) { return h < 8.5 ? 'breakfast' : h < 12.5 ? 'lunch' : h < 18 ? 'supper' : 'a bedtime snack'; }
+function timeFit(s) {
+  if (!s || SHOW.mode === 'night' || SHOW.ritual) return s;              // (the wake-up and bedtime are written for their own times)
+  const h = ottawaNow().hf, part = partOfDay(h), cap = w => w[0].toUpperCase() + w.slice(1);
+  return s
+    .replace(/\b([Gg])ood morning\b/g, (m, g) => (g === 'G' ? 'Good ' : 'good ') + part)
+    .replace(/^Morning, /, cap(part) + ', ').replace(/([.!?] )Morning, /g, (m, a) => a + cap(part) + ', ')
+    .replace(/\ball morning\b/g, h < 12 ? 'all morning' : 'all day')
+    .replace(/\b(cozy|quiet|lovely|lazy) (morning|afternoon|evening)\b/g, (m, a) => a + ' ' + part)
+    .replace(/\bthis morning\b/g, h < 8.75 ? 'yesterday' : 'this morning')
+    .replace(/\bthinking about lunch\b/g, 'thinking about ' + nextMeal(h));
+}
+// whether a chat's time of day is right now: the light changing as the sun goes down is only said in the last hour
+// and a half before sunset, in the daytime; "dark earlier in winter" only from November to February
+function chatFitsNow(c) {
+  if (!Array.isArray(c)) return true;
+  const txt = c.map(l => l[1]).join(' '), h = ottawaNow().hf, ss = WX.sunset || 17;
+  if (/light is changing|sun is going lower/i.test(txt) && !(h > ss - 1.5 && h < ss && SHOW.mode === 'day')) return false;
+  if (/dark earlier in winter/i.test(txt) && ![10, 11, 0, 1].includes(new Date().getMonth())) return false;
+  return true;
+}
 async function performLine(L) {
   if (ABORT.on) throw new Error('stopped by the watchdog');
   if (!L || !L.say) return;
-  L.say = tidySay(brotherly(L.who, String(L.say).replace(/\{now\}/g, clockNow()))); if (!L.say) return;     // {now}: the clock time in Ottawa as the line is said
+  L.say = tidySay(brotherly(L.who, timeFit(String(L.say).replace(/\{now\}/g, clockNow())))); if (!L.say) return;     // {now}: the clock time in Ottawa as the line is said
   const p = L.who === 'Wendell' ? WEN : L.who === 'Gus' ? GUS : null, famIdx = FAMILY.findIndex(f => f.key === L.who);
   // Gus only says what Sprocket "says" when Sprocket is with him: written skit lines fetch him first, passing remarks are skipped
   if (L.who === 'Gus' && L.say && SPROCKET_SAYS.test(L.say) && !sprocketNear(GUS)) {
@@ -3808,7 +3835,7 @@ async function openingChat(r) {
   }
   if ((!lines || lines.length < 3) && localReady('Gus')) { try { lines = parseLines(await localChat('Gus', [{ role: 'system', content: 'You write a relaxed couch chat between two gentle puppet best friends, Wendell (tidy) and Gus (playful). Lines like W: ... and G: ...' }, { role: 'user', content: `6 short lines of chat on the couch, leading into: ${r.title}` }], 140, .9)); } catch (e) { } }
   if (!lines || lines.length < 3) {
-    const recent = MEM.recentOpeners || [], pool = COUCH_OPENERS.map((c, i) => i).filter(i => !recent.includes(i)), i = pickR(pool.length ? pool : COUCH_OPENERS.map((c, k) => k));
+    const recent = MEM.recentOpeners || [], fits = COUCH_OPENERS.map((c, i) => i).filter(i => chatFitsNow(COUCH_OPENERS[i])), pool = fits.filter(i => !recent.includes(i)), i = pickR(pool.length ? pool : fits);
     MEM.recentOpeners = [...recent, i].slice(-25); lines = COUCH_OPENERS[i].map(([who, say]) => who === 'SFX' ? { sfx: say } : { who, say, scripted: true });
   }
   for (const raw of lines.slice(0, 10)) { if (SHOW.mode !== 'day') break; if (raw.sfx) { if (raw.sfx === 'kettleFar') { try { teaSFX.farWhistle(); } catch {} await sleep(2400); } continue; } const L = guardLine(raw, null); if (L) await performLine(L); }
@@ -4076,7 +4103,7 @@ async function putterChat(beats = 1) {
     const topic = pickR(PUTTER_TOPICS), st = { title: 'Puttering Time', premise: 'relaxed time at home', lesson: 'enjoying time together', element: 'none', prop: 'none', beats: [{ goal: `PUTTERING CHAT: a relaxed, unhurried chat about ${topic}. Listen and build on each other; one small funny moment; no problem to solve.`, lead: Math.random() < .5 ? 'Gus' : 'Wendell', improv: true }] };
     let ls = null; try { ls = await withTimeout(writeBeat(st, 0, SHOW.history.slice()), 25000); } catch (e) { ls = null; }
     if (!ls || !ls.length) {
-      const recent = MEM.recentChats || [], pool = PUTTER_CHATS.map((c, i) => i).filter(i => !recent.includes(i)), i = pickR(pool.length ? pool : PUTTER_CHATS.map((c, k) => k));
+      const recent = MEM.recentChats || [], fits = PUTTER_CHATS.map((c, i) => i).filter(i => chatFitsNow(PUTTER_CHATS[i])), pool = fits.filter(i => !recent.includes(i)), i = pickR(pool.length ? pool : fits);
       MEM.recentChats = [...recent, i].slice(-6); ls = (PUTTER_CHATS[i] === 'FAV' ? favouriteChat() : PUTTER_CHATS[i]).map(([who, say]) => ({ who, say, scripted: true }));
     }
     for (const raw of ls.slice(0, 6)) { const L = guardLine(raw, null); if (L) await performLine(L); }

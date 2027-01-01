@@ -821,7 +821,7 @@ async function artTime() {
   diag('Puttering Time: the Art Corner');
   SHOW.putterNote = { frame: false };                 // filled in as things really happen, for the song at the end
   await say('Gus', pickR(['Puttering at the Art Corner? Please?', "Wendell! I want to make something. Art Corner?", 'Let\'s make some art!']), { e: 'excited' });
-  await say('Wendell', pickR(['Splendid. Smocks on, imaginations ready.', 'The Art Corner is open.', 'Yes. I love a quiet afternoon of art.']), { e: 'happy' });
+  await say('Wendell', pickR(['Splendid. Smocks on, imaginations ready.', 'The Art Corner is open.', `Yes. I love a quiet ${partOfDay()} of art.`]), { e: 'happy' });
   // everything in its right place before any art begins
   if (WEN.held() || GUS.held()) await Promise.all([putAwayHeld(WEN), sleep(400).then(() => putAwayHeld(GUS))]);
   await Promise.all([walkTo(GUS, ART.helper), walkTo(WEN, ART.frameSpot)]);
