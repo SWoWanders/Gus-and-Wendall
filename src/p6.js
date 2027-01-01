@@ -231,7 +231,7 @@ const SCRIPTS = [
     S('Wendell', 'Plain toast, Gus. Four perfect squares.', 'hand_on_hip', 'take_toast'), S('Gus', 'Plain? Is plain even a flavour?', 'shrug'),
     S('Wendell', 'It is the most sensible flavour.', 'nod'), S('Gus', 'Just one tiny dot of jam? For fun?', 'point'),
     S('Wendell', 'Gus.', 'arms_crossed', null, 'prim'), S('Gus', 'Okay! I should ask first. May I?', 'shrug', null, 'sorry'),
-    S('Wendell', '...One dot. A small one.', 'thinking'), S('Gus', 'A small one! Yes!', 'cheer', null, 'excited'),
+    S('Wendell', '...One dot. A small one.', 'thinking'), S('Gus', 'A small one! Yes!', 'cheer', null, 'excited'), S('Gus', 'There. One tiny dot, right in the corner.', 'point', 'jam_dot', 'proud'),
     S('Wendell', "Hmm. That's actually rather nice.", 'nod', 'eat'), S('Gus', 'Told you! Toast likes jam.', 'clap'),
     S('Wendell', 'Next time, ask. And next time... two dots.', 'nod', null, 'happy')] },
   { id: 'swap', title: 'Television Time', lesson: 'taking turns', element: 'tv', prop: 'sprocket', when: 'tv', meal: 'tv', lines: [
@@ -462,7 +462,7 @@ const SCRIPTS = [
     S('Wendell', 'Breakfast is the first meal of the day. It gives you energy for playing and thinking.', 'adjust_glasses', 'make_toast'),
     S('Gus', 'Toast! Can it be toast soldiers?', 'jump', null, 'excited'), S('Wendell', 'Toast soldiers. Cut into long strips, all standing in a row.', 'nod', 'take_toast', 'happy'),
     S('Gus', 'Ten-hut! Attention, soldiers! Into my mouth, march!', 'clap', 'eat', 'silly'), S('Wendell', 'Chew, Gus. Soldiers must be chewed.', 'facepalm'),
-    S('Gus', 'A little jam on this one. For bravery.', 'point', 'take_jam', 'happy'), S('Wendell', 'And a glass of milk, for strong bones.', 'nod', 'take_milk', 'happy'),
+    S('Gus', 'A little jam on this one. For bravery.', 'point', 'jam_smear', 'happy'), S('Wendell', 'And a glass of milk, for strong bones.', 'nod', 'take_milk', 'happy'),
     S('Gus', 'Full tummy. Happy Gus. Ready for the whole day!', 'cheer', 'put_back', 'happy'), S('Wendell', 'Good morning, everybody. Have a lovely breakfast.', 'turn_to_camera', null, 'happy')] },
   { id: 'meal_rainbow', meal: 'breakfast', title: 'Breakfast Time: Eat a Rainbow', premise: 'Breakfast time: Gus wants to eat a rainbow', lesson: 'colourful healthy food', element: 'fridge', prop: 'apple', lines: [
     S('Gus', 'Wendell, today I want to eat a rainbow for breakfast.', 'cheer', 'go_kitchen', 'excited'), S('Wendell', 'A rainbow. That is a tall order, even for you.', 'thinking', 'go_kitchen'),
@@ -521,7 +521,7 @@ const SCRIPTS = [
     S('Gus', 'A PARADE! A kitchen parade!', 'cheer', 'go_kitchen', 'excited'), S('Wendell', 'A parade. In the kitchen.', 'facepalm', 'go_kitchen'),
     S('Gus', 'I will play the pot drum. Boom, boom, boom!', 'clap'), S('Wendell', 'Then I will lead with my best marching. Left, right, left.', 'conduct', null, 'happy'),
     S('Gus', 'March past the fridge! March past the sink! March past the toaster!', 'point', 'go_toaster', 'excited'), S('Wendell', 'Parades usually stop for snacks. I believe that is a rule.', 'nod', 'make_toast'),
-    S('Gus', 'Maple leaf toast! Red jam, in the shape of a leaf.', 'cheer', 'take_toast', 'happy'), S('Wendell', 'Our flag has a red maple leaf on a white middle, with red on both sides.', 'point'),
+    S('Gus', 'Maple leaf toast! Red jam, in the shape of a leaf.', 'cheer', 'jam_leaf', 'happy'), S('Wendell', 'Our flag has a red maple leaf on a white middle, with red on both sides.', 'point'),
     S('Gus', 'Tonight there will be fireworks over the river!', 'jump', null, 'excited'), S('Wendell', 'Then we shall watch from the window. With our toast.', 'nod', null, 'happy'),
     S('Gus', 'Happy birthday, Canada!', 'cheer', null, 'happy'), S('Wendell', 'Happy birthday, Canada.', 'wave', null, 'happy')] },
   { id: 'regions', title: "Canada's Five Regions", premise: 'Wendell and Gus learn the five regions of Canada at the map, and Gus makes up a rhyme to remember them', lesson: 'the regions of Canada', element: 'fridge', prop: 'marker', lines: [
@@ -1136,6 +1136,7 @@ async function doAction(p, act) {
     }
     case 'sb': await sallyStep(p, arg); return;
     case 'tea': await teaStep(p, arg); return;
+    case 'jam': await jamStep(p, arg); return;        // jam on the toast, done properly (food.js): jam_dot, jam_smear, jam_leaf
     case 'italian': await italianDemo(arg); return;
     case 'rocks': await rockStep(arg); return;            // Wendell's rock book, open in the lounge chair       // The Italian Game: Wendell shows it on the real chessboard              // Gus Makes a Cup of Tea, step by step      // Sally's Bigger Bowl, step by step
     case 'beanie': if (GUS.beanie) { GUS.beanie.visible = arg !== 'off'; if (arg !== 'off') SFX.click(); } return;   // the missing-toque story
@@ -1171,7 +1172,12 @@ async function doAction(p, act) {
       return;
     }
     case 'eat': {
-      const key = [p.holding[1], p.holding[-1]].find(k => k && k in EDIBLE); if (!key) return;
+      let key = [p.holding[1], p.holding[-1]].find(k => k && k in EDIBLE);
+      if (!key) {     // nothing to eat in hand: if the other one has the food, they hand it over first
+        const o = other(p), ok = o && [o.holding[1], o.holding[-1]].find(k => k && k in EDIBLE);
+        if (ok) { o.toRight(ok); await doAction(o, 'give'); if (ITEMS[ok].holder === p) key = ok; }
+      }
+      if (!key) return;
       p.toRight(key); p.play('eat'); if (['toast', 'apple', 'carrot', 'cookie'].includes(key)) SFX.bite(); else SFX.crunch(); await sleep(1400);
       bites[key] = (bites[key] || 0) + 1; usedProp(key);
       if (key === 'toast') { const tm = ITEMS.toast.obj.children.find(m => m.material === M.Toast); if (tm) tm.scale.setScalar(Math.max(.01, 1 - bites.toast / EDIBLE.toast)); if (bites.toast >= 4 && tm) tm.visible = false; }
@@ -1199,7 +1205,7 @@ async function doAction(p, act) {
       const lv = V(1.205, 6.2, 1.03); await touchOn(p, 1, lv, { ms: 650, grip: .7, lean: .45 }); p.reach.target = RW(lv.clone().add(V(0, 0, -.045))); await sleep(220);
       REF.toastSlices.visible = true; REF.toastSlices.position.z = REF.toastZ - .05; toasterLever(); await sleep(250); touchOff(p, 1);
       setTimeout(() => { toasterClip('pop'); REF.toastPop = 1; }, 3500);
-      setTimeout(() => { REF.toastSlices.visible = false; const tm = ITEMS.toast.obj.children.find(m => m.material === M.Toast); if (tm) { tm.visible = true; tm.scale.setScalar(1); } bites.toast = 0; }, 6500);
+      setTimeout(() => { REF.toastSlices.visible = false; const tm = ITEMS.toast.obj.children.find(m => m.material === M.Toast); if (tm) { tm.visible = true; tm.scale.setScalar(1); } bites.toast = 0; clearToastJam(); }, 6500);
       await sleep(800); return;
     }
     case 'tv': { const show = ['plinth', 'kaboom', 'news', 'off'].includes(arg) ? arg : 'plinth'; p.play('point'); SFX.click(); if (show !== 'off' && MUSIC.playing && MUSIC.playing.kind === 'jazz') stopMusic(); TVS.show = show; TVS.t0 = clock.elapsedTime; used('tv'); if (show === 'kaboom') setTimeout(SFX.boom, 1500); await sleep(400); return; }
@@ -1695,7 +1701,7 @@ async function performLine(L) {
   SHOW.recentSay = [...(SHOW.recentSay || []).slice(-3), L.say || ''];
   KOKO.prefetch([L]);                 // start making the voice now, while any walking or action before the line happens
   const actor = p || (famIdx >= 0 && L.a ? GUS : null);      // a Thimblewhistle's line can move a prop too (Gus does the walking)
-  if (L.a && actor) { try { await withTimeout(trackAct(doAction(actor, L.a)), /^(holst|lair)_|^bath_privacy$/.test(L.a) ? 900000 : /^(play|stop|rec|sb|tea|bath|letter|chart|map|dance|stage|italian|rocks)_/.test(L.a) ? 300000 : 25000); } catch (e) { diag(`Action ${L.a} failed: ${e.message}`); } }
+  if (L.a && actor) { try { await withTimeout(trackAct(doAction(actor, L.a)), /^(holst|lair)_|^bath_privacy$/.test(L.a) ? 900000 : /^(play|stop|rec|sb|tea|jam|bath|letter|chart|map|dance|stage|italian|rocks)_/.test(L.a) ? 300000 : 25000); } catch (e) { diag(`Action ${L.a} failed: ${e.message}`); } }
   if (famIdx >= 0 && !SHOW.planter) { SHOW.planter = true; if (GUS.pos().z < .3) await withTimeout(doAction(GUS, 'visit_planter'), 15000); }
   const listener = p ? other(p) : GUS;
   if (p) {
@@ -4392,7 +4398,7 @@ function init() {
   buildMaterials(); buildPropMaterials(); rand = mulberry32(1974);
   buildArchitecture(); buildExterior(); buildLivingRoom(); buildKitchen(); buildBedroom(); buildBathroom(); buildFamily(); buildPrecip(); buildLighting();
   rand = Math.random;
-  WEN = new Puppet('Wendell'); GUS = new Puppet('Gus'); setInterval(() => { try { bgMusicTick(); } catch {} }, 3000); try { buildCanadaMap(); } catch (e) { diag("Map: " + e.message); } try { buildWhiteboard(); } catch (e) { diag("Whiteboard: " + e.message); } try { buildKitchenExtras(); } catch (e) { diag('Kitchen extras: ' + e.message); } try { buildLetters(); } catch (e) { diag('Letters: ' + e.message); } try { buildTea(); } catch (e) { diag('Tea things: ' + e.message); } try { buildBubbles(); buildBubbleBottle(); buildTub(); try { buildBathDoor(); } catch (e) { diag('Bath door: ' + e.message); } } catch (e) { diag('Bathtub: ' + e.message); } try { makeSmock(WEN); makeSmock(GUS); } catch (e) { diag('Smocks: ' + e.message); } try { localStorage.removeItem('wg_liked'); localStorage.removeItem('wg_disliked'); } catch {}   // the thumbs buttons are gone
+  WEN = new Puppet('Wendell'); GUS = new Puppet('Gus'); setInterval(() => { try { bgMusicTick(); } catch {} }, 3000); try { buildCanadaMap(); } catch (e) { diag("Map: " + e.message); } try { buildWhiteboard(); } catch (e) { diag("Whiteboard: " + e.message); } try { buildKitchenExtras(); } catch (e) { diag('Kitchen extras: ' + e.message); } try { buildLetters(); } catch (e) { diag('Letters: ' + e.message); } try { buildTea(); } catch (e) { diag('Tea things: ' + e.message); } try { buildFood(); } catch (e) { diag('Food things: ' + e.message); } try { buildBubbles(); buildBubbleBottle(); buildTub(); try { buildBathDoor(); } catch (e) { diag('Bath door: ' + e.message); } } catch (e) { diag('Bathtub: ' + e.message); } try { makeSmock(WEN); makeSmock(GUS); } catch (e) { diag('Smocks: ' + e.message); } try { localStorage.removeItem('wg_liked'); localStorage.removeItem('wg_disliked'); } catch {}   // the thumbs buttons are gone
   // pages filed before pictures were kept (names only) are cleared out, along with an old picture-less painting on the line
   { const n = (MEM.gallery || []).length; MEM.gallery = (MEM.gallery || []).filter(g => g.img); if (MEM.drying && !MEM.drying.img) MEM.drying = null;
     // pages filed before there were numbered binders go into binder 1, 2, ... in the order they were made
