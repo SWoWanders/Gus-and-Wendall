@@ -37,3 +37,6 @@ Cut in five that join on: warming up, on the boil (looped), the whistle starting
 
 snip-1.m4a, snip-2.m4a, snip-3.m4a: three snips from "Snip with scissor.wav" by PanosA, Freesound #546366 (CC0), https://freesound.org/s/546366/
 Each the blades closing and opening again. The scissors in the tea skit (the corner off the milk bag), one at random.
+
+spoon-stir.m4a, spoon-tap.m4a: "A teaspoon tapping and stirring a china mug" by piego, Freesound #450769 (CC0), https://freesound.org/s/450769/
+Three seconds of stirring, and one clean tap on the rim (the loud tap in the recording clips, so the quieter one is used). The teaspoon in the tea skit.
