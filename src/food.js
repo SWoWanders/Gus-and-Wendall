@@ -12,7 +12,7 @@ function buildFood() {
     .build('kitchen', { loc: [hp.x - .13, hp.y - .03, hp.z + .006] });
   k.rotation.z = Math.PI - .2;      // (handle toward the plate, the blade pointing away from it) regItem('butter_knife', k, 'the butter knife'); ITEMS.butter_knife.home.quat.copy(k.quaternion);
   FOOD.jamMat = mat('JamSpread', '#A3122A', .22);
-  buildAppleCutting(); buildMilkGlass();
+  buildAppleCutting(); buildMilkGlass(); buildStove(); buildFishNet(); buildParade();
 }
 // the toast on the plate (one mesh for all four squares)
 function toastMesh() { return ITEMS.toast && ITEMS.toast.obj.children.find(m => m.material === M.Toast); }
@@ -131,7 +131,7 @@ function appleWhole(whole) {
   const a = ITEMS.apple.obj; a.children.forEach(c => { c.visible = c === FOOD.appleHalf ? !whole : whole; });
   const h = ITEMS.apple_half; if (h && whole) { if (h.holder) h.holder.dropRef('apple_half'); h.holder = null; h.obj.visible = false; h.gone = true; h.home.parent.add(h.obj); h.obj.position.copy(h.home.pos); h.obj.quaternion.copy(h.home.quat); h.obj.scale.set(1, 1, 1); }
 }
-function foodMorning() { try { clearToastJam(); appleWhole(true); milkLevel(0); const g = ITEMS.milk_glass; if (g && g.holder) g.holder.putBack('milk_glass'); } catch {} }
+function foodMorning() { try { clearToastJam(); appleWhole(true); milkLevel(0); potReset(); if (FOOD.extra) { FOOD.extra.forEach(m => m.parent && m.parent.remove(m)); FOOD.extra = []; } fishCloud(0); if (ITEMS.mixing_bowl) ITEMS.mixing_bowl.tilt = 0; const g = ITEMS.milk_glass; if (g && g.holder) g.holder.putBack('milk_glass'); } catch {} }
 async function appleCut(p) {
   const A = ITEMS.apple; if (!A || A.gone) return;
   if (FOOD.appleHalf && FOOD.appleHalf.visible) return;            // already cut
@@ -241,4 +241,259 @@ async function cheeseToast(p) {
   const c0 = new THREE.Color('#F4D35E'), c1 = new THREE.Color('#E9A829');
   for (let k = 1; k <= 20; k++) { const f = k / 20; slices.forEach(m => { m.scale.set(1 + f * .1, 1 + f * .1, 1 - f * .5); }); cm.color.copy(c0).lerp(c1, f); await sleep(100); }
   p.look = null; if (o) o.look = null;
+}
+
+// ============================================================================
+// THE STOVE: a saucepan on the front right burner, a ladle, two bowls on the counter, the oven (its door in p3.js),
+// and oven mitts for Wendell's hands. Yesterday's stew warmed and served; the shepherd's pie potatoes peeled and
+// boiled, the pie baked in the oven and served.
+// ============================================================================
+FOOD.burner = V(3.12, 6.01, .93); FOOD.bowlsAt = [V(2.2, 4.66, .8), V(2.38, 4.66, .8)]; FOOD.stand = [2.95, 5.5];
+function buildStove() {
+  const B = FOOD.burner, steel = mat('PanSteel', '#B9BDC2', .3, .8);
+  const pot = new Part('Saucepan', .002).cyl([0, 0, .055], .085, .1, steel, { segs: 28, caps: false }).cyl([0, 0, .004], .085, .008, steel, { segs: 28 })
+    .rod([.085, 0, .085], [.2, 0, .095], .008, M.Black, 8).build('kitchen', { loc: [B.x, B.y, B.z] });
+  regItem('pot', pot, 'the saucepan');
+  const inPot = (h, m, z) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(.081, .081, h, 26), m); o.rotation.x = Math.PI / 2; o.position.z = z; o.visible = false; pot.add(o); return o; };
+  FOOD.potWater = inPot(.06, mat('PotWater', '#CFE6EE', .05, 0, { opacity: .55 }), .04);
+  FOOD.potStew = inPot(.05, M.Stew, .035);
+  FOOD.potSpuds = [0, 1, 2].map(i => { const s = new THREE.Mesh(new THREE.SphereGeometry(.026, 12, 8), mat('PeeledPotato', '#EBDDA6', .7)); s.scale.set(1.15, .9, .8); s.position.set(Math.cos(i * 2.1) * .04, Math.sin(i * 2.1) * .04, .04); s.visible = false; pot.add(s); return s; });
+  const ld = new Part('Ladle', .001).rod([0, 0, 0], [.16, 0, .04], .005, steel, 6).sphere([.19, 0, .03], .028, steel, { segs: 14, rings: 8, lower: true })
+    .build('kitchen', { loc: [B.x + .02, B.y + .25, B.z + .01] });
+  ld.rotation.z = Math.PI; regItem('ladle', ld, 'the ladle'); ITEMS.ladle.home.quat.copy(ld.quaternion);
+  FOOD.bowlFill = {};
+  ['bowl_w', 'bowl_g'].forEach((k, i) => {
+    const at = FOOD.bowlsAt[i], b = new Part('Bowl_' + k, .001).cyl([0, 0, .028], .065, .05, M.CeramicWhite, { segs: 24, r2: .04, caps: false }).cyl([0, 0, .004], .04, .008, M.CeramicWhite, { segs: 20 })
+      .cyl([0, 0, .053], .066, .004, mat('BowlBlueRim', '#3C7DB8', .3), { segs: 24, caps: false }).build('kitchen', { loc: [at.x, at.y, at.z] });
+    regItem(k, b, i ? "Gus's bowl" : "Wendell's bowl");
+    const f = new THREE.Mesh(new THREE.CylinderGeometry(.056, .045, .022, 22), M.Stew); f.rotation.x = Math.PI / 2; f.position.z = .034; f.visible = false; b.add(f);
+    const top = new THREE.Mesh(new THREE.SphereGeometry(.05, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2), mat('PieMash', '#f1e2b8', .85)); top.rotation.x = Math.PI / 2; top.scale.set(1, .35, 1); top.position.z = .044; top.visible = false; b.add(top);
+    FOOD.bowlFill[k] = { f, top };
+  });
+  // oven mitts: quilted red pads that go on over Wendell's hands when he touches anything hot
+  FOOD.mitts = [];
+  FOOD.ovenGlow = new THREE.Mesh(new THREE.PlaneGeometry(.58, .44), mat('OvenGlow', '#FF7A2A', .5, 0, { emissive: '#FF5A10', ei: .9 }));
+  FOOD.ovenGlow.position.set(REF.ovenAt.x, REF.ovenAt.y + .27, .47); FOOD.ovenGlow.rotation.x = Math.PI / 2; FOOD.ovenGlow.visible = false; COLL.kitchen.add(FOOD.ovenGlow);
+}
+function mitts(p, on) {
+  if (!FOOD.mitts.length) for (const s of [-1, 1]) { const m = new THREE.Mesh(new THREE.SphereGeometry(.05, 12, 8), mat('OvenMitt', '#C8342E', .9)); m.scale.set(1, .8, 1.5); m.visible = false; FOOD.mitts.push({ m, s }); }
+  for (const { m, s } of FOOD.mitts) { if (m.parent !== p.arm[s].grip) p.arm[s].grip.add(m); m.position.set(0, .01, .02); m.visible = on; }
+}
+function potBurner(on) {
+  if (!FOOD.glow) { const g = new THREE.Mesh(new THREE.TorusGeometry(.06, .008, 6, 24), mat('BurnerGlow', '#FF5A1F', .4, 0, { emissive: '#FF3A0A', ei: 2 })); g.position.set(FOOD.burner.x, FOOD.burner.y, FOOD.burner.z - .002); COLL.kitchen.add(g); FOOD.glow = g; }
+  FOOD.glow.visible = on;
+  if (on && !FOOD.simmer && AC) sndBuf('kettle-boil').then(b => { if (!b || FOOD.simmer) return; const s = AC.createBufferSource(), g = AC.createGain(), f = AC.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1400; s.buffer = b; s.loop = true; g.gain.setValueAtTime(0, AC.currentTime); g.gain.linearRampToValueAtTime(.35, AC.currentTime + 2); s.connect(f).connect(g).connect(sfxGain); s.start(); FOOD.simmer = { s, g }; FOOD.simmerT = setTimeout(() => potBurner(false), 240000); });
+  if (!on && FOOD.simmer) { const { s, g } = FOOD.simmer, t = AC.currentTime; g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + .8); s.stop(t + .9); FOOD.simmer = null; clearTimeout(FOOD.simmerT); }
+}
+const stoveCam = () => { if (store.get('cam', 'director') === 'director') { DIRECTOR.set(V(2.2, 4.75, 1.55), V(2.9, 6.0, .8), false); } };
+async function atStove(p) { await goTo(p, 'stove'); await p.walkPath([FOOD.stand]); p.faceToward(FOOD.stand[0], 6.1); }
+function stewBits(k, v) { const it = ITEMS[k]; if (it) it.obj.children.forEach(c => { if (c.material !== M.CeramicWhite && c.material !== M.LidBlue) c.visible = v; }); }
+function potReset() { potBurner(false); FOOD.potWater.visible = FOOD.potStew.visible = false; FOOD.potSpuds.forEach(s => s.visible = false); for (const k of ['pot', 'ladle', 'bowl_w', 'bowl_g', 'pie_dish']) { const it = ITEMS[k]; if (!it) continue; if (it.holder) it.holder.putBack(k); else { it.home.parent.add(it.obj); it.obj.position.copy(it.home.pos); it.obj.quaternion.copy(it.home.quat); } } for (const k in FOOD.bowlFill) { FOOD.bowlFill[k].f.visible = FOOD.bowlFill[k].top.visible = false; FOOD.bowlFill[k].f.scale.set(1, 1, 1); } stewBits('leftovers', true); ovenDoor(0, true); FOOD.ovenGlow.visible = false; }
+// stir the pot with the ladle, round and round
+async function stirPot(p, n = 8) {
+  await takeWithHand(p, 'ladle'); const c = FOOD.burner;
+  p.reach = { side: 1, on: true, grip: 1, target: RW(c.clone().add(V(0, 0, .2))), lean: .4 }; await sleep(450);
+  for (let k = 0; k < n; k++) { p.reach.target = RW(V(c.x + Math.cos(k * .9) * .04, c.y + Math.sin(k * .9) * .04, c.z + .17)); await sleep(140); }
+  p.reach.target = RW(c.clone().add(V(0, 0, .2))); await sleep(200);
+  await putWithHand(p, 'ladle', homeLocal('ladle'), () => p.putBack('ladle'));
+}
+// ---- yesterday's stew: out of its dish into the saucepan, heated, stirred ----
+async function stewWarm(p) {
+  const L = ITEMS.leftovers; if (!L || L.gone) return;
+  if (L.holder && L.holder !== p) { await goTo(p, nearestNode(L.holder.pos().x, L.holder.pos().y)); L.holder.giveTo(p, 'leftovers'); }
+  if (L.holder !== p) { await putAwayHeld(p); await doAction(p, 'take_leftovers'); }
+  if (L.holder !== p) return;
+  stoveCam(); await atStove(p); p.look = FOOD.burner.clone(); SHOW.lastAct = performance.now();
+  p.toRight('leftovers'); p.reach = { side: 1, on: true, grip: 1, target: RW(FOOD.burner.clone().add(V(-.06, -.05, .25))), lean: .45 }; await sleep(700);
+  for (let k = 0; k <= 10; k++) { L.tilt = k * .1; await sleep(50); }
+  noise(.9, .07, 0, 900, 'lowpass'); await sleep(300); FOOD.potStew.visible = true; stewBits('leftovers', false); await sleep(500);
+  for (let k = 10; k >= 0; k--) { L.tilt = k * .1; await sleep(30); }
+  const side = V(2.45, 6.02, .92); p.reach.target = RW(side.clone().add(V(0, 0, .12))); await sleep(500); setDown(p, 'leftovers', side.clone()); p.reach.on = false; SFX.click(); await sleep(200);
+  // the burner on (the knob at the front), and a good stir
+  p.play('reach'); await sleep(350); SFX.click(); potBurner(true); await sleep(500);
+  await stirPot(p, 8); p.look = null;
+}
+// into the bowls (from the pot, or from the pie dish), one for each
+async function serveBowls(p, fromPie) {
+  stoveCam(); SHOW.lastAct = performance.now();
+  // the two bowls over to the stove
+  await putAwayHeld(p); await goTo(p, nearestNode(FOOD.bowlsAt[0].x, FOOD.bowlsAt[0].y + .45)); await p.walkPath([[FOOD.bowlsAt[0].x + .09, FOOD.bowlsAt[0].y + .45]]); p.faceToward(FOOD.bowlsAt[0].x + .09, FOOD.bowlsAt[0].y);
+  await takeWithHand(p, 'bowl_g'); p.take('bowl_w', -1); SFX.click(); await sleep(200);
+  await atStove(p);
+  const spots = [V(2.78, 6.25, .93), V(3.12, 6.25, .93)];
+  await putWithHand(p, 'bowl_w', spots[0], () => setDown(p, 'bowl_w', spots[0].clone()));
+  await putWithHand(p, 'bowl_g', spots[1], () => setDown(p, 'bowl_g', spots[1].clone()));
+  const src = fromPie ? FOOD.dishAt : FOOD.burner;
+  await takeWithHand(p, 'ladle');
+  for (const [i, k] of [[1, 'bowl_g'], [0, 'bowl_w']]) {
+    for (let s = 0; s < 2; s++) {
+      p.reach = { side: 1, on: true, grip: 1, target: RW(src.clone().add(V(0, 0, .16))), lean: .45 }; await sleep(420);
+      p.reach.target = RW(src.clone().add(V(0, 0, .09))); await sleep(300); noise(.15, .05, 0, 700, 'lowpass');
+      p.reach.target = RW(spots[i].clone().add(V(0, 0, .16))); await sleep(480); noise(.2, .06, 0, 600, 'lowpass');
+      const F = FOOD.bowlFill[k]; F.f.visible = true; F.f.material = fromPie ? PIE_MEAT_MAT() : M.Stew; if (fromPie && s === 1) F.top.visible = true; await sleep(150);
+    }
+  }
+  p.reach.on = false; await putWithHand(p, 'ladle', homeLocal('ladle'), () => p.putBack('ladle'));
+  if (!fromPie) { potBurner(false); FOOD.potStew.visible = false; }
+  // a bowl in each hand: Gus's in the right, to hand over
+  await takeWithHand(p, 'bowl_g'); p.take('bowl_w', -1); SFX.click(); await sleep(200);
+}
+const PIE_MEAT_MAT = () => (PIE.layers && PIE.layers.meat.material) || M.Stew;
+// eating from a bowl: a spoonful at a time, the bowl slowly emptying (the bowl stays)
+async function eatBowl(p, key) {
+  const F = FOOD.bowlFill[key]; p.toRight(key); p.play('eat');
+  (await teaSFX.spoon('spoon-tap', 1.1)) || teaSFX.tink(); await sleep(900);
+  if (F) { const z = Math.max(.25, F.f.scale.z - .3); F.f.scale.z = z; if (F.top.visible) F.top.scale.y = Math.max(.1, F.top.scale.y - .12); }
+}
+// ---- the oven ----
+async function ovenDoor(open, now) {
+  const D = REF.ovenDoor; if (!D) return; const to = open ? 1.42 : 0;
+  if (now) { D.rotation.x = to; return; }
+  const from = D.rotation.x; SFX.hinge ? SFX.hinge('cupboard') : SFX.creak();
+  for (let k = 1; k <= 12; k++) { D.rotation.x = from + (to - from) * k / 12; await sleep(40); }
+  if (!open) SFX.click();
+}
+async function openOven(p, open) {
+  await atStove(p); const h = V(REF.ovenAt.x, REF.ovenAt.y - .36, .72);
+  await touchOn(p, 1, h, { ms: 550, grip: .8, lean: .5 });
+  if (open) { p.reach.target = RW(V(h.x, h.y - .3, .35)); } await ovenDoor(open); touchOff(p, 1); await sleep(200);
+}
+// ---- shepherd's pie: peel the potatoes, into the pot of water, boil ----
+async function pieBoil(p) {
+  await basketDown(); stoveCam(); SHOW.lastAct = performance.now();
+  const bk = V(2.36, 6.05, .92);
+  // water in the pan first (it lives on the stove: a jug of water from the tap would be next)
+  FOOD.potWater.visible = true;
+  await goTo(p, 'kMid'); await p.walkPath([[2.42, 5.5]]); p.faceToward(bk.x, bk.y);
+  if (!FOOD.peelMat) FOOD.peelMat = mat('PotatoSkin', '#A8793F', .85).clone();
+  for (let i = 0; i < 3; i++) {
+    // one potato from the basket: peeled in the hand, a few quick strokes, brown to pale
+    const sp = new THREE.Mesh(new THREE.SphereGeometry(.026, 12, 8), FOOD.peelMat.clone()); sp.scale.set(1.15, .9, .8); FOOD.peelMat.color.set('#A8793F');
+    p.reach2 = { side: -1, on: true, grip: 0, target: RW(bk.clone().add(V(0, 0, .1))), lean: .4 }; await sleep(500);
+    p.arm[-1].grip.add(sp); sp.position.set(0, -.03, 0); p.reach2.grip = .9; await sleep(200);
+    p.reach2.target = RW(V(2.42, 5.82, 1.05)); await sleep(400);
+    p.reach = { side: 1, on: true, grip: .9, target: RW(V(2.44, 5.78, 1.08)), lean: .3 }; await sleep(300);
+    const c0 = new THREE.Color('#A8793F'), c1 = new THREE.Color('#EBDDA6');
+    for (let k = 0; k < 6; k++) { p.reach.target = RW(V(2.44, 5.78 + (k % 2 ? .04 : -.02), 1.08 - (k % 2) * .04)); sp.material.color.copy(c0).lerp(c1, (k + 1) / 6); noise(.07, .05, 0, 3500, 'highpass'); await sleep(160); }
+    p.reach.on = false;
+    // into the pan: plop
+    await atStove(p); p.reach2.target = RW(FOOD.burner.clone().add(V(0, 0, .18))); await sleep(500);
+    sp.parent.remove(sp); FOOD.potSpuds[i].visible = true; SFX.splash ? SFX.splash() : noise(.3, .12, 0, 1200); p.reach2.on = false; await sleep(250);
+    if (i < 2) { await p.walkPath([[2.42, 5.5]]); p.faceToward(bk.x, bk.y); }
+  }
+  p.play('reach'); await sleep(300); SFX.click(); potBurner(true); p.look = null;
+}
+// the boiled potatoes over to the pie dish (the water poured off in the sink on the way), ready for mashing
+async function pieDrain(p) {
+  if (!FOOD.potSpuds[0].visible) return;
+  await atStove(p); p.play('reach'); await sleep(300); SFX.click(); potBurner(false); mitts(p, true);
+  await takeWithHand(p, 'pot'); SHOW.lastAct = performance.now();
+  await goTo(p, 'sink'); p.faceToward(1.75, 6.2); p.reach = { side: 1, on: true, grip: 1, target: RW(V(1.75, 6.0, 1.1)), lean: .4 }; await sleep(500);
+  const P = ITEMS.pot; for (let k = 0; k <= 8; k++) { P.tilt = k * .07; await sleep(40); } noise(1.1, .1, 0, 1500, 'lowpass'); FOOD.potWater.visible = false; await sleep(900); for (let k = 8; k >= 0; k--) { P.tilt = k * .07; await sleep(30); }
+  await pieStand(); p.reach.target = RW(PIE_AT.clone().add(V(.05, 0, .25))); await sleep(500);
+  for (let k = 0; k <= 10; k++) { P.tilt = k * .09; await sleep(40); } noise(.3, .1, 0, 700, 'lowpass'); FOOD.potSpuds.forEach(s => s.visible = false); await sleep(400); for (let k = 10; k >= 0; k--) { P.tilt = k * .09; await sleep(30); }
+  const rest = V(PIE_AT.x - .35, PIE_AT.y + .02, .92); p.reach.target = RW(rest.clone().add(V(0, 0, .14))); await sleep(500); setDown(p, 'pot', rest.clone()); p.reach.on = false; SFX.click(); mitts(p, false); await sleep(200);
+}
+// into the oven (mitts on), the oven on, and later out again
+async function pieOven(p) {
+  const D = ITEMS.pie_dish; if (!D) return; stoveCam(); SHOW.lastAct = performance.now();
+  if (D.holder !== p) { await putAwayHeld(p); await pieStand(); p.play('reach'); await sleep(350); mitts(p, true); p.take('pie_dish', 1); SFX.click(); }
+  await openOven(p, true);
+  const inside = V(REF.ovenAt.x, REF.ovenAt.y + .02, .304); p.reach = { side: 1, on: true, grip: 1, target: RW(V(inside.x, inside.y - .25, .5)), lean: .6 }; await sleep(600);
+  p.reach.target = RW(inside.clone().add(V(0, 0, .1))); await sleep(500); setDown(p, 'pie_dish', inside.clone()); p.reach.on = false; SFX.click(); await sleep(250);
+  await openOven(p, false); FOOD.ovenGlow.visible = true; p.play('reach'); await sleep(250); SFX.click(); mitts(p, false);
+}
+async function pieServe(p) {
+  const D = ITEMS.pie_dish; if (!D) return; stoveCam(); SHOW.lastAct = performance.now();
+  SFX.ding && SFX.ding(); await sleep(500); await atStove(p); mitts(p, true); FOOD.ovenGlow.visible = false;
+  await openOven(p, true);
+  const inside = V(REF.ovenAt.x, REF.ovenAt.y + .02, .304); p.reach = { side: 1, on: true, grip: 1, target: RW(inside.clone().add(V(0, 0, .1))), lean: .6 }; await sleep(600);
+  p.take('pie_dish', 1); SFX.click(); p.reach.target = RW(V(inside.x, inside.y - .3, .6)); await sleep(500);
+  FOOD.dishAt = V(FOOD.burner.x - .17, FOOD.burner.y, .93); p.reach.target = RW(FOOD.dishAt.clone().add(V(0, 0, .14))); await sleep(500); setDown(p, 'pie_dish', FOOD.dishAt.clone()); p.reach.on = false; SFX.click();
+  await openOven(p, false); mitts(p, false); await sleep(300);
+  await serveBowls(p, true);
+}
+
+// ============================================================================
+// OTHER THINGS THAT ARE SAID AND SO ARE DONE
+// ============================================================================
+// ---- Mr. Fennimore: the big pinch (extra flakes that he can't finish, and cloudy water), scooping them out with the
+// little fish net, and the finger trick (he swims up to a finger held just above the water) ----
+function fishCloud(f) {
+  if (!FOOD.water0) FOOD.water0 = { c: M.Water.color.clone(), o: M.Water.opacity };
+  M.Water.color.copy(FOOD.water0.c).lerp(new THREE.Color('#CDBF8E'), f); M.Water.opacity = FOOD.water0.o + (Math.min(.85, FOOD.water0.o + .35) - FOOD.water0.o) * f; FOOD.cloud = f;
+}
+function extraFlakes(n) {
+  const c = REF.fishCenter; FOOD.extra = FOOD.extra || [];
+  for (let i = 0; i < n; i++) {
+    const m = new THREE.Mesh(new THREE.CircleGeometry(.008 + Math.random() * .005, 7), new THREE.MeshStandardMaterial({ color: i % 2 ? '#F2A33A' : '#E8603C', roughness: .8, side: THREE.DoubleSide }));
+    const a = Math.random() * 6.28, r = Math.random() * .06; m.position.set(c[0] + Math.cos(a) * r, c[1] + Math.sin(a) * r, c[2] + .0235 - Math.random() * .05); m.rotation.set(Math.random(), Math.random(), Math.random());
+    COLL.props.add(m); FOOD.extra.push(m);
+  }
+}
+function buildFishNet() {
+  const fl = homeLocal('fish_flakes');
+  const n = new Part('Fish_Net', .001).rod([0, 0, 0], [.14, 0, 0], .003, mat('NetHandle', '#2F7A4A', .5), 6).build('props', { loc: [fl.x + .07, fl.y - .06, fl.z + .004] });
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(.028, .002, 6, 20), mat('NetRing', '#2F7A4A', .5)); ring.position.set(.17, 0, .002); n.add(ring);
+  const mesh = new THREE.Mesh(new THREE.CircleGeometry(.027, 16), mat('NetMesh', '#EDEDE4', .9, 0, { opacity: .5, double: true })); mesh.position.set(.17, 0, .001); n.add(mesh);
+  n.rotation.z = 2.6; regItem('fish_net', n, 'the little fish net'); ITEMS.fish_net.home.quat.copy(n.quaternion);
+}
+async function fishScoop(p) {
+  if (!FOOD.extra || !FOOD.extra.length) return;
+  const c = V(...REF.fishCenter); await putAwayHeld(p); await goTo(p, 'shelf'); p.faceToward(c.x, c.y); p.look = c.clone();
+  const o = other(p); if (o) o.look = c.clone(); SHOW.lastAct = performance.now();
+  await takeWithHand(p, 'fish_net');
+  const n = FOOD.extra.length, steps = 6;
+  for (let k = 0; k < steps; k++) {
+    const a = k * 1.9; p.reach = { side: 1, on: true, grip: 1, target: RW(c.clone().add(V(Math.cos(a) * .05 - .12, Math.sin(a) * .05, .05))), lean: .45 }; await sleep(420);
+    noise(.25, .04, 0, 1400, 'lowpass');
+    FOOD.extra.splice(0, Math.ceil(n / steps)).forEach(m => { m.parent && m.parent.remove(m); });
+    fishCloud(Math.max(0, (FOOD.cloud || 0) - 1 / steps)); await sleep(260);
+  }
+  fishCloud(0); p.reach.on = false;
+  await putWithHand(p, 'fish_net', homeLocal('fish_net'), () => p.putBack('fish_net'));
+  p.look = null; if (o) o.look = null;
+}
+// the finger held up just above the water: Mr. Fennimore comes to it
+async function fishFinger(p) {
+  const c = V(...REF.fishCenter), at = c.clone().add(V(.02, -.02, .085));
+  p.reach2 = { side: -1, on: true, grip: .3, target: RW(at.clone()), lean: .45 }; p.look = at.clone(); await sleep(700);
+  REF.fishGoal = { p: V(at.x, at.y, c.z + .012), until: performance.now() + 7000 }; await sleep(2200);
+  return at;
+}
+// ---- whistling: a squeak, a tiny real whistle, and two ----
+const WHISTLE = {
+  squeak() { noise(.35, .05, 0, 1600, 'bandpass'); tone(1150, .22, 'sawtooth', .025, .12, sfxGain, 1700); tone(1700, .12, 'square', .02, .3, sfxGain, 2300); },
+  tiny() { noise(.25, .03, 0, 1800, 'bandpass'); tone(1760, .35, 'sine', .07, .1, sfxGain, 1830); },
+  two() { tone(1870, .22, 'sine', .08, 0, sfxGain, 1930); tone(1900, .3, 'sine', .08, .35, sfxGain, 1980); }
+};
+async function whistleAct(p, kind) { p.play('thinking'); await sleep(200); (WHISTLE[kind] || WHISTLE.tiny)(); await sleep(kind === 'two' ? 750 : 550); }
+// ---- the Canada Day kitchen parade: a mixing bowl drum, and marching past the fridge, the sink and the toaster ----
+function buildParade() {
+  const at = V(2.0, 4.78, .8), steel = mat('BowlSteel', '#C9CDD2', .25, .8);
+  const b = new Part('Mixing_Bowl', .001).cyl([0, 0, .04], .085, .08, steel, { segs: 28, r2: .05, caps: false }).cyl([0, 0, .003], .05, .006, steel, { segs: 24 }).build('kitchen', { loc: [at.x, at.y, at.z] });
+  regItem('mixing_bowl', b, 'the mixing bowl');
+  const sp = new Part('Wooden_Spoon', .001).rod([0, 0, 0], [.2, 0, 0], .005, M.Teak, 6).sphere([.225, 0, 0], .018, M.Teak, { segs: 10, rings: 6, scale: [1.3, 1, .4] })
+    .build('kitchen', { loc: [at.x - .06, at.y - .1, at.z + .006] });
+  sp.rotation.z = .2; regItem('wooden_spoon', sp, 'the wooden spoon'); ITEMS.wooden_spoon.home.quat.copy(sp.quaternion);
+}
+function drumBeat(p, n = 1) {
+  const bowl = ITEMS.mixing_bowl; if (bowl.holder !== p) return;
+  const at = itemSpot('mixing_bowl');
+  p.reach = { side: 1, on: true, grip: 1, target: RW(at.clone().add(V(0, 0, .16))), lean: .2 };
+  setTimeout(() => { if (p.reach) p.reach.target = RW(at.clone().add(V(0, 0, .09))); tone(150, .35, 'triangle', .12); tone(300, .2, 'sine', .05); noise(.05, .12, 0, 900, 'lowpass'); }, 120);
+}
+async function paradeDrum(p) {
+  await putAwayHeld(p); const at = itemSpot('mixing_bowl'); await goTo(p, nearestNode(at.x, at.y + .45)); await p.walkPath([[at.x, at.y + .45]]); p.faceToward(at.x, at.y);
+  await takeWithHand(p, 'mixing_bowl'); p.holding[-1] = 'mixing_bowl'; p.holding[1] = null; await takeWithHand(p, 'wooden_spoon');
+  ITEMS.mixing_bowl.tilt = Math.PI;      // upside down, for a drum
+  for (let i = 0; i < 3; i++) { drumBeat(p); await sleep(520); }
+  if (p.reach) p.reach.on = false;
+}
+async function paradeMarch(lead) {
+  const f = other(lead), route = ['fridge', 'sink', 'toaster'];
+  let on = true; (async () => { while (on) { if (ITEMS.mixing_bowl.holder) drumBeat(ITEMS.mixing_bowl.holder); await sleep(520); } })();
+  for (const n of route) { await Promise.all([goTo(lead, n), sleep(700).then(() => goTo(f, n))]); lead.play('conduct'); await sleep(300); }
+  on = false; for (const p of [lead, f]) if (p.reach) p.reach.on = false;
+  if (ITEMS.mixing_bowl.holder) ITEMS.mixing_bowl.tilt = 0;
 }

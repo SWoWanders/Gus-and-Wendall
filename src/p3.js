@@ -282,13 +282,22 @@ function buildKitchen() {
   sink.build('kitchen');
   // stove
   const st = new Part('Stove_Avocado', .01), xsc = 2.95, ysc = yw - .31;
-  st.box([xsc, ysc, .45], [.7, .62, .9], M.EnamelAvocado); st.box([xsc, ysc, .91], [.7, .62, .02], M.EnamelWhite);
-  st.box([xsc, yw - .03, 1.01], [.7, .06, .18], M.EnamelAvocado); st.box([xsc, ysc - .32, .47], [.6, .02, .5], M.EnamelAvocado);
-  st.box([xsc, ysc - .332, .47], [.4, .006, .2], M.Black); st.build('kitchen');
+  // the body is a frame round a real oven: the top, the kick plate, the sides and the back, and a dark oven inside
+  st.box([xsc, ysc, .81], [.7, .62, .18], M.EnamelAvocado).box([xsc, ysc, .11], [.7, .62, .22], M.EnamelAvocado);
+  for (const s of [-1, 1]) st.box([xsc + s * .335, ysc, .47], [.03, .62, .5], M.EnamelAvocado);
+  st.box([xsc, ysc + .29, .47], [.7, .04, .5], M.EnamelAvocado);
+  { const oi = mat('OvenInside', '#2A2622', .8); st.box([xsc, ysc + .03, .225], [.64, .5, .01], oi).box([xsc, ysc + .03, .715], [.64, .5, .01], oi).box([xsc, ysc + .275, .47], [.64, .01, .5], oi);
+    for (const s of [-1, 1]) st.box([xsc + s * .317, ysc + .03, .47], [.005, .5, .5], oi);
+    for (let i = 0; i < 7; i++) st.box([xsc - .27 + i * .09, ysc + .03, .3], [.006, .46, .006], M.Chrome); st.box([xsc, ysc - .2, .3], [.58, .006, .006], M.Chrome); }   // the oven rack
+  st.box([xsc, ysc, .91], [.7, .62, .02], M.EnamelWhite);
+  st.box([xsc, yw - .03, 1.01], [.7, .06, .18], M.EnamelAvocado); st.build('kitchen');
+  // the oven door, hinged along its bottom edge (REF.ovenDoor.rotation.x opens it towards the room), with its window and handle
+  const od = new Part('Oven_Door', .005).box([0, 0, .25], [.6, .02, .5], M.EnamelAvocado).box([0, -.012, .25], [.4, .006, .2], M.Black)
+    .path([[-.25, -.01, .51], [-.25, -.04, .51], [.25, -.04, .51], [.25, -.01, .51]], .01, M.Chrome);
+  REF.ovenDoor = od.build('kitchen', { loc: [xsc, ysc - .32, .22] }); REF.ovenAt = V(xsc, ysc, .22);
   const sh = new Part('Stove_Burners');
   for (const bx of [xsc - .17, xsc + .17]) for (const by of [ysc - .12, ysc + .12]) { sh.cyl([bx, by, .925], .08, .01, M.Black, { segs: 24 }); sh.rod([bx - .08, by, .935], [bx + .08, by, .935], .005, M.Black, 6); sh.rod([bx, by - .08, .935], [bx, by + .08, .935], .005, M.Black, 6); }
   for (let i = 0; i < 4; i++) sh.cyl([xsc - .27 + i * .12 + (i > 1 ? .06 : 0), yw - .065, 1.0], .02, .025, M.Chrome, { segs: 12, rot: [90, 0, 0] });
-  sh.path([[xsc - .25, ysc - .33, .73], [xsc - .25, ysc - .36, .73], [xsc + .25, ysc - .36, .73], [xsc + .25, ysc - .33, .73]], .01, M.Chrome);
   sh.build('kitchen');
   new Part('Range_Hood', .01).box([xsc, yw - .225, 1.85], [.72, .45, .18], M.EnamelAvocado).box([xsc, yw - .15, 2.25], [.28, .25, .62], M.EnamelAvocado).build('kitchen');
   // fridge with opening doors and food inside

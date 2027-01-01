@@ -245,9 +245,9 @@ const SCRIPTS = [
     S('Gus', 'Swap time! Rock time.', 'clap', 'tv_plinth'), S('Gus', 'Ooh. That rock looks like a potato.', 'thinking'), S('Wendell', 'It is a very important potato.', 'nod', null, 'proud')] },
   { id: 'fennimore', title: "Breakfast for Mr. Fennimore", lesson: 'caring for pets', element: 'fish', prop: 'fish_flakes', when: 'morning', lines: [
     S('Wendell', 'Feeding time, Mr. Fennimore!', 'point', 'go_bookcase'), S('Gus', 'Can I feed him? Please, please?', 'jump', 'go_bookcase'),
-    S('Wendell', 'Just a tiny pinch. Fish have tiny tummies.', 'point'), S('Gus', 'A tiny pinch. Got it.', 'nod', 'feed_fish'),
+    S('Wendell', 'Just a tiny pinch. Fish have tiny tummies.', 'point'), S('Gus', 'A tiny pinch. Got it.', 'nod', 'feed_bigpinch'),
     S('Gus', 'Oops. That was a big pinch.', 'facepalm', null, 'sorry'), S('Wendell', 'Too many flakes make the water cloudy.', 'thinking', null, 'worried'),
-    S('Gus', "I'm sorry, Mr. Fennimore. I'll help clean up.", 'shrug', null, 'sorry'), S('Wendell', "Thank you, Gus. We'll scoop the extra out together.", 'nod'),
+    S('Gus', "I'm sorry, Mr. Fennimore. I'll help clean up.", 'shrug', null, 'sorry'), S('Wendell', "Thank you, Gus. We'll scoop the extra out together.", 'nod', 'fish_scoop'),
     S('Gus', "He's looking at me. Does he still like me?", 'thinking', null, 'worried'), S('Wendell', "He's waving his fins. That means yes.", 'wave', null, 'happy'),
     S('Gus', 'Hi, Mr. Fennimore! Tiny pinch tomorrow. Promise.', 'wave', null, 'happy')] },
   { id: 'hat', title: "Hazel's Hat", lesson: 'helping each other', element: 'planter', prop: 'sprocket', lines: [
@@ -297,7 +297,7 @@ const SCRIPTS = [
     S('Wendell', 'Close it please, Gus. The cold is getting out.', 'point'), S('Gus', 'Closing it.', 'nod', 'close_fridge'),
     S('Wendell', 'I always put them in the same place. Always!', 'arms_crossed', null, 'cross'), S('Gus', 'Wendell, can you read the title of your book?', 'thinking'),
     S('Wendell', 'Of course. Every letter is perfectly clear.', 'nod', null, 'prim'), S('Gus', 'Then how can you see so well?', 'point'),
-    S('Wendell', 'Because... oh. They are on my nose.', 'facepalm', null, 'sorry'), S('Gus', 'They were on your face the whole time!', 'clap', null, 'excited'),
+    S('Wendell', 'Because... oh. They are on my nose.', 'adjust_glasses', null, 'sorry'), S('Gus', 'They were on your face the whole time!', 'clap', null, 'excited'),
     S('Wendell', 'Even very tidy people get muddled sometimes.', 'shrug', null, 'happy'), S('Gus', 'I get muddled every day. You are in good company!', 'hug', null, 'happy')] },
   { id: 'dynamo', title: 'The Clockwork Dynamo', premise: 'Gus asks Wendell how his wind-up robot Sprocket can beep and glow without any batteries', lesson: 'how things work', element: 'sprocket', prop: 'sprocket', lines: [
     S('Gus', 'Ready for a spin, Sprocket?', 'nod', 'wind_sprocket', 'happy'), S('Gus', "Wendell, how does Sprocket beep? He doesn't have any batteries!", 'thinking', null, 'curious'),
@@ -345,11 +345,11 @@ const SCRIPTS = [
     S('Wendell', 'Shall we find the one our Parliament Buildings are made of?', 'thinking', 'rocks_sandstone'), S('Gus', 'Sandstone! Sand, squished into stone.', 'nod', null, 'happy'),
     S('Wendell', 'Exactly. A very quiet potato, and a very quiet Gus.', 'nod', null, 'happy'), S('Gus', 'Quiet time is nice when you do it together.', 'hug', 'rocks_close', 'happy')] },
   { id: 'whistle', title: 'The Squeaky Whistle', premise: 'Gus is learning to whistle and it keeps coming out as a squeak', lesson: 'practice makes progress', element: 'planter', prop: 'sprocket', lines: [
-    S('Gus', "Wendell, listen! I'm learning to whistle.", 'jump', null, 'excited'), S('Gus', 'Fwee... squeak!', 'thinking'),
+    S('Gus', "Wendell, listen! I'm learning to whistle.", 'jump', null, 'excited'), S('Gus', 'Fwee... squeak!', 'thinking', 'whistle_squeak'),
     S('Wendell', 'That was mostly a squeak.', 'thinking'), S('Gus', "My whistle sounds like Sprocket's wheel.", 'shrug', null, 'sad'),
     S('Wendell', 'Whistling takes practice. Lots of little tries.', 'nod'), S('Gus', 'How many tries?', 'thinking'),
-    S('Wendell', 'As many as it takes. First, make a small round mouth, like the letter O.', 'point'), S('Gus', 'Like an O. Oooo... fweet!', 'thinking'),
-    S('Wendell', 'That was a real whistle! A tiny one.', 'double_take', null, 'surprised'), S('Gus', 'A real one? Again! Fweet, fweet!', 'cheer', null, 'excited'),
+    S('Wendell', 'As many as it takes. First, make a small round mouth, like the letter O.', 'point'), S('Gus', 'Like an O. Oooo... fweet!', 'thinking', 'whistle_tiny'),
+    S('Wendell', 'That was a real whistle! A tiny one.', 'double_take', null, 'surprised'), S('Gus', 'A real one? Again! Fweet, fweet!', 'cheer', 'whistle_two', 'excited'),
     S('Wendell', 'Every try gets a little better. That is how practice works.', 'nod', null, 'happy'), S('Gus', 'Tomorrow I will whistle a whole song!', 'point', null, 'happy'),
     S('Wendell', 'Perhaps a short one. With fewer squeaks.', 'nod', null, 'happy')] },
   { id: 'fishtrick', title: 'Mr. Fennimore Learns a Trick', premise: 'Gus tries to teach Mr. Fennimore a trick', lesson: 'patience', element: 'fish', prop: 'fish_flakes', lines: [
@@ -359,7 +359,7 @@ const SCRIPTS = [
     S('Gus', 'Hmm. What CAN a goldfish learn?', 'thinking', null, 'thinking'), S('Wendell', 'Actually, goldfish are quite clever. They learn who feeds them, and where the food comes from.', 'adjust_glasses'),
     S('Gus', 'So if I tap the glass, then give him one tiny flake...', 'thinking', 'take_fish_flakes'), S('Wendell', 'Oh, no tapping, Gus! Sound travels very well through water. A tap on the glass is like a big BOOM to a fish. It frightens him.', 'head_shake', null, 'worried'),
     S('Gus', 'Oops. Sorry, Mr. Fennimore. What can I do instead?', 'thinking', null, 'worried'), S('Wendell', 'Hold one finger up, just above the water, where he can see it. Then one tiny flake, right there. Only a tiny pinch.', 'point'),
-    S('Gus', 'Finger up. One flake. Good job, Mr. Fennimore!', 'clap', 'feed_fish', 'happy'), S('Wendell', 'Look! He swam right up to your finger.', 'double_take', null, 'surprised'),
+    S('Gus', 'Finger up. One flake. Good job, Mr. Fennimore!', 'clap', 'feed_finger', 'happy'), S('Wendell', 'Look! He swam right up to your finger.', 'double_take', null, 'surprised'),
     S('Gus', 'He did it! Was that a trick?', 'jump', null, 'excited'), S('Wendell', 'A small one. Do it a little each day, and he will learn it better and better.', 'nod', null, 'happy'),
     S('Gus', 'Tomorrow, the same thing again. Then the next day too.', 'nod', 'put_back'), S('Wendell', 'Patience and a tiny pinch of flakes. That is how you teach a fish.', 'nod', null, 'happy'),
     S('Gus', 'Next week: Mr. Fennimore juggles!', 'cheer', null, 'silly'), S('Wendell', 'Let us not get ahead of ourselves.', 'hand_on_hip', null, 'prim')] },
@@ -474,9 +474,10 @@ const SCRIPTS = [
   { id: 'meal_stew', meal: 'lunch', title: 'Lunch Time: Yesterday\'s Stew', premise: 'Lunch time: leftover stew, and why stew tastes better the next day', lesson: 'leftovers and not wasting food', element: 'fridge', prop: 'leftovers', lines: [
     S('Wendell', 'It is noon, Gus. Lunch time. And I know just the thing. Leftovers.', 'point', 'go_kitchen', 'happy'), S('Gus', 'Leftovers? But we ate that yesterday.', 'shrug', 'go_kitchen', 'thinking'),
     S('Wendell', 'Yesterday\'s stew. Stew often tastes even better the next day. The flavours have time to mingle.', 'adjust_glasses', 'take_leftovers'),
-    S('Gus', 'Mingle! The carrots and the potatoes had a party overnight!', 'cheer', null, 'excited'), S('Wendell', 'In a manner of speaking. We warm it up on the stove, nice and hot all the way through.', 'nod', 'go_stove'),
+    S('Gus', 'Mingle! The carrots and the potatoes had a party overnight!', 'cheer', null, 'excited'), S('Wendell', 'In a manner of speaking. We warm it up on the stove, nice and hot all the way through.', 'nod', 'stew_warm'),
     S('Gus', 'And no food goes in the garbage. The stew gets a second chance!', 'clap', null, 'happy'), S('Wendell', 'Exactly. Saving leftovers means less waste.', 'nod', null, 'happy'),
-    S('Gus', 'Yum. Party stew.', 'cheer', 'eat', 'happy'), S('Wendell', 'Enjoy your lunch, everyone.', 'turn_to_camera', 'put_back', 'happy')] },
+    S('Wendell', 'Hot all the way through. Into the bowls it goes.', 'nod', 'stew_serve', 'happy'),
+    S('Gus', 'Yum. Party stew.', 'cheer', 'eat', 'happy'), S('Wendell', 'Mmm. Enjoy your lunch, everyone.', 'turn_to_camera', 'eat', 'happy')] },
   { id: 'meal_picnic', meal: 'lunch', title: 'Lunch Time: The Indoor Picnic', premise: 'Lunch time: Gus makes an indoor picnic on the living-room floor', lesson: 'sharing', element: 'fridge', prop: 'cheese', lines: [
     S('Gus', 'Wendell, it is lunch time, and I have an idea. An indoor picnic!', 'jump', null, 'excited'), S('Wendell', 'Indoors? Picnics are usually outdoors, Gus.', 'thinking', null, 'thinking'),
     S('Gus', 'But indoors there are no ants. And no rain. And the couch is right there!', 'point', null, 'silly'), S('Wendell', 'I cannot argue with that.', 'shrug', null, 'happy'),
@@ -495,7 +496,7 @@ const SCRIPTS = [
     S('Wendell', 'And for mashed potatoes, we need potatoes. They live in the potato basket.', 'nod', null, 'happy'),
     S('Wendell', 'Oh dear. The basket is empty. We are out of potatoes.', 'head_shake', 'lair_basket', 'worried'), S('Gus', 'Out of potatoes? Then it is time for... the cellar!', 'point', null, 'excited'),
     S('Wendell', 'The cellar. Quite right. Basket, ready.', 'nod', null, 'happy'), S('Gus', 'Potatoes for supper!', 'cheer', 'lair_go', 'happy'),
-    S('Wendell', 'To the kitchen with them.', 'point', 'go_kitchen', 'happy'), S('Wendell', 'Now: peel, boil, and mash.', 'nod', 'lair_basketdown', 'happy'),
+    S('Wendell', 'To the kitchen with them.', 'point', 'go_kitchen', 'happy'), S('Wendell', 'Now: peel, boil, and mash.', 'nod', 'pie_boil', 'happy'),
     S('Gus', "Wendell, why is it called shepherd's pie? Shepherds look after sheep, not pies!", 'thinking', null, 'thinking'),
     S('Wendell', 'Good question. A long, long time ago in England, a pie like this was called cottage pie. A cottage is a little house.', 'nod', null, 'happy'),
     S('Wendell', "Later, people started calling it shepherd's pie too, especially when it was made with lamb. Because shepherds look after sheep.", 'nod', null, 'happy'),
@@ -505,9 +506,11 @@ const SCRIPTS = [
     S('Wendell', 'In Quebec there is a cousin called pâté chinois. Beef on the bottom, then a layer of corn, then mashed potatoes on top.', 'nod', null, 'happy'),
     S('Gus', 'Corn! Can we put corn in ours?', 'jump', null, 'excited'), S('Wendell', 'Splendid idea. Meat on the bottom, then the corn.', 'nod', 'lair_piefill', 'happy'),
     S('Gus', 'Wendell... why do we have a giant nickel?', 'thinking', null, 'thinking'),
-    S('Wendell', 'Pass the potato masher, please, Gus.', 'adjust_glasses', null, 'prim'), S('Gus', 'Here you go!', 'nod', 'lair_piepass', 'happy'),
-    S('Wendell', 'There. Mashed potatoes on top, like a fluffy blanket.', 'nod', 'lair_piemash', 'prim'), S('Gus', 'Squish, squish, squish! It looks like snow!', 'cheer', null, 'excited'), S('Wendell', "And into the oven it goes. Shepherd's pie, with corn!", 'nod', null, 'happy'),
-    S('Gus', 'Yum!', 'cheer', 'eat', 'happy')] },
+    S('Wendell', 'The potatoes are soft. Pass the potato masher, please, Gus.', 'adjust_glasses', 'pie_drain', 'prim'), S('Gus', 'Here you go!', 'nod', 'lair_piepass', 'happy'),
+    S('Wendell', 'There. Mashed potatoes on top, like a fluffy blanket.', 'nod', 'lair_piemash', 'prim'), S('Gus', 'Squish, squish, squish! It looks like snow!', 'cheer', null, 'excited'), S('Wendell', 'Oven mitts on. An oven is very hot, and only grown-ups use it.', 'nod', null, 'prim'),
+    S('Wendell', "And into the oven it goes. Shepherd's pie, with corn!", 'nod', 'pie_oven', 'happy'),
+    S('Wendell', 'Thirty minutes later... golden on top! Mitts on, and out it comes.', 'nod', 'pie_serve', 'happy'),
+    S('Gus', 'Yum!', 'cheer', 'eat', 'happy'), S('Wendell', 'With corn. Splendid.', 'nod', 'eat', 'happy')] },
   { id: 'meal_cheesetoast', meal: 'supper', title: 'Supper Time: Cheese on Toast', premise: 'Supper time: Wendell makes cheese on toast and Gus helps', lesson: 'helping in the kitchen', element: 'toaster', prop: 'cheese', lines: [
     S('Gus', 'Wendell, what is for supper?', 'thinking', 'go_kitchen', 'thinking'), S('Wendell', 'Something warm and simple. Cheese on toast.', 'nod', 'go_kitchen', 'happy'),
     S('Gus', 'Can I help? I am a VERY good helper.', 'point', null, 'excited'), S('Wendell', 'You can fetch the cheese from the fridge. I will do the toaster.', 'nod', 'make_toast', 'happy'),
@@ -519,8 +522,8 @@ const SCRIPTS = [
     S('Gus', 'How old is Canada?', 'thinking'), S('Wendell', 'On July the first, 1867, some of the provinces joined together as one country. So, quite old.', 'adjust_glasses'),
     S('Gus', 'There is a big party downtown. Can we have a party too?', 'point', null, 'excited'), S('Wendell', 'What sort of party?', 'thinking'),
     S('Gus', 'A PARADE! A kitchen parade!', 'cheer', 'go_kitchen', 'excited'), S('Wendell', 'A parade. In the kitchen.', 'facepalm', 'go_kitchen'),
-    S('Gus', 'I will play the pot drum. Boom, boom, boom!', 'clap'), S('Wendell', 'Then I will lead with my best marching. Left, right, left.', 'conduct', null, 'happy'),
-    S('Gus', 'March past the fridge! March past the sink! March past the toaster!', 'point', 'go_toaster', 'excited'), S('Wendell', 'Parades usually stop for snacks. I believe that is a rule.', 'nod', 'make_toast'),
+    S('Gus', 'I will play the pot drum. Boom, boom, boom!', 'clap', 'parade_drum'), S('Wendell', 'Then I will lead with my best marching. Left, right, left.', 'conduct', 'parade_march', 'happy'),
+    S('Gus', 'March past the fridge! March past the sink! March past the toaster!', 'point', null, 'excited'), S('Wendell', 'Parades usually stop for snacks. I believe that is a rule.', 'nod', 'make_toast'),
     S('Gus', 'Maple leaf toast! Red jam, in the shape of a leaf.', 'cheer', 'jam_leaf', 'happy'), S('Wendell', 'Our flag has a red maple leaf on a white middle, with red on both sides.', 'point'),
     S('Gus', 'Tonight there will be fireworks over the river!', 'jump', null, 'excited'), S('Wendell', 'Then we shall watch from the window. With our toast.', 'nod', null, 'happy'),
     S('Gus', 'Happy birthday, Canada!', 'cheer', null, 'happy'), S('Wendell', 'Happy birthday, Canada.', 'wave', null, 'happy')] },
@@ -1118,7 +1121,7 @@ function itemNode(key) {
   if (['milk', 'milk_jug', 'carrot', 'cheese', 'apple', 'leftovers', 'jam', 'milk_bag'].includes(key)) return 'fridge';
   const v = V(); it.obj.getWorldPosition(v); const a = root.worldToLocal(v); return nearestNode(a.x, a.y);
 }
-const EDIBLE = { toast: 4, apple: 2, apple_half: 2, carrot: 2, cheese: 2, leftovers: 2, cookie: 99, milk: 99 };
+const EDIBLE = { toast: 4, apple: 2, apple_half: 2, bowl_g: 99, bowl_w: 99, milk_glass: 99, carrot: 2, cheese: 2, leftovers: 2, cookie: 99, milk: 99 };
 const bites = {};
 async function doAction(p, act) {
   if (!act || !p) return;
@@ -1138,8 +1141,13 @@ async function doAction(p, act) {
     case 'tea': await teaStep(p, arg); return;
     case 'jam': await jamStep(p, arg); return;
     case 'apple': if (arg === 'cut') await appleCut(p); return;
+    case 'fish': if (arg === 'scoop') await fishScoop(p); return;             // the little net, for the extra flakes (food.js)
+    case 'whistle': await whistleAct(p, arg); return;                         // whistle_squeak, whistle_tiny, whistle_two
+    case 'parade': if (arg === 'drum') await paradeDrum(p); else if (arg === 'march') await paradeMarch(p); return;
     case 'milk': if (arg === 'glass') await milkGlass(p); return;     // a glass of milk, poured from the jug (food.js)
-    case 'cheese': if (arg === 'toast') await cheeseToast(p); return;  // slices of cheese on the warm toast, melting (food.js)      // cut in half on the chopping board (food.js)        // jam on the toast, done properly (food.js): jam_dot, jam_smear, jam_leaf
+    case 'cheese': if (arg === 'toast') await cheeseToast(p); return;
+    case 'stew': if (arg === 'warm') await stewWarm(p); else if (arg === 'serve') await serveBowls(p, false); return;   // the saucepan on the stove (food.js)
+    case 'pie': if (arg === 'boil') await pieBoil(p); else if (arg === 'drain') await pieDrain(p); else if (arg === 'oven') await pieOven(p); else if (arg === 'serve') await pieServe(p); return;  // slices of cheese on the warm toast, melting (food.js)      // cut in half on the chopping board (food.js)        // jam on the toast, done properly (food.js): jam_dot, jam_smear, jam_leaf
     case 'italian': await italianDemo(arg); return;
     case 'rocks': await rockStep(arg); return;            // Wendell's rock book, open in the lounge chair       // The Italian Game: Wendell shows it on the real chessboard              // Gus Makes a Cup of Tea, step by step      // Sally's Bigger Bowl, step by step
     case 'beanie': if (GUS.beanie) { GUS.beanie.visible = arg !== 'off'; if (arg !== 'off') SFX.click(); } return;   // the missing-toque story
@@ -1181,6 +1189,8 @@ async function doAction(p, act) {
         if (ok) { o.toRight(ok); await doAction(o, 'give'); if (ITEMS[ok].holder === p) key = ok; }
       }
       if (!key) return;
+      if (key.startsWith('bowl_')) { await eatBowl(p, key); usedProp(key); return; }     // a spoonful from the bowl (the bowl stays)
+      if (key === 'milk_glass') { await drinkMilk(p); return; }
       p.toRight(key); p.play('eat'); if (['toast', 'apple', 'carrot', 'cookie'].includes(key)) SFX.bite(); else SFX.crunch(); await sleep(1400);
       bites[key] = (bites[key] || 0) + 1; usedProp(key);
       if (key === 'toast') { const tm = ITEMS.toast.obj.children.find(m => m.material === M.Toast); if (tm) tm.scale.setScalar(Math.max(.01, 1 - bites.toast / EDIBLE.toast)); if (bites.toast >= 4 && tm) tm.visible = false; }
@@ -1247,7 +1257,9 @@ async function doAction(p, act) {
     case 'stop': if (REC.needle) await stopRecordCareful(p, { quick: .6 }); else stopMusic(); p.play('point'); return;
     case 'feed': {
       await goTo(p, 'shelf'); p.faceToward(...REF.fishCenter.slice(0, 2)); if (!p.held() || p.held() !== 'fish_flakes') { p.play('reach'); await sleep(400); p.take('fish_flakes', 1); }
-      p.play('reach'); await sleep(300); feedFish(); used('fish'); usedProp('fish_flakes');
+      let at = null; if (arg === 'finger') at = await fishFinger(p);
+      p.play('reach'); await sleep(300); feedFish(at); used('fish'); usedProp('fish_flakes');
+      if (arg === 'bigpinch') { extraFlakes(18); setTimeout(() => { for (let k = 1; k <= 10; k++) setTimeout(() => fishCloud(k / 10 * .8), k * 250); }, 2500); }
       // a close-up of Mr. Fennimore coming up to eat
       if (store.get('cam', 'director') === 'director' && !SHOW.planter) {
         const c = V(...REF.fishCenter), toP = V(p.pos().x - c.x, p.pos().y - c.y, 0).normalize(), a = .75, side = Math.random() < .5 ? 1 : -1;
@@ -1256,6 +1268,7 @@ async function doAction(p, act) {
         await sleep(5200); SHOW.camLock = lock; DIRECTOR.lastTypes = [];
         const sh = DIRECTOR.single(p); if (sh && !lock) DIRECTOR.set(sh[0], sh[1], true);
       } else await sleep(1500);
+      if (p.reach2) p.reach2.on = false; p.look = null;
       p.putBack('fish_flakes'); markDone('fish'); return;
     }
     case 'wind': {
@@ -1704,7 +1717,7 @@ async function performLine(L) {
   SHOW.recentSay = [...(SHOW.recentSay || []).slice(-3), L.say || ''];
   KOKO.prefetch([L]);                 // start making the voice now, while any walking or action before the line happens
   const actor = p || (famIdx >= 0 && L.a ? GUS : null);      // a Thimblewhistle's line can move a prop too (Gus does the walking)
-  if (L.a && actor) { try { await withTimeout(trackAct(doAction(actor, L.a)), /^(holst|lair)_|^bath_privacy$/.test(L.a) ? 900000 : /^(play|stop|rec|sb|tea|jam|apple|milk|cheese|bath|letter|chart|map|dance|stage|italian|rocks)_/.test(L.a) ? 300000 : 25000); } catch (e) { diag(`Action ${L.a} failed: ${e.message}`); } }
+  if (L.a && actor) { try { await withTimeout(trackAct(doAction(actor, L.a)), /^(holst|lair)_|^bath_privacy$/.test(L.a) ? 900000 : /^(play|stop|rec|sb|tea|jam|apple|milk|cheese|stew|pie|fish|parade|bath|letter|chart|map|dance|stage|italian|rocks)_/.test(L.a) ? 300000 : 25000); } catch (e) { diag(`Action ${L.a} failed: ${e.message}`); } }
   if (famIdx >= 0 && !SHOW.planter) { SHOW.planter = true; if (GUS.pos().z < .3) await withTimeout(doAction(GUS, 'visit_planter'), 15000); }
   const listener = p ? other(p) : GUS;
   if (p) {
@@ -3601,7 +3614,7 @@ function tuckIn(already) {
   REF.fridgeTarget = 0; SHOW.camLock = false; SHOW.justAsleep = true; DIRECTOR.night(); applyLight();
 }
 // ---- Mr. Fennimore's dinner: flakes drift on the water, he swims up and gulps each one ----
-function feedFish() {
+function feedFish(at) {
   REF.fishFed = 7; SFX.bubble(); setTimeout(SFX.bubble, 500);
   if (!REF.flakes) {
     REF.flakes = [];
@@ -3609,7 +3622,8 @@ function feedFish() {
     for (let i = 0; i < 6; i++) { const m = new THREE.Mesh(new THREE.CircleGeometry(.01 + Math.random() * .005, 7), new THREE.MeshStandardMaterial({ color: i % 2 ? '#F2A33A' : '#E8603C', roughness: .8, side: THREE.DoubleSide })); m.visible = false; COLL.props.add(m); REF.flakes.push(m); }
   }
   const c = REF.fishCenter;
-  REF.flakes.forEach((m, i) => { m.visible = true; m.userData = { x: c[0] + (Math.random() - .5) * .07, y: c[1] + (Math.random() - .5) * .07, z: c[2] + .14 + Math.random() * .04, vz: 0, eaten: false, spin: Math.random() * 6 }; m.position.set(m.userData.x, m.userData.y, m.userData.z); });
+  const cx = at ? at.x : c[0], cy = at ? at.y : c[1], sp = at ? .02 : .07;      // (held under a finger: the flakes land right there)
+  REF.flakes.forEach((m, i) => { m.visible = at ? i === 0 : true; m.userData = { x: cx + (Math.random() - .5) * sp, y: cy + (Math.random() - .5) * sp, z: c[2] + .14 + Math.random() * .04, vz: 0, eaten: false, spin: Math.random() * 6 }; m.position.set(m.userData.x, m.userData.y, m.userData.z); });
   REF.fishTarget = 0;
 }
 // a fridge left open gets noticed: close it to keep the cold in (and the food fresh)
@@ -4354,6 +4368,10 @@ function frame() {
       const rx = f.x - c[0], ry = f.y - c[1], rr = Math.hypot(rx, ry); if (rr > .06) { f.x = c[0] + rx / rr * .06; f.y = c[1] + ry / rr * .06; }
       REF.fish.scale.setScalar(1 + Math.max(0, Math.sin(t * 14)) * .06);
       if (tgt && tgt.position.distanceTo(f) < .016) { tgt.userData.eaten = true; tgt.visible = false; SFX.bubble(); }
+    } else if (REF.fishGoal && performance.now() < REF.fishGoal.until) {
+      // swimming up to a finger held over the water (the fish trick)
+      const f = REF.fish.position, goal = REF.fishGoal.p, dx = goal.x - f.x, dy = goal.y - f.y; if (Math.hypot(dx, dy) > .004) REF.fish.rotation.z = Math.atan2(dy, dx) + Math.PI;
+      f.lerp(goal, 1 - Math.exp(-dt * 2.2)); REF.fish.scale.setScalar(1 + Math.max(0, Math.sin(t * 12)) * .05);
     } else if (REF.fishLoop) {
       // a happy lap of the whole bowl, quick, close to the glass (xmorning.js: his Christmas present)
       const L = REF.fishLoop; L.t += dt; const k = Math.min(1, L.t / L.d), e = k * k * (3 - 2 * k), a = L.a0 + e * Math.PI * 2;
