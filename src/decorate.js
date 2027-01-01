@@ -298,7 +298,8 @@ function decHome() {
   P(DEC.tin, [2.3, 4.57, .8]); P(DEC.sign, [2.42, 4.73, .801], trQ(-Math.PI / 2, 0, 0, 'XYZ'));
   DEC.food.forEach((f, i) => P(f, i < 4 ? [2.33 + i * .075, 5.93, .92] : [2.36 + (i - 4) * .1, 6.03, .92], trQ(0, 0, i * .7)));
   for (const k of DEC.corn) k.visible = true; decSignDraw(0);
-  decStool(true);
+  decStoreNow();       // (the popcorn, cranberries, needle, crayon tin and card wait in the kitchen cupboard until they're needed)
+  decStool(false);    // (the east stool is only tucked away by the window while the decorating is going on)
   DEC.stringK = 0; decString(0); DEC.lightsOn = false; DEC.wheelOn = false; DEC.dim = 0;
 }
 // how much of the light string is on the tree (k 0..1)

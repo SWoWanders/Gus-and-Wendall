@@ -174,7 +174,7 @@ function dWallPlug() { return V(DEC_OUTLET[0] - .02, DEC_OUTLET[1] + .007, DEC_O
 
 // ============================================================================
 async function decorateSkit() { dNearOff();
-  treeBuild(); if (!treeIsUp() && !TREE.preview) return; decBuild(); decHome();
+  treeBuild(); if (!treeIsUp() && !TREE.preview) return; decBuild(); decHome(); decStool(true);
   TREE.busy = true; SHOW.putterNote = { decorate: true }; const W = WEN, G = GUS; const used = new Set();
   for (const p of [W, G]) { if (p.posture !== 'stand') p.stand(); }
   if (typeof putAwayHeld === 'function') { for (const p of [W, G]) if (p.held && p.held()) await putAwayHeld(p); }
@@ -390,6 +390,8 @@ async function decorateSkit() { dNearOff();
     ['Gus', 'Oh. I did not know that.', 'sad'], ['Wendell', 'A lot of people do not. That is why talking about it helps.', 'happy']]);
   dCam('penClose'); dLook(G, DEC.lightBox); dLook(W, DEC.lightBox);
   await dL([['Gus', 'Can we give them our extra crackers? In... in this empty light box!', 'excited'], ['Wendell', 'We can. What if we make it a Kindness Box?', 'happy'], ['Gus', 'A KINDNESS BOX! I love boxes!', 'excited']]);
+  // the crayons and a card, out of the kitchen cupboard
+  await decFetch(G, [DEC.tin, DEC.sign], pickR(['The crayons are in the cupboard! I will get them.', 'Crayons! And a card for the sign. Back in a jiffy!']));
   // the crayons: Gus opens the tin, and colours stars and hearts on the box while Wendell writes the sign out with him
   { const tin = DEC.tin; await dWalk(G, [[dAt(tin).x, 3.98]]); await dFace(G, dAt(tin).x, 5); dLook(G, tin);
     const cr = DEC.crayons[0]; await dPickFromBox(G, 1, cr, [.25, .86, { left: .12, q: trQ(Math.PI / 2, 0, 0, 'XYZ') }, 500], [0, 0, 0]);
@@ -475,6 +477,9 @@ async function decorateSkit() { dNearOff();
     await dS('Gus', 'A toss, but a careful one.', 'nod'); }
   // ---------------------------------------------------------------- 8. THE POPCORN GARLAND, AND WHO DECIDES
   dCam('penClose');
+  await Promise.all([dWalk(G, [[1.78, 3.92]]).then(() => dFace(G, 1.86, 5)), dWalk(W, [[2.26, 3.9]]).then(() => dFace(W, 2.0, 5))]);
+  // the popcorn, the cranberries and the needle and thread, out of the cupboard
+  await decFetch(W, [DEC.bowl, DEC.cran, DEC.needle], 'The popcorn and cranberries are in the cupboard. One moment.');
   await Promise.all([dWalk(G, [[1.78, 3.92]]).then(() => dFace(G, 1.86, 5)), dWalk(W, [[2.26, 3.9]]).then(() => dFace(W, 2.0, 5))]);
   // the tinsel bundle, what's left of it, goes down on the counter
   { const t = DEC.tinselB; uncarry(t); await tweenTo(t, trP([1.6, 4.32, .802], trQ(0, Math.PI / 2, .4, 'XYZ')), trMs(600), null, true); letGo(G, 1); }
@@ -593,6 +598,11 @@ async function decorateSkit() { dNearOff();
     ['Wendell', 'Whatever you celebrate, or even if you do not celebrate anything, we are glad you are here with us.', 'happy']]);
   dChat(); await dL([['Wendell', 'Merry Christmas, Gus.', 'happy'], ['Gus', 'Merry Christmas, Wendell.', 'happy']]);
   WEN.look = treeMid; GUS.look = treeMid; await sleep(trMs(5000));
+  // tidying up: the crayons back in their tin, everything back in the cupboard, the stool back at the peninsula
+  for (const c of DEC.crayons) if (c.parent !== DEC.tin) DEC.tin.attach(c); DEC.crayons.forEach((cr, i) => { cr.position.set(-.049 + i * .014, 0, .024); cr.rotation.set(Math.PI / 2, 0, Math.PI / 2); });
+  await dL([['Wendell', 'Now, the tidying. The popcorn things go back in the cupboard until next year.', 'prim'], ['Gus', 'And the crayons! Everything in its right place.', 'happy']]);
+  await Promise.all([decPutAway(W, [DEC.bowl, DEC.cran, DEC.needle]), sleep(trMs(2500)).then(() => decPutAway(G, [DEC.tin]))]);
+  await decStoolBack(W); decStool(false);
   if (!TREE.preview) { MEM.decor = { sy: trNow().sy, done: true, hung: Object.entries(DEC.orn).filter(([, m]) => m.userData.hung).map(([k, m]) => [k, ...m.userData.hung]) }; saveMem(); DEC.dressed = trNow().sy; }
   } finally { TREE.busy = false; for (const p of [WEN, GUS]) { p.look = null; } }
 }
@@ -607,6 +617,66 @@ function decBoxDoodles() {
   DEC.lightBox.add(g); DEC.doodles = g;
 }
 function cameraLocal() { return root.worldToLocal(camera.position.clone()); }
+// ---- the decorating things live in the kitchen cupboard between Christmases: the popcorn bowl, the cranberries,
+// the needle and thread, the crayon tin and the blank card for the Kindness Box sign. They are fetched from the
+// cupboard when they are needed, and put back there when the decorating is done (carried in front, the door opened,
+// each reached in and set on the shelf) ----
+const DEC_HOMES = () => ({ bowl: [[1.86, 4.36, .8]], cran: [[2.04, 4.34, .8]], needle: [[1.96, 4.24, .802], trQ(0, Math.PI / 2, .3, 'XYZ')], tin: [[2.3, 4.57, .8]], sign: [[2.42, 4.73, .801], trQ(-Math.PI / 2, 0, 0, 'XYZ')] });
+const decKey = o => Object.keys(DEC_HOMES()).find(k => DEC[k] === o);
+const CUP_STAND = () => [KX.foilHome.x + .05, KX.foilHome.y - .45], CUP_IN = () => V(KX.foilHome.x + .05, KX.foilHome.y + .03, .45);
+function decStoreNow(except = []) { for (const k of Object.keys(DEC_HOMES())) { if (except.includes(k)) continue; const o = DEC[k]; if (!o) continue; uncarry(o); dIn(o); o.position.copy(CUP_IN()); o.visible = false; o.userData.inCupboard = true; } }
+function decOutNow() { const H = DEC_HOMES(); for (const k in H) { const o = DEC[k]; if (!o || !o.userData.inCupboard) continue; dIn(o); o.position.set(...H[k][0]); o.quaternion.copy(H[k][1] || new THREE.Quaternion()); o.visible = true; o.userData.inCupboard = false; } }
+async function toCupboard(p) { if (p.posture !== 'stand') p.stand(); await goTo(p, 'kMid'); await dWalk(p, [CUP_STAND()]); await dFace(p, KX.foilHome.x, KX.foilHome.y); }
+async function cupOpen(p, open) { const held = REC.hands.filter(h => h.p === p && h.side === 1); letGo(p, 1); await cupboardDoor(p, open); for (const h of held) holdOn(p, 1, h.o, h.local || [0, 0, .03], { lean: .3 }); }
+// fetch things out of the cupboard and set them out on the peninsula where they're needed (two hands: up to three
+// small things, the needle riding along in the popcorn bowl)
+async function decFetch(p, objs, line) {
+  objs = objs.filter(o => o && o.userData.inCupboard); if (!objs.length) return;
+  if (line) await dS(p === WEN ? 'Wendell' : 'Gus', line, 'happy');
+  dCam('counter'); await toCupboard(p); await cupOpen(p, true);
+  const sides = [1, -1];
+  for (let i = 0; i < objs.length; i++) {
+    const o = objs[i], s = sides[Math.min(i, 1)]; o.position.copy(CUP_IN()); o.visible = true; dLook(p, o);
+    if (i < 2) { holdOn(p, s, o, [0, 0, .03], { lean: .3 }); await handsReady(o); }
+    await tweenTo(o, carryPose(p, .28, .95, { left: s * .08 + (i > 1 ? .02 : 0) }), trMs(500)); carry(o, p, .28, .95 + (i > 1 ? .04 : 0), { left: s * .08 + (i > 1 ? .02 : 0) });
+    o.userData.inCupboard = false; SFX.click && SFX.click();
+  }
+  await cupOpen(p, false);
+  dCam('peninsula'); const H = DEC_HOMES();
+  for (let i = 0; i < objs.length; i++) {
+    const o = objs[i], h = H[decKey(o)]; if (!h) continue;
+    await dWalk(p, [[h[0][0], 3.98]]); await dFace(p, h[0][0], 5); uncarry(o);
+    await tweenTo(o, trP(h[0], h[1] || new THREE.Quaternion()), trMs(550), null, true); if (i < 2) letGo(p, sides[Math.min(i, 1)]); SFX.click && SFX.click();
+  }
+  letGoAll(p);
+}
+// put them back: picked up off the peninsula, carried to the cupboard, set inside, the door closed
+async function decPutAway(p, objs, line) {
+  objs = objs.filter(o => o && !o.userData.inCupboard && o.visible !== false); if (!objs.length) return;
+  if (line) await dS(p === WEN ? 'Wendell' : 'Gus', line, 'happy');
+  dCam('peninsula'); const sides = [1, -1];
+  for (let i = 0; i < objs.length; i++) {
+    const o = objs[i], at = dAt(o), s = sides[Math.min(i, 1)]; await dWalk(p, [[at.x, 3.98]]); await dFace(p, at.x, 5); dLook(p, o); dIn(o);
+    if (i < 2) { holdOn(p, s, o, [0, 0, .03], { lean: .3 }); await handsReady(o); }
+    await tweenTo(o, carryPose(p, .28, .95, { left: s * .08 + (i > 1 ? .02 : 0) }), trMs(500)); carry(o, p, .28, .95 + (i > 1 ? .04 : 0), { left: s * .08 + (i > 1 ? .02 : 0) });
+  }
+  dCam('counter'); await toCupboard(p); await cupOpen(p, true);
+  for (let i = 0; i < objs.length; i++) {
+    const o = objs[i]; uncarry(o); dLook(p, CUP_IN()); await tweenTo(o, trP(CUP_IN(), o.quaternion.clone()), trMs(500));
+    o.visible = false; o.userData.inCupboard = true; if (i < 2) letGo(p, sides[Math.min(i, 1)]); SFX.click && SFX.click(); await sleep(trMs(150));
+  }
+  letGoAll(p); await cupOpen(p, false);
+}
+// the east barstool, back from the window to its place at the peninsula (carried, not slid by magic)
+async function decStoolBack(p) {
+  const st = COLL.kitchen && COLL.kitchen.getObjectByName('Barstool_2'); if (!st || st.position.x === 0) return;
+  const at = root.worldToLocal(st.getWorldPosition(V())); await dWalk(p, [[at.x + .05, at.y - .45]]); await dFace(p, at.x, at.y);
+  p.play('reach'); await sleep(trMs(300)); noise(.9, .05, 0, 700, 'lowpass');
+  const x0 = st.position.x, t0 = performance.now(), ms = trMs(1600), y0 = p.pos().y;
+  const walk = dWalk(p, [[at.x - x0 + .05, y0]]);
+  while (performance.now() - t0 < ms) { const k = Math.min(1, (performance.now() - t0) / ms); st.position.x = x0 * (1 - k); await sleep(30); }
+  st.position.x = 0; await walk;
+}
 // ---- the dressed tree, from Christmas Eve until it is packed away ----
 function decDone() { const t = trNow(), D = MEM.decor; return !!(D && D.done && D.sy === t.sy); }
 // everything back where it was before decorating (for the preview, and when the tree is packed away)
@@ -628,7 +698,7 @@ function decUndress() { decStool(false);
 // lights on, the star on top, the Kindness Box by the door, the colour wheel by the tree (turning in the evening)
 function decSync() {
   const t = trNow(), season = t.m === 11 || (t.m === 0 && t.d <= 7);
-  if (!season) { if (DEC.built) for (const o of [DEC.ornBox, DEC.lightBox, DEC.wheelG, DEC.tinselB, DEC.bowl, DEC.cran, DEC.needle, DEC.tin, DEC.sign, ...DEC.food]) o.visible = false; return; }
+  if (!season) { if (DEC.built) { for (const o of [DEC.ornBox, DEC.lightBox, DEC.wheelG, DEC.tinselB, DEC.bowl, DEC.cran, DEC.needle, DEC.tin, DEC.sign, ...DEC.food]) o.visible = false; decStoreNow(); } decStool(false); return; }
   decBuild(); if (TREE.busy || DEC.dressed === t.sy) { if (DEC.dressed === t.sy) { const ev = t.o.hf >= 16 || t.o.hf < 7; DEC.wheelOn = ev && SHOW.mode !== 'night'; DEC.lightsOn = SHOW.mode !== 'night'; } return; }
   if (!decDone()) return;
   const D = MEM.decor, g = TREE.g, rot = g.rotation.z;
@@ -649,10 +719,15 @@ function decSync() {
     g.add(loop); DEC.garland.push(loop); }
   for (const k of DEC.corn.slice(-40)) k.visible = false;
   DEC.lightsOn = true; for (const b of DEC.bulbs) b.userData.warm = 0; DEC.dressed = t.sy;
+  // the things used for decorating are back in the kitchen cupboard, the ornament box's lid is on it, the stool is home
+  decStoreNow(['sign']); DEC.sign.visible = true; DEC.sign.userData.inCupboard = false;     // (the sign is on the Kindness Box now)
+  { const lid = DEC.ornBox.userData.lid; DEC.ornBox.add(lid); lid.visible = true; lid.position.set(0, 0, DEC_ORN_BOX[2] - .035 + .006); lid.quaternion.identity(); }
+  decStool(false);
 }
 
 // (tests) the state the flat would be in by a chapter, put there at once
 function decQuick(at, used) {
+  decOutNow();
   const lid = DEC.ornBox.userData.lid; TREE.g0.attach(lid); lid.position.set(2.85, 4.72, .802); lid.quaternion.copy(trQ(0, 0, Math.PI / 2));
   DEC.ornBox.position.set(...DEC_PEN.orn); DEC.ornBox.quaternion.identity(); DEC.lightBox.position.set(...DEC_PEN.lights); DEC.lightBox.quaternion.identity();
   for (const f of DEC.lightBox.userData.flaps) f.rotation.x = (f === DEC.lightBox.userData.flaps[0] ? 1 : -1) * 2.6;
