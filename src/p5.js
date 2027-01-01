@@ -84,15 +84,20 @@ function updatePrecip(dt) {
 }
 // ---- the sound of rain, and lightning with thunder in a storm ----
 const STORM = { src: null, gain: null, next: 6, flash: 0, light: null };
-// the rain and the thunder are "Rain and Thunders" by humanoide9000 on Freesound (freesound.org/s/324588, CC0):
-// sounds/rain-loop (two stretches of plain rain, joined and looped seamlessly) and thunder-1..4 (one at random)
+// the rain: "Medium Rain Ambience" by visionear on Freesound (freesound.org/s/573336, CC0). A minute of steady rain
+// (sounds/rain-loop, its loudness evened out and its ends crossfaded), with a second, quieter 24-second stretch of the
+// same recording (rain-loop2) layered under it: the two loops are different lengths, so together they only line up again
+// after a very long while, and each starts at a random point. Thunder: "Rain and Thunders" by humanoide9000
+// (freesound.org/s/324588, CC0), thunder-1..4, one at random.
 function rainSound() {
   if (!AC || STORM.src || STORM.loading) return;
   STORM.loading = true;
-  sndBuf('rain-loop').then(b => {
+  Promise.all([sndBuf('rain-loop'), sndBuf('rain-loop2')]).then(([b, b2]) => {
     if (!b) { STORM.loading = false; STORM.synth = true; return rainSynth(); }
-    const src = AC.createBufferSource(); src.buffer = b; src.loop = true; const g = AC.createGain(); g.gain.value = 0;
-    src.connect(g); g.connect(sfxGain); src.start(); STORM.src = src; STORM.gain = g; STORM.loading = false;
+    const g = AC.createGain(); g.gain.value = 0; g.connect(sfxGain);
+    const src = AC.createBufferSource(); src.buffer = b; src.loop = true; src.connect(g); src.start(0, Math.random() * b.duration);
+    if (b2) { const s2 = AC.createBufferSource(), g2 = AC.createGain(), lp = AC.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3200; g2.gain.value = .45; s2.buffer = b2; s2.loop = true; s2.playbackRate.value = .97; s2.connect(lp).connect(g2).connect(g); s2.start(0, Math.random() * b2.duration); }
+    STORM.src = src; STORM.gain = g; STORM.loading = false;
   });
 }
 function rainSynth() {
@@ -116,7 +121,7 @@ function updateStorm(dt) {
   const k = WX.kind, wet = WET[k] || 0;
   rainSound();
   const away = typeof FANT !== 'undefined' && FANT.on;      // off in space (or any dream): the rain on the apartment fades right away to nothing
-  if (STORM.gain) STORM.gain.gain.setTargetAtTime(wet && !away ? (STORM.synth ? (k === 'drizzle' ? .025 : k === 'rain' ? .055 : .08) : (k === 'drizzle' ? .35 : k === 'rain' ? .7 : 1.05)) : 0, AC.currentTime, .8);
+  if (STORM.gain) STORM.gain.gain.setTargetAtTime(wet && !away ? (STORM.synth ? (k === 'drizzle' ? .025 : k === 'rain' ? .055 : .08) : (k === 'drizzle' ? .4 : k === 'rain' ? .8 : 1.15)) : 0, AC.currentTime, .8);
   if (k === 'storm' && !away) { STORM.next -= dt; if (STORM.next <= 0) { lightning(false); STORM.next = 9 + Math.random() * 22; } }
   if (STORM.light) {
     if (STORM.flash > 0) {

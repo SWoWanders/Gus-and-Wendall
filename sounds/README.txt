@@ -53,5 +53,8 @@ Seven beeps, for the bedside alarm clock.
 sheets-throw.m4a, sheets-slide.m4a: "Bedsheets (Getting Out of Bed)" by Ultra-Edward, Freesound #815472 (CC0), https://freesound.org/s/815472/
 The covers thrown back or pulled back (throw), and a soft slide when they are pulled up or straightened (slide).
 
-rain-loop.m4a, thunder-1.m4a .. thunder-4.m4a: "Rain and Thunders" by humanoide9000, Freesound #324588 (CC0), https://freesound.org/s/324588/
-The rain on the window when Ottawa is wet (two thunder-free stretches joined into a seamless loop: quieter for drizzle, louder in a storm), and four thunderclaps (one at random, after each flash of lightning).
+thunder-1.m4a .. thunder-4.m4a: "Rain and Thunders" by humanoide9000, Freesound #324588 (CC0), https://freesound.org/s/324588/
+Four thunderclaps (one at random, after each flash of lightning).
+
+rain-loop.m4a, rain-loop2.m4a (replacing the earlier short rain loop): "Medium Rain Ambience" by visionear, Freesound #573336 (CC0), https://freesound.org/s/573336/
+A minute of steady rain (loudness evened out, ends crossfaded into a seamless loop), plus a quieter 24-second stretch of the same recording layered underneath so the two never line up the same way for long. Thunder still comes from humanoide9000 (above).
