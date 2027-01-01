@@ -265,9 +265,9 @@ const SCRIPTS = [
     S('Wendell', 'Well, I did see it first.', 'hand_on_hip', 'close_fridge'), S('Gus', 'But I dreamed about it first!', 'point'),
     S('Wendell', 'Seeing first and dreaming first. That is a tricky one.', 'thinking'), S('Gus', 'Maybe we could arm-wrestle for it?', 'shrug', null, 'silly'),
     S('Wendell', 'Absolutely not. My arms are for turning pages.', 'head_shake', null, 'prim'), S('Gus', 'Then what if we cut it right down the middle?', 'thinking'),
-    S('Wendell', 'Half for you and half for me. That is perfectly fair.', 'nod', null, 'happy'), S('Gus', 'And can I have the half with the stem?', 'point', null, 'excited'),
+    S('Wendell', 'Half for you and half for me. That is perfectly fair.', 'nod', 'apple_cut', 'happy'), S('Gus', 'And can I have the half with the stem?', 'point', null, 'excited'),
     S('Wendell', 'You may. Here you go.', 'nod', 'give'), S('Gus', 'Yum! Sharing makes half an apple taste like a whole one.', 'nod', 'eat', 'happy'),
-    S('Wendell', 'Next time I shall buy two.', 'nod', null, 'happy'), S('Gus', 'Or three. One extra, just for sharing!', 'cheer', null, 'excited')] },
+    S('Wendell', 'Next time I shall buy two.', 'nod', 'eat', 'happy'), S('Gus', 'Or three. One extra, just for sharing!', 'cheer', null, 'excited')] },
   { id: 'fasttoast', title: 'The Speedy Toast Plan', premise: 'Gus tries to make toast "faster" by popping the toaster lever up and down', lesson: 'patience', element: 'toaster', prop: 'toast', lines: [
     S('Gus', "I'm so hungry. Toast, please hurry!", 'point', 'make_toast', 'excited'), S('Wendell', 'Toast takes about two minutes, Gus.', 'nod'),
     S('Gus', 'Two whole minutes? I bet I can make it faster.', 'thinking'), S('Wendell', "I don't think toasters work that way.", 'hand_on_hip', null, 'worried'),
@@ -480,9 +480,9 @@ const SCRIPTS = [
   { id: 'meal_picnic', meal: 'lunch', title: 'Lunch Time: The Indoor Picnic', premise: 'Lunch time: Gus makes an indoor picnic on the living-room floor', lesson: 'sharing', element: 'fridge', prop: 'cheese', lines: [
     S('Gus', 'Wendell, it is lunch time, and I have an idea. An indoor picnic!', 'jump', null, 'excited'), S('Wendell', 'Indoors? Picnics are usually outdoors, Gus.', 'thinking', null, 'thinking'),
     S('Gus', 'But indoors there are no ants. And no rain. And the couch is right there!', 'point', null, 'silly'), S('Wendell', 'I cannot argue with that.', 'shrug', null, 'happy'),
-    S('Gus', 'Cheese! A picnic needs cheese.', 'cheer', 'take_cheese', 'happy'), S('Wendell', 'And an apple, cut in two. One half for you, and one for me.', 'nod', 'take_apple', 'happy'),
+    S('Gus', 'Cheese! A picnic needs cheese.', 'cheer', 'take_cheese', 'happy'), S('Wendell', 'And an apple, cut in two. One half for you, and one for me.', 'nod', 'apple_cut', 'happy'),
     S('Gus', 'Sharing is the best part of a picnic.', 'nod', 'go_sofa', 'happy'), S('Wendell', 'Here. You have the bigger half.', 'nod', 'give', 'happy'),
-    S('Gus', 'Thank you! Picnic, picnic, best picnic!', 'clap', 'eat', 'excited'), S('Wendell', 'Happy lunch time, everybody. Share something today.', 'turn_to_camera', null, 'happy')] },
+    S('Gus', 'Thank you! Picnic, picnic, best picnic!', 'clap', 'eat', 'excited'), S('Wendell', 'Mmm. Crisp. Happy lunch time, everybody. Share something today.', 'turn_to_camera', 'eat', 'happy')] },
   { id: 'meal_carrots', meal: 'supper', title: 'Supper Time: Crunchy Carrots and Our Day', premise: 'Supper time: carrot sticks and telling each other the best part of the day', lesson: 'talking about your day', element: 'fridge', prop: 'carrot', lines: [
     S('Wendell', 'Half past five. Supper time, Gus.', 'nod', 'go_kitchen', 'happy'), S('Gus', 'Supper! Is it carrots? Please say carrots.', 'jump', 'go_kitchen', 'excited'),
     S('Wendell', 'It is carrots. Crunchy carrot sticks, with our supper.', 'nod', 'take_carrot', 'happy'), S('Gus', 'Crunch, crunch, crunch!', 'cheer', 'eat', 'happy'),
@@ -1118,7 +1118,7 @@ function itemNode(key) {
   if (['milk', 'milk_jug', 'carrot', 'cheese', 'apple', 'leftovers', 'jam', 'milk_bag'].includes(key)) return 'fridge';
   const v = V(); it.obj.getWorldPosition(v); const a = root.worldToLocal(v); return nearestNode(a.x, a.y);
 }
-const EDIBLE = { toast: 4, apple: 2, carrot: 2, cheese: 2, leftovers: 2, cookie: 99, milk: 99 };
+const EDIBLE = { toast: 4, apple: 2, apple_half: 2, carrot: 2, cheese: 2, leftovers: 2, cookie: 99, milk: 99 };
 const bites = {};
 async function doAction(p, act) {
   if (!act || !p) return;
@@ -1136,7 +1136,8 @@ async function doAction(p, act) {
     }
     case 'sb': await sallyStep(p, arg); return;
     case 'tea': await teaStep(p, arg); return;
-    case 'jam': await jamStep(p, arg); return;        // jam on the toast, done properly (food.js): jam_dot, jam_smear, jam_leaf
+    case 'jam': await jamStep(p, arg); return;
+    case 'apple': if (arg === 'cut') await appleCut(p); return;      // cut in half on the chopping board (food.js)        // jam on the toast, done properly (food.js): jam_dot, jam_smear, jam_leaf
     case 'italian': await italianDemo(arg); return;
     case 'rocks': await rockStep(arg); return;            // Wendell's rock book, open in the lounge chair       // The Italian Game: Wendell shows it on the real chessboard              // Gus Makes a Cup of Tea, step by step      // Sally's Bigger Bowl, step by step
     case 'beanie': if (GUS.beanie) { GUS.beanie.visible = arg !== 'off'; if (arg !== 'off') SFX.click(); } return;   // the missing-toque story
@@ -1701,7 +1702,7 @@ async function performLine(L) {
   SHOW.recentSay = [...(SHOW.recentSay || []).slice(-3), L.say || ''];
   KOKO.prefetch([L]);                 // start making the voice now, while any walking or action before the line happens
   const actor = p || (famIdx >= 0 && L.a ? GUS : null);      // a Thimblewhistle's line can move a prop too (Gus does the walking)
-  if (L.a && actor) { try { await withTimeout(trackAct(doAction(actor, L.a)), /^(holst|lair)_|^bath_privacy$/.test(L.a) ? 900000 : /^(play|stop|rec|sb|tea|jam|bath|letter|chart|map|dance|stage|italian|rocks)_/.test(L.a) ? 300000 : 25000); } catch (e) { diag(`Action ${L.a} failed: ${e.message}`); } }
+  if (L.a && actor) { try { await withTimeout(trackAct(doAction(actor, L.a)), /^(holst|lair)_|^bath_privacy$/.test(L.a) ? 900000 : /^(play|stop|rec|sb|tea|jam|apple|bath|letter|chart|map|dance|stage|italian|rocks)_/.test(L.a) ? 300000 : 25000); } catch (e) { diag(`Action ${L.a} failed: ${e.message}`); } }
   if (famIdx >= 0 && !SHOW.planter) { SHOW.planter = true; if (GUS.pos().z < .3) await withTimeout(doAction(GUS, 'visit_planter'), 15000); }
   const listener = p ? other(p) : GUS;
   if (p) {
@@ -3646,6 +3647,7 @@ async function morningWake() {
   SHOW.ritual = true; REF.alarmRing = 3; SFX.alarm();
   for (const k of ['carrot', 'cheese', 'apple', 'leftovers']) { const it = ITEMS[k]; it.gone = false; it.obj.visible = true; it.obj.scale.set(1, 1, 1); if (it.holder) it.holder.dropRef(k); it.holder = null; it.home.parent.add(it.obj); it.obj.position.copy(it.home.pos); it.obj.quaternion.copy(it.home.quat); }
   for (const k in bites) bites[k] = 0;
+  foodMorning();     // the apple whole again, no jam on the toast
   const tm = ITEMS.toast.obj.children.find(m => m.material === M.Toast); if (tm) { tm.visible = true; tm.scale.setScalar(1); }
   try {
     SHOW.camLock = true; camStars();

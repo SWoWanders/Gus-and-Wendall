@@ -12,6 +12,7 @@ function buildFood() {
     .build('kitchen', { loc: [hp.x - .13, hp.y - .03, hp.z + .006] });
   k.rotation.z = Math.PI - .2;      // (handle toward the plate, the blade pointing away from it) regItem('butter_knife', k, 'the butter knife'); ITEMS.butter_knife.home.quat.copy(k.quaternion);
   FOOD.jamMat = mat('JamSpread', '#A3122A', .22);
+  buildAppleCutting();
 }
 // the toast on the plate (one mesh for all four squares)
 function toastMesh() { return ITEMS.toast && ITEMS.toast.obj.children.find(m => m.material === M.Toast); }
@@ -102,4 +103,57 @@ async function jamStep(p, kind) {
   await takeWithHand(p, 'jam'); p.look = null; if (watcher) watcher.look = null;
   await Promise.all([doAction(p, 'put_back'), h && h !== p ? doAction(h, 'take_toast') : null]);
   if (h === p || !h) await doAction(p, 'take_toast');   // (nobody had it: the one who made it picks it up)
+}
+
+// ---- cutting the apple in half, on the chopping board on the counter ----
+FOOD.board = V(1.74, 4.64, .8);
+function halfAppleMeshes(part, stem) {
+  // cut side up: the round bottom half of the apple, its pale inside on top, and the seeds' little star
+  part.sphere([0, 0, .042], .042, M.AppleRed, { segs: 22, rings: 10, lower: true, scale: [1, 1, .9] })
+    .cyl([0, 0, .0425], .0405, .002, FOOD.appleFlesh, { segs: 22 })
+    .cyl([0, 0, .0442], .009, .0008, FOOD.appleCore, { segs: 10 });
+  if (stem) part.rod([.036, 0, .04], [.046, 0, .052], .003, M.StemBrown, 6);
+  return part;
+}
+function buildAppleCutting() {
+  FOOD.appleFlesh = mat('AppleFlesh', '#F3E6B8', .7); FOOD.appleCore = mat('AppleCore', '#C9A86A', .8);
+  const B = FOOD.board;
+  new Part('Chopping_Board', .002).box([0, 0, .007], [.26, .17, .014], M.Teak).build('kitchen', { loc: [B.x, B.y, B.z] });
+  const pk = new Part('Paring_Knife', .001).rod([0, 0, 0], [.07, 0, 0], .006, mat('KnifeHandle', '#2E2E2E', .5), 8).box([.115, 0, 0], [.09, .014, .002], M.Chrome)
+    .build('kitchen', { loc: [B.x + .02, B.y - .06, B.z + .02] });
+  pk.rotation.z = Math.PI; regItem('paring_knife', pk, 'the kitchen knife'); ITEMS.paring_knife.home.quat.copy(pk.quaternion);
+  // the stem half lives inside the apple (shown once it is cut); the other half is its own thing, on the board
+  const a = ITEMS.apple.obj, hg = halfAppleMeshes(new Part('Apple_Half_Stem'), true).build('kitchen', { parent: a }); hg.position.set(0, 0, 0); hg.visible = false; FOOD.appleHalf = hg;
+  const h2 = halfAppleMeshes(new Part('Apple_Half'), false).build('kitchen', { loc: [B.x + .05, B.y + .02, B.z + .014] });
+  regItem('apple_half', h2, 'half an apple'); h2.visible = false; ITEMS.apple_half.gone = true;
+}
+function appleWhole(whole) {
+  const a = ITEMS.apple.obj; a.children.forEach(c => { c.visible = c === FOOD.appleHalf ? !whole : whole; });
+  const h = ITEMS.apple_half; if (h && whole) { if (h.holder) h.holder.dropRef('apple_half'); h.holder = null; h.obj.visible = false; h.gone = true; h.home.parent.add(h.obj); h.obj.position.copy(h.home.pos); h.obj.quaternion.copy(h.home.quat); h.obj.scale.set(1, 1, 1); }
+}
+function foodMorning() { try { clearToastJam(); appleWhole(true); } catch {} }
+async function appleCut(p) {
+  const A = ITEMS.apple; if (!A || A.gone) return;
+  if (FOOD.appleHalf && FOOD.appleHalf.visible) return;            // already cut
+  if (A.holder && A.holder !== p) { await goTo(p, nearestNode(A.holder.pos().x, A.holder.pos().y)); A.holder.giveTo(p, 'apple'); }
+  if (A.holder !== p) { await putAwayHeld(p); await doAction(p, 'take_apple'); }
+  if (A.holder !== p) return;
+  const B = FOOD.board, stand = [B.x + .04, B.y + .44];
+  await goTo(p, nearestNode(stand[0], stand[1])); await p.walkPath([stand]); p.faceToward(B.x, B.y);
+  const o = other(p); if (o) o.look = B.clone(); p.look = B.clone(); SHOW.lastAct = performance.now();
+  // the apple onto the board, stem up
+  const at = B.clone().add(V(0, .01, .014)); p.toRight('apple'); await putWithHand(p, 'apple', at, () => setDown(p, 'apple', at.clone()));
+  // the knife, and one careful cut straight down the middle
+  await takeWithHand(p, 'paring_knife'); if (p.holding[-1]) p.toRight('paring_knife');
+  p.reach = { side: 1, on: true, grip: 1, target: RW(at.clone().add(V(-.06, .02, .16))), lean: .45 }; await sleep(500);
+  p.reach.target = RW(at.clone().add(V(-.06, .02, .11))); await sleep(350);
+  for (let k = 0; k < 5; k++) { p.reach.target = RW(at.clone().add(V(-.06, .02, .11 - k * .014))); await sleep(120); }
+  SFX.click(); noise(.06, .1, 0, 1800, 'lowpass');
+  // two halves: the stem half stays where the apple was, the other rolls a little to the side
+  appleWhole(false); const h = ITEMS.apple_half; h.gone = false; h.obj.visible = true; setDown(p, 'apple_half', at.clone().add(V(.055, 0, 0)), .4);
+  A.obj.position.x -= .03; await sleep(400);
+  await putWithHand(p, 'paring_knife', homeLocal('paring_knife'), () => p.putBack('paring_knife'));
+  // pick both halves up: the one with the stem in the right hand, the other in the left
+  await takeWithHand(p, 'apple'); p.take('apple_half', -1); SFX.click(); await sleep(250);
+  p.look = null; if (o) o.look = null;
 }
